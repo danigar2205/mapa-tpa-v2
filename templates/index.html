@@ -469,8 +469,8 @@
     }
     @keyframes aparecer { from { opacity: 0; transform: translateY(8px); } }
 
-    /* Inicio: estadísticas, favoritos y lista de concesiones */
-    .estadisticas { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+    /* Inicio: favoritos y lista de concesiones */
+    /* .estadistica sigue en uso en la vista Avanza (.avanza-stats). */
     .estadistica {
       flex: 1 1 30%; min-width: 100px; background: var(--tarjeta); border: 1px solid var(--borde);
       border-radius: 14px; padding: 10px 12px; font-size: 12.5px; color: var(--texto-sec);
@@ -1369,6 +1369,30 @@
     renderContenido();
   }
 
+  // Misma parada fisica en varias concesiones: el mapa cargado solo
+  // trae las lineas de una, asi que se pide el detalle a la API, que
+  // devuelve el grupo fusionado (lineas, concesion por linea y ids
+  // de todas). Si hay grupo, se re-renderiza la vista con todas.
+  function completarGrupoParada(stopId, codigo) {
+    fetch("/api/v2/paradas/" + encodeURIComponent(stopId) +
+      "?concesion=" + encodeURIComponent(codigo))
+      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+      .then(function (d) {
+        var p = estado.paradaSeleccionada;
+        if (!p || estado.vista !== "parada" || String(p.id) !== String(stopId)) return;
+        if (!d.paradas_fisicas || d.paradas_fisicas.length < 2) return;
+        p.lineas = d.lineas || p.lineas;
+        p.linea_concesion = d.linea_concesion || null;
+        p.concesiones = d.concesiones || null;
+        p.paradas_fisicas = d.paradas_fisicas;
+        p.stop_ids = d.stop_ids || p.stop_ids;
+        p.demanda_por_linea = d.demanda_por_linea || null;
+        p.a_demanda_exclusiva = !!d.a_demanda_exclusiva;
+        renderParadaContenido();
+      })
+      .catch(function () { /* sin grupo: se queda la vista de una concesión */ });
+  }
+
   function volverALista() {
     estado.vista = "lista";
     estado.busSeleccionado = null;
@@ -1648,6 +1672,21 @@
     return false;
   }
 
+  // Etiqueta «a demanda» de una línea en ESTA parada: si la vista es
+  // una parada fusionada, el detalle trae la demanda por línea de
+  // todas sus concesiones; si no, la de la concesión cargada.
+  function lineaEsADemandaEnParada(p, nombreLinea) {
+    if (p && p.demanda_por_linea) {
+      for (var i = 0; i < p.demanda_por_linea.length; i++) {
+        if (p.demanda_por_linea[i].linea === nombreLinea) {
+          return !!p.demanda_por_linea[i].a_demanda;
+        }
+      }
+      return false;
+    }
+    return lineaEsADemanda(nombreLinea);
+  }
+
   // Bloque de demanda inline (nunca cartel flotante): tramo completo
   // con todas sus paradas (solo el pueblo), teléfono y nota exacta.
   function bloqueDemandaHTML(datos) {
@@ -1742,10 +1781,12 @@
       return;
     }
     var chips = (p.lineas || []).map(function (linea) {
+      var concLinea = (p.linea_concesion && p.linea_concesion[linea]) || estado.concesion;
       return '<button class="chip-linea" type="button" data-linea="' + esc(linea) +
+        '" data-concesion-linea="' + esc(concLinea) +
         '" style="--color-linea:' + esc(colorLinea(linea)) + '">' +
         '<span class="punto-linea"></span>' + esc(linea) +
-        (lineaEsADemanda(linea) ? ' <span class="etiqueta-demanda">a demanda</span>' : "") +
+        (lineaEsADemandaEnParada(p, linea) ? ' <span class="etiqueta-demanda">a demanda</span>' : "") +
         '</button>';
     }).join("");
     var favActual = buscarFavoritoParada(p.id, estado.concesion);
@@ -1802,7 +1843,8 @@
     cont.querySelectorAll("[data-linea]").forEach(function (el) {
       el.addEventListener("click", function () {
         if (window.MapaTPARouter) {
-          MapaTPARouter.navegar("/linea/" + encodeURIComponent(estado.concesion) +
+          MapaTPARouter.navegar("/linea/" +
+            encodeURIComponent(el.getAttribute("data-concesion-linea") || estado.concesion) +
             "/" + encodeURIComponent(el.getAttribute("data-linea")));
         }
       });
@@ -1829,9 +1871,12 @@
   function cargarSalidasParada(p, fecha) {
     if (!p || estado.vista !== "parada") return;
     var stopIds = (p.stop_ids || []).join(",");
+    // Parada fusionada (misma marquesina en varias concesiones):
+    // las salidas de todas, ordenadas por hora, con su concesión.
+    var esGrupo = p.paradas_fisicas && p.paradas_fisicas.length > 1;
     var url = "/api/v2/paradas/" + encodeURIComponent(p.id) + "/salidas?concesion=" +
       encodeURIComponent(estado.concesion) + "&fecha=" + encodeURIComponent(fecha) +
-      (stopIds ? "&stop_ids=" + encodeURIComponent(stopIds) : "");
+      (esGrupo ? "&grupo=1" : (stopIds ? "&stop_ids=" + encodeURIComponent(stopIds) : ""));
     fetch(url)
       .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, data: d }; }); })
       .then(function (res) {
@@ -3091,13 +3136,6 @@
       '<i class="fa-solid fa-location-crosshairs"></i>Usar mi ubicación</button>' +
       '<p class="nota">Si nos das permiso, te mostramos las paradas a menos de 2 km.</p></div></div>' +
       resumenFavoritos +
-      '<div class="seccion-vista"><h3>Transporte público de Aragón</h3>' +
-      '<div class="estadisticas" id="estadisticas-inicio">' +
-      '<div class="estadistica"><strong>15</strong>concesiones</div>' +
-      '<div class="estadistica"><strong>5</strong>revisadas con horarios oficiales</div>' +
-      '<div class="estadistica"><strong>Solo T05</strong>tiempo real</div>' +
-      '<div class="estadistica"><strong id="vigencia-inicio">—</strong>vigencia de los horarios</div>' +
-      '</div></div>' +
       '<div class="seccion-vista"><h3>Concesiones</h3>' +
       '<div class="lista-concesiones" id="lista-concesiones"></div></div>' +
       '<div class="seccion-vista"><h3>Más</h3>' +
@@ -3184,17 +3222,13 @@
     });
   }
 
+  // La vigencia del GTFS solo alimenta el estado (el planificador la
+  // usa como fecha máxima); ya no se pinta en Inicio.
   function cargarVigenciaInicio() {
-    if (estado.vigenciaEstado) {
-      var el = $("vigencia-inicio");
-      if (el) el.textContent = formatearFechaCorta(estado.vigenciaEstado);
-      return;
-    }
+    if (estado.vigenciaEstado) return;
     fetch("/api/v2/estado").then(function (r) { return r.json(); }).then(function (d) {
       estado.vigenciaEstado = d.vigencia_gtfs_hasta || null;
-      var el2 = $("vigencia-inicio");
-      if (el2 && estado.vigenciaEstado) el2.textContent = formatearFechaCorta(estado.vigenciaEstado);
-    }).catch(function () { /* sin vigencia: se queda el guion */ });
+    }).catch(function () { /* sin vigencia: se queda en null */ });
   }
 
   // Buscador único: paradas, líneas y localidades en lista en flujo
@@ -3223,18 +3257,27 @@
     });
   }
 
-  // Misma parada en varias concesiones (p. ej. Delicias): una sola fila,
-  // con las líneas de todas y el primer stop_id/concesión para navegar.
+  // Misma parada en varias concesiones (p. ej. Delicias, Alagón):
+  // una sola fila, con las líneas de todas y el primer stop_id /
+  // concesión para navegar. Misma parada = mismo nombre y misma
+  // ubicación aproximada (coordenadas redondeadas a 4 decimales,
+  // ~11 m): dos concesiones pueden registrar la misma marquesina
+  // con coordenadas que difieren unos metros (Alagón: 7 m) y con
+  // la clave exacta no fusionaba. Nunca se fusionan nombres
+  // distintos, aunque estén cerca.
   function fusionarParadasBusqueda(paradas) {
     var porClave = {};
     var orden = [];
     paradas.forEach(function (p) {
-      var clave = (p.name || "") + "|" + (p.lat || "") + "|" + (p.lon || "");
+      var latR = (p.lat != null && isFinite(p.lat)) ? Number(p.lat).toFixed(4) : "";
+      var lonR = (p.lon != null && isFinite(p.lon)) ? Number(p.lon).toFixed(4) : "";
+      var clave = (p.name || "") + "|" + latR + "|" + lonR;
       if (!porClave[clave]) {
         porClave[clave] = {
           stop_id: p.stop_id, stop_ids: [], name: p.name,
           localidad: p.localidad, lat: p.lat, lon: p.lon,
-          concesion: p.concesion, lineas: []
+          concesion: p.concesion, concesiones: [], lineas: [],
+          distancia_m: (p.distancia_m != null ? p.distancia_m : null)
         };
         orden.push(porClave[clave]);
       }
@@ -3245,6 +3288,13 @@
       (p.lineas || []).forEach(function (l) {
         if (f.lineas.indexOf(l) === -1) f.lineas.push(l);
       });
+      var concs = p.concesiones || (p.concesion ? [p.concesion] : []);
+      concs.forEach(function (c) {
+        if (c && f.concesiones.indexOf(c) === -1) f.concesiones.push(c);
+      });
+      if (p.distancia_m != null && (f.distancia_m == null || p.distancia_m < f.distancia_m)) {
+        f.distancia_m = p.distancia_m;
+      }
     });
     return orden;
   }
@@ -3283,8 +3333,7 @@
           '<span class="tipo parada">Parada</span>' +
           '<span class="nombre">' + esc(p.name || "") + '</span>' +
           '<span class="detalle">' + esc(p.localidad || "") +
-          (p.lineas && p.lineas.length ? ' · ' + esc(p.lineas.slice(0, 3).join(", ")) +
-            (p.lineas.length > 3 ? "…" : "") : "") + '</span></button>';
+          (p.lineas && p.lineas.length ? ' · ' + esc(p.lineas.join(", ")) : "") + '</span></button>';
       });
       html += '</div>';
     }
@@ -3834,7 +3883,11 @@
         estado.vista = "parada";
         estado.paradaFecha = fechaMadridISO();
         var parada = buscarParada(stopId);
-        if (parada) { mostrarParada(parada); return; }
+        if (parada) {
+          mostrarParada(parada);
+          completarGrupoParada(stopId, codigoParada);
+          return;
+        }
         // No está en el mapa cargado: pedir el detalle a la API v2.
         fetch("/api/v2/paradas/" + encodeURIComponent(stopId) +
           "?concesion=" + encodeURIComponent(codigoParada))
@@ -3843,7 +3896,10 @@
             mostrarParada({
               id: d.stop_id, stop_ids: d.stop_ids, name: d.name,
               localidad: d.localidad, lat: d.lat, lon: d.lon,
-              lineas: d.lineas, a_demanda_exclusiva: d.a_demanda_exclusiva
+              lineas: d.lineas, linea_concesion: d.linea_concesion,
+              concesiones: d.concesiones, paradas_fisicas: d.paradas_fisicas,
+              demanda_por_linea: d.demanda_por_linea,
+              a_demanda_exclusiva: d.a_demanda_exclusiva
             });
           })
           .catch(function () {

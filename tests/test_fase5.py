@@ -149,6 +149,27 @@ class FavoritosFormatoTests(unittest.TestCase):
         self.assertNotIn("--tinta:", visible)
         self.assertNotIn("Mapa TPA — identidad visual", visible)
 
+    def test_inicio_sin_bloque_de_estadisticas(self):
+        """Inicio sin las 4 tarjetas de estadísticas (pedido 2026-12-09)."""
+        self.assertNotIn("estadisticas-inicio", self.html)
+        self.assertNotIn("vigencia-inicio", self.html)
+        self.assertNotIn("revisadas con horarios oficiales", self.html)
+        # La lista de concesiones y el resto de Inicio siguen estando.
+        self.assertIn("lista-concesiones", self.html)
+        self.assertIn("resultados-busqueda", self.html)
+
+    def test_fusion_de_paradas_por_coordenadas_redondeadas(self):
+        """La fusión del buscador usa coordenadas redondeadas (Alagón)."""
+        self.assertIn("fusionarParadasBusqueda", self.html)
+        self.assertIn("toFixed(4)", self.html)
+
+    def test_vista_parada_pide_el_grupo_fusionado(self):
+        """La vista de parada completa el grupo y pide salidas con grupo=1."""
+        self.assertIn("completarGrupoParada", self.html)
+        self.assertIn("paradas_fisicas", self.html)
+        self.assertIn("&grupo=1", self.html)
+        self.assertIn("data-concesion-linea", self.html)
+
 
 class AlertasTests(unittest.TestCase):
     """Sondeo 60 s, ventana <= 10 min, anti-duplicado, solo T05."""

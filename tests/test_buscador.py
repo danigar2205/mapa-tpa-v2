@@ -208,5 +208,97 @@ class LocalidadSinPrefijoDeViaTests(unittest.TestCase):
         self.assertIsNone(extraer_localidad_parada_gtfs(None))
 
 
+ALAGON_MARQUESINA_T13 = "a053b47a-6f69-474d-ad7c-cc02b838c788"
+ALAGON_MARQUESINA_T14 = "530c250e-cfbd-49a9-a2f9-4b631527cdbb"
+ALAGON_PLAZA_T13 = "5b9abec8-4cab-4963-a27d-f19c8b58a57b"
+
+
+class ParadasFusionadasTests(unittest.TestCase):
+    """Misma parada fisica en varias concesiones: una sola fila.
+
+    «Alagón. Marquesina Esq. C/ Mayor con C/ Fernando el Católico.»
+    esta en T13 (41.7691698, -1.1194558) y en T14 (41.7692272,
+    -1.1194933): 7 m de diferencia, asi que con la clave exacta no
+    fusionaba y salia duplicada. Con coordenadas redondeadas a 4
+    decimales es la misma parada fisica.
+    """
+
+    def setUp(self):
+        self.client = app.test_client()
+
+    def test_busqueda_alagon_marquesina_una_sola_fila_con_todas_las_lineas(self):
+        d = self.client.get("/api/v2/paradas?q=Alagón&limite=20").get_json()
+        filas = [p for p in d["paradas"]
+                 if p["name"].startswith("Alagón. Marquesina Esq.")]
+        self.assertEqual(len(filas), 1)
+        fila = filas[0]
+        self.assertEqual(sorted(fila["concesiones"]), ["T13", "T14"])
+        for linea in ("T13-09", "T13-58", "T14-03", "T14-04", "T14-05"):
+            self.assertIn(linea, fila["lineas"])
+        self.assertIn(ALAGON_MARQUESINA_T13, fila["stop_ids"])
+        self.assertIn(ALAGON_MARQUESINA_T14, fila["stop_ids"])
+
+    def test_busqueda_alagon_plaza_sigue_en_una_fila(self):
+        d = self.client.get("/api/v2/paradas?q=Alagón&limite=20").get_json()
+        filas = [p for p in d["paradas"]
+                 if p["name"] == "Alagón. Plaza Fueros de Aragón"]
+        self.assertEqual(len(filas), 1)
+        self.assertEqual(sorted(filas[0]["concesiones"]), ["T13", "T14"])
+
+    def test_nombres_distintos_no_se_fusionan(self):
+        d = self.client.get("/api/v2/paradas?q=Alagón&limite=20").get_json()
+        nombres = {p["name"] for p in d["paradas"]}
+        self.assertIn("Alagón. Marquesina Esq. C/ Mayor  con C/ Fernando el Católico.",
+                      nombres)
+        self.assertIn("Alagón. Plaza Fueros de Aragón", nombres)
+
+    def test_detalle_parada_fusionada_devuelve_el_grupo(self):
+        d = self.client.get(
+            f"/api/v2/paradas/{ALAGON_MARQUESINA_T13}?concesion=T13"
+        ).get_json()
+        self.assertEqual(sorted(d["concesiones"]), ["T13", "T14"])
+        self.assertEqual(d["linea_concesion"]["T13-09"], "T13")
+        self.assertEqual(d["linea_concesion"]["T14-03"], "T14")
+        self.assertEqual(len(d["paradas_fisicas"]), 2)
+        for linea in ("T13-09", "T13-58", "T14-03", "T14-04", "T14-05"):
+            self.assertIn(linea, d["lineas"])
+
+    def _fecha_con_salidas_de_ambas(self):
+        """Primera fecha de los proximos 7 dias con salidas de T13 y T14."""
+        from datetime import date, timedelta
+        hoy = date.today()
+        for delta in range(1, 8):
+            fecha = (hoy + timedelta(days=delta)).isoformat()
+            d = self.client.get(
+                f"/api/v2/paradas/{ALAGON_MARQUESINA_T13}/salidas"
+                f"?concesion=T13&fecha={fecha}&grupo=1").get_json()
+            lineas = {s["linea"] for s in d.get("salidas", [])}
+            if (lineas & {"T13-09", "T13-58"}
+                    and lineas & {"T14-03", "T14-04", "T14-05"}):
+                return fecha, d
+        self.fail("sin fecha con salidas de T13 y T14 en los próximos 7 días")
+
+    def test_salidas_grupo_incluyen_las_dos_concesiones_ordenadas(self):
+        fecha, d = self._fecha_con_salidas_de_ambas()
+        self.assertEqual(sorted(d["concesiones"]), ["T13", "T14"])
+        lineas = {s["linea"] for s in d["salidas"]}
+        self.assertTrue(lineas & {"T13-09", "T13-58"})
+        self.assertTrue(lineas & {"T14-03", "T14-04", "T14-05"})
+        horas = [s["hora"] for s in d["salidas"]]
+        self.assertEqual(horas, sorted(horas))
+        self.assertTrue(all(s.get("linea") for s in d["salidas"]))
+        self.assertTrue(all(s.get("concesion") in ("T13", "T14")
+                            for s in d["salidas"]))
+
+    def test_salidas_sin_grupo_siguen_siendo_de_una_concesion(self):
+        fecha, _ = self._fecha_con_salidas_de_ambas()
+        d = self.client.get(
+            f"/api/v2/paradas/{ALAGON_MARQUESINA_T13}/salidas"
+            f"?concesion=T13&fecha={fecha}").get_json()
+        self.assertEqual(d["concesiones"], ["T13"])
+        self.assertTrue(all(s["linea"].startswith("T13-")
+                            for s in d["salidas"]))
+
+
 if __name__ == "__main__":
     unittest.main()
