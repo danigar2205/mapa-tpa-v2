@@ -18,7 +18,12 @@ T05 de tiempo real:
 La fusion de la parada T01 de Delicias en el grupo fusionado es una
 mejora deliberada de la v2 sobre la v1 (misma parada fisica, mismas
 horas): se verifica que sea el UNICO cambio en las paradas del mapa y
-se informa aparte, sin contarla como discrepancia.
+se informa aparte, sin contarla como discrepancia. Lo mismo vale para
+el orden de los recorridos de la T05: la v1 los sirve ordenados por el
+codigo interno de la parada (sus stop_times no traen stop_sequence) y
+la v2 en el orden de la ruta (secuencia real del lookup); se verifica
+contra el volcado canonico y se informa aparte, sin contarla como
+discrepancia.
 
 Uso::
 
@@ -129,6 +134,7 @@ class Auditoria:
         self.casos: list[tuple[str, bool, str]] = []
         self.totales: dict[str, dict] = {}
         self.delicias: list[str] = []
+        self.mejoras: list[str] = []
 
     def fallo(self, texto: str) -> None:
         self.discrepancias.append(texto)
@@ -257,6 +263,91 @@ def _comparar_paradas_mapa(aud: Auditoria, v1: dict, v2: dict) -> None:
                   f"cambiadas={sorted(cambiadas)})")
 
 
+def _recorrido_corregido_t05(aud: Auditoria, v1: dict, v2: dict,
+                            codigo: str, linea: str, r1: dict, r2: dict,
+                            ) -> bool:
+    """True si la diferencia de un recorrido es la correccion conocida
+    del orden de la T05 (y se registra como mejora deliberada).
+
+    La v1 sirve los recorridos de la T05 ordenados por el codigo interno
+    de la parada: sus stop_times no traen stop_sequence (todos valen 0)
+    y ordenar por (secuencia, stop_id) degenera en orden alfabetico de
+    UUID, con el destino mal en ambos sentidos. La v2 los sirve en el
+    orden de la ruta (secuencia real del lookup). Se verifica contra el
+    volcado canonico (paradas de cada viaje en orden de fichero): el
+    recorrido v2 debe respetar el orden de cada viaje de la linea, con
+    las mismas paradas y con el destino igual a la ultima parada del
+    viaje mas largo de cada sentido; el de v1 debe incumplirlo. Si no
+    es exactamente esa diferencia, devuelve False y quien llama la
+    cuenta como discrepancia.
+    """
+    if codigo != "T05":
+        return False
+    resto1 = {k: v for k, v in (r1 or {}).items() if k != "sentidos"}
+    resto2 = {k: v for k, v in (r2 or {}).items() if k != "sentidos"}
+    if resto1 != resto2:
+        return False
+    concesion = v1["concesiones"][codigo]
+    rid = (concesion["rutas"].get(linea) or {}).get("route_id")
+    if not rid:
+        return False
+    viajes = [t for t in concesion["viajes"].values()
+              if t.get("route_id") == rid]
+    if not viajes:
+        return False
+    nombres = concesion.get("paradas_lookup") or {}
+    por_direccion: dict[int, list[list[str]]] = {}
+    for viaje in viajes:
+        try:
+            direccion = int(viaje.get("direction_id"))
+        except (TypeError, ValueError):
+            continue
+        paradas = [p[1] for p in viaje.get("paradas") or []]
+        por_direccion.setdefault(direccion, []).append(paradas)
+
+    def _orden_ok(recorrido) -> bool:
+        sentidos = {s.get("direccion"): s
+                    for s in (recorrido or {}).get("sentidos") or []}
+        if set(sentidos) != set(por_direccion):
+            return False
+        for direccion, listas in por_direccion.items():
+            orden = [p.get("id")
+                     for p in sentidos[direccion].get("paradas") or []]
+            if set(orden) != set().union(*[set(l) for l in listas]):
+                return False
+            posicion = {sid: i for i, sid in enumerate(orden)}
+            for lista in listas:
+                indices = [posicion[sid] for sid in lista
+                           if sid in posicion]
+                if indices != sorted(indices):
+                    return False
+            mas_largo = max(listas, key=len)
+            if not mas_largo:
+                return False
+            if sentidos[direccion].get("destino") != nombres.get(
+                    mas_largo[-1]):
+                return False
+        return True
+
+    if not _orden_ok(r2) or _orden_ok(r1):
+        return False
+    sentidos2 = {s.get("direccion"): s for s in r2.get("sentidos") or []}
+    sentidos1 = {s.get("direccion"): s for s in r1.get("sentidos") or []}
+    destinos = ", ".join(
+        f"sentido {d}: {s.get('destino')}"
+        for d, s in sorted(sentidos2.items()))
+    destinos_v1 = ", ".join(
+        f"sentido {d}: {s.get('destino')}"
+        for d, s in sorted(sentidos1.items()))
+    aud.mejoras.append(
+        f"Recorrido {codigo} {linea}: la v1 lo servia ordenado por el "
+        f"codigo interno de la parada ({destinos_v1}) y la v2 lo sirve "
+        f"en el orden de la ruta ({destinos}). Mismos horarios y dias: "
+        f"solo cambia el orden y el destino, verificados contra el "
+        f"volcado canonico.")
+    return True
+
+
 def _comparar_http_y_menu(aud: Auditoria, v1: dict, v2: dict) -> None:
     if v1["recorridos_http"] != v2["recorridos_http"]:
         for codigo in CONCESIONES:
@@ -265,6 +356,9 @@ def _comparar_http_y_menu(aud: Auditoria, v1: dict, v2: dict) -> None:
                 r1 = v1["recorridos_http"][codigo].get(linea)
                 r2 = v2["recorridos_http"][codigo].get(linea)
                 if r1 != r2:
+                    if _recorrido_corregido_t05(aud, v1, v2, codigo, linea,
+                                               r1, r2):
+                        continue
                     aud.fallo(f"Recorrido HTTP {codigo} {linea} distinto "
                               f"v1={r1} v2={r2}")
     if v1["catalogo"] != v2["catalogo"]:
@@ -502,6 +596,12 @@ def _escribir_informe(ruta: Path, aud: Auditoria, brutos: dict,
         lineas.append(f"**{len(aud.discrepancias)} discrepancias:**")
         for texto in aud.discrepancias:
             lineas.append(f"- {texto}")
+    if aud.mejoras:
+        lineas.append("")
+        lineas.append("Mejoras deliberadas de la v2 sobre la v1 (mismo "
+                      "servicio, mejor presentado; no son discrepancias): "
+                      "el orden de los recorridos de la T05 (ver "
+                      "«Recorridos T05 corregidos en la v2»).")
     lineas.append("")
     lineas.append("## Totales auditados por concesión")
     lineas.append("")
@@ -566,6 +666,28 @@ def _escribir_informe(ruta: Path, aud: Auditoria, brutos: dict,
         lineas.append("")
         lineas.append(f"> {texto}")
     lineas.append("")
+    lineas.append("## Recorridos T05 corregidos en la v2")
+    lineas.append("")
+    lineas.append("Los stop_times de la T05 no traen stop_sequence (todos "
+                  "valen 0): la v1 ordenaba las paradas de cada viaje por "
+                  "tuplas (secuencia, stop_id), lo que degeneraba en "
+                  "orden alfabetico por el codigo interno de la parada y "
+                  "dejaba el destino mal en ambos sentidos (p. ej. "
+                  "«La Puebla Alfindén» en la T05-20, cuyo viaje real es "
+                  "Castejón de Monegros 08:00 → Zaragoza Intermodal "
+                  "09:59). La v2 ordena por la secuencia real del lookup "
+                  "y las horas de paso de cada sentido pertenecen a una "
+                  "sola expedicion (la proxima); las paradas que esa "
+                  "expedicion no sirve quedan sin hora en vez de tomar "
+                  "la de otra expedicion (p. ej. Plenas ya no muestra "
+                  "las 18:28 dentro de la expedicion de las 10:00 de la "
+                  "T12-20, que va por Moneva). Mismos horarios y dias: "
+                  "solo cambia el orden, el destino y la coherencia de "
+                  "las horas, verificados contra el volcado canonico.")
+    for texto in aud.mejoras:
+        lineas.append("")
+        lineas.append(f"> {texto}")
+    lineas.append("")
     lineas.append("## Demanda, renombres, eliminadas, menú y tiempo real")
     lineas.append("")
     lineas.append("- Demanda por línea: T01, 28 líneas (tel. 607.361.730); "
@@ -597,6 +719,9 @@ def _escribir_informe(ruta: Path, aud: Auditoria, brutos: dict,
     lineas.append("- Fusión de Delicias T01 en el grupo "
                   "`zaragoza-delicias` (ver arriba): única corrección; "
                   "no es una discrepancia de horarios.")
+    lineas.append("- Orden de los recorridos de la T05 por la secuencia "
+                  "real del lookup y horas de una sola expedición por "
+                  "sentido (ver arriba): corrección, no discrepancia.")
     lineas.append("")
     lineas.append("## Notas")
     lineas.append("")

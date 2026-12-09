@@ -453,20 +453,34 @@ def get_horarios_parada(stop_id):
 # ---------------------------------------------------------------------------
 
 def _horas_proximas(dataset, route_id, fecha):
-    """{(stop_id, direction_id): "HH:MM"} de la proxima salida de la ruta.
+    """{(stop_id, direction_id): "HH:MM"} de la proxima expedicion.
 
-    Solo viajes activos ese dia; si es hoy, solo salidas que aun no han
-    pasado. Sin datos -> {} (nunca se inventa una hora).
+    Por sentido, todas las horas pertenecen a UNA sola expedicion: la
+    proxima (la primera salida desde la primera parada del sentido que
+    aun no ha pasado, activa ese dia). Las paradas que esa expedicion no
+    sirve quedan sin hora: nunca se toma la hora de otra expedicion (p.
+    ej. Plenas no muestra las 18:28 dentro de la expedicion de las
+    10:00 de la T12-20, que va por Moneva). Sin datos -> {} (nunca se
+    inventa una hora).
     """
     horario = dataset.get("schedule", {})
     ahora = datetime.now(config.ZONA_HORARIA)
     es_hoy = fecha == ahora.date()
-    proximas = {}
+    # Viajes de la ruta activos ese dia, con su primera salida (la hora
+    # mas temprana del viaje: las horas crecen a lo largo del recorrido)
+    # y sus horas de paso por parada.
+    viajes = {}
     for registro in horario.get("stop_times", []):
         if str(registro.get("route_id")) != str(route_id):
             continue
         if not horarios.servicio_activo_gtfs(
                 registro.get("service_id"), fecha, horario):
+            continue
+        try:
+            direccion = int(registro.get("direction_id"))
+        except (TypeError, ValueError):
+            continue
+        if direccion not in (0, 1):
             continue
         segundos = horarios.segundos_horario_gtfs(
             registro.get("departure_time") or registro.get("arrival_time"))
@@ -475,16 +489,34 @@ def _horas_proximas(dataset, route_id, fecha):
         instante = datetime.combine(
             fecha, datetime.min.time(), tzinfo=config.ZONA_HORARIA
         ) + timedelta(seconds=segundos)
-        if es_hoy and instante < ahora:
+        trip_id = str(registro.get("trip_id") or "")
+        if not trip_id:
             continue
-        try:
-            direccion = int(registro.get("direction_id"))
-        except (TypeError, ValueError):
-            continue
-        clave = (str(registro.get("stop_id")), direccion)
+        viaje = viajes.setdefault(trip_id, {
+            "direccion": direccion,
+            "primera_salida": None,
+            "horas": {},
+        })
+        if (viaje["primera_salida"] is None
+                or instante < viaje["primera_salida"]):
+            viaje["primera_salida"] = instante
+        sid = str(registro.get("stop_id") or "")
         hora = instante.strftime("%H:%M")
-        if clave not in proximas or hora < proximas[clave]:
-            proximas[clave] = hora
+        if sid and (sid not in viaje["horas"]
+                    or hora < viaje["horas"][sid]):
+            viaje["horas"][sid] = hora
+    proximas = {}
+    for direccion in (0, 1):
+        candidatos = [v for v in viajes.values()
+                      if v["direccion"] == direccion]
+        if es_hoy:
+            candidatos = [v for v in candidatos
+                          if v["primera_salida"] >= ahora]
+        if not candidatos:
+            continue
+        proximo = min(candidatos, key=lambda v: v["primera_salida"])
+        for sid, hora in proximo["horas"].items():
+            proximas[(sid, direccion)] = hora
     return proximas
 
 

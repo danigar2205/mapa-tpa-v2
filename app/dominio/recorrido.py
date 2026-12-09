@@ -62,9 +62,12 @@ def sentidos_recorrido_linea(dataset, route_id, info_ruta):
             if sid and sid not in nombres:
                 nombres[sid] = parada.get("name", sid)
 
-    # Viajes agrupados por trip_id, con sus pasos en orden de secuencia.
+    # Viajes agrupados por trip_id, con sus pasos en orden de recorrido.
+    # La secuencia real esta en el lookup; los stop_times no siempre la
+    # traen (la T05 no: todos valen 0). Se guarda tambien el indice de
+    # fichero para conservar ese orden cuando no hay lookup.
     viajes = {}
-    for registro in horario.get("stop_times", []):
+    for indice, registro in enumerate(horario.get("stop_times", [])):
         if registro.get("route_id") != route_id:
             continue
         try:
@@ -78,15 +81,34 @@ def sentidos_recorrido_linea(dataset, route_id, info_ruta):
         stop_id = str(registro.get("stop_id") or "")
         if not trip_id or not stop_id:
             continue
-        viajes.setdefault(trip_id, (direccion, []))[1].append((secuencia, stop_id))
+        viajes.setdefault(trip_id, (direccion, []))[1].append(
+            (indice, secuencia, stop_id))
 
     sentidos = []
     for direccion in (0, 1):
         listas = []
-        for _, (dir_viaje, pasos) in viajes.items():
+        for trip_id, (dir_viaje, pasos) in viajes.items():
             if dir_viaje != direccion:
                 continue
-            pasos_ordenados = [sid for _, sid in sorted(pasos)]
+            seq_por_parada = horarios.secuencia_lookup_viaje(
+                dataset, trip_id)
+            if seq_por_parada:
+                # La secuencia del lookup manda; lo que no este en el
+                # lookup queda al final, en orden de fichero.
+                pasos_ordenados = [
+                    sid for _, _, sid in sorted(
+                        pasos,
+                        key=lambda p: (
+                            seq_por_parada.get(p[2], 10 ** 9 + p[0]), p[0]),
+                    )
+                ]
+            else:
+                # Sin lookup: orden estable solo por secuencia (nunca por
+                # stop_id) = orden de fichero de stop_times.
+                pasos_ordenados = [
+                    sid for _, _, sid in sorted(
+                        pasos, key=lambda p: (p[1], p[0]))
+                ]
             if pasos_ordenados:
                 listas.append(pasos_ordenados)
         if not listas:

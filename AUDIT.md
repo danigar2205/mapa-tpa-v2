@@ -6,6 +6,8 @@ Comparación expediente por expediente entre la app actual (v1, `~/workspace/map
 
 **0 discrepancias.** La v2 sirve exactamente los mismos horarios, días, paradas, demanda, notas, renombres y menú que la v1 en las concesiones auditadas.
 
+Mejoras deliberadas de la v2 sobre la v1 (mismo servicio, mejor presentado; no son discrepancias): el orden de los recorridos de la T05 (ver «Recorridos T05 corregidos en la v2»).
+
 ## Totales auditados por concesión
 
 | Concesión | Rutas | Expediciones | Filas de horario | Servicios | Excepciones |
@@ -69,6 +71,16 @@ La parada T01 `77159a86-d1bd-4527-9c6b-272795da770b` y la Delicias fusionada de 
 
 > La parada T01 de Delicias (77159a86…) ya no se sirve como parada suelta con sus coordenadas GTFS: forma parte del grupo fusionado «Zaragoza. Estación Intermodal» y se sirve con sus coordenadas canónicas (41.659593, -0.910664), las mismas que la Delicias de la T13. Mismo nombre, mismas líneas (T01-01, T01-02, T01-03, T01-04, T01-05, T01-06, T01-07, T01-20, T01-21, T01-29), mismas horas y mismos días: solo cambia la agrupación en el mapa y en el planificador, que une ambas paradas con un tramo a pie de 0 m (descartado en el resumen).
 
+## Recorridos T05 corregidos en la v2
+
+Los stop_times de la T05 no traen stop_sequence (todos valen 0): la v1 ordenaba las paradas de cada viaje por tuplas (secuencia, stop_id), lo que degeneraba en orden alfabetico por el codigo interno de la parada y dejaba el destino mal en ambos sentidos (p. ej. «La Puebla Alfindén» en la T05-20, cuyo viaje real es Castejón de Monegros 08:00 → Zaragoza Intermodal 09:59). La v2 ordena por la secuencia real del lookup y las horas de paso de cada sentido pertenecen a una sola expedicion (la proxima); las paradas que esa expedicion no sirve quedan sin hora en vez de tomar la de otra expedicion (p. ej. Plenas ya no muestra las 18:28 dentro de la expedicion de las 10:00 de la T12-20, que va por Moneva). Mismos horarios y dias: solo cambia el orden, el destino y la coherencia de las horas, verificados contra el volcado canonico.
+
+> Recorrido T05 T05-01: la v1 lo servia ordenado por el codigo interno de la parada (sentido 0: La Puebla Alfindén, sentido 1: La Puebla Alfindén) y la v2 lo sirve en el orden de la ruta (sentido 0: Zaragoza.  Estación Intermodal, sentido 1: Fraga. Estación). Mismos horarios y dias: solo cambia el orden y el destino, verificados contra el volcado canonico.
+
+> Recorrido T05 T05-20: la v1 lo servia ordenado por el codigo interno de la parada (sentido 0: La Puebla Alfindén, sentido 1: La Puebla Alfindén) y la v2 lo sirve en el orden de la ruta (sentido 0: Zaragoza.  Estación Intermodal, sentido 1: Castejón de Monegros.). Mismos horarios y dias: solo cambia el orden y el destino, verificados contra el volcado canonico.
+
+> Recorrido T05 T05-50: la v1 lo servia ordenado por el codigo interno de la parada (sentido 0: Bujaraloz. Rte español (original), sentido 1: Bujaraloz. Rte español (original)) y la v2 lo sirve en el orden de la ruta (sentido 0: Bujaraloz. Rte español, sentido 1: Valfarta). Mismos horarios y dias: solo cambia el orden y el destino, verificados contra el volcado canonico.
+
 ## Demanda, renombres, eliminadas, menú y tiempo real
 
 - Demanda por línea: T01, 28 líneas (tel. 607.361.730); T14, 5 líneas enteras (T14-50, T14-51, T14-58, T14-59, T14-60; tel. 976 909 147) + T14-53 solo la expedición de las 6:23 desde Añón de Moncayo y T14-60 con reserva de domingos/festivos antes del jueves a las 20:00.
@@ -82,6 +94,7 @@ La parada T01 `77159a86-d1bd-4527-9c6b-272795da770b` y la Delicias fusionada de 
 ## Correcciones aplicadas en la v2 durante la auditoría
 
 - Fusión de Delicias T01 en el grupo `zaragoza-delicias` (ver arriba): única corrección; no es una discrepancia de horarios.
+- Orden de los recorridos de la T05 por la secuencia real del lookup y horas de una sola expedición por sentido (ver arriba): corrección, no discrepancia.
 
 ## Notas
 

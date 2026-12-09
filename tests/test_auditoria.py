@@ -314,6 +314,12 @@ class AuditoriaCompletaTests(unittest.TestCase):
             self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
             self.assertIn("Discrepancias: 0", proc.stdout)
             self.assertIn("Casos nombrados: 34/34", proc.stdout)
+            # La correccion del orden de los recorridos T05 queda
+            # registrada como mejora deliberada, no como discrepancia.
+            informe_texto = Path(informe).read_text(encoding="utf-8")
+            self.assertIn("Recorridos T05 corregidos en la v2",
+                          informe_texto)
+            self.assertIn("Recorrido T05 T05-20", informe_texto)
 
 
 if __name__ == "__main__":

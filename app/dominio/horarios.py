@@ -247,6 +247,28 @@ def obtener_ultima_parada_id_viaje_gtfs(dataset, trip_id):
     return str(stop_id) if stop_id else None
 
 
+def secuencia_lookup_viaje(dataset, trip_id):
+    """{stop_id: secuencia} real de un viaje segun el lookup, o {}.
+
+    La secuencia real vive en el lookup (trips[trip_id] = {seq: stop_id});
+    los stop_times del dataset no siempre traen stop_sequence: la T05 no
+    la trae (todos valen 0) y ordenar por (secuencia, stop_id) dejaba las
+    paradas en orden alfabetico de UUID. Si el viaje no esta en el lookup
+    se devuelve {} y quien ordene debe conservar el orden de fichero.
+    """
+    secuencias = (dataset.get("lookup") or {}).get("trips", {}).get(
+        str(trip_id), {})
+    if not isinstance(secuencias, dict) or not secuencias:
+        return {}
+    seq_por_parada = {}
+    for texto_seq, stop_id in secuencias.items():
+        try:
+            seq_por_parada.setdefault(str(stop_id), int(texto_seq))
+        except (TypeError, ValueError):
+            continue
+    return seq_por_parada
+
+
 def es_ultima_parada_viaje_gtfs(dataset, registro):
     """Indica si el registro corresponde al término real de esa expedición."""
     stop_id_final = obtener_ultima_parada_id_viaje_gtfs(

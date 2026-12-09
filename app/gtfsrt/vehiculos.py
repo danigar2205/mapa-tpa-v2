@@ -440,13 +440,30 @@ def obtener_detalle_viaje(concesion, trip_id):
     if not registros:
         return 404, {"error": "Viaje no encontrado"}
 
-    def _secuencia(registro):
-        try:
-            return int(registro.get("stop_sequence"))
-        except (TypeError, ValueError):
-            return 0
+    # Orden de recorrido: la secuencia real esta en el lookup (la T05 no
+    # trae stop_sequence en stop_times, todos valen 0). Sin lookup, sort
+    # estable solo por secuencia = orden de fichero (nunca por stop_id:
+    # ordenar tuplas (secuencia, stop_id) dejaba las paradas en orden
+    # alfabetico de UUID).
+    seq_por_parada = horarios.secuencia_lookup_viaje(dataset, trip_id_texto)
+    if seq_por_parada:
+        registros = [
+            registro for _, registro in sorted(
+                enumerate(registros),
+                key=lambda par: (
+                    seq_por_parada.get(
+                        str(par[1].get("stop_id") or ""), 10 ** 9 + par[0]),
+                    par[0]),
+            )
+        ]
+    else:
+        def _secuencia(registro):
+            try:
+                return int(registro.get("stop_sequence"))
+            except (TypeError, ValueError):
+                return 0
 
-    registros.sort(key=_secuencia)
+        registros.sort(key=_secuencia)
     primer_registro = registros[0]
     route_id = str(primer_registro.get("route_id") or "")
     info_ruta = dataset["map"].get("routes", {}).get(route_id, {})
