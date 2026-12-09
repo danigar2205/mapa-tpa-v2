@@ -176,6 +176,20 @@ class FavoritosFormatoTests(unittest.TestCase):
             "estado.localidadFiltro = null;", self.html)
         self.assertIn('data-localidad="', self.html)
 
+    def test_buzon_y_preparacion_sin_mapa(self):
+        """Regresión: Buzón y En preparación son a pantalla completa.
+
+        Si la vista no está en la lista de `actualizarLayoutMapa`, el
+        mapa queda visible encima del contenido: al abrir el Buzón se
+        veía el mapa de la T05 encima del formulario (visto el
+        2026-12-09). Las vistas con mapa son solo lista, detalle,
+        parada y línea.
+        """
+        self.assertIn('estado.vista === "buzon"', self.html)
+        self.assertIn('estado.vista === "preparacion"', self.html)
+        self.assertIn("function actualizarLayoutMapa()", self.html)
+        self.assertIn('main.sin-mapa #mapa { display: none; }', self.html)
+
     def test_inicio_sin_bloque_de_estadisticas(self):
         """Inicio sin las 4 tarjetas de estadísticas (pedido 2026-12-09)."""
         self.assertNotIn("estadisticas-inicio", self.html)

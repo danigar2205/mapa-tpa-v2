@@ -1413,12 +1413,15 @@
 
   /* ---------- Zona de contenido: UNA vista a la vez ---------- */
   function actualizarLayoutMapa() {
-    // Inicio, Planificador, Detalle de ruta, Favoritos y Avanza son a
-    // pantalla completa: el mapa se oculta y el contenido ocupa todo
-    // el espacio.
+    // Inicio, Planificador, Detalle de ruta, Favoritos, Avanza, Buzón
+    // y En preparación son a pantalla completa: el mapa se oculta y
+    // el contenido ocupa todo el espacio. Sin el Buzón en esta lista
+    // el mapa de la T05 quedaba visible encima del formulario
+    // (visto el 2026-12-09).
     var sinMapa = (estado.vista === "inicio" || estado.vista === "planificar" ||
                    estado.vista === "ruta" || estado.vista === "favoritos" ||
-                   estado.vista === "avanza");
+                   estado.vista === "avanza" || estado.vista === "buzon" ||
+                   estado.vista === "preparacion");
     document.querySelector("main").classList.toggle("sin-mapa", sinMapa);
     document.body.classList.toggle("sin-mapa", sinMapa);
     if (!sinMapa && mapa) {
