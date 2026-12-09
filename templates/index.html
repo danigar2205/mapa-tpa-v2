@@ -391,6 +391,14 @@
        barra de herramientas de la concesión (chips T13-01, T13-02…)
        se ocultan, pero el mapa se queda para ver dónde está. */
     body.sin-barras #barra-herramientas, body.sin-barras #barra-estado { display: none; }
+    /* Vistas Parada, Línea y Detalle en móvil: el mapa es solo una
+       tira (170 px) para que las salidas y el recorrido entero
+       quepan en pantalla; antes el mapa ocupaba el 52 % y el
+       recorrido no se veía (visto el 2026-12-09). */
+    @media (max-width: 899px) {
+      main.mapa-pequeno #mapa { flex: 0 0 170px; min-height: 170px; }
+      main.mapa-pequeno #contenido { flex: 1 1 auto; }
+    }
     header h1 { cursor: pointer; }
 
     /* ── Buscador (P1, Inicio): héroe azul noche protagonista ── */
@@ -1430,9 +1438,16 @@
     document.body.classList.toggle("sin-mapa", sinMapa);
     // Vista Parada: solo la parada, nada de la concesión (ni la barra
     // de estado «Horarios programados…» ni la barra con «Centrar en
-    // los buses» y los chips de líneas de la concesión). El mapa se
-    // queda, porque muestra dónde está la parada.
-    document.body.classList.toggle("sin-barras", estado.vista === "parada");
+    // los buses» y los chips de líneas de la concesión). Lo mismo en
+    // Línea y Detalle: solo la línea o el autobús, sin el cromo de la
+    // concesión, para que el recorrido entero quepa en pantalla. El
+    // mapa se queda, pero como tira pequeña (ver `mapa-pequeno`).
+    document.body.classList.toggle("sin-barras",
+      estado.vista === "parada" || estado.vista === "linea" ||
+      estado.vista === "detalle");
+    document.querySelector("main").classList.toggle("mapa-pequeno",
+      estado.vista === "parada" || estado.vista === "linea" ||
+      estado.vista === "detalle");
     if (!sinMapa && mapa) {
       try { mapa.invalidateSize(); } catch (e) { /* mapa aún no listo */ }
     }

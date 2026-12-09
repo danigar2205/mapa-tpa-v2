@@ -203,8 +203,22 @@ class FavoritosFormatoTests(unittest.TestCase):
             'body.sin-barras #barra-herramientas, '
             'body.sin-barras #barra-estado { display: none; }', self.html)
         self.assertIn(
-            'document.body.classList.toggle("sin-barras", '
-            'estado.vista === "parada");', self.html)
+            'document.body.classList.toggle("sin-barras",', self.html)
+        self.assertIn('estado.vista === "parada"', self.html)
+
+    def test_mapa_pequeno_en_parada_linea_y_detalle(self):
+        """Regresión: el mapa no debe tapar las salidas ni el recorrido.
+
+        En móvil el mapa ocupaba el 52 % de la pantalla y las salidas
+        de la parada casi no se veían; al pulsar una salida, el
+        recorrido entero no cabía y no se veía nada (visto el
+        2026-12-09). En Parada, Línea y Detalle el mapa es una tira
+        de 170 px y las barras de la concesión se ocultan.
+        """
+        self.assertIn("main.mapa-pequeno #mapa { flex: 0 0 170px;", self.html)
+        self.assertIn('classList.toggle("mapa-pequeno",', self.html)
+        self.assertIn('estado.vista === "linea"', self.html)
+        self.assertIn('estado.vista === "detalle"', self.html)
 
     def test_inicio_sin_bloque_de_estadisticas(self):
         """Inicio sin las 4 tarjetas de estadísticas (pedido 2026-12-09)."""
