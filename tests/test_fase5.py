@@ -109,6 +109,46 @@ class FavoritosFormatoTests(unittest.TestCase):
             self.assertEqual(r.status_code, 200)
             self.assertIn("Mapa TPA", r.get_data(as_text=True))
 
+    def test_css_dentro_de_style_y_no_como_texto_visible(self):
+        """Regresión: el CSS debe ir dentro de <style>, nunca como texto.
+
+        Sin la etiqueta <style> el navegador enseña el CSS en crudo
+        en vez de la app (visto en la prueba el 2026-12-09).
+        """
+        from html.parser import HTMLParser
+
+        class _Parser(HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.en_style = False
+                self.num_style = 0
+                self.texto_visible = []
+
+            def handle_starttag(self, tag, attrs):
+                if tag == "style":
+                    self.num_style += 1
+                    self.en_style = True
+
+            def handle_endtag(self, tag):
+                if tag == "style":
+                    self.en_style = False
+
+            def handle_data(self, data):
+                if not self.en_style and data.strip():
+                    self.texto_visible.append(data)
+
+        parser = _Parser()
+        parser.feed(self.html)
+        self.assertEqual(parser.num_style, 1)
+        self.assertIn("<style>", self.html)
+        self.assertIn("</style>", self.html)
+        self.assertIn(":root {", self.html)
+        self.assertIn("--tinta: #0d1330;", self.html)
+        visible = " ".join(parser.texto_visible)
+        self.assertNotIn(":root {", visible)
+        self.assertNotIn("--tinta:", visible)
+        self.assertNotIn("Mapa TPA — identidad visual", visible)
+
 
 class AlertasTests(unittest.TestCase):
     """Sondeo 60 s, ventana <= 10 min, anti-duplicado, solo T05."""
