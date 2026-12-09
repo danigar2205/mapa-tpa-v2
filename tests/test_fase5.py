@@ -149,6 +149,33 @@ class FavoritosFormatoTests(unittest.TestCase):
         self.assertNotIn("--tinta:", visible)
         self.assertNotIn("Mapa TPA — identidad visual", visible)
 
+    def test_resultado_busqueda_en_dos_lineas_en_movil(self):
+        """Regresión: el detalle de un resultado no debe aplastar el nombre.
+
+        Con el detalle en una sola fila y `white-space: nowrap`, en el
+        móvil el nombre quedaba en una columna estrecha palabra por
+        palabra y el detalle se solapaba (visto el 2026-12-09). Ahora
+        la tarjeta envuelve y el detalle va en su propia línea.
+        """
+        self.assertIn(".resultado {", self.html)
+        self.assertIn("flex-wrap: wrap", self.html)
+        self.assertIn(".resultado .detalle { flex: 1 1 100%", self.html)
+        self.assertNotIn(
+            ".resultado .detalle { font-size: 12px; color: "
+            "var(--texto-sec); white-space: nowrap; }", self.html)
+
+    def test_filtro_localidad_sobrevive_al_rebuscar(self):
+        """Regresión: pulsar una localidad debe filtrar los resultados.
+
+        `buscarInicio` borraba `localidadFiltro` siempre, así que al
+        pulsar «Alagón» en Localidades no pasaba nada visible
+        (visto el 2026-12-09). Solo se borra si cambia el texto.
+        """
+        self.assertIn(
+            "if (texto !== estado.busquedaUltima) "
+            "estado.localidadFiltro = null;", self.html)
+        self.assertIn('data-localidad="', self.html)
+
     def test_inicio_sin_bloque_de_estadisticas(self):
         """Inicio sin las 4 tarjetas de estadísticas (pedido 2026-12-09)."""
         self.assertNotIn("estadisticas-inicio", self.html)

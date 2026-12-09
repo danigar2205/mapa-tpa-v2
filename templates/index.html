@@ -431,15 +431,15 @@
     .seccion-resultados { margin-bottom: 12px; }
     .seccion-resultados > h3 { font-size: 13px; font-weight: 800; color: var(--texto-sec); margin-bottom: 6px; text-transform: uppercase; letter-spacing: .5px; }
     .resultado {
-      display: flex; align-items: baseline; gap: 8px; width: 100%; text-align: left;
+      display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; width: 100%; text-align: left;
       font-family: inherit; background: var(--tarjeta); border: 1px solid var(--borde);
       border-radius: 14px; padding: 11px 12px; margin-bottom: 7px; cursor: pointer;
       min-height: 44px; font-size: 13.5px; box-shadow: var(--sombra-peq);
       transition: transform .12s ease;
     }
     .resultado:active { background: #fbf9f3; transform: scale(.99); }
-    .resultado .nombre { flex: 1 1 auto; min-width: 0; font-weight: 700; }
-    .resultado .detalle { font-size: 12px; color: var(--texto-sec); white-space: nowrap; }
+    .resultado .nombre { flex: 1 1 auto; min-width: 0; font-weight: 700; overflow-wrap: break-word; }
+    .resultado .detalle { flex: 1 1 100%; font-size: 12px; color: var(--texto-sec); }
     .resultado .tipo {
       font-size: 11px; font-weight: 800; border-radius: 6px; padding: 2px 7px;
       background: #eceade; color: var(--texto-sec); white-space: nowrap;
@@ -3238,8 +3238,12 @@
     var zona = $("resultados-busqueda");
     if (!zona) return;
     texto = String(texto || "").trim();
+    // El filtro de localidad solo se quita si cambia el texto buscado:
+    // al pulsar una localidad se re-busca con el mismo texto y el
+    // filtro debe sobrevivir (antes se borraba aquí y el botón no
+    // hacía nada visible).
+    if (texto !== estado.busquedaUltima) estado.localidadFiltro = null;
     estado.busquedaUltima = texto;
-    estado.localidadFiltro = null;
     if (texto.length < 2) { zona.innerHTML = ""; return; }
     zona.innerHTML = '<p class="cargando">Buscando…</p>';
     var q = encodeURIComponent(texto);
