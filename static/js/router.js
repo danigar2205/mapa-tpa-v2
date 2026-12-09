@@ -50,6 +50,10 @@
   function navegar(ruta, reemplazar) {
     var resuelta = resolverRuta(ruta);
     if (!resuelta.vista) return false;
+    // Navegación interna (un toque dentro de la app): se marca para
+    // que «Volver» sepa que hay historial dentro de la app al que
+    // regresar. El popstate (botón Atrás) no lleva la marca.
+    resuelta.interno = true;
     if (!reemplazar && window.location.pathname === resuelta.ruta) {
       // Ya estamos en esa ruta (p. ej. Volver al mapa desde un detalle):
       // volver a despachar la vista sin duplicar la entrada del historial.

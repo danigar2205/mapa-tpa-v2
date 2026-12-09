@@ -695,6 +695,7 @@
     busquedaTimer: null,  // debounce del buscador de Inicio
     busquedaUltima: "",   // último texto buscado en Inicio
     localidadFiltro: null, // localidad seleccionada en resultados (P1)
+    hayHistorialInterno: false, // ya se navegó dentro de la app (Volver usa el historial)
     planForm: null,       // último formulario del planificador
     planOpciones: null,   // opciones devueltas por POST /rutas/planificar
     planMotivo: null,     // motivo/sugerencia cuando no hay ruta
@@ -1289,7 +1290,7 @@
     cont.innerHTML = '<div class="cabecera-contenido">' + botonVolver() +
       '<h2>Detalle del autobús</h2></div><div id="bus-sin-vivo">' +
       '<p class="cargando">Cargando recorrido programado…</p></div>';
-    cont.querySelector('[data-accion="volver"]').addEventListener("click", volverALista);
+    cont.querySelector('[data-accion="volver"]').addEventListener("click", volverAtras);
     fetch("/api/v2/viaje/" + encodeURIComponent(concesion) + "/" + encodeURIComponent(tripId))
       .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
       .then(function (data) {
@@ -1423,31 +1424,41 @@
     renderContenido();
   }
 
+  // «Volver» vuelve a donde estaba el usuario, no siempre al mapa:
+  // usa el historial del navegador (el router lo resuelve por
+  // popstate, igual que el botón Atrás del móvil). Si la vista se
+  // abrió por enlace directo, sin navegación interna previa, va a
+  // la ruta de reserva (o al mapa de la concesión).
+  function volverAtras(rutaSiNoHayHistorial) {
+    if (estado.hayHistorialInterno) { window.history.back(); return; }
+    if (rutaSiNoHayHistorial && window.MapaTPARouter) {
+      MapaTPARouter.navegar(rutaSiNoHayHistorial);
+      return;
+    }
+    volverALista();
+  }
+
   /* ---------- Zona de contenido: UNA vista a la vez ---------- */
   function actualizarLayoutMapa() {
-    // Inicio, Planificador, Detalle de ruta, Favoritos, Avanza, Buzón
-    // y En preparación son a pantalla completa: el mapa se oculta y
-    // el contenido ocupa todo el espacio. Sin el Buzón en esta lista
-    // el mapa de la T05 quedaba visible encima del formulario
+    // Inicio, Planificador, Detalle de ruta, Favoritos, Avanza, Buzón,
+    // En preparación y Línea son a pantalla completa: el mapa se oculta
+    // y el contenido ocupa todo el espacio. En el recorrido de una
+    // línea el mapa no debe verse: ocupa sitio y el recorrido no cabe
     // (visto el 2026-12-09).
     var sinMapa = (estado.vista === "inicio" || estado.vista === "planificar" ||
                    estado.vista === "ruta" || estado.vista === "favoritos" ||
                    estado.vista === "avanza" || estado.vista === "buzon" ||
-                   estado.vista === "preparacion");
+                   estado.vista === "preparacion" || estado.vista === "linea");
     document.querySelector("main").classList.toggle("sin-mapa", sinMapa);
     document.body.classList.toggle("sin-mapa", sinMapa);
-    // Vista Parada: solo la parada, nada de la concesión (ni la barra
-    // de estado «Horarios programados…» ni la barra con «Centrar en
-    // los buses» y los chips de líneas de la concesión). Lo mismo en
-    // Línea y Detalle: solo la línea o el autobús, sin el cromo de la
-    // concesión, para que el recorrido entero quepa en pantalla. El
-    // mapa se queda, pero como tira pequeña (ver `mapa-pequeno`).
+    // Vista Parada y Detalle: solo la parada o el autobús, nada de la
+    // concesión (ni la barra de estado «Horarios programados…» ni la
+    // barra con «Centrar en los buses» y los chips de líneas). El mapa
+    // se queda, pero como tira pequeña (ver `mapa-pequeno`).
     document.body.classList.toggle("sin-barras",
-      estado.vista === "parada" || estado.vista === "linea" ||
-      estado.vista === "detalle");
+      estado.vista === "parada" || estado.vista === "detalle");
     document.querySelector("main").classList.toggle("mapa-pequeno",
-      estado.vista === "parada" || estado.vista === "linea" ||
-      estado.vista === "detalle");
+      estado.vista === "parada" || estado.vista === "detalle");
     if (!sinMapa && mapa) {
       try { mapa.invalidateSize(); } catch (e) { /* mapa aún no listo */ }
     }
@@ -1593,7 +1604,7 @@
       '</div>';
     cont.innerHTML = html;
 
-    cont.querySelector('[data-accion="volver"]').addEventListener("click", volverALista);
+    cont.querySelector('[data-accion="volver"]').addEventListener("click", volverAtras);
     var btnSeguir = cont.querySelector('[data-accion="seguir"]');
     if (btnSeguir) btnSeguir.addEventListener("click", function () { seguirBus(String(b.id)); renderContenido(); });
     var btnDejar = cont.querySelector('[data-accion="dejar-seguir"]');
@@ -1804,7 +1815,7 @@
         '<h2>Parada no encontrada</h2></div>' +
         '<div class="vacio"><i class="fa-solid fa-map-marker-alt"></i>' +
         '<p>Esta parada no existe en la ' + esc(estado.concesion) + '.</p></div>';
-      cont.querySelector('[data-accion="volver"]').addEventListener("click", volverALista);
+      cont.querySelector('[data-accion="volver"]').addEventListener("click", volverAtras);
       return;
     }
     var chips = (p.lineas || []).map(function (linea) {
@@ -1846,7 +1857,7 @@
       '" min="' + esc(fechaMadridISO()) + '">' +
       '<span class="vigencia" id="vigencia-horarios"></span></div>' +
       '<div id="salidas-parada"><p class="cargando">Cargando próximas salidas…</p></div>';
-    cont.querySelector('[data-accion="volver"]').addEventListener("click", volverALista);
+    cont.querySelector('[data-accion="volver"]').addEventListener("click", volverAtras);
     var btnFavParada = cont.querySelector('[data-accion="favorito-parada"]');
     if (btnFavParada) {
       btnFavParada.addEventListener("click", function () {
@@ -1993,7 +2004,7 @@
     cont.innerHTML = '<div class="cabecera-contenido">' + botonVolver() +
       '<h2>Recorrido de la línea</h2></div>' +
       '<div id="recorrido-linea"><p class="cargando">Cargando recorrido…</p></div>';
-    cont.querySelector('[data-accion="volver"]').addEventListener("click", volverALista);
+    cont.querySelector('[data-accion="volver"]').addEventListener("click", volverAtras);
     mostrarRecorridoLinea(sel.concesion, sel.linea, fecha);
   }
 
@@ -2128,7 +2139,7 @@
     cont.innerHTML = '<div class="cabecera-contenido">' + botonVolver() +
       '<h2>Buzón de sugerencias y quejas</h2></div>' +
       '<div id="buzon-contenido"><p class="cargando">Comprobando si el buzón está disponible…</p></div>';
-    cont.querySelector('[data-accion="volver"]').addEventListener("click", volverALista);
+    cont.querySelector('[data-accion="volver"]').addEventListener("click", volverAtras);
     fetch("/api/v2/buzon/estado")
       .then(function (r) { return r.json(); })
       .then(function (estadoBuzon) {
@@ -2210,7 +2221,7 @@
     cont.innerHTML = '<div class="cabecera-contenido">' + botonVolver() +
       '<h2>' + esc(info.titulo) + '</h2></div>' +
       '<div class="vista-aviso"><p>' + esc(info.texto) + '</p></div>';
-    cont.querySelector('[data-accion="volver"]').addEventListener("click", volverALista);
+    cont.querySelector('[data-accion="volver"]').addEventListener("click", volverAtras);
   }
 
   /* ----- Favoritos (localStorage; MISMO formato que la v1) ----- */
@@ -3545,7 +3556,7 @@
       '<p class="resultado-formulario" id="planificador-resultado" role="status"></p></form>' +
       '<div id="opciones-ruta"></div>';
     cont.querySelector('[data-accion="volver"]').addEventListener("click", function () {
-      if (window.MapaTPARouter) MapaTPARouter.navegar("/");
+      volverAtras("/");
     });
     var campoOrigen = $("campo-origen"), campoDestino = $("campo-destino");
     var timerOrigen = null, timerDestino = null;
@@ -3793,7 +3804,7 @@
         '<div class="vacio"><i class="fa-solid fa-route"></i>' +
         '<p>Esta ruta ya no está disponible: vuelve a buscarla en el planificador.</p></div>';
       cont.querySelector('[data-accion="volver"]').addEventListener("click", function () {
-        if (window.MapaTPARouter) MapaTPARouter.navegar("/planificar");
+        volverAtras("/planificar");
       });
       return;
     }
@@ -3844,7 +3855,7 @@
     });
     cont.innerHTML = html;
     cont.querySelector('[data-accion="volver"]').addEventListener("click", function () {
-      if (window.MapaTPARouter) MapaTPARouter.navegar("/planificar");
+      volverAtras("/planificar");
     });
     cont.querySelectorAll("[data-linea-tramo]").forEach(function (el) {
       el.addEventListener("click", function () {
@@ -3884,6 +3895,9 @@
     // refrescan con su vista visible. El sondeo de avisos (60 s) es
     // global y sigue con la app abierta, como en la v1.
     var vista = resuelta.vista;
+    // Navegación interna: a partir de aquí «Volver» puede usar el
+    // historial del navegador para regresar a donde estaba el usuario.
+    if (resuelta.interno) estado.hayHistorialInterno = true;
     if (vista !== "avanza") detenerAvanza();
     if (vista !== "favoritos") limpiarTimerFavoritos();
     if (vista === "inicio") {

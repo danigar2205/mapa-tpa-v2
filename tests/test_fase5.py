@@ -206,19 +206,39 @@ class FavoritosFormatoTests(unittest.TestCase):
             'document.body.classList.toggle("sin-barras",', self.html)
         self.assertIn('estado.vista === "parada"', self.html)
 
-    def test_mapa_pequeno_en_parada_linea_y_detalle(self):
+    def test_mapa_pequeno_en_parada_y_detalle_y_linea_sin_mapa(self):
         """Regresión: el mapa no debe tapar las salidas ni el recorrido.
 
         En móvil el mapa ocupaba el 52 % de la pantalla y las salidas
         de la parada casi no se veían; al pulsar una salida, el
         recorrido entero no cabía y no se veía nada (visto el
-        2026-12-09). En Parada, Línea y Detalle el mapa es una tira
-        de 170 px y las barras de la concesión se ocultan.
+        2026-12-09). En Parada y Detalle el mapa es una tira de
+        170 px; en Línea el mapa se va del todo, a pantalla completa.
         """
         self.assertIn("main.mapa-pequeno #mapa { flex: 0 0 170px;", self.html)
         self.assertIn('classList.toggle("mapa-pequeno",', self.html)
-        self.assertIn('estado.vista === "linea"', self.html)
+        self.assertIn('estado.vista === "preparacion" || estado.vista === "linea");',
+                      self.html)
         self.assertIn('estado.vista === "detalle"', self.html)
+
+    def test_volver_vuelve_donde_estaba(self):
+        """Regresión: «Volver» vuelve a donde estaba el usuario.
+
+        Antes todos los botones Volver llamaban a `volverALista` y
+        saltaban siempre al mapa de la concesión, aunque se viniera de
+        una parada o de Inicio (visto el 2026-12-09). Ahora usan el
+        historial del navegador; solo si la vista se abrió por enlace
+        directo, sin navegación interna, van al mapa.
+        """
+        self.assertIn("function volverAtras(", self.html)
+        self.assertIn("window.history.back();", self.html)
+        self.assertIn("hayHistorialInterno", self.html)
+        self.assertEqual(
+            self.html.count('addEventListener("click", volverAtras)'), 7)
+        self.assertEqual(
+            self.html.count('addEventListener("click", volverALista)'), 0)
+        router = open("static/js/router.js", encoding="utf-8").read()
+        self.assertIn("resuelta.interno = true;", router)
 
     def test_inicio_sin_bloque_de_estadisticas(self):
         """Inicio sin las 4 tarjetas de estadísticas (pedido 2026-12-09)."""
