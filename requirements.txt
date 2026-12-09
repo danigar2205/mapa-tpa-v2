@@ -1,0 +1,7 @@
+Flask==3.0.0
+requests==2.32.3
+urllib3==2.5.0
+protobuf==5.29.3
+gtfs-realtime-bindings==0.0.7
+gunicorn==22.0.0
+redis==5.2.1

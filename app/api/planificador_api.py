@@ -1,0 +1,125 @@
+"""POST /api/v2/rutas/planificar (DESIGN.md §2.5 y §3.4).
+
+Validacion de la entrada + llamada al dominio (RAPTOR puro). El tiempo
+real solo se aplica a tramos T05 y solo para hoy: si el feed falla, la
+ruta queda programada (nunca se inventa un retraso).
+"""
+from __future__ import annotations
+
+from datetime import datetime
+
+from flask import Blueprint, jsonify, request
+
+from .. import config as config
+from .. import state as state
+from ..data import datasets as datasets
+from ..dominio import planificador as planificador
+from ..gtfsrt import llegadas as llegadas
+from .v2 import _error
+
+bp_planificador = Blueprint("api_v2_rutas", __name__, url_prefix="/api/v2")
+
+
+def _estimaciones_t05_si_hoy(fecha, opciones):
+    """Retrasos TripUpdates de T05 (solo hoy y si alguna opcion usa T05).
+
+    Best-effort con presupuesto de 1,5 s: si el feed tarda mas, la ruta
+    queda programada (nunca se inventa un retraso ni se supera el
+    criterio de respuesta < 2 s por esperar al feed).
+    """
+    hoy = datetime.now(config.ZONA_HORARIA).date()
+    if fecha != hoy:
+        return None
+    usa_t05 = any(
+        tramo.get("tipo") == "bus" and tramo.get("concesion") == "T05"
+        for opcion in opciones
+        for tramo in opcion.get("tramos", []))
+    if not usa_t05:
+        return None
+    try:
+        from concurrent.futures import ThreadPoolExecutor
+        executor = ThreadPoolExecutor(max_workers=1)
+        futuro = executor.submit(
+            llegadas.obtener_estimaciones_tripupdates, "T05")
+        try:
+            estimaciones = futuro.result(timeout=1.5)
+        finally:
+            # No bloquear la respuesta esperando al feed: el hilo termina
+            # solo en segundo plano.
+            executor.shutdown(wait=False, cancel_futures=True)
+    except Exception:
+        return None
+    retrasos = {}
+    for trip_id, info in (estimaciones or {}).items():
+        retraso = (info or {}).get("retraso_segundos")
+        if retraso is not None:
+            try:
+                retrasos[str(trip_id)] = int(retraso)
+            except (TypeError, ValueError):
+                continue
+    return retrasos or None
+
+
+@bp_planificador.route("/rutas/planificar", methods=["POST"])
+def planificar_ruta():
+    """Planifica origen -> destino con RAPTOR (max. 2 transbordos).
+
+    Entrada: {"origen": {"stop_id"|"lat","lon"|"favorito"}, "destino": {...},
+    "fecha": "YYYY-MM-DD", "hora": "HH:MM", "criterios": {"max_transbordos",
+    "max_a_pie_m", "evitar_a_demanda"}}. Sin ruta: 200 con opciones [] y
+    motivo (nunca se inventan horarios).
+    """
+    datos = request.get_json(silent=True)
+    if not isinstance(datos, dict):
+        return _error("Cuerpo JSON no válido", 400)
+    origen = datos.get("origen")
+    destino = datos.get("destino")
+    if not isinstance(origen, dict) or not isinstance(destino, dict):
+        return _error("Faltan origen y destino", 400)
+    fecha_texto = datos.get("fecha")
+    hora_texto = datos.get("hora")
+    ahora = datetime.now(config.ZONA_HORARIA)
+    try:
+        fecha = (
+            datetime.strptime(str(fecha_texto), "%Y-%m-%d").date()
+            if fecha_texto else ahora.date()
+        )
+    except (TypeError, ValueError):
+        return _error("fecha no válida (YYYY-MM-DD)", 400)
+    if hora_texto:
+        if planificador._hhmm_a_segundos(hora_texto) is None:
+            return _error("hora no válida (HH:MM)", 400)
+        hora = str(hora_texto)
+    else:
+        hora = ahora.strftime("%H:%M")
+    criterios = datos.get("criterios")
+    if criterios is not None and not isinstance(criterios, dict):
+        return _error("criterios no válidos", 400)
+    try:
+        resultado = planificador.planificar(
+            origen, destino, fecha, hora, criterios)
+    except planificador.ParadaNoEncontrada as exc:
+        return _error(str(exc), 404)
+    except planificador.EntradaNoValida as exc:
+        return _error(str(exc), 400)
+    # Tiempo real T05 (solo hoy): se re-evalua la conexion con la hora
+    # ajustada; si un transbordo se pierde, se busca la siguiente opcion.
+    estimaciones = _estimaciones_t05_si_hoy(fecha, resultado["opciones"])
+    if estimaciones and resultado["opciones"]:
+        ajustadas = []
+        for opcion in resultado["opciones"]:
+            ajustada = planificador.aplicar_tiempo_real_a_opcion(
+                opcion, estimaciones)
+            if ajustada is not None:
+                ajustadas.append(ajustada)
+        if ajustadas:
+            resultado = {**resultado, "opciones": ajustadas}
+        else:
+            resultado = {**resultado, "opciones": [],
+                         "motivo": ("Con el retraso actual del tiempo real "
+                                    "(solo T05) no se puede completar el "
+                                    "trayecto después de esa hora."),
+                         "sugerencia": "Prueba con una hora más temprana."}
+    respuesta = jsonify(resultado)
+    respuesta.headers["Cache-Control"] = "no-store"
+    return respuesta

@@ -1,0 +1,70 @@
+{
+  "descripcion": "Correcciones de coordenadas y grupos de paradas fusionadas aplicadas en runtime (no en los datasets). Antes vivian hardcodeadas en gtfs_datasets.py; ahora son datos versionados (DESIGN.md §4.3).",
+  "coordenadas_corregidas": {
+    "T05": {
+      "lugarico de cerdan": [
+        41.649452,
+        -0.790304
+      ],
+      "condado (el)": [
+        41.59113888888889,
+        -0.66819444444444
+      ]
+    },
+    "T11": {
+      "c/ violante de hungria (escuela de idiomas)": [
+        41.642076,
+        -0.905206
+      ],
+      "cutanda. marquesina c/ mayor no 2": [
+        40.93494,
+        -1.184232
+      ]
+    }
+  },
+  "grupos_paradas_fusionadas": [
+    {
+      "clave": "huesca-estacion-autobuses",
+      "nombre": "Huesca. Estación de Autobuses",
+      "ids": [
+        "ca2b2e6d-0e68-42bc-b3c8-0e85213c2dab",
+        "daaf50c8-4c5c-4667-955d-9f0fe0e26ade",
+        "2954b4ec-9b28-4e0b-8150-a8323af99a20"
+      ],
+      "lat": 42.1337222,
+      "lon": -0.4096834
+    },
+    {
+      "clave": "zaragoza-delicias",
+      "nombre": "Zaragoza. Estación Intermodal",
+      "ids": [
+        "870bbe81-0cd1-43e2-bb25-574ae29fde6c",
+        "8ddaeb32-d3d4-4d85-85b9-b553093d0507",
+        "a27f8e1d-8040-499c-bbdf-3d2d4d1ebdcf",
+        "c419a8d4-6637-4deb-8f90-001d2a66f734",
+        "61b93163-92e4-4a72-a9cb-3f724fa69085",
+        "321af1c6-cd43-4f03-96d0-675c75666304",
+        "556d02af-04bf-4d14-8ed9-031f2f45cf38",
+        "69aea6a2-54e7-4e0d-85ee-504200a6de44",
+        "299433fa-77ca-4396-b354-190c54442375",
+        "33c439d3-2da6-4575-b5b1-4a9df9e36d8c",
+        "0b291231-f435-4bf6-8cf5-1ba10cab0e78",
+        "a8eb32fe-9a1f-4e51-8662-e96f944853bd",
+        "d319c8cc-f5d5-4247-9642-7e9b01ddc6f5",
+        "77159a86-d1bd-4527-9c6b-272795da770b"
+      ],
+      "lat": 41.659593,
+      "lon": -0.910664
+    },
+    {
+      "clave": "ejea-estacion-autobuses",
+      "nombre": "Ejea de los Caballeros. Estación de Autobuses",
+      "ids": [
+        "5ea732ef-fe57-4895-b1cf-effed95385e6",
+        "515d948f-67a6-4fcd-898a-82a6eb23da85"
+      ],
+      "lat": 42.125191,
+      "lon": -1.143281
+    }
+  ]
+}

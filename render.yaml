@@ -1,0 +1,75 @@
+# Blueprint de Render para Mapa TPA v2 (servicio de PRUEBA APARTE).
+#
+# IMPORTANTE: este blueprint NO va al repo danigar2205/mapa-tpa (la v1 en
+# vivo) ni a su rama main. La v2 no está en ningún repositorio todavía: el
+# blueprint se aplica al repositorio que contenga el código de la v2
+# (pendiente de crear, p. ej. danigar2205/mapa-tpa-v2) cuando se despliegue
+# el servicio de prueba. Los nombres de servicio son distintos a los de la
+# v1 (mapa-tpa / mapa-tpa-telegram) para no chocar con el servicio en vivo.
+# La v2 es el paquete modular `app/` (DESIGN.md §4.1): el servicio web
+# arranca con `gunicorn app.wsgi:app`. El worker de Telegram sigue siendo
+# `bot_worker.py` (sin cambios de logica). Para probar solo la web, el
+# worker es opcional y puede crearse después.
+#
+# Las variables se declaran SOLO por nombre (sync: false): sus valores se
+# gestionan en el Dashboard de Render. Aquí no hay ningún secreto ni valor.
+# No se fija plan ni región: no constan en la documentación del repo.
+# El disco persistente del worker (/var/data, BOT_STATE_DB) tampoco se define
+# aquí porque su tamaño no está documentado; se añade a mano en el Dashboard
+# según TELEGRAM_BOT.md y luego se fija BOT_STATE_DB a
+# /var/data/mapa-tpa-telegram.sqlite3. Sin disco, el worker guarda el estado
+# en data/telegram_bot.sqlite3 y un redeploy puede repetir avisos.
+services:
+  - type: web
+    name: mapa-tpa-v2
+    env: python
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn app.wsgi:app
+    envVars:
+      # Sesiones Flask (obligatorio en producción).
+      - key: FLASK_SECRET_KEY
+        sync: false
+      # Acceso Avanza (credenciales del panel de autobuses).
+      - key: AVANZA_LOGIN_USER
+        sync: false
+      - key: AVANZA_LOGIN_PASSWORD
+        sync: false
+      # Buzón de sugerencias y quejas (ver docs/CONFIGURACION_BUZON.md).
+      # Resend (recomendado en el plan gratuito) o Gmail SMTP (plan de pago).
+      - key: BUZON_RESEND_API_KEY
+        sync: false
+      - key: BUZON_RESEND_FROM
+        sync: false
+      - key: BUZON_EMAIL_DESTINO
+        sync: false
+      - key: BUZON_SMTP_HOST
+        sync: false
+      - key: BUZON_SMTP_PORT
+        sync: false
+      - key: BUZON_SMTP_USER
+        sync: false
+      - key: BUZON_SMTP_PASSWORD
+        sync: false
+      - key: BUZON_EMAIL_REMITENTE
+        sync: false
+      - key: BUZON_SMTP_SSL
+        sync: false
+
+  - type: worker
+    name: mapa-tpa-telegram-v2
+    env: python
+    buildCommand: pip install -r requirements.txt
+    startCommand: python bot_worker.py
+    envVars:
+      # Token de BotFather (obligatorio). Sin él el worker no arranca.
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      # Intervalo entre lecturas GTFS-RT en segundos (por defecto 15, mínimo 5).
+      - key: BOT_POLL_INTERVAL
+        sync: false
+      # Ruta del SQLite anti-duplicados (recomendado en Render con disco
+      # persistente: /var/data/mapa-tpa-telegram.sqlite3).
+      - key: BOT_STATE_DB
+        sync: false
+      - key: LOG_LEVEL
+        sync: false

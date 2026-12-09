@@ -1,0 +1,41 @@
+# Mapa TPA — ficheros que no se versionan
+
+# Entorno y secretos
+.env
+.env.*
+
+# Bases de datos SQLite locales (el estado del bot de Telegram vive aquí
+# en local; en Render va en el disco persistente /var/data)
+*.sqlite3
+data/telegram_bot.sqlite3
+
+# Zips GTFS descargados para importar (scripts/importar_gtfs_lote.py).
+# Los ficheros data/*.b64 sí se versionan y no los afecta esta regla.
+*.zip
+gtfs_actualizacion_aragon.zip
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+.pytest_cache/
+.coverage
+htmlcov/
+*.egg-info/
+dist/
+build/
+*.log
+
+# Entornos virtuales
+.venv/
+venv/
+env/
+ENV/
+
+# Editores y sistema
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

@@ -1,0 +1,256 @@
+"""Mapa TPA v2 — factoría de la app Flask y compatibilidad con la v1.
+
+La app se crea con :func:`create_app` (patrón factoría): carga los datasets,
+registra los blueprints (API v2, buzón, Avanza y shim de compatibilidad con
+las rutas v1 que usa la interfaz del mapa en vivo) y sirve la shell SPA
+(``templates/index.html``) tanto en ``/`` como en las rutas profundas de
+cliente (catch-all), para que recargar o abrir un enlace compartido
+(``/linea/...``, ``/parada/...``, ``/mapa/...``) llegue a la vista.
+
+Compatibilidad: este paquete reexporta los nombres públicos del antiguo
+``app.py`` monolítico (funciones, constantes y estado) para que los tests
+heredados de la v1 y ``bot_worker.py`` (``import app as mapa``) sigan
+funcionando sin cambios.
+"""
+from __future__ import annotations
+
+import os
+# Desactivar extension C de Protobuf para compatibilidad con
+# Python 3.11+ (como hacia app.py en la v1, antes de importar
+# nada que use gtfs_realtime_pb2).
+os.environ["PROTOCOL_BUFFERS_PYTHON_IMPLEMENTATION"] = "python"
+import requests
+import smtplib
+import time
+from datetime import timedelta
+from pathlib import Path
+
+from flask import Flask, jsonify, render_template
+from werkzeug.middleware.proxy_fix import ProxyFix
+
+from . import config as _config  # noqa: F401  (configuracion por entorno)
+from . import state as _state  # noqa: F401  (datasets y estado runtime)
+
+# ---------------------------------------------------------------- reexports v1
+# (mismos nombres y mismos objetos que el antiguo app.py)
+from .state import (  # noqa: F401  (compatibilidad con tests y bot_worker)
+    AVANZA_GPS_NEXT_REQUEST_AT,
+    AVANZA_REDIS_ACTIVE_LOCK_TOKEN,
+    AVANZA_REDIS_CLIENT,
+    AVANZA_URBANOS_CACHE,
+    AVANZA_URBANOS_STATE,
+    BUZON_CUOTAS,
+    BUZON_ULTIMO_ENVIO,
+    CACHE_RESPUESTAS_GTFSRT,
+    GTFS_DATASETS,
+    GTFS_T05_LOOKUP,
+    GTFS_T05_MAP,
+    GTFS_T05_SCHEDULE,
+    T05_ROUTE_NAMES,
+    obtener_dataset_gtfs,
+)
+from .config import (  # noqa: F401
+    AVANZA_CATALOGO_VERSION,
+    FUENTES_GTFSRT_POR_CONCESION,
+    TRIPUPDATES_ENDPOINTS,
+    VEHICLES_ENDPOINTS,
+    BUZON_VENTANA_SEGUNDOS,
+    AVANZA_LOGIN_CREDENCIALES_INICIALES,
+    AVANZA_LOGIN_PASSWORD,
+    AVANZA_LOGIN_USER,
+    AVANZA_REDIS_CACHE_DATA_KEY,
+    AVANZA_REDIS_CATALOG_DATA_KEY,
+    AVANZA_REDIS_LOCK_KEY,
+    AVANZA_REDIS_STATE_DATA_KEY,
+    AVANZA_REDIS_STATE_KEY,
+    AVANZA_SCAN_VERSION,
+    ZONA_HORARIA,
+)
+from .data.datasets import (  # noqa: F401
+    CATALOGO_CONCESIONES,
+    CONCESIONES_CON_TIEMPO_REAL,
+    CONCESIONES_REVISADAS,
+)
+from .gtfsrt.cliente import (  # noqa: F401
+    convertir_velocidad_kmh,
+    formatear_retraso_gtfs,
+    leer_campo_protobuf_opcional,
+    obtener_respuesta_cacheada,
+    procesar_ocupacion,
+    resolver_destino_y_parada,
+    resolver_evento_horario_gtfs,
+    validar_coordenadas,
+)
+from .gtfsrt.llegadas import (  # noqa: F401
+    obtener_estimaciones_tripupdates,
+    obtener_llegadas_en_tiempo_real,
+)
+from .dominio.demanda import (  # noqa: F401
+    _acortar_lista_paradas,
+    _detalle_parada,
+    nombre_corto_localidad,
+    parada_a_la_demanda,
+    tramos_a_demanda_recorrido,
+)
+from .dominio.recorrido import (  # noqa: F401
+    sentidos_recorrido_linea,
+)
+from .data.indice import (  # noqa: F401
+    construir_indice_viajes_gtfs,
+)
+from .dominio.horarios import (  # noqa: F401
+    es_ultima_parada_viaje_gtfs,
+    normalizar_nombre_parada_gtfs,
+    obtener_destino_final_viaje_gtfs,
+    obtener_ultima_parada_id_viaje_gtfs,
+    resolver_destino_horario_gtfs,
+    resolver_sentido_llegada_gtfs,
+    segundos_horario_gtfs,
+    servicio_activo_gtfs,
+)
+from .api.buzon import (  # noqa: F401
+    comprobar_cuota_buzon,
+    contenido_inadecuado_buzon,
+    normalizar_texto_buzon,
+    obtener_configuracion_buzon,
+)
+from .avanza.estado import (  # noqa: F401
+    _actualizar_estado_avanza,
+    _buses_parciales_del_mismo_escaneo,
+    _cache_avanza_es_compatible,
+    _cache_avanza_sin_catalogo,
+    _catalogo_avanza_es_compatible,
+    _guardar_avanza_estado_compartido,
+    _leer_avanza_estado_compartido,
+    _preservar_solicitud_nuevo_barrido,
+)
+from .avanza.barrido import (  # noqa: F401
+    AvanzaBarridoInterrumpido,
+    _avanza_reinicio_pendiente,
+    extraer_llegadas_tablatiempos_avanza,
+)
+from .avanza.gps import (  # noqa: F401
+    _avanza_resultado_permite_reintento,
+    _fusionar_buses_avanza,
+    _registrar_resultado_parada_avanza,
+    buses_de_respuesta_gps_avanza,
+)
+from .avanza.orquestador import (  # noqa: F401
+    _solicitar_nuevo_barrido_avanza_si_ocupado,
+    _trabajador_barrido_avanza,
+)
+
+# Rutas de cliente (SPA): primer segmento de las vistas con URL propia
+# (DESIGN.md §2.9 + navegacion instantanea con History API). El router SPA
+# de la interfaz las resuelve sin recargar; el servidor sirve la shell.
+RUTAS_CLIENTE = frozenset({
+    "mapa", "parada", "linea", "bus", "planificar", "favoritos", "buzon",
+    "avanza", "inicio",
+})
+
+
+def _cookie_sesion_segura_por_defecto():
+    if os.environ.get("FLASK_ENV", "").strip().lower() in {"development", "dev"}:
+        return False
+    if os.environ.get("FLASK_DEBUG", "").strip().lower() in {
+            "1", "true", "yes", "si"}:
+        return False
+    return True
+
+
+def create_app():
+    """Crea y configura la app Flask (datasets ya cargados en app.state)."""
+    raiz = Path(__file__).resolve().parent.parent
+    app = Flask(
+        __name__,
+        template_folder=str(raiz / "templates"),
+        static_folder=str(raiz / "static"),
+    )
+    # Acceso Avanza y secret_key: sin cambios respecto a la v1.
+    app.secret_key = os.environ.get(
+        "FLASK_SECRET_KEY",
+        "mapa-tpa-avanza-session-key-configura-un-secreto-propio",
+    )
+    app.config.update({
+        "SESSION_COOKIE_HTTPONLY": True,
+        "SESSION_COOKIE_SAMESITE": "Lax",
+        "SESSION_COOKIE_SECURE": (
+            os.environ.get(
+                "SESSION_COOKIE_SECURE",
+                "1" if _cookie_sesion_segura_por_defecto() else "0")
+            .strip().lower() in {"1", "true", "yes", "si"}
+        ),
+    })
+    app.permanent_session_lifetime = timedelta(hours=12)
+    # Render (y cualquier proxy) termina TLS y reenvia X-Forwarded-*.
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1)
+
+    @app.after_request
+    def _anadir_cabeceras_seguridad(respuesta):
+        """Cabeceras de seguridad para todas las respuestas (como la v1).
+
+        La CSP es aplicada y no rompe la interfaz actual: el JS/CSS inline
+        y Leaflet desde unpkg exigen 'unsafe-inline' y unpkg en script/style.
+        """
+        csp = (
+            "default-src 'self'; "
+            "script-src 'self' 'unsafe-inline' https://unpkg.com; "
+            "style-src 'self' 'unsafe-inline' https://unpkg.com https://cdnjs.cloudflare.com https://fonts.googleapis.com; "
+            "font-src 'self' https://fonts.gstatic.com https://cdnjs.cloudflare.com; "
+            "img-src 'self' data: https:; "
+            "connect-src 'self'; "
+            "object-src 'none'; base-uri 'self'; form-action 'self'; "
+            "frame-ancestors 'none'; upgrade-insecure-requests"
+        )
+        respuesta.headers.setdefault("Content-Security-Policy", csp)
+        respuesta.headers.setdefault(
+            "Strict-Transport-Security", "max-age=63072000; includeSubDomains")
+        respuesta.headers.setdefault("X-Frame-Options", "DENY")
+        respuesta.headers.setdefault("X-Content-Type-Options", "nosniff")
+        respuesta.headers.setdefault(
+            "Referrer-Policy", "strict-origin-when-cross-origin")
+        return respuesta
+
+    # Blueprints: API v2, buzon, Avanza (sin versionar) y shim v1.
+    from .api.v2 import bp as bp_v2
+    from .api.paradas import bp_paradas
+    from .api.planificador_api import bp_planificador
+    from .api.buzon import bp_buzon
+    from .avanza.app_avanza import bp_avanza
+    from .api.compat_v1 import crear_blueprint_compat
+
+    app.register_blueprint(bp_v2)
+    app.register_blueprint(bp_paradas)
+    app.register_blueprint(bp_planificador)
+    app.register_blueprint(bp_buzon)
+    app.register_blueprint(bp_avanza)
+    app.register_blueprint(crear_blueprint_compat("/api"))
+    app.register_blueprint(crear_blueprint_compat("/api/v1"))
+
+    @app.route("/")
+    def index():
+        return render_template("index.html")
+
+    @app.route("/<path:ruta>")
+    def shell_cliente(ruta):
+        """Catch-all SPA: sirve la shell para las rutas de cliente.
+
+        Asi recargar u abrir un enlace profundo (/linea/T13/T13-01,
+        /parada/T05/<id>, /mapa/T05, ...) llega a la vista sin 404; el
+        router SPA de la interfaz resuelve la vista sin recargar la pagina.
+        Las rutas /api/* y /static/* que no existen siguen siendo 404.
+        """
+        primer = ruta.split("/", 1)[0]
+        if primer in {"api", "static"}:
+            return jsonify({"error": "No encontrado",
+                            "codigo": "NO_ENCONTRADO"}), 404
+        if primer in RUTAS_CLIENTE:
+            return render_template("index.html")
+        return jsonify({"error": "No encontrado",
+                        "codigo": "NO_ENCONTRADO"}), 404
+
+    return app
+
+
+# Instancia para `gunicorn app.wsgi:app`, tests y `import app as mapa`.
+app = create_app()

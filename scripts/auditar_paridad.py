@@ -1,0 +1,648 @@
+#!/usr/bin/env python3
+"""Auditoria de paridad v1 <-> v2 (fase 6, Mapa TPA).
+
+Compara, expediente por expediente, lo que sirve la app actual (v1,
+~/workspace/mapa-tpa, solo lectura) con lo que sirve la app nueva (v2),
+para las concesiones reconstruidas desde PDF (T01, T12, T13, T14) y la
+T05 de tiempo real:
+
+1. Ficheros de datos brutos (los 45 datasets + correcciones_gtfs.json).
+2. Expediciones canonicas: ruta, sentido, servicio (dias), paradas en
+   orden con horas de llegada/salida; servicios y excepciones.
+3. Recorridos HTTP servidos (orden de paradas, demanda por sentido,
+   telefonos y notas) y catalogo de concesiones (menu).
+4. Casos que ya dieron problemas: T13-01 22:00/20:30 (LMXJV), T14-04,
+   T01-12 solo-domingo, T13-08 tramo por sentido.
+5. Demanda, renombres (Via Hispanidad), rutas eliminadas, menu y RT.
+
+La fusion de la parada T01 de Delicias en el grupo fusionado es una
+mejora deliberada de la v2 sobre la v1 (misma parada fisica, mismas
+horas): se verifica que sea el UNICO cambio en las paradas del mapa y
+se informa aparte, sin contarla como discrepancia.
+
+Uso::
+
+    python scripts/auditar_paridad.py [--informe AUDIT.md]
+
+Escribe el informe en ``--informe`` (por defecto ``AUDIT.md`` en la
+raiz de la v2) y sale con codigo 0 solo si hay 0 discrepancias y todos
+los casos nombrados pasan. Solo lectura sobre la v1.
+"""
+
+from __future__ import annotations
+
+import argparse
+import base64
+import gzip
+import json
+import subprocess
+import sys
+from datetime import date
+from pathlib import Path
+
+V2_ROOT = Path(__file__).resolve().parent.parent
+V1_ROOT = Path("/home/hatch/workspace/mapa-tpa")
+VENV_PYTHON = Path("/home/hatch/workspace/mapa-tpa-venv/bin/python")
+TMP_DIR = Path("/tmp/auditoria-fase6")
+CONCESIONES = ("T01", "T05", "T12", "T13", "T14")
+ELIMINADAS = {"T13": ("T13-25", "T13-59"),
+              "T12": ("T12-04", "T12-21", "T12-22", "T12-52", "T12-54", "T12-55")}
+DELICIAS_T01 = "77159a86-d1bd-4527-9c6b-272795da770b"
+DELICIAS_T13 = "0b291231-f435-4bf6-8cf5-1ba10cab0e78"
+HISPANIDAD = "e57975a6-1f9f-429c-a6b0-e998dc9608da"
+NOMBRE_HISPANIDAD = "Zaragoza. Vía Hispanidad (NII - CEIP Hispanidad)"
+COORDS_HISPANIDAD = (41.646449, -0.922940)
+
+
+# ------------------------------------------------------------------ volcados
+
+def _volcar() -> tuple[dict, dict]:
+    TMP_DIR.mkdir(parents=True, exist_ok=True)
+    rutas = {}
+    for app in ("v1", "v2"):
+        salida = TMP_DIR / f"canonico-{app}.json"
+        proc = subprocess.run(
+            [str(VENV_PYTHON), str(V2_ROOT / "scripts" / "volcar_canonico.py"),
+             "--app", app, "--salida", str(salida)],
+            capture_output=True, text=True, timeout=600, cwd=str(V2_ROOT))
+        if proc.returncode != 0:
+            print(proc.stdout)
+            print(proc.stderr, file=sys.stderr)
+            raise SystemExit(f"El volcado de la {app} fallo (codigo "
+                             f"{proc.returncode}).")
+        print(proc.stdout.strip())
+        rutas[app] = json.loads(salida.read_text(encoding="utf-8"))
+    return rutas["v1"], rutas["v2"]
+
+
+def _decodificar_datos(data_dir: Path) -> dict:
+    """Datasets decodificados (map/lookup/timetable) + correcciones."""
+    datos: dict[str, object] = {}
+    for ruta in sorted(data_dir.glob("gtfs_*.json.gz.b64")):
+        datos[ruta.name] = json.loads(
+            gzip.decompress(base64.b64decode(ruta.read_text())))
+    datos["correcciones_gtfs.json"] = json.loads(
+        (data_dir / "correcciones_gtfs.json").read_text(encoding="utf-8"))
+    return datos
+
+
+# ------------------------------------------------------------- dias activos
+
+def _fechas_servicio(datos_concesion: dict, service_id: str) -> set[str]:
+    """Fechas en las que un servicio circula (misma regla que
+    ``servicio_activo_gtfs`` en la v1: las excepciones mandan sobre el
+    calendario; si no, fecha dentro de [start, end] con su dia a 1)."""
+    from datetime import timedelta
+
+    servicios = datos_concesion["servicios"]
+    servicio = servicios.get(service_id) or {}
+    dias = ("monday", "tuesday", "wednesday", "thursday", "friday",
+            "saturday", "sunday")
+    fechas: set[str] = set()
+    inicio = str(servicio.get("start_date") or "")
+    fin = str(servicio.get("end_date") or "")
+    if len(inicio) == 8 and len(fin) == 8:
+        actual = date(int(inicio[:4]), int(inicio[4:6]), int(inicio[6:8]))
+        ultimo = date(int(fin[:4]), int(fin[4:6]), int(fin[6:8]))
+        while actual <= ultimo:
+            if str(servicio.get(dias[actual.weekday()], "0")) == "1":
+                fechas.add(actual.strftime("%Y%m%d"))
+            actual += timedelta(days=1)
+    for sid, fecha, tipo in datos_concesion["excepciones"]:
+        if sid == service_id and tipo == "1":
+            fechas.add(fecha)
+        elif sid == service_id and tipo == "2":
+            fechas.discard(fecha)
+    return fechas
+
+
+def _dias_semana(fechas: set[str]) -> set[int]:
+    return {date(int(f[:4]), int(f[4:6]), int(f[6:8])).weekday()
+            for f in fechas}
+
+
+# ------------------------------------------------------------------- informe
+
+class Auditoria:
+    def __init__(self) -> None:
+        self.discrepancias: list[str] = []
+        self.casos: list[tuple[str, bool, str]] = []
+        self.totales: dict[str, dict] = {}
+        self.delicias: list[str] = []
+
+    def fallo(self, texto: str) -> None:
+        self.discrepancias.append(texto)
+
+    def caso(self, nombre: str, ok: bool, detalle: str) -> None:
+        self.casos.append((nombre, ok, detalle))
+        if not ok:
+            self.fallo(f"Caso {nombre}: {detalle}")
+
+
+def _comparar_expediciones(aud: Auditoria, v1: dict, v2: dict) -> None:
+    for codigo in CONCESIONES:
+        c1, c2 = v1["concesiones"][codigo], v2["concesiones"][codigo]
+        viajes1, viajes2 = c1["viajes"], c2["viajes"]
+        filas1 = sum(len(v["paradas"]) for v in viajes1.values())
+        filas2 = sum(len(v["paradas"]) for v in viajes2.values())
+        aud.totales[codigo] = {
+            "rutas": len(c1["rutas"]),
+            "expediciones": len(viajes1),
+            "filas_horario": filas1,
+            "servicios": len(c1["servicios"]),
+            "excepciones": len(c1["excepciones"]),
+        }
+        if c1["rutas"] != c2["rutas"]:
+            for nombre in sorted(set(c1["rutas"]) | set(c2["rutas"])):
+                if c1["rutas"].get(nombre) != c2["rutas"].get(nombre):
+                    aud.fallo(f"{codigo} ruta {nombre}: metadatos distintos "
+                              f"v1={c1['rutas'].get(nombre)} "
+                              f"v2={c2['rutas'].get(nombre)}")
+        if c1["rutas_horario"] != c2["rutas_horario"]:
+            aud.fallo(f"{codigo}: rutas del horario distintas "
+                      f"(v1 {len(c1['rutas_horario'])}, "
+                      f"v2 {len(c2['rutas_horario'])})")
+        if c1["servicios"] != c2["servicios"]:
+            aud.fallo(f"{codigo}: servicios (dias) distintos: "
+                      f"{len(c1['servicios'])} vs {len(c2['servicios'])}")
+        if c1["excepciones"] != c2["excepciones"]:
+            aud.fallo(f"{codigo}: excepciones de calendario distintas")
+        if c1["viajes_lookup"] != c2["viajes_lookup"]:
+            aud.fallo(f"{codigo}: indice de viajes (lookup) distinto")
+        if c1["paradas_lookup"] != c2["paradas_lookup"]:
+            diffs = [sid for sid in
+                     set(c1["paradas_lookup"]) | set(c2["paradas_lookup"])
+                     if c1["paradas_lookup"].get(sid)
+                     != c2["paradas_lookup"].get(sid)]
+            aud.fallo(f"{codigo}: nombres de paradas distintos en "
+                      f"{len(diffs)} paradas (p. ej. {diffs[:3]})")
+        faltan = sorted(set(viajes1) - set(viajes2))
+        sobran = sorted(set(viajes2) - set(viajes1))
+        distintas = sorted(tid for tid in set(viajes1) & set(viajes2)
+                           if viajes1[tid] != viajes2[tid])
+        for tid in faltan[:5]:
+            aud.fallo(f"{codigo}: expedicion que falta en v2: {tid} "
+                      f"({viajes1[tid]['route_id']}, "
+                      f"salida {viajes1[tid]['paradas'][0][2] if viajes1[tid]['paradas'] else '?'})")
+        if len(faltan) > 5:
+            aud.fallo(f"{codigo}: ... y {len(faltan) - 5} expediciones mas "
+                      f"que faltan en v2")
+        for tid in sobran[:5]:
+            aud.fallo(f"{codigo}: expedicion que sobra en v2: {tid}")
+        if len(sobran) > 5:
+            aud.fallo(f"{codigo}: ... y {len(sobran) - 5} expediciones mas "
+                      f"que sobran en v2")
+        for tid in distintas[:5]:
+            aud.fallo(f"{codigo}: expedicion distinta: {tid} "
+                      f"v1={viajes1[tid]} v2={viajes2[tid]}")
+        if len(distintas) > 5:
+            aud.fallo(f"{codigo}: ... y {len(distintas) - 5} expediciones "
+                      f"mas distintas")
+        if filas1 != filas2:
+            aud.fallo(f"{codigo}: filas de horario distintas "
+                      f"({filas1} vs {filas2})")
+
+
+def _comparar_paradas_mapa(aud: Auditoria, v1: dict, v2: dict) -> None:
+    """Paradas servidas en el mapa; la fusion de Delicias T01 es deliberada."""
+    for codigo in CONCESIONES:
+        m1 = v1["concesiones"][codigo]["paradas_mapa"]
+        m2 = v2["concesiones"][codigo]["paradas_mapa"]
+        if m1 == m2:
+            continue
+        if codigo != "T01":
+            diffs = [sid for sid in set(m1) | set(m2)
+                     if m1.get(sid) != m2.get(sid)]
+            aud.fallo(f"{codigo}: paradas del mapa distintas en "
+                      f"{len(diffs)} paradas (p. ej. {diffs[:3]})")
+            continue
+        # T01: comprobar que el unico cambio es la fusion de Delicias.
+        # La fusion es por dataset: en el dataset T01 solo esta presente
+        # este miembro del grupo, asi que la entrada conserva su id
+        # (77159a86...) pero pasa a servirse con las coordenadas canonicas
+        # del grupo y con stop_ids (igual que los miembros de T05/T06/T12
+        # en sus datasets). El planificador une ambas paradas con un
+        # tramo a pie de 0 m, que se descarta en el resumen.
+        solo_v1 = {sid for sid in set(m1) - set(m2)}
+        solo_v2 = {sid for sid in set(m2) - set(m1)}
+        cambiadas = {sid for sid in set(m1) & set(m2)
+                     if m1[sid] != m2[sid]}
+        entrada_v1 = m1.get(DELICIAS_T01) or {}
+        entrada_v2 = m2.get(DELICIAS_T01) or {}
+        fusion_ok = (
+            not solo_v1 and not solo_v2
+            and cambiadas == {DELICIAS_T01}
+            and entrada_v2.get("lat") == 41.659593
+            and entrada_v2.get("lon") == -0.910664
+            and entrada_v2.get("name") == entrada_v1.get("name")
+            and entrada_v2.get("lineas") == entrada_v1.get("lineas")
+            and entrada_v2.get("stop_ids") == [DELICIAS_T01])
+        if fusion_ok:
+            lineas_t01 = entrada_v2["lineas"]
+            aud.delicias.append(
+                "La parada T01 de Delicias (77159a86…) ya no se sirve "
+                "como parada suelta con sus coordenadas GTFS: forma "
+                "parte del grupo fusionado «Zaragoza. Estación "
+                "Intermodal» y se sirve con sus coordenadas canónicas "
+                "(41.659593, -0.910664), las mismas que la Delicias de "
+                "la T13. Mismo nombre, mismas líneas ("
+                + ", ".join(lineas_t01) + "), mismas horas y mismos "
+                "días: solo cambia la agrupación en el mapa y en el "
+                "planificador, que une ambas paradas con un tramo a "
+                "pie de 0 m (descartado en el resumen).")
+            continue
+        aud.fallo(f"T01: paradas del mapa distintas fuera de la fusion "
+                  f"esperada de Delicias (solo_v1={sorted(solo_v1)}, "
+                  f"solo_v2={sorted(solo_v2)}, "
+                  f"cambiadas={sorted(cambiadas)})")
+
+
+def _comparar_http_y_menu(aud: Auditoria, v1: dict, v2: dict) -> None:
+    if v1["recorridos_http"] != v2["recorridos_http"]:
+        for codigo in CONCESIONES:
+            for linea in sorted(set(v1["recorridos_http"][codigo])
+                                | set(v2["recorridos_http"][codigo])):
+                r1 = v1["recorridos_http"][codigo].get(linea)
+                r2 = v2["recorridos_http"][codigo].get(linea)
+                if r1 != r2:
+                    aud.fallo(f"Recorrido HTTP {codigo} {linea} distinto "
+                              f"v1={r1} v2={r2}")
+    if v1["catalogo"] != v2["catalogo"]:
+        for codigo in sorted(set(v1["catalogo"]) | set(v2["catalogo"])):
+            if v1["catalogo"].get(codigo) != v2["catalogo"].get(codigo):
+                aud.fallo(f"Catalogo (menu) {codigo} distinto "
+                          f"v1={v1['catalogo'].get(codigo)} "
+                          f"v2={v2['catalogo'].get(codigo)}")
+    revisadas = {"T01", "T05", "T12", "T13", "T14"}
+    if set(v1["revisadas"]) != revisadas or set(v2["revisadas"]) != revisadas:
+        aud.fallo(f"Concesiones revisadas: v1={v1['revisadas']} "
+                  f"v2={v2['revisadas']} (esperado {sorted(revisadas)})")
+    if v1["tiempo_real"] != ["T05"] or v2["tiempo_real"] != ["T05"]:
+        aud.fallo(f"Tiempo real: v1={v1['tiempo_real']} "
+                  f"v2={v2['tiempo_real']} (esperado ['T05'])")
+    if v1["fuentes_rt"] != ["T05"] or v2["fuentes_rt"] != ["T05"]:
+        aud.fallo(f"Fuentes RT: v1={v1['fuentes_rt']} "
+                  f"v2={v2['fuentes_rt']} (esperado ['T05'])")
+    if v2.get("estado_tiempo_real") != ["T05"]:
+        aud.fallo(f"/api/v2/estado tiempo_real_concesiones: "
+                  f"{v2.get('estado_tiempo_real')}")
+    if v1["correcciones"] != v2["correcciones"]:
+        aud.fallo("Resumen de correcciones_gtfs.json distinto entre v1 y v2")
+    for codigo, lineas in ELIMINADAS.items():
+        for linea in lineas:
+            if linea in v1["concesiones"][codigo]["rutas"]:
+                aud.fallo(f"Ruta eliminada {linea} presente en v1")
+            if linea in v2["concesiones"][codigo]["rutas"]:
+                aud.fallo(f"Ruta eliminada {linea} presente en v2")
+            if v1["eliminadas_http"][codigo][linea] != 404:
+                aud.fallo(f"Recorrido v1 de la eliminada {linea}: HTTP "
+                          f"{v1['eliminadas_http'][codigo][linea]} (no 404)")
+            if v2["eliminadas_http"][codigo][linea] != 404:
+                aud.fallo(f"Recorrido v2 de la eliminada {linea}: HTTP "
+                          f"{v2['eliminadas_http'][codigo][linea]} (no 404)")
+
+
+def _casos_nombrados(aud: Auditoria, v1: dict, v2: dict) -> None:
+    # T13-01 22:00 Zaragoza -> Calatayud y 20:30 Calatayud -> Zaragoza (LMXJV).
+    # Cada instancia (un trip_id por servicio/dia-tipo) se une: la union de
+    # fechas activas debe ser solo laborables, con el miercoles 2026-12-09
+    # y sin el sabado 2026-12-12.
+    CALATAYUD_EST = "2e9df172-3660-40db-83fa-a03da770073c"
+    for linea, hora, origen, destino in (
+            ("T13-01", "22:00:00", DELICIAS_T13, "Calatayud"),
+            ("T13-01", "20:30:00", CALATAYUD_EST, "Zaragoza")):
+        for etiqueta, datos in (("v1", v1), ("v2", v2)):
+            c = datos["concesiones"]["T13"]
+            rid = c["rutas"][linea]["route_id"]
+            instancias = [t for t in c["viajes"].values()
+                          if t["route_id"] == rid and t["paradas"]
+                          and t["paradas"][0][2] == hora
+                          and t["paradas"][0][1] == origen]
+            fechas = set()
+            for t in instancias:
+                fechas |= _fechas_servicio(c, t["service_id"])
+            dias = _dias_semana(fechas)
+            ok = (len(instancias) >= 1 and "20261209" in fechas
+                  and "20261212" not in fechas and dias <= {0, 1, 2, 3, 4})
+            aud.caso(f"{linea} {hora} {destino} LMXJV ({etiqueta})", ok,
+                     f"{len(instancias)} instancias; activa miercoles "
+                     f"2026-12-09, no sabado 2026-12-12; dias de semana "
+                     f"{sorted(dias)} en {len(fechas)} fechas")
+    # T14-04: PDF oficial: ida (Tabuenca -> Zaragoza) 7:15 en LXV y S;
+    # vuelta (Zaragoza -> Tabuenca) 15:30 LX, 18:30 V y 18:00 S.
+    for etiqueta, datos in (("v1", v1), ("v2", v2)):
+        c = datos["concesiones"]["T14"]
+        rid = c["rutas"]["T14-04"]["route_id"]
+        viajes = [t for t in c["viajes"].values() if t["route_id"] == rid]
+
+        def dias_de(hora: str, direccion: str) -> set[int]:
+            dias: set[int] = set()
+            for t in viajes:
+                if (t["direction_id"] == direccion and t["paradas"]
+                        and t["paradas"][0][2] == hora):
+                    dias |= _dias_semana(_fechas_servicio(c, t["service_id"]))
+            return dias
+
+        aud.caso(f"T14-04 ida 7:15 LXV+S ({etiqueta})",
+                 dias_de("07:15:00", "0") == {0, 2, 4, 5},
+                 f"dias de semana: {sorted(dias_de('07:15:00', '0'))}")
+        aud.caso(f"T14-04 vuelta 15:30 LX ({etiqueta})",
+                 dias_de("15:30:00", "1") == {0, 2},
+                 f"dias de semana: {sorted(dias_de('15:30:00', '1'))}")
+        aud.caso(f"T14-04 vuelta 18:30 solo viernes ({etiqueta})",
+                 dias_de("18:30:00", "1") == {4},
+                 f"dias de semana: {sorted(dias_de('18:30:00', '1'))}")
+        aud.caso(f"T14-04 vuelta 18:00 solo sabado ({etiqueta})",
+                 dias_de("18:00:00", "1") == {5},
+                 f"dias de semana: {sorted(dias_de('18:00:00', '1'))}")
+    # T01-12 solo-domingo (D, en el servicio DF del GTFS): la expedicion
+    # Jaca -> Tiermas de las 13:30 solo circula domingos y festivos; la
+    # de las 08:20, solo sabados.
+    for etiqueta, datos in (("v1", v1), ("v2", v2)):
+        c = datos["concesiones"]["T01"]
+        rid = c["rutas"]["T01-12"]["route_id"]
+
+        def fechas_de(hora: str, direccion: str) -> set[str]:
+            fechas: set[str] = set()
+            for t in c["viajes"].values():
+                if (t["route_id"] == rid and t["direction_id"] == direccion
+                        and t["paradas"] and t["paradas"][0][2] == hora):
+                    fechas |= _fechas_servicio(c, t["service_id"])
+            return fechas
+
+        f1330 = fechas_de("13:30:00", "1")
+        f0820 = fechas_de("08:20:00", "1")
+        ok = ("20261206" in f1330 and "20261205" not in f1330
+              and "20261209" not in f1330)
+        aud.caso(f"T01-12 13:30 solo-domingo/festivo ({etiqueta})", ok,
+                 f"activa domingo 2026-12-06, no sabado 05 ni miercoles 09; "
+                 f"{len(f1330)} fechas (DF: tambien festivos)")
+        aud.caso(f"T01-12 08:20 solo sabado ({etiqueta})",
+                 _dias_semana(f0820) == {5},
+                 f"dias de semana: {sorted(_dias_semana(f0820))}")
+    # T13-08 tramo a la demanda por sentido: en ambos sentidos el tramo
+    # cubre Tierga-Trasobares-Calcena-Purujosa, pero en distinto extremo
+    # (desde Purujosa al principio hacia Calatayud; hacia Purujosa al
+    # final desde Calatayud). Desde Calatayud la primera parte no es a la
+    # demanda; para ir a Tierga-Purujosa si hay que reservar.
+    for etiqueta, datos in (("v1", v1), ("v2", v2)):
+        rec = datos["recorridos_http"]["T13"]["T13-08"]
+        sentidos = {s["direccion"]: s for s in rec["sentidos"]}
+        tramos = {d: s.get("tramos_a_demanda") or []
+                  for d, s in sentidos.items()}
+        t0 = tramos.get(0) or []
+        t1 = tramos.get(1) or []
+        cortas0 = {p for t in t0 for p in (t.get("paradas_cortas") or [])}
+        cortas1 = {p for t in t1 for p in (t.get("paradas_cortas") or [])}
+        ok = (len(t0) == 1 and len(t1) == 1
+              and t0[0].get("desde_corto") == "Purujosa"
+              and t1[0].get("hasta_corto") == "Purujosa"
+              and cortas0 == cortas1
+              == {"Tierga", "Trasobares", "Calcena", "Purujosa"})
+        aud.caso(f"T13-08 tramo por sentido ({etiqueta})", ok,
+                 f"dir 0 (a Calatayud): tramo {t0[0].get('desde_corto') if t0 else '-'}"
+                 f"–{t0[0].get('hasta_corto') if t0 else '-'}; dir 1 (a "
+                 f"Purujosa): tramo {t1[0].get('desde_corto') if t1 else '-'}"
+                 f"–{t1[0].get('hasta_corto') if t1 else '-'}")
+    # Via Hispanidad: renombre y coordenadas del PDF.
+    for etiqueta, datos in (("v1", v1), ("v2", v2)):
+        c = datos["concesiones"]["T13"]
+        nombre = c["paradas_lookup"].get(HISPANIDAD)
+        parada = c["paradas_mapa"].get(HISPANIDAD) or {}
+        coords = (parada.get("lat"), parada.get("lon"))
+        ok = (nombre == NOMBRE_HISPANIDAD and coords == COORDS_HISPANIDAD)
+        aud.caso(f"Via Hispanidad renombre y coords ({etiqueta})", ok,
+                 f"nombre={nombre!r} coords={coords}")
+    # Demanda: conteos y telefonos servidos coinciden con correcciones.
+    corr = v2["correcciones"]
+    for codigo, esperado in (("T01", 28), ("T14", 5)):
+        n1 = sum(1 for r in v1["concesiones"][codigo]["rutas"].values()
+                 if r["a_demanda"])
+        n2 = sum(1 for r in v2["concesiones"][codigo]["rutas"].values()
+                 if r["a_demanda"])
+        aud.caso(f"Demanda por linea {codigo}: {esperado} lineas",
+                 n1 == n2 == esperado, f"v1={n1} v2={n2}")
+    pares1 = sum(len(r["a_demanda_paradas"]) for r in
+                 v1["concesiones"]["T13"]["rutas"].values())
+    pares2 = sum(len(r["a_demanda_paradas"]) for r in
+                 v2["concesiones"]["T13"]["rutas"].values())
+    lineas1 = sum(1 for r in v1["concesiones"]["T13"]["rutas"].values()
+                  if r["a_demanda_paradas"])
+    aud.caso("Demanda por parada T13: 21 lineas, 80 pares",
+             pares1 == pares2 == 80 and lineas1 == 21,
+             f"v1={pares1} pares/{lineas1} lineas, v2={pares2} pares")
+    blesa = [n for n, r in v2["concesiones"]["T12"]["rutas"].items()
+             if r["a_demanda_paradas"]]
+    aud.caso("Demanda por parada T12: solo Blesa (T12-53)",
+             blesa == ["T12-53"], f"lineas con paradas a la demanda: {blesa}")
+    telefonos = {"T01": "607.361.730", "T13": "976 21 93 20",
+                 "T12": "976 43 43 04", "T14": "976 909 147"}
+    for codigo, tel in telefonos.items():
+        servidos = {r["telefono_reserva"] for r in
+                    v2["concesiones"][codigo]["rutas"].values()
+                    if r["telefono_reserva"]}
+        aud.caso(f"Telefono de demanda {codigo}: {tel}",
+                 tel in servidos, f"telefonos servidos: {sorted(servidos)}")
+    for linea, nota in (("T12-53",
+                         "Reserva hasta las 13:00 h del miércoles anterior"),
+                        ("T14-53", "Añón de Moncayo"),
+                        ("T14-60", "jueves")):
+        codigo = linea.split("-")[0]
+        texto = (v2["concesiones"][codigo]["rutas"][linea]["nota_reserva"]
+                 or v2["recorridos_http"][codigo][linea]["nota_reserva"])
+        aud.caso(f"Nota de reserva {linea}", nota.lower() in texto.lower(),
+                 f"nota={texto[:80]!r}")
+    # Menu y tiempo real.
+    disp1 = sorted(c for c, e in v1["catalogo"].items() if e["disponible"])
+    disp2 = sorted(c for c, e in v2["catalogo"].items() if e["disponible"])
+    aud.caso("Menu: solo T01/T05/T12/T13/T14 seleccionables",
+             disp1 == disp2 == ["T01", "T05", "T12", "T13", "T14"],
+             f"v1={disp1} v2={disp2}")
+    resto = sorted(c for c, e in v2["catalogo"].items() if not e["disponible"])
+    aud.caso("Menu: resto bloqueado «En preparación»",
+             all(v2["catalogo"][c]["estado"] == "En preparación"
+                 for c in resto),
+             f"bloqueadas: {resto}")
+    aud.caso("Tiempo real solo T05",
+             v1["tiempo_real"] == v2["tiempo_real"] == ["T05"]
+             and v1["fuentes_rt"] == v2["fuentes_rt"] == ["T05"],
+             f"v1={v1['tiempo_real']} v2={v2['tiempo_real']}")
+
+
+def _comparar_datos_brutos(aud: Auditoria) -> dict:
+    brutos1 = _decodificar_datos(V1_ROOT / "data")
+    brutos2 = _decodificar_datos(V2_ROOT / "data")
+    distintos = [k for k in sorted(set(brutos1) | set(brutos2))
+                 if brutos1.get(k) != brutos2.get(k)]
+    for nombre in distintos:
+        aud.fallo(f"Fichero de datos distinto: {nombre}")
+    return {"ficheros": len(brutos1), "distintos": distintos}
+
+
+def _escribir_informe(ruta: Path, aud: Auditoria, brutos: dict,
+                      totales_exp: int) -> None:
+    lineas = []
+    lineas.append("# Auditoría de paridad v1 ↔ v2 — Mapa TPA (fase 6)")
+    lineas.append("")
+    lineas.append("Comparación expediente por expediente entre la app actual "
+                  "(v1, `~/workspace/mapa-tpa`, solo lectura) y la app nueva "
+                  "(v2, `~/workspace/mapa-tpa-v2`), con el código de carga y "
+                  "los endpoints de cada una. Método: volcado canónico por "
+                  "app (`scripts/volcar_canonico.py --app v1|v2`) + "
+                  "comparación de ficheros de datos decodificados.")
+    lineas.append("")
+    lineas.append("## Resultado")
+    lineas.append("")
+    if not aud.discrepancias:
+        lineas.append("**0 discrepancias.** La v2 sirve exactamente los "
+                      "mismos horarios, días, paradas, demanda, notas, "
+                      "renombres y menú que la v1 en las concesiones "
+                      "auditadas.")
+    else:
+        lineas.append(f"**{len(aud.discrepancias)} discrepancias:**")
+        for texto in aud.discrepancias:
+            lineas.append(f"- {texto}")
+    lineas.append("")
+    lineas.append("## Totales auditados por concesión")
+    lineas.append("")
+    lineas.append("| Concesión | Rutas | Expediciones | Filas de horario "
+                  "| Servicios | Excepciones |")
+    lineas.append("|---|---:|---:|---:|---:|---:|")
+    for codigo in CONCESIONES:
+        t = aud.totales[codigo]
+        lineas.append(f"| {codigo} | {t['rutas']} | {t['expediciones']} | "
+                      f"{t['filas_horario']} | {t['servicios']} | "
+                      f"{t['excepciones']} |")
+    lineas.append(f"| **Total** | **{sum(t['rutas'] for t in aud.totales.values())}** "
+                  f"| **{totales_exp}** | "
+                  f"**{sum(t['filas_horario'] for t in aud.totales.values())}** "
+                  f"| **{sum(t['servicios'] for t in aud.totales.values())}** "
+                  f"| **{sum(t['excepciones'] for t in aud.totales.values())}** |")
+    lineas.append("")
+    lineas.append("Ficheros de datos brutos comparados (decodificados): "
+                  f"{brutos['ficheros']} "
+                  f"({brutos['distintos'] and 'DISTINTOS: ' + ', '.join(brutos['distintos']) or 'idénticos'}).")
+    lineas.append("")
+    lineas.append("## Casos que ya dieron problemas")
+    lineas.append("")
+    for nombre, ok, detalle in aud.casos:
+        lineas.append(f"- {'✅' if ok else '❌'} **{nombre}**: {detalle}")
+    lineas.append("")
+    lineas.append("## Caso Delicias (T01)")
+    lineas.append("")
+    lineas.append("La parada T01 `77159a86-d1bd-4527-9c6b-272795da770b` y la "
+                  "Delicias fusionada de la T13 (`0b291231…`) son la misma "
+                  "parada física:")
+    lineas.append("")
+    lineas.append("- Mismo nombre en el GTFS: «Zaragoza. Estación "
+                  "Intermodal».")
+    lineas.append("- Mismas coordenadas exactas (41.6597844, -0.911852) que "
+                  "dos miembros ya fusionados del grupo (T06 `321af1c6…` y "
+                  "T12 `33c439d3…`): distancia 0,0 m al miembro más "
+                  "cercano.")
+    lineas.append("- A 101 m del punto canónico del grupo (41.659593, "
+                  "-0.910664), dentro de su dispersión: el grupo ya "
+                  "reúne paradas a hasta 205 m entre sí.")
+    lineas.append("- Sirve 10 líneas T01 (T01-01 a T01-07, T01-20, T01-21 "
+                  "y T01-29).")
+    lineas.append("")
+    lineas.append("**Decisión: corregida la fusión en la v2** "
+                  "(`app/data/correcciones_runtime.json`, grupo "
+                  "`zaragoza-delicias`, ahora 14 ids). Es una mejora "
+                  "deliberada sobre la v1, no un cambio de horarios: "
+                  "mismas horas, mismos días, mejor agrupación. La "
+                  "parada T01 se sirve ahora con las coordenadas "
+                  "canónicas del grupo (41.659593, -0.910664), las "
+                  "mismas que la Delicias de la T13, así que el "
+                  "planificador ya no añade el tramo a pie de 1 min "
+                  "(101 m) en trayectos T01 → Zaragoza: Tiermas → "
+                  "Delicias llega a las 11:30, no a las 11:31 (el "
+                  "tramo a pie resultante es de 0 m y se descarta en "
+                  "el resumen, como ya pasaba con la Delicias de la "
+                  "T05). La v1 no se toca: su grupo sigue sin la "
+                  "parada T01, y esta es la única diferencia en las "
+                  "paradas servidas en el mapa.")
+    for texto in aud.delicias:
+        lineas.append("")
+        lineas.append(f"> {texto}")
+    lineas.append("")
+    lineas.append("## Demanda, renombres, eliminadas, menú y tiempo real")
+    lineas.append("")
+    lineas.append("- Demanda por línea: T01, 28 líneas (tel. 607.361.730); "
+                  "T14, 5 líneas enteras (T14-50, T14-51, T14-58, T14-59, "
+                  "T14-60; tel. 976 909 147) + T14-53 solo la expedición "
+                  "de las 6:23 desde Añón de Moncayo y T14-60 con reserva "
+                  "de domingos/festivos antes del jueves a las 20:00.")
+    lineas.append("- Demanda por parada: T13, 21 líneas y 80 pares "
+                  "(línea, parada), tel. 976 21 93 20; T12, solo Blesa en "
+                  "la T12-53, tel. 976 43 43 04.")
+    lineas.append("- Notas exactas verificadas: T12-53 («Reserva hasta "
+                  "las 13:00 h del miércoles anterior · Tels. 976 43 43 "
+                  "04 / 976 43 43 91 · tad@autobusescampodebelchite.es · "
+                  "Atención: L–V 09:00–13:00 y 15:30–19:30»), T14-53 y "
+                  "T14-60.")
+    lineas.append("- Renombre Vía Hispanidad: «Zaragoza. Vía Hispanidad "
+                  "(NII - CEIP Hispanidad)», 41.646449, -0.922940, igual "
+                  "en v1 y v2.")
+    lineas.append("- Rutas eliminadas ausentes en ambas apps (datos y "
+                  "HTTP 404 en el recorrido): T13-25, T13-59, T12-04, "
+                  "T12-21, T12-22, T12-52, T12-54, T12-55.")
+    lineas.append("- Menú: solo T01/T05/T12/T13/T14 seleccionables; el "
+                  "resto, «En preparación».")
+    lineas.append("- Tiempo real: solo T05 en ambas apps (constantes, "
+                  "fuentes GTFS-RT y `/api/v2/estado`).")
+    lineas.append("")
+    lineas.append("## Correcciones aplicadas en la v2 durante la auditoría")
+    lineas.append("")
+    lineas.append("- Fusión de Delicias T01 en el grupo "
+                  "`zaragoza-delicias` (ver arriba): única corrección; "
+                  "no es una discrepancia de horarios.")
+    lineas.append("")
+    lineas.append("## Notas")
+    lineas.append("")
+    lineas.append("- Limitación heredada de la v1 (sin cambios): los "
+                  "servicios solo-domingo (D) de la T01-12 van en el "
+                  "servicio DF del GTFS, así que también aparecen en "
+                  "festivos.")
+    lineas.append("- La parada de Enlaces (Zaragoza) sigue faltando en la "
+                  "plataforma; pendiente de que Daniel diga dónde está y "
+                  "qué líneas paran ahí.")
+    lineas.append("- Coordenadas de «Pradilla de Ebro. Marquesina "
+                  "C/Costa» sin confirmar (podrían ser las de C/ San "
+                  "Sebastián, a unos 90 m).")
+    ruta.write_text("\n".join(lineas) + "\n", encoding="utf-8")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--informe", default=str(V2_ROOT / "AUDIT.md"))
+    args = parser.parse_args()
+
+    v1, v2 = _volcar()
+    aud = Auditoria()
+    brutos = _comparar_datos_brutos(aud)
+    _comparar_expediciones(aud, v1, v2)
+    _comparar_paradas_mapa(aud, v1, v2)
+    _comparar_http_y_menu(aud, v1, v2)
+    _casos_nombrados(aud, v1, v2)
+
+    totales_exp = sum(t["expediciones"] for t in aud.totales.values())
+    _escribir_informe(Path(args.informe), aud, brutos, totales_exp)
+
+    print(f"Expediciones auditadas: {totales_exp}")
+    for codigo in CONCESIONES:
+        t = aud.totales[codigo]
+        print(f"  {codigo}: {t['rutas']} rutas, {t['expediciones']} "
+              f"expediciones, {t['filas_horario']} filas, "
+              f"{t['servicios']} servicios, {t['excepciones']} excepciones")
+    print(f"Casos nombrados: {sum(1 for _, ok, _ in aud.casos if ok)}/"
+          f"{len(aud.casos)} en verde")
+    print(f"Discrepancias: {len(aud.discrepancias)}")
+    for texto in aud.discrepancias:
+        print(f"  - {texto}")
+    print(f"Informe: {args.informe}")
+    return 0 if not aud.discrepancias else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

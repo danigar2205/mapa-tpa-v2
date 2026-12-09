@@ -1,0 +1,90 @@
+# Auditoría de paridad v1 ↔ v2 — Mapa TPA (fase 6)
+
+Comparación expediente por expediente entre la app actual (v1, `~/workspace/mapa-tpa`, solo lectura) y la app nueva (v2, `~/workspace/mapa-tpa-v2`), con el código de carga y los endpoints de cada una. Método: volcado canónico por app (`scripts/volcar_canonico.py --app v1|v2`) + comparación de ficheros de datos decodificados.
+
+## Resultado
+
+**0 discrepancias.** La v2 sirve exactamente los mismos horarios, días, paradas, demanda, notas, renombres y menú que la v1 en las concesiones auditadas.
+
+## Totales auditados por concesión
+
+| Concesión | Rutas | Expediciones | Filas de horario | Servicios | Excepciones |
+|---|---:|---:|---:|---:|---:|
+| T01 | 55 | 706 | 8216 | 7 | 23 |
+| T05 | 3 | 24 | 322 | 4 | 26 |
+| T12 | 7 | 253 | 2791 | 11 | 19 |
+| T13 | 34 | 517 | 5041 | 8 | 22 |
+| T14 | 16 | 209 | 2213 | 7 | 23 |
+| **Total** | **115** | **1709** | **18583** | **37** | **113** |
+
+Ficheros de datos brutos comparados (decodificados): 46 (idénticos).
+
+## Casos que ya dieron problemas
+
+- ✅ **T13-01 22:00:00 Calatayud LMXJV (v1)**: 6 instancias; activa miercoles 2026-12-09, no sabado 2026-12-12; dias de semana [0, 1, 2, 3, 4] en 18 fechas
+- ✅ **T13-01 22:00:00 Calatayud LMXJV (v2)**: 6 instancias; activa miercoles 2026-12-09, no sabado 2026-12-12; dias de semana [0, 1, 2, 3, 4] en 18 fechas
+- ✅ **T13-01 20:30:00 Zaragoza LMXJV (v1)**: 6 instancias; activa miercoles 2026-12-09, no sabado 2026-12-12; dias de semana [0, 1, 2, 3, 4] en 18 fechas
+- ✅ **T13-01 20:30:00 Zaragoza LMXJV (v2)**: 6 instancias; activa miercoles 2026-12-09, no sabado 2026-12-12; dias de semana [0, 1, 2, 3, 4] en 18 fechas
+- ✅ **T14-04 ida 7:15 LXV+S (v1)**: dias de semana: [0, 2, 4, 5]
+- ✅ **T14-04 vuelta 15:30 LX (v1)**: dias de semana: [0, 2]
+- ✅ **T14-04 vuelta 18:30 solo viernes (v1)**: dias de semana: [4]
+- ✅ **T14-04 vuelta 18:00 solo sabado (v1)**: dias de semana: [5]
+- ✅ **T14-04 ida 7:15 LXV+S (v2)**: dias de semana: [0, 2, 4, 5]
+- ✅ **T14-04 vuelta 15:30 LX (v2)**: dias de semana: [0, 2]
+- ✅ **T14-04 vuelta 18:30 solo viernes (v2)**: dias de semana: [4]
+- ✅ **T14-04 vuelta 18:00 solo sabado (v2)**: dias de semana: [5]
+- ✅ **T01-12 13:30 solo-domingo/festivo (v1)**: activa domingo 2026-12-06, no sabado 05 ni miercoles 09; 9 fechas (DF: tambien festivos)
+- ✅ **T01-12 08:20 solo sabado (v1)**: dias de semana: [5]
+- ✅ **T01-12 13:30 solo-domingo/festivo (v2)**: activa domingo 2026-12-06, no sabado 05 ni miercoles 09; 9 fechas (DF: tambien festivos)
+- ✅ **T01-12 08:20 solo sabado (v2)**: dias de semana: [5]
+- ✅ **T13-08 tramo por sentido (v1)**: dir 0 (a Calatayud): tramo Purujosa–Tierga; dir 1 (a Purujosa): tramo Tierga–Purujosa
+- ✅ **T13-08 tramo por sentido (v2)**: dir 0 (a Calatayud): tramo Purujosa–Tierga; dir 1 (a Purujosa): tramo Tierga–Purujosa
+- ✅ **Via Hispanidad renombre y coords (v1)**: nombre='Zaragoza. Vía Hispanidad (NII - CEIP Hispanidad)' coords=(41.646449, -0.92294)
+- ✅ **Via Hispanidad renombre y coords (v2)**: nombre='Zaragoza. Vía Hispanidad (NII - CEIP Hispanidad)' coords=(41.646449, -0.92294)
+- ✅ **Demanda por linea T01: 28 lineas**: v1=28 v2=28
+- ✅ **Demanda por linea T14: 5 lineas**: v1=5 v2=5
+- ✅ **Demanda por parada T13: 21 lineas, 80 pares**: v1=80 pares/21 lineas, v2=80 pares
+- ✅ **Demanda por parada T12: solo Blesa (T12-53)**: lineas con paradas a la demanda: ['T12-53']
+- ✅ **Telefono de demanda T01: 607.361.730**: telefonos servidos: ['607.361.730']
+- ✅ **Telefono de demanda T13: 976 21 93 20**: telefonos servidos: ['976 21 93 20']
+- ✅ **Telefono de demanda T12: 976 43 43 04**: telefonos servidos: ['976 43 43 04']
+- ✅ **Telefono de demanda T14: 976 909 147**: telefonos servidos: ['976 909 147']
+- ✅ **Nota de reserva T12-53**: nota='Reserva hasta las 13:00 h del miércoles anterior · Tels. 976 43 43 04 / 976 43 4'
+- ✅ **Nota de reserva T14-53**: nota='La expedición con salida a las 6:23 desde Añón de Moncayo es un servicio a la de'
+- ✅ **Nota de reserva T14-60**: nota='Las reservas de plaza del transporte a la demanda de Domingos y Festivos deben h'
+- ✅ **Menu: solo T01/T05/T12/T13/T14 seleccionables**: v1=['T01', 'T05', 'T12', 'T13', 'T14'] v2=['T01', 'T05', 'T12', 'T13', 'T14']
+- ✅ **Menu: resto bloqueado «En preparación»**: bloqueadas: ['T02', 'T03', 'T04', 'T06', 'T07', 'T08', 'T09', 'T10', 'T11', 'T15']
+- ✅ **Tiempo real solo T05**: v1=['T05'] v2=['T05']
+
+## Caso Delicias (T01)
+
+La parada T01 `77159a86-d1bd-4527-9c6b-272795da770b` y la Delicias fusionada de la T13 (`0b291231…`) son la misma parada física:
+
+- Mismo nombre en el GTFS: «Zaragoza. Estación Intermodal».
+- Mismas coordenadas exactas (41.6597844, -0.911852) que dos miembros ya fusionados del grupo (T06 `321af1c6…` y T12 `33c439d3…`): distancia 0,0 m al miembro más cercano.
+- A 101 m del punto canónico del grupo (41.659593, -0.910664), dentro de su dispersión: el grupo ya reúne paradas a hasta 205 m entre sí.
+- Sirve 10 líneas T01 (T01-01 a T01-07, T01-20, T01-21 y T01-29).
+
+**Decisión: corregida la fusión en la v2** (`app/data/correcciones_runtime.json`, grupo `zaragoza-delicias`, ahora 14 ids). Es una mejora deliberada sobre la v1, no un cambio de horarios: mismas horas, mismos días, mejor agrupación. La parada T01 se sirve ahora con las coordenadas canónicas del grupo (41.659593, -0.910664), las mismas que la Delicias de la T13, así que el planificador ya no añade el tramo a pie de 1 min (101 m) en trayectos T01 → Zaragoza: Tiermas → Delicias llega a las 11:30, no a las 11:31 (el tramo a pie resultante es de 0 m y se descarta en el resumen, como ya pasaba con la Delicias de la T05). La v1 no se toca: su grupo sigue sin la parada T01, y esta es la única diferencia en las paradas servidas en el mapa.
+
+> La parada T01 de Delicias (77159a86…) ya no se sirve como parada suelta con sus coordenadas GTFS: forma parte del grupo fusionado «Zaragoza. Estación Intermodal» y se sirve con sus coordenadas canónicas (41.659593, -0.910664), las mismas que la Delicias de la T13. Mismo nombre, mismas líneas (T01-01, T01-02, T01-03, T01-04, T01-05, T01-06, T01-07, T01-20, T01-21, T01-29), mismas horas y mismos días: solo cambia la agrupación en el mapa y en el planificador, que une ambas paradas con un tramo a pie de 0 m (descartado en el resumen).
+
+## Demanda, renombres, eliminadas, menú y tiempo real
+
+- Demanda por línea: T01, 28 líneas (tel. 607.361.730); T14, 5 líneas enteras (T14-50, T14-51, T14-58, T14-59, T14-60; tel. 976 909 147) + T14-53 solo la expedición de las 6:23 desde Añón de Moncayo y T14-60 con reserva de domingos/festivos antes del jueves a las 20:00.
+- Demanda por parada: T13, 21 líneas y 80 pares (línea, parada), tel. 976 21 93 20; T12, solo Blesa en la T12-53, tel. 976 43 43 04.
+- Notas exactas verificadas: T12-53 («Reserva hasta las 13:00 h del miércoles anterior · Tels. 976 43 43 04 / 976 43 43 91 · tad@autobusescampodebelchite.es · Atención: L–V 09:00–13:00 y 15:30–19:30»), T14-53 y T14-60.
+- Renombre Vía Hispanidad: «Zaragoza. Vía Hispanidad (NII - CEIP Hispanidad)», 41.646449, -0.922940, igual en v1 y v2.
+- Rutas eliminadas ausentes en ambas apps (datos y HTTP 404 en el recorrido): T13-25, T13-59, T12-04, T12-21, T12-22, T12-52, T12-54, T12-55.
+- Menú: solo T01/T05/T12/T13/T14 seleccionables; el resto, «En preparación».
+- Tiempo real: solo T05 en ambas apps (constantes, fuentes GTFS-RT y `/api/v2/estado`).
+
+## Correcciones aplicadas en la v2 durante la auditoría
+
+- Fusión de Delicias T01 en el grupo `zaragoza-delicias` (ver arriba): única corrección; no es una discrepancia de horarios.
+
+## Notas
+
+- Limitación heredada de la v1 (sin cambios): los servicios solo-domingo (D) de la T01-12 van en el servicio DF del GTFS, así que también aparecen en festivos.
+- La parada de Enlaces (Zaragoza) sigue faltando en la plataforma; pendiente de que Daniel diga dónde está y qué líneas paran ahí.
+- Coordenadas de «Pradilla de Ebro. Marquesina C/Costa» sin confirmar (podrían ser las de C/ San Sebastián, a unos 90 m).
