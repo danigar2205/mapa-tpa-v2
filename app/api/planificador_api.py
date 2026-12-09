@@ -65,8 +65,10 @@ def planificar_ruta():
     """Planifica origen -> destino con RAPTOR (max. 2 transbordos).
 
     Entrada: {"origen": {"stop_id"|"lat","lon"|"favorito"}, "destino": {...},
-    "fecha": "YYYY-MM-DD", "hora": "HH:MM", "criterios": {"max_transbordos",
-    "max_a_pie_m", "evitar_a_demanda"}}. Sin ruta: 200 con opciones [] y
+    "fecha": "YYYY-MM-DD", "hora": "HH:MM" (opcional), "criterios":
+    {"max_transbordos", "max_a_pie_m", "evitar_a_demanda"}}. Sin "hora":
+    todas las salidas del dia: desde la hora actual si la fecha es hoy,
+    desde las 00:00 si es otro dia. Sin ruta: 200 con opciones [] y
     motivo (nunca se inventan horarios).
     """
     datos = request.get_json(silent=True)
@@ -86,18 +88,23 @@ def planificar_ruta():
         )
     except (TypeError, ValueError):
         return _error("fecha no válida (YYYY-MM-DD)", 400)
+    todo_el_dia = False
     if hora_texto:
         if planificador._hhmm_a_segundos(hora_texto) is None:
             return _error("hora no válida (HH:MM)", 400)
         hora = str(hora_texto)
     else:
-        hora = ahora.strftime("%H:%M")
+        # Sin hora: todo el día; si es hoy, desde la hora actual para
+        # no enseñar salidas que ya pasaron.
+        todo_el_dia = True
+        hora = ahora.strftime("%H:%M") if fecha == ahora.date() else None
     criterios = datos.get("criterios")
     if criterios is not None and not isinstance(criterios, dict):
         return _error("criterios no válidos", 400)
     try:
         resultado = planificador.planificar(
-            origen, destino, fecha, hora, criterios)
+            origen, destino, fecha, hora, criterios,
+            todo_el_dia=todo_el_dia)
     except planificador.ParadaNoEncontrada as exc:
         return _error(str(exc), 404)
     except planificador.EntradaNoValida as exc:
@@ -118,7 +125,9 @@ def planificar_ruta():
             resultado = {**resultado, "opciones": [],
                          "motivo": ("Con el retraso actual del tiempo real "
                                     "(solo T05) no se puede completar el "
-                                    "trayecto después de esa hora."),
+                                    "trayecto "
+                                    + ("ese día." if todo_el_dia
+                                       else "después de esa hora.")),
                          "sugerencia": "Prueba con una hora más temprana."}
     respuesta = jsonify(resultado)
     respuesta.headers["Cache-Control"] = "no-store"

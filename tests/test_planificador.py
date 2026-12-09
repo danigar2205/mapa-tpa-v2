@@ -27,12 +27,22 @@ PURUJOSA = "95829155-cb7e-463e-b07e-c4fa628accce"
 UTRILLAS = "36d884ce-3db7-449a-993f-a692a5f77e87"
 
 MIERCOLES = "2026-12-09"  # miercoles; los PDF y el GTFS cubren este dia
+JUEVES = "2026-12-10"  # jueves; mismo servicio LMXJV que el miercoles
 
 
 def _planificar(client, origen, destino, fecha=MIERCOLES, hora="07:00",
                 criterios=None):
     cuerpo = {"origen": origen, "destino": destino,
               "fecha": fecha, "hora": hora}
+    if criterios is not None:
+        cuerpo["criterios"] = criterios
+    return client.post("/api/v2/rutas/planificar", json=cuerpo)
+
+
+def _planificar_sin_hora(client, origen, destino, fecha=JUEVES,
+                         criterios=None):
+    """POST sin "hora": todo el día (desde ahora si la fecha es hoy)."""
+    cuerpo = {"origen": origen, "destino": destino, "fecha": fecha}
     if criterios is not None:
         cuerpo["criterios"] = criterios
     return client.post("/api/v2/rutas/planificar", json=cuerpo)
@@ -294,6 +304,67 @@ class PlanificadorRendimientoTests(unittest.TestCase):
         duracion = time.monotonic() - inicio
         self.assertEqual(r.status_code, 200)
         self.assertLess(duracion, 2.0, f"Tardo {duracion:.2f} s")
+
+    def test_sin_hora_todo_el_dia_jueves(self):
+        # Sin "hora" y fecha futura: todas las salidas del día, no
+        # solo las 3 primeras (petición de Daniel, 2026-12-09).
+        r = _planificar_sin_hora(
+            app.test_client(),
+            {"stop_id": DELICIAS_T13, "concesion": "T13"},
+            {"stop_id": CALATAYUD_EST, "concesion": "T13"},
+            fecha=JUEVES)
+        self.assertEqual(r.status_code, 200)
+        d = r.get_json()
+        self.assertTrue(d["todo_el_dia"])
+        self.assertEqual(d["hora"], "00:00")
+        salidas = [o["salida"] for o in d["opciones"]]
+        self.assertGreater(len(salidas), 3)
+        self.assertEqual(salidas[0], "07:05")
+        self.assertEqual(salidas[-1], "22:00")
+        self.assertEqual(salidas, sorted(salidas))
+        self.assertTrue(all(o["transbordos"] == 0 for o in d["opciones"]))
+
+    def test_todo_el_dia_desde_hora_dada(self):
+        # Todo el día con hora: solo desde esa hora, pero todas.
+        from datetime import date
+        resultado = planificador_mod.planificar(
+            {"stop_id": DELICIAS_T13, "concesion": "T13"},
+            {"stop_id": CALATAYUD_EST, "concesion": "T13"},
+            date(2026, 12, 10), "21:00", todo_el_dia=True)
+        salidas = [o["salida"] for o in resultado["opciones"]]
+        self.assertEqual(salidas, ["22:00"])
+
+    def test_con_hora_sigue_max_3_opciones(self):
+        # Con "hora" el comportamiento no cambia: 3 opciones máximo.
+        r = _planificar(
+            app.test_client(),
+            {"stop_id": DELICIAS_T13, "concesion": "T13"},
+            {"stop_id": CALATAYUD_EST, "concesion": "T13"},
+            fecha=JUEVES, hora="07:00")
+        d = r.get_json()
+        self.assertFalse(d["todo_el_dia"])
+        self.assertEqual(len(d["opciones"]), 3)
+        self.assertEqual([o["salida"] for o in d["opciones"]],
+                         ["07:05", "09:00", "11:00"])
+
+    def test_sin_hora_hoy_solo_desde_ahora(self):
+        # Sin "hora" y fecha de hoy: desde la hora actual, nunca
+        # salidas que ya pasaron (válido a cualquier hora del día:
+        # de noche la lista queda vacía, pero nunca con horas
+        # pasadas).
+        from datetime import datetime
+        from app import config as config_app
+        ahora = datetime.now(config_app.ZONA_HORARIA)
+        r = _planificar_sin_hora(
+            app.test_client(),
+            {"stop_id": DELICIAS_T13, "concesion": "T13"},
+            {"stop_id": CALATAYUD_EST, "concesion": "T13"},
+            fecha=ahora.date().isoformat())
+        d = r.get_json()
+        self.assertTrue(d["todo_el_dia"])
+        self.assertEqual(d["hora"], ahora.strftime("%H:%M"))
+        self.assertTrue(all(o["salida"] >= ahora.strftime("%H:%M")
+                            for o in d["opciones"]))
 
 
 class PlanificadorTiempoRealTests(unittest.TestCase):

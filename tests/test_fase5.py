@@ -254,6 +254,18 @@ class FavoritosFormatoTests(unittest.TestCase):
             'el.getAttribute("data-concesion-salida") || estado.concesion',
             self.html)
 
+    def test_planificador_sin_hora_todo_el_dia(self):
+        """Regresión: el planificador ya no pide hora y enseña todas
+        las salidas del día (desde ahora si la fecha es hoy).
+
+        Antes el formulario pedía «Hora de salida» y solo devolvía
+        las 3 primeras opciones desde esa hora (visto el 2026-12-09).
+        """
+        self.assertNotIn('id="campo-hora"', self.html)
+        self.assertNotIn("hora: form.hora", self.html)
+        self.assertIn("Salidas de todo el día", self.html)
+        self.assertIn("Salidas desde ahora", self.html)
+
     def test_inicio_sin_bloque_de_estadisticas(self):
         """Inicio sin las 4 tarjetas de estadísticas (pedido 2026-12-09)."""
         self.assertNotIn("estadisticas-inicio", self.html)

@@ -3502,7 +3502,7 @@
     dejarDeSeguir(false);
     var form = estado.planForm || {
       origen: null, destino: null,
-      fecha: fechaMadridISO(), hora: horaHHMM(new Date()),
+      fecha: fechaMadridISO(),
       maxTransbordos: "2", evitarDemanda: false
     };
     estado.planForm = form;
@@ -3544,8 +3544,6 @@
       '<input type="date" id="campo-fecha" value="' + esc(form.fecha) +
       '" min="' + esc(fechaMadridISO()) + '"' +
       (estado.vigenciaEstado ? ' max="' + esc(estado.vigenciaEstado) + '"' : "") + '></div>' +
-      '<div class="campo"><label for="campo-hora">Hora de salida</label>' +
-      '<input type="time" id="campo-hora" value="' + esc(form.hora) + '"></div>' +
       '</div>' +
       '<div class="campo opciones-criterios">' +
       '<label>Transbordos máx. <select id="campo-transbordos">' +
@@ -3705,10 +3703,11 @@
       return;
     }
     form.fecha = $("campo-fecha").value || fechaMadridISO();
-    form.hora = $("campo-hora").value || horaHHMM(new Date());
     form.maxTransbordos = $("campo-transbordos").value || "2";
     form.evitarDemanda = !!$("campo-evitar-demanda").checked;
     if (resultado) resultado.textContent = "Buscando rutas…";
+    // Sin hora: el servidor devuelve todas las salidas del día; si la
+    // fecha es hoy, desde la hora actual.
     var cuerpo = {
       origen: form.origen.lat != null
         ? { lat: form.origen.lat, lon: form.origen.lon }
@@ -3717,7 +3716,6 @@
         ? { lat: form.destino.lat, lon: form.destino.lon }
         : { stop_id: form.destino.stop_id, concesion: form.destino.concesion },
       fecha: form.fecha,
-      hora: form.hora,
       criterios: {
         max_transbordos: Number(form.maxTransbordos),
         evitar_a_demanda: form.evitarDemanda
@@ -3758,7 +3756,9 @@
         '</div>';
       return;
     }
-    var html = '<div class="seccion-vista"><h3>Opciones ordenadas por llegada</h3>';
+    var tituloOpciones = (estado.planForm && estado.planForm.fecha === fechaMadridISO())
+      ? "Salidas desde ahora" : "Salidas de todo el día";
+    var html = '<div class="seccion-vista"><h3>' + esc(tituloOpciones) + '</h3>';
     opciones.forEach(function (op, i) {
       var lineas = [];
       op.tramos.forEach(function (t) {

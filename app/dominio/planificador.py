@@ -41,6 +41,9 @@ RADIO_A_PIE_M_MAX = 800
 MAX_TRANSBORDOS_DEFECTO = 2
 MAX_TRANSBORDOS_MAX = 3
 MAX_OPCIONES = 3
+# Sin hora (todo el día): se devuelven todas las salidas del día, con
+# este tope de seguridad para no eternizar la búsqueda.
+MAX_OPCIONES_DIA = 40
 TIEMPO_MIN_TRANSBORDO_S = 60  # entre bajar de un bus y subir al siguiente
 CONCESIONES = sorted(datasets.CONCESIONES_REVISADAS)
 
@@ -663,14 +666,17 @@ def aplicar_tiempo_real_a_opcion(opcion, estimaciones):
 # Entrada principal
 # ---------------------------------------------------------------------------
 
-def planificar(origen, destino, fecha, hora, criterios=None,
-               estimaciones_rt=None):
+def planificar(origen, destino, fecha, hora=None, criterios=None,
+               estimaciones_rt=None, todo_el_dia=False):
     """Planifica origen -> destino. Devuelve el payload publico.
 
-    ``fecha``: date; ``hora``: "HH:MM" (salida mas temprana);
-    ``criterios``: {max_transbordos (0-3), max_a_pie_m (0-800),
-    evitar_a_demanda (bool)}. ``estimaciones_rt``: {trip_id: retraso_s}
-    de T05 para hoy (None = sin tiempo real).
+    ``fecha``: date; ``hora``: "HH:MM" (salida mas temprana) o None
+    (desde las 00:00); ``todo_el_dia``: True devuelve todas las
+    salidas del dia (desde ``hora`` si se da, si no desde las 00:00)
+    en vez de solo las 3 primeras; ``criterios``: {max_transbordos
+    (0-3), max_a_pie_m (0-800), evitar_a_demanda (bool)}.
+    ``estimaciones_rt``: {trip_id: retraso_s} de T05 para hoy
+    (None = sin tiempo real).
     """
     criterios = criterios or {}
     max_transbordos = criterios.get("max_transbordos",
@@ -692,9 +698,18 @@ def planificar(origen, destino, fecha, hora, criterios=None,
 
     if not isinstance(fecha, _date):
         raise EntradaNoValida("fecha no válida.")
-    salida_min_s = _hhmm_a_segundos(hora)
-    if salida_min_s is None:
-        raise EntradaNoValida("hora no válida (HH:MM).")
+    # Sin hora: desde las 00:00. Con todo_el_dia se devuelven todas
+    # las salidas del día (desde `hora` si se da); si no, las 3
+    # primeras desde `hora`.
+    if hora is None:
+        salida_min_s = 0
+        hora_texto = "00:00"
+    else:
+        salida_min_s = _hhmm_a_segundos(hora)
+        if salida_min_s is None:
+            raise EntradaNoValida("hora no válida (HH:MM).")
+        hora_texto = hora
+    limite_opciones = MAX_OPCIONES_DIA if todo_el_dia else MAX_OPCIONES
 
     origen_clave, origen_nodo = resolver_punto(origen, radio_a_pie_m)
     destino_clave, destino_nodo = resolver_punto(destino, radio_a_pie_m)
@@ -705,14 +720,15 @@ def planificar(origen, destino, fecha, hora, criterios=None,
         "origen": _punto_publico(origen_clave, origen_nodo),
         "destino": _punto_publico(destino_clave, destino_nodo),
         "fecha": fecha.isoformat(),
-        "hora": hora,
+        "hora": hora_texto,
+        "todo_el_dia": bool(todo_el_dia),
     }
 
     if origen_clave == destino_clave:
         # Misma parada: a pie, sin bus.
         opcion = {
-            "salida": hora,
-            "llegada": hora,
+            "salida": hora_texto,
+            "llegada": hora_texto,
             "duracion_min": 0,
             "transbordos": 0,
             "tiempo_real": False,
@@ -720,9 +736,9 @@ def planificar(origen, destino, fecha, hora, criterios=None,
             "tramos": [{
                 "tipo": "a_pie",
                 "desde": {"stop_id": origen_nodo.get("stop_id"),
-                          "name": origen_nodo.get("name"), "hora": hora},
+                          "name": origen_nodo.get("name"), "hora": hora_texto},
                 "hasta": {"stop_id": destino_nodo.get("stop_id"),
-                          "name": destino_nodo.get("name"), "hora": hora},
+                          "name": destino_nodo.get("name"), "hora": hora_texto},
                 "duracion_min": 0,
                 "distancia_m": 0,
                 "a_demanda": False,
@@ -748,8 +764,8 @@ def planificar(origen, destino, fecha, hora, criterios=None,
     opciones = []
     vistos = set()
     salida_busqueda = salida_min_s
-    for _ in range(8):
-        if len(opciones) >= MAX_OPCIONES:
+    for _ in range(MAX_OPCIONES_DIA if todo_el_dia else 8):
+        if len(opciones) >= limite_opciones:
             break
         tramos = _buscar_una_opcion(
             origen_clave, origen_nodo, destino_clave, destino_nodo, fecha,
@@ -788,10 +804,16 @@ def planificar(origen, destino, fecha, hora, criterios=None,
             sugerencia = ("Quita la opción «Evitar tramos a la demanda» "
                           "para ver la ruta con su teléfono de reserva.")
         else:
-            motivo = (f"No hay ruta de {origen_nodo.get('name')} a "
-                      f"{destino_nodo.get('name')} después de las {hora}.")
-            sugerencia = ("Prueba con una hora más temprana, con otra "
-                          "fecha o con una parada cercana.")
+            if todo_el_dia:
+                motivo = (f"No hay ruta de {origen_nodo.get('name')} a "
+                          f"{destino_nodo.get('name')} ese día.")
+                sugerencia = ("Prueba con otra fecha o con una parada "
+                              "cercana.")
+            else:
+                motivo = (f"No hay ruta de {origen_nodo.get('name')} a "
+                          f"{destino_nodo.get('name')} después de las {hora_texto}.")
+                sugerencia = ("Prueba con una hora más temprana, con otra "
+                              "fecha o con una parada cercana.")
         return {**base, "opciones": [], "motivo": motivo,
                 "sugerencia": sugerencia}
 
