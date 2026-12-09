@@ -190,6 +190,22 @@ class FavoritosFormatoTests(unittest.TestCase):
         self.assertIn("function actualizarLayoutMapa()", self.html)
         self.assertIn('main.sin-mapa #mapa { display: none; }', self.html)
 
+    def test_vista_parada_sin_barras_de_concesion(self):
+        """Regresión: en la vista Parada solo se ve la parada.
+
+        Al pulsar una parada no deben verse la barra de estado
+        («Horarios programados…») ni la barra de herramientas de la
+        concesión («Centrar en los buses», chips T13-01, T13-02…):
+        solo la parada, sus líneas y sus salidas (visto el 2026-12-09).
+        El mapa se queda, porque muestra dónde está la parada.
+        """
+        self.assertIn(
+            'body.sin-barras #barra-herramientas, '
+            'body.sin-barras #barra-estado { display: none; }', self.html)
+        self.assertIn(
+            'document.body.classList.toggle("sin-barras", '
+            'estado.vista === "parada");', self.html)
+
     def test_inicio_sin_bloque_de_estadisticas(self):
         """Inicio sin las 4 tarjetas de estadísticas (pedido 2026-12-09)."""
         self.assertNotIn("estadisticas-inicio", self.html)

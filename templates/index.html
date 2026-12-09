@@ -387,6 +387,10 @@
     main.sin-mapa #mapa { display: none; }
     main.sin-mapa #contenido { flex: 1 1 auto; border-top: 0; border-left: 0; }
     body.sin-mapa #barra-herramientas, body.sin-mapa #barra-estado { display: none; }
+    /* Vista Parada: solo se ve la parada; la barra de estado y la
+       barra de herramientas de la concesión (chips T13-01, T13-02…)
+       se ocultan, pero el mapa se queda para ver dónde está. */
+    body.sin-barras #barra-herramientas, body.sin-barras #barra-estado { display: none; }
     header h1 { cursor: pointer; }
 
     /* ── Buscador (P1, Inicio): héroe azul noche protagonista ── */
@@ -1424,6 +1428,11 @@
                    estado.vista === "preparacion");
     document.querySelector("main").classList.toggle("sin-mapa", sinMapa);
     document.body.classList.toggle("sin-mapa", sinMapa);
+    // Vista Parada: solo la parada, nada de la concesión (ni la barra
+    // de estado «Horarios programados…» ni la barra con «Centrar en
+    // los buses» y los chips de líneas de la concesión). El mapa se
+    // queda, porque muestra dónde está la parada.
+    document.body.classList.toggle("sin-barras", estado.vista === "parada");
     if (!sinMapa && mapa) {
       try { mapa.invalidateSize(); } catch (e) { /* mapa aún no listo */ }
     }
