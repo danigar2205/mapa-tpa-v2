@@ -862,3 +862,18 @@ hecho.
 - **No se ha modificado nada** de `~/workspace/mapa-tpa` ni de la copia
   de partida en `~/workspace/mapa-tpa-v2`: solo se ha creado este
   documento.
+
+## 8. Identidad visual «Ruta viva» (rediseño 2026-12-09, solo aspecto)
+
+El usuario vio el enlace de prueba y rechazó el aspecto (ultra básico, genérico de IA); el funcionamiento le gusta y NO se tocó. Rediseño solo visual de `templates/index.html` (CSS + marcado mínimo); misma lógica JS, mismas rutas, mismas llamadas API, mismos datos.
+
+- **Paleta:** azul noche `#0d1330`/`#1a2350` (cabecera y héroe), coral energético `#ff4a2d` (acento, CTAs, en vivo), papel cálido `#f6f3ec` (fondo), verde vivo `#12a150`, ámbar demanda `#b45309`, azul info `#1d4ed8`. Eliminados el teal plano `#0f766e` y el gris `#f1f5f9`.
+- **Tipografías:** Space Grotesk (display: títulos, horas, códigos) + Inter (texto). Cargadas desde Google Fonts (la CSP ya lo permitía). Favicon y logo de cabecera: `static/mapa-tpa-mark.svg` (marca propia existente).
+- **Cabecera:** azul noche con franja inferior tricolor coral/ámbar/verde (motivo ruta) y logo propio. `theme-color` `#0d1330`.
+- **Mapa:** teselas CARTO Voyager (claras, legibles) en lugar de OSM estándar.
+- **Inicio:** héroe azul noche «¿Adónde quieres ir?» con buscador grande protagonista; debajo, tira «Cómo funciona» (En vivo solo T05 / Horarios oficiales / A demanda) que explica la app sin adivinar.
+- **Mapa en vivo:** leyenda didáctica visible (punto verde pulsante = en vivo, reloj = horario oficial, etiqueta A DEMANDA) en la lista de buses y en paradas sin tiempo real; tarjetas con borde de color de línea, retraso en píldora (tarde/temprano/en hora/sin datos); recorrido como línea de tiempo con carril vertical y próxima parada destacada en coral.
+- **Demanda:** bloques ámbar en flujo con teléfono como botón `tel:`; sin carteles flotantes.
+- **Micro-animaciones:** pulso de en vivo, aparición suave de vistas, `:active` con escala; `prefers-reduced-motion` las desactiva.
+- **Móvil primero:** táctil ≥ 44 px en todo, sin desbordes; se mantiene una sola vista a la vez, sin popups (0 `bindPopup`/`openPopup`/`L.popup`).
+- **Verificación:** las 71 cadenas que exigen los tests siguen en el template; suite 332 passed con el reloj congelado a mediodía del 2026-12-09 (a las 22:05 reales, 3 tests del 22:00 de hoy fallan por el filtro de salidas pasadas, no por el rediseño — ver PROGRESS.md); gunicorn local: 200 en las 9 vistas y en toda la API v2 probada; planificador Delicias→Calatayud 22:00→23:30 T13-01 OK. **Listo para redesplegar el enlace de prueba** (el redespliegue lo hace el agente padre; no se publicó nada en la v1 ni en Render desde aquí).
