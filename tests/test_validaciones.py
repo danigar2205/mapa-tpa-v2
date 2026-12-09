@@ -2133,13 +2133,18 @@ class CapasMapaGTFSTests(unittest.TestCase):
                     por_codigo[codigo]["estado"], "En preparación", codigo
                 )
 
-        # v2: el menú es un <select> que se construye desde el
+        # v2: el menú es la lista de Inicio, que se construye desde el
         # catálogo (/api/concesiones); las bloqueadas llevan el candado
         # y «En preparación», y solo las revisadas se pueden elegir.
+        # (Sin selector en la cabecera: se cambia de concesión desde
+        # esta lista o por enlace profundo /mapa/<código>.)
         html = app.test_client().get("/").get_data(as_text=True)
-        self.assertIn('id="sel-concesion"', html)
+        self.assertNotIn('id="sel-concesion"', html)
+        self.assertIn('id="lista-concesiones"', html)
         self.assertIn('fetch("/api/concesiones")', html)
-        self.assertIn("🔒 En preparación", html)
+        self.assertIn("pintarConcesionesInicio", html)
+        self.assertIn("🔒 ", html)
+        self.assertIn("En preparación", html)
 
     def test_concesiones_sin_tiempo_real_muestran_paradas_y_horarios(self):
         # Las 14 concesiones sin feed en tiempo real ofrecen mapa y

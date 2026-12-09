@@ -146,5 +146,67 @@ class VistasBuscadorPlanificadorTests(unittest.TestCase):
         self.assertIn("form-planificador", r.get_data(as_text=True))
 
 
+class BusquedaPorRelevanciaTests(unittest.TestCase):
+    """Al buscar «Zaragoza», primero las paradas de Zaragoza ciudad.
+
+    Antes se ordenaba por (localidad, nombre): las localidades «Av»,
+    «Azuara», «Bardallur», ... iban antes que «Zaragoza» y con limite=6
+    las paradas de la ciudad ni aparecían.
+    """
+
+    def setUp(self):
+        self.client = app.test_client()
+
+    def test_buscar_zaragoza_devuelve_primero_la_ciudad(self):
+        d = self.client.get("/api/v2/paradas?q=Zaragoza&limite=6").get_json()
+        self.assertEqual(len(d["paradas"]), 6)
+        self.assertTrue(all(p["localidad"] == "Zaragoza"
+                            for p in d["paradas"]))
+        nombres = [p["name"] for p in d["paradas"]]
+        self.assertNotIn("Av. Zaragoza, 20", nombres)
+        self.assertNotIn("Av. Zaragoza, 21", nombres)
+
+    def test_calle_zaragoza_de_pueblo_no_es_localidad_zaragoza(self):
+        d = self.client.get("/api/v2/paradas?q=Av. Zaragoza").get_json()
+        nombres = [p["name"] for p in d["paradas"]]
+        self.assertIn("Av. Zaragoza, 20", nombres)
+        self.assertIn("Av. Zaragoza, 21", nombres)
+        for p in d["paradas"]:
+            if p["name"] in ("Av. Zaragoza, 20", "Av. Zaragoza, 21"):
+                self.assertIsNone(p["localidad"])
+
+
+class LocalidadSinPrefijoDeViaTests(unittest.TestCase):
+    """Un prefijo de tipo de vía al inicio no es una localidad."""
+
+    def test_prefijos_de_via_no_son_localidad(self):
+        from app.dominio.horarios import extraer_localidad_parada_gtfs
+        self.assertIsNone(extraer_localidad_parada_gtfs("Av. Zaragoza, 20"))
+        self.assertIsNone(extraer_localidad_parada_gtfs("Av. Zaragoza, 21"))
+        self.assertIsNone(
+            extraer_localidad_parada_gtfs("Pso. Isabel la Católica, 2"))
+        self.assertIsNone(extraer_localidad_parada_gtfs("Plaza Europa"))
+        self.assertIsNone(
+            extraer_localidad_parada_gtfs("Avda. Pirineos, 13"))
+        self.assertIsNone(
+            extraer_localidad_parada_gtfs("Av. Cesáreo Alierta, 15"))
+
+    def test_patron_localidad_punto_descripcion_sigue_igual(self):
+        from app.dominio.horarios import extraer_localidad_parada_gtfs
+        self.assertEqual(
+            extraer_localidad_parada_gtfs("Zaragoza. Estación Intermodal"),
+            "Zaragoza")
+        self.assertEqual(
+            extraer_localidad_parada_gtfs("Calatayud. Estación de autobuses"),
+            "Calatayud")
+        self.assertEqual(
+            extraer_localidad_parada_gtfs("Osera de Ebro. C/ San Martín S/N"),
+            "Osera de Ebro")
+        # Sin punto, la parada es la localidad (comportamiento anterior).
+        self.assertEqual(extraer_localidad_parada_gtfs("Abena"), "Abena")
+        self.assertIsNone(extraer_localidad_parada_gtfs(""))
+        self.assertIsNone(extraer_localidad_parada_gtfs(None))
+
+
 if __name__ == "__main__":
     unittest.main()

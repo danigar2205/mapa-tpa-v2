@@ -79,13 +79,6 @@
       width: 36px; height: 36px; border-radius: 10px; flex: 0 0 auto;
       box-shadow: 0 2px 10px rgba(0, 0, 0, .4);
     }
-    .selector-concesion { display: flex; align-items: center; gap: 6px; flex: 1 1 auto; min-width: 0; }
-    .selector-concesion label { font-size: 12px; font-weight: 600; white-space: nowrap; color: #c6cbdf; }
-    #sel-concesion {
-      flex: 1 1 auto; min-width: 0; min-height: 44px; font-size: 14px; font-weight: 600;
-      border: 0; border-radius: 12px; padding: 0 10px; color: var(--texto); background: #fff;
-      box-shadow: 0 0 0 2px rgba(255, 255, 255, .16);
-    }
     #insignia-vivo {
       display: none; align-items: center; gap: 7px; white-space: nowrap;
       background: var(--coral); color: #fff; font-size: 12px; font-weight: 800;
@@ -621,10 +614,6 @@
 <body>
   <header>
     <h1><img class="logo-marca" src="/static/mapa-tpa-mark.svg" alt="" width="36" height="36">Mapa <b>TPA</b></h1>
-    <div class="selector-concesion">
-      <label for="sel-concesion">Concesión</label>
-      <select id="sel-concesion" aria-label="Concesión"></select>
-    </div>
     <span id="insignia-vivo" role="status"><span class="punto"></span>EN VIVO · Solo T05</span>
   </header>
 
@@ -924,52 +913,16 @@
   }
 
   /* ---------- Concesiones ---------- */
+  // Solo carga el catálogo (lo usa la lista de Inicio y el tiempo real
+  // por concesión). No hay selector en la cabecera: de concesión se
+  // cambia desde la lista de Inicio o por enlace profundo /mapa/<código>.
   function cargarConcesiones() {
     return fetch("/api/concesiones").then(function (r) { return r.json(); }).then(function (data) {
       estado.concesiones = data.concesiones || [];
-      var sel = $("sel-concesion");
-      sel.innerHTML = "";
-      estado.concesiones.forEach(function (c) {
-        var op = document.createElement("option");
-        op.value = c.codigo;
-        var etiqueta = c.codigo + " · " + (c.descripcion || c.nombre || "");
-        if (!c.disponible) {
-          op.disabled = true;
-          etiqueta += " 🔒 En preparación";
-        }
-        op.textContent = etiqueta;
-        sel.appendChild(op);
-      });
-      sel.value = estado.concesion;
-      sel.addEventListener("change", function () {
-        if (sel.value && sel.value !== estado.concesion) {
-          if (window.MapaTPARouter) {
-            MapaTPARouter.navegar("/mapa/" + encodeURIComponent(sel.value));
-          } else {
-            cambiarConcesion(sel.value);
-          }
-        }
-      });
     }).catch(function () {
       // Sin catálogo: seguir con las 5 concesiones revisadas conocidas.
       estado.concesiones = ["T01", "T05", "T12", "T13", "T14"].map(function (cod) {
         return { codigo: cod, descripcion: "", disponible: true, funciones: { tiempo_real: cod === "T05" } };
-      });
-      var sel = $("sel-concesion");
-      sel.innerHTML = "";
-      estado.concesiones.forEach(function (c) {
-        var op = document.createElement("option");
-        op.value = c.codigo;
-        op.textContent = c.codigo;
-        sel.appendChild(op);
-      });
-      sel.value = estado.concesion;
-      sel.addEventListener("change", function () {
-        if (window.MapaTPARouter) {
-          MapaTPARouter.navegar("/mapa/" + encodeURIComponent(sel.value));
-        } else {
-          cambiarConcesion(sel.value);
-        }
       });
     });
   }
@@ -1036,8 +989,6 @@
       estado.rutas = data.routes || [];
       estado.paradas = data.stops || [];
       estado.tieneTiempoReal = !!(data.funciones && data.funciones.tiempo_real);
-      var sel = $("sel-concesion");
-      if (sel) sel.value = estado.concesion;
       dibujarChipsLineas();
       dibujarParadas();
       centrarEnBuses();

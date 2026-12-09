@@ -44,15 +44,41 @@ from ..data import indice as indice
 from . import recorrido as recorrido
 
 
+# Prefijos de tipo de vía: si el nombre de una parada empieza por uno,
+# la localidad no está en el nombre («Av. Zaragoza, 20» no es de
+# Zaragoza capital ni de ningún pueblo deducible del nombre).
+_PREFIJOS_TIPO_VIA = {
+    "av", "avda", "avenida",
+    "c/", "cl", "calle",
+    "ctra", "carretera",
+    "pso", "paseo",
+    "pl", "plaza",
+    "rda", "ronda",
+    "cno", "camino",
+    "trva", "travesia", "travesía",
+    "psj", "pasaje",
+    "pol", "poligono", "polígono",
+    "gta", "glorieta",
+}
+
+
 def extraer_localidad_parada_gtfs(nombre_parada):
     """Devuelve la localidad de un nombre de parada GTFS.
 
     Los nombres siguen el patrón «Localidad. Descripción» (p. ej.
     «Zaragoza. Estación Intermodal» -> «Zaragoza»); sin punto se devuelve
-    el nombre tal cual. No inventa nada: es un recorte del dato real.
+    el nombre tal cual (la parada es la localidad). No inventa nada: es
+    un recorte del dato real. Si el nombre empieza por un tipo de vía
+    («Av.», «C/», «Pso.», ...) la localidad no está en el nombre y se
+    devuelve None, nunca el prefijo («Av», «Pso», ...).
     """
     texto = str(nombre_parada or "").strip()
     if not texto:
+        return None
+    if texto.casefold().startswith("c/"):
+        return None
+    primer_token = texto.split(None, 1)[0].casefold().rstrip(".")
+    if primer_token in _PREFIJOS_TIPO_VIA:
         return None
     localidad = texto.split(".", 1)[0].strip()
     return localidad or None

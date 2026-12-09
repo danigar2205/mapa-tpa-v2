@@ -147,8 +147,26 @@ def buscar_paradas():
             resultados.append(item)
     if punto is not None:
         resultados.sort(key=lambda i: i.get("distancia_m", 0))
+    elif texto_norm:
+        # Con texto se ordena por relevancia: primero las paradas cuya
+        # localidad es exactamente lo buscado (al buscar «Zaragoza»,
+        # las de Zaragoza ciudad antes que las calles de pueblos que se
+        # llaman Zaragoza), luego las cuyo nombre empieza por la
+        # búsqueda, luego el resto. Alfabético dentro de cada grupo.
+        def _relevancia(item):
+            localidad_norm = _normalizar_texto(item.get("localidad") or "")
+            nombre_norm = _normalizar_texto(item.get("name") or "")
+            if localidad_norm and localidad_norm == texto_norm:
+                grupo = 0
+            elif nombre_norm.startswith(texto_norm):
+                grupo = 1
+            else:
+                grupo = 2
+            return (grupo, item.get("localidad") or "",
+                    item.get("name") or "")
+        resultados.sort(key=_relevancia)
     else:
-        resultados.sort(key=lambda i: (i["localidad"], i["name"]))
+        resultados.sort(key=lambda i: (i["localidad"] or "", i["name"]))
     return jsonify({"paradas": resultados[:limite]})
 
 
