@@ -240,6 +240,20 @@ class FavoritosFormatoTests(unittest.TestCase):
         router = open("static/js/router.js", encoding="utf-8").read()
         self.assertIn("resuelta.interno = true;", router)
 
+    def test_salida_lleva_su_propia_concesion(self):
+        """Regresión: una salida T14 desde una parada fusionada no
+        debe abrirse como T13.
+
+        En una parada fusionada (Alagón: T13 y T14) las salidas
+        llevan su concesión, pero el botón de salida navegaba con la
+        concesión de la vista y una T14-03 se abría como
+        «Línea no encontrada en la T13» (visto el 2026-12-09).
+        """
+        self.assertIn('data-concesion-salida="', self.html)
+        self.assertIn(
+            'el.getAttribute("data-concesion-salida") || estado.concesion',
+            self.html)
+
     def test_inicio_sin_bloque_de_estadisticas(self):
         """Inicio sin las 4 tarjetas de estadísticas (pedido 2026-12-09)."""
         self.assertNotIn("estadisticas-inicio", self.html)

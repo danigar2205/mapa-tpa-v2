@@ -1952,7 +1952,8 @@
             var min = s.minutos != null ? s.minutos : (esHoy ? minutosHasta(s.timestamp) : null);
             var enMin = min == null ? "" : (min <= 0 ? "Llegando" : "en " + min + " min");
             var esTiempoReal = s.fuente === "Tiempo real";
-            html += '<button class="salida boton" type="button" data-linea-salida="' + esc(s.linea || "") + '">' +
+            html += '<button class="salida boton" type="button" data-linea-salida="' + esc(s.linea || "") +
+              '" data-concesion-salida="' + esc(s.concesion || estado.concesion) + '">' +
               '<span class="hora">' + esc(s.hora || "") + '</span>' +
               '<span class="linea">' + esc(s.linea || "") + '</span>' +
               '<span class="destino">→ ' + esc(s.destino || s.sentido || "") +
@@ -1982,7 +1983,12 @@
         zona.querySelectorAll("[data-linea-salida]").forEach(function (el) {
           el.addEventListener("click", function () {
             if (window.MapaTPARouter) {
-              MapaTPARouter.navegar("/linea/" + encodeURIComponent(estado.concesion) +
+              // La salida lleva su propia concesión: en una parada
+              // fusionada (Alagón: T13 y T14) una salida T14 no debe
+              // abrirse como T13 («Línea no encontrada en la T13»,
+              // visto el 2026-12-09). Sin concesión, la de la vista.
+              MapaTPARouter.navegar("/linea/" +
+                encodeURIComponent(el.getAttribute("data-concesion-salida") || estado.concesion) +
                 "/" + encodeURIComponent(el.getAttribute("data-linea-salida")));
             }
           });
