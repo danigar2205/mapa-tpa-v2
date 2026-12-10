@@ -768,6 +768,18 @@ def _error(mensaje, codigo_http, **extra):
     return jsonify(payload), codigo_http
 
 
+@bp.route("/registro/estado", methods=["GET"])
+def get_estado_registro():
+    """Estado del registro en vivo: si el hilo registrador está vivo,
+    cuándo sondeó por última vez y cuántos pasos ha guardado hoy."""
+    try:
+        from ..gtfsrt import registro as registro_mod
+        return jsonify(registro_mod.estado_registrador())
+    except Exception:
+        return jsonify({"activo": False, "fecha": "", "ultimo_tick": None,
+                        "ultimo_tick_nuevos": 0, "pasos_registrados": 0})
+
+
 @bp.route("/estado", methods=["GET"])
 def get_estado():
     """Salud global: vigencia GTFS, concesiones revisadas y feeds RT (v2)."""

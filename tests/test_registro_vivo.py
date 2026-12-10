@@ -340,6 +340,26 @@ class RegistroVivoTests(unittest.TestCase):
         registro_mod.detener_registrador()
         self.assertFalse(hilo1.is_alive())
 
+    def test_estado_registrador(self):
+        estado = registro_mod.estado_registrador()
+        self.assertFalse(estado["activo"])
+        self.assertIsNone(estado["ultimo_tick"])
+        self.assertEqual(estado["pasos_registrados"], 0)
+        contenido_tu = _feed_tripupdates()
+
+        def fake_cache(url, familia, ttl, headers, timeout):
+            return SimpleNamespace(status_code=200, content=contenido_tu)
+
+        with patch(
+            "app.gtfsrt.cliente.obtener_respuesta_cacheada",
+            side_effect=fake_cache,
+        ):
+            self.assertEqual(registro_mod.procesar_tick(ahora=AHORA), 2)
+        estado = registro_mod.estado_registrador()
+        self.assertIsNotNone(estado["ultimo_tick"])
+        self.assertEqual(estado["ultimo_tick_nuevos"], 2)
+        self.assertEqual(estado["pasos_registrados"], 2)
+
     def test_guardar_es_atomico_y_cargar_lo_recupera(self):
         registro_mod.registrar_paso(TRIP_T0501, STOP_FRAGA, AHORA - 300)
         self.assertTrue(registro_mod.guardar_registro())

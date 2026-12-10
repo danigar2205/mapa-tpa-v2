@@ -66,6 +66,12 @@ _bloqueo_hilo = threading.Lock()
 _hilo: threading.Thread | None = None
 _parada = threading.Event()
 
+# Estado del último tick (para /api/v2/registro/estado): cuándo sondeó
+# por última vez y cuántos pasos nuevos registró. Sirve para comprobar
+# en vivo si el hilo está vivo y si el feed le está dando pasos.
+_ultimo_tick_epoch: int | None = None
+_ultimo_tick_nuevos: int = 0
+
 
 def _hoy_iso() -> str:
     return datetime.now(config.ZONA_HORARIA).date().isoformat()
@@ -415,8 +421,37 @@ def procesar_tick(ahora=None) -> int:
             guardar_registro()
     except Exception as exc:
         print(f"[REGISTRO VIVO ERROR tick]: {exc}")
+        _marcar_tick(ahora_epoch, 0)
         return 0
+    _marcar_tick(ahora_epoch, nuevos)
     return nuevos
+
+
+def _marcar_tick(ahora_epoch: int, nuevos: int) -> None:
+    global _ultimo_tick_epoch, _ultimo_tick_nuevos
+    _ultimo_tick_epoch = ahora_epoch
+    _ultimo_tick_nuevos = nuevos
+
+
+def estado_registrador() -> dict:
+    """Estado del registrador para /api/v2/registro/estado."""
+    global _ultimo_tick_epoch, _ultimo_tick_nuevos
+    with _BLOQUEO:
+        total = sum(len(v) for v in _store.get("pasos", {}).values())
+        fecha = _store.get("fecha", "")
+    return {
+        "activo": _hilo is not None and _hilo.is_alive(),
+        "fecha": fecha,
+        "ultimo_tick": (
+            datetime.fromtimestamp(
+                _ultimo_tick_epoch, config.ZONA_HORARIA
+            ).isoformat()
+            if _ultimo_tick_epoch
+            else None
+        ),
+        "ultimo_tick_nuevos": _ultimo_tick_nuevos,
+        "pasos_registrados": total,
+    }
 
 
 def _bucle_registrador(intervalo_segundos: float) -> None:
@@ -428,7 +463,7 @@ def _bucle_registrador(intervalo_segundos: float) -> None:
         _parada.wait(timeout=max(1.0, float(intervalo_segundos)))
 
 
-def iniciar_registrador(intervalo_segundos=30) -> threading.Thread | None:
+def iniciar_registrador(intervalo_segundos=15) -> threading.Thread | None:
     """Arranca el hilo demonio del registrador, si no está ya arrancado.
 
     Idempotente: una segunda llamada devuelve el hilo vivo sin crear
