@@ -651,17 +651,41 @@ class CorreccionInterfazTests(unittest.TestCase):
         pastilla con el número de línea (petición de Daniel,
         2026-12-10). Al pulsarlo se sigue abriendo su detalle. El
         dibujo es un SVG incrustado, no un icono de fuente externa,
-        para que se vea aunque el móvil no cargue la fuente."""
+        para que se vea aunque el móvil no cargue la fuente. El
+        refresco de buses (cada 5 s) NO debe reescribir el contenido
+        del marcador con el texto de la línea: ese era el fallo que
+        hacía que al hacer zoom apareciera «T05» / «01» en vez del
+        dibujo (2026-12-10). El marcador es de 36 px porque a 44 px
+        Daniel lo veía demasiado grande."""
         inicio = self.html.index("function crearMarcadorBus")
         trozo = self.html[inicio:inicio + 1600]
         self.assertIn("<svg", trozo)
         self.assertIn('viewBox="0 0 24 24"', trozo)
         self.assertNotIn("fa-solid fa-bus", trozo)
         self.assertNotIn("esc(bus.linea)", trozo)
-        self.assertIn("iconSize: [44, 44]", trozo)
-        self.assertIn("iconAnchor: [22, 22]", trozo)
+        self.assertIn("iconSize: [36, 36]", trozo)
+        self.assertIn("iconAnchor: [18, 18]", trozo)
         self.assertIn('m.on("click", function () { seleccionarBus(bus.id, true); });',
                       trozo)
+        self.assertNotIn("inner.textContent = bus.linea", self.html)
+
+    def test_salidas_mas_de_60_min_en_horas(self):
+        """Las salidas a más de 60 min se enseñan en horas y minutos
+        (85 -> «1 h 25 min»), no como «85 min» (petición de Daniel,
+        2026-12-10). Se aplica a salidas de parada, favoritos, avisos
+        y duraciones del planificador."""
+        self.assertIn("function formatoMinutos(min)", self.html)
+        self.assertIn('return resto === 0 ? h + " h" : h + " h " + resto + " min";',
+                      self.html)
+        self.assertIn('"en " + formatoMinutos(min)', self.html)
+        self.assertIn('" · en " + formatoMinutos(min)', self.html)
+        self.assertIn('"Llega en " + formatoMinutos(a.minutos)', self.html)
+        self.assertIn('"llega en " + formatoMinutos(minutos)', self.html)
+        self.assertIn("esc(formatoMinutos(op.duracion_min))", self.html)
+        self.assertIn("esc(formatoMinutos(opcion.duracion_min))", self.html)
+        self.assertIn("esc(formatoMinutos(tramo.duracion_min))", self.html)
+        self.assertNotIn('"en " + min + " min"', self.html)
+        self.assertNotIn('" · en " + min + " min"', self.html)
 
     def test_shell_sin_cache(self):
         """La shell no se guarda en caché: tras publicar, el móvil
