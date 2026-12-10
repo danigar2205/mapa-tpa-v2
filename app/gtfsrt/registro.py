@@ -427,6 +427,30 @@ def procesar_tick(ahora=None) -> int:
     return nuevos
 
 
+def asegurar_tick(intervalo_min_segundos=20) -> None:
+    """Tick de emergencia para el servidor: si el hilo registrador
+    está parado (en Render el hilo que arranca en ``wsgi.py`` no
+    sobrevive al arranque del worker: el estado en vivo mostraba
+    ``activo: false`` con el último tick congelado) o el último tick
+    tiene más de ``intervalo_min_segundos``, sondea ahora mismo y
+    revive el hilo en este proceso. Nunca lanza. Se llama desde
+    ``before_request`` en ``wsgi.py`` (solo producción), así que el
+    registro sigue funcionando con el tráfico normal de la app aunque
+    el hilo no arranque."""
+    try:
+        ahora = int(time.time())
+        if (
+            _ultimo_tick_epoch is not None
+            and ahora - _ultimo_tick_epoch < intervalo_min_segundos
+        ):
+            return
+        if _hilo is None or not _hilo.is_alive():
+            iniciar_registrador()
+        procesar_tick(ahora=ahora)
+    except Exception:
+        pass
+
+
 def _marcar_tick(ahora_epoch: int, nuevos: int) -> None:
     global _ultimo_tick_epoch, _ultimo_tick_nuevos
     _ultimo_tick_epoch = ahora_epoch

@@ -13,6 +13,7 @@ Estilo unittest (lo ejecutan tanto `pytest` como `unittest discover`).
 import json
 import os
 import tempfile
+import time
 import unittest
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -180,6 +181,8 @@ def _feed_vehiclepositions():
 class RegistroVivoTests(unittest.TestCase):
     def setUp(self):
         registro_mod.detener_registrador()
+        registro_mod._ultimo_tick_epoch = None
+        registro_mod._ultimo_tick_nuevos = 0
         self._tmp = tempfile.TemporaryDirectory()
         self.ruta = Path(self._tmp.name) / "registro_vivo.json"
         self._parche_ruta = patch.object(
@@ -359,6 +362,35 @@ class RegistroVivoTests(unittest.TestCase):
         self.assertIsNotNone(estado["ultimo_tick"])
         self.assertEqual(estado["ultimo_tick_nuevos"], 2)
         self.assertEqual(estado["pasos_registrados"], 2)
+
+    def test_asegurar_tick_no_repite_antes_de_20s_y_revive_hilo(self):
+        contenido_tu = _feed_tripupdates()
+
+        def fake_cache(url, familia, ttl, headers, timeout):
+            return SimpleNamespace(status_code=200, content=contenido_tu)
+
+        # Tick reciente: asegurar_tick no vuelve a sondear.
+        registro_mod._ultimo_tick_epoch = int(time.time())
+        registro_mod._ultimo_tick_nuevos = 0
+        with patch(
+            "app.gtfsrt.cliente.obtener_respuesta_cacheada",
+            side_effect=RuntimeError("no debe sondear"),
+        ):
+            registro_mod.asegurar_tick()
+        # Con el último tick viejo y el hilo parado, sí sondea y
+        # revive el hilo en este proceso.
+        registro_mod.detener_registrador()
+        registro_mod._ultimo_tick_epoch = int(time.time()) - 120
+        with patch(
+            "app.gtfsrt.cliente.obtener_respuesta_cacheada",
+            side_effect=fake_cache,
+        ):
+            registro_mod.asegurar_tick()
+        self.assertTrue(
+            registro_mod._hilo is not None
+            and registro_mod._hilo.is_alive()
+        )
+        registro_mod.detener_registrador()
 
     def test_guardar_es_atomico_y_cargar_lo_recupera(self):
         registro_mod.registrar_paso(TRIP_T0501, STOP_FRAGA, AHORA - 300)
