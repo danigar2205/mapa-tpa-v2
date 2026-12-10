@@ -646,6 +646,19 @@ class CorreccionInterfazTests(unittest.TestCase):
         self.assertNotIn("iconSize: [14, 14]", self.html)
         self.assertIn("title: p.name", self.html)
 
+    def test_marcador_bus_es_dibujo(self):
+        """El autobús en el mapa es un dibujito de autobús, no una
+        pastilla con el número de línea (petición de Daniel,
+        2026-12-10). Al pulsarlo se sigue abriendo su detalle."""
+        inicio = self.html.index("function crearMarcadorBus")
+        trozo = self.html[inicio:inicio + 900]
+        self.assertIn("fa-solid fa-bus", trozo)
+        self.assertNotIn("esc(bus.linea)", trozo)
+        self.assertIn("iconSize: [44, 44]", trozo)
+        self.assertIn("iconAnchor: [22, 22]", trozo)
+        self.assertIn('m.on("click", function () { seleccionarBus(bus.id, true); });',
+                      trozo)
+
     def test_i16_sin_leaflet_no_queda_en_blanco(self):
         self.assertIn('typeof L === "undefined"', self.html)
         self.assertIn("mapaSinLeaflet", self.html)

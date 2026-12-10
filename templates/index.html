@@ -369,9 +369,10 @@
     .marcador-bus {
       display: flex; align-items: center; justify-content: center;
       background: var(--color-linea, #2563eb); color: #fff;
-      font-size: 11.5px; font-weight: 700; font-family: var(--fuente-display); border-radius: 999px;
+      font-size: 20px;
+      border-radius: 50%;
       border: 2px solid #fff; box-shadow: 0 3px 10px rgba(13, 19, 48, .5);
-      padding: 2px 8px; min-width: 48px; min-height: 26px; white-space: nowrap;
+      width: 44px; height: 44px;
       cursor: pointer;
     }
     .marcador-bus.siguiendo { outline: 3px solid var(--coral); outline-offset: 1px; }
@@ -1274,12 +1275,15 @@
   /* ---------- Autobuses en vivo ---------- */
   function crearMarcadorBus(bus) {
     if (typeof L === "undefined") return null;
+    // El autobús en el mapa es un dibujito de autobús (color de la
+    // línea), no una pastilla con el número (petición de Daniel,
+    // 2026-12-10). El número y el destino siguen en el `title`.
     var icono = L.divIcon({
       className: "",
       html: '<div class="marcador-bus" style="--color-linea:' + esc(colorLinea(bus.linea)) + '">' +
-            esc(bus.linea) + "</div>",
-      iconSize: [52, 24],
-      iconAnchor: [26, 12]
+            '<i class="fa-solid fa-bus"></i></div>',
+      iconSize: [44, 44],
+      iconAnchor: [22, 22]
     });
     var m = L.marker([bus.lat, bus.lon], { icon: icono, title: (bus.linea || "") + " → " + (bus.destino || "") });
     m.on("click", function () { seleccionarBus(bus.id, true); });
