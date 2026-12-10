@@ -28,12 +28,37 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from datetime import date, datetime, timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 V2_ROOT = Path(__file__).resolve().parent.parent
 V1_ROOT = Path("/home/hatch/workspace/mapa-tpa")
 CONCESIONES = ("T01", "T05", "T12", "T13", "T14")
-FECHA_RECORRIDO = "2026-12-09"  # miercoles, dentro de la vigencia GTFS
+# Vigencia del GTFS 2026-12-03 (misma que sirve /api/v2/estado).
+VIGENCIA_GTFS_HASTA = date(2027, 1, 3)
+
+
+def _fecha_recorrido() -> str:
+    """Próximo miércoles en Europe/Madrid dentro de la vigencia GTFS.
+
+    La auditoría pide los recorridos con ``?fecha=`` y una fecha
+    pasada devuelve 400 (I12), así que el volcado salía sin
+    "sentidos" (la fecha fija 2026-12-09 ya pasó). El miércoles
+    conserva el patrón de servicio LMXJV de esa fecha fija.
+    """
+    hoy = datetime.now(ZoneInfo("Europe/Madrid")).date()
+    dias = (2 - hoy.weekday()) % 7  # 2 = miércoles; hoy si es miércoles
+    fecha = hoy + timedelta(days=dias)
+    if fecha > VIGENCIA_GTFS_HASTA:
+        # Ya no queda ningún miércoles en la vigencia: último día
+        # válido (el patrón LMXJV se pierde, pero el recorrido sigue
+        # respondiendo 200).
+        fecha = VIGENCIA_GTFS_HASTA
+    return fecha.isoformat()
+
+
+FECHA_RECORRIDO = _fecha_recorrido()
 
 
 def _viajes_canonicos(horario: dict) -> dict:

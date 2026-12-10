@@ -413,11 +413,16 @@ def obtener_vehiculo_viaje_gtfsrt(concesion, trip_id):
     return None
 
 
-def obtener_detalle_viaje(concesion, trip_id):
+def obtener_detalle_viaje(concesion, trip_id, fecha_texto=None):
     """Detalle de un viaje (funcion pura).
 
     Devuelve (codigo_http, payload) con el recorrido, horas
     programadas y estimadas. Sin datos en vivo no se inventa nada.
+    ?fecha= (por defecto hoy, M4): el payload lleva la fecha pedida
+    y si el viaje circula ese día (``fecha`` y ``servicio_hoy``),
+    para que la vista Bus no enseñe entero como «pasada» un viaje
+    que ese día no circula. El tiempo real solo se aplica si la fecha
+    es hoy: el feed en vivo es del día actual.
     """
     """Detalle de un viaje: recorrido con horas programadas y estimadas.
 
@@ -430,6 +435,9 @@ def obtener_detalle_viaje(concesion, trip_id):
     codigo = str(concesion or "").upper()
     if codigo not in datasets.CATALOGO_CONCESIONES:
         return 404, {"error": "Concesión no reconocida"}
+    if codigo not in datasets.CONCESIONES_REVISADAS:
+        # I1: concesión no revisada -> 404 por enlace profundo.
+        return 404, {"error": "Concesión no revisada (en preparación)"}
     dataset = state.obtener_dataset_gtfs(codigo)
     horario = dataset.get("schedule", {})
     trip_id_texto = str(trip_id or "")
@@ -439,6 +447,14 @@ def obtener_detalle_viaje(concesion, trip_id):
     ]
     if not registros:
         return 404, {"error": "Viaje no encontrado"}
+    hoy = datetime.now(config.ZONA_HORARIA).date()
+    try:
+        fecha = (
+            datetime.strptime(str(fecha_texto), "%Y-%m-%d").date()
+            if fecha_texto else hoy
+        )
+    except (TypeError, ValueError):
+        return 400, {"error": "Fecha no válida"}
 
     # Orden de recorrido: la secuencia real esta en el lookup (la T05 no
     # trae stop_sequence en stop_times, todos valen 0). Sin lookup, sort
@@ -493,19 +509,27 @@ def obtener_detalle_viaje(concesion, trip_id):
                 paradas_por_id.setdefault(stop_id, parada)
 
     service_id = str(primer_registro.get("service_id") or "")
-    hoy = datetime.now(config.ZONA_HORARIA).date()
+    # El viaje circula (o no) en la fecha pedida, no solo hoy (M4).
     servicio_hoy = (
-        horarios.servicio_activo_gtfs(service_id, hoy, horario) if service_id else False
+        horarios.servicio_activo_gtfs(service_id, fecha, horario)
+        if service_id else False
     )
     ahora = datetime.now(config.ZONA_HORARIA)
     ahora_epoch = time.time()
 
-    actualizaciones = obtener_actualizaciones_viaje_tripupdates(
-        codigo, trip_id_texto
-    )
-    estimaciones = llegadas.obtener_estimaciones_tripupdates(codigo)
+    # Tiempo real solo para hoy: el feed en vivo es del día actual;
+    # para otra fecha no se aplica nada (ni estimaciones ni vehículo).
+    if fecha == hoy:
+        actualizaciones = obtener_actualizaciones_viaje_tripupdates(
+            codigo, trip_id_texto
+        )
+        estimaciones = llegadas.obtener_estimaciones_tripupdates(codigo)
+        vehiculo = obtener_vehiculo_viaje_gtfsrt(codigo, trip_id_texto)
+    else:
+        actualizaciones = {}
+        estimaciones = {}
+        vehiculo = None
     info_est = estimaciones.get(trip_id_texto) or {}
-    vehiculo = obtener_vehiculo_viaje_gtfsrt(codigo, trip_id_texto)
 
     demanda_linea = bool(info_ruta.get("a_demanda"))
     paradas_a_demanda = {
@@ -544,7 +568,7 @@ def obtener_detalle_viaje(concesion, trip_id):
         elif segundos is not None:
             ajuste = retraso_viaje or 0
             instante_referencia = (
-                datetime.combine(hoy, datetime.min.time(), tzinfo=config.ZONA_HORARIA)
+                datetime.combine(fecha, datetime.min.time(), tzinfo=config.ZONA_HORARIA)
                 + timedelta(seconds=int(segundos) + ajuste)
             ).timestamp()
         else:
@@ -584,6 +608,6 @@ def obtener_detalle_viaje(concesion, trip_id):
         "retraso_segundos": info_est.get("retraso_segundos"),
         "vehiculo": vehiculo,
         "servicio_hoy": bool(servicio_hoy),
-        "fecha": hoy.isoformat(),
+        "fecha": fecha.isoformat(),
         "paradas": paradas,
     }

@@ -1,5 +1,16 @@
 {
-  "descripcion": "Correcciones de coordenadas y grupos de paradas fusionadas aplicadas en runtime (no en los datasets). Antes vivian hardcodeadas en gtfs_datasets.py; ahora son datos versionados (DESIGN.md §4.3).",
+  "descripcion": "Correcciones de coordenadas y grupos de paradas fusionadas aplicadas en runtime (no en los datasets). Antes vivian hardcodeadas en gtfs_datasets.py; ahora son datos versionados (DESIGN.md §4.3). La demanda por expedición (a_demanda_expediciones) también vive aquí y no en data/correcciones_gtfs.json: el importador solo marca líneas enteras o paradas, y hornearla en los datasets rompería la paridad byte a byte con la v1 que verifica la auditoría (scripts/auditar_paridad.py).",
+  "a_demanda_expediciones": {
+    "T14": {
+      "T14-53": [
+        {
+          "direccion": 0,
+          "hora_salida": "06:23",
+          "telefono": "976 909 147"
+        }
+      ]
+    }
+  },
   "coordenadas_corregidas": {
     "T05": {
       "lugarico de cerdan": [
@@ -65,6 +76,16 @@
       ],
       "lat": 42.125191,
       "lon": -1.143281
+    },
+    {
+      "clave": "figueruelas-casa-beltran",
+      "nombre": "Figueruelas. Casa Beltrán",
+      "ids": [
+        "23e01865-4125-40df-8af6-339b5347af43",
+        "796c53fa-9388-422a-8dbf-6c88f72ad191"
+      ],
+      "lat": 41.7593788,
+      "lon": -1.1561176
     }
   ]
 }

@@ -9,8 +9,10 @@ mapa en vivo (/api/buses con timestamp, /api/viaje).
 Estilo unittest (lo ejecutan tanto `pytest` como `unittest discover`).
 """
 import unittest
-from datetime import date
+from datetime import date, datetime, timedelta
 from pathlib import Path
+from unittest.mock import patch
+from zoneinfo import ZoneInfo
 
 from app import app
 from app.data import catalogo as catalogo_mod
@@ -20,11 +22,34 @@ from app import state as state_mod
 
 RAIZ = Path(__file__).resolve().parent.parent
 
+
+def _congelar_hora(fija):
+    """Congela app.api.v2.datetime.now() en `fija` (datetime con zona).
+
+    Para simular una hora concreta (p. ej. las 21:00 para la
+    expedición en camino, o las 23:51 para el servicio terminado)
+    sin depender de la hora real de ejecución. Devuelve el patcher
+    (usar como context manager o con start()/stop()).
+    """
+    class _Reloj(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return fija
+
+    return patch("app.api.v2.datetime", _Reloj)
+
+
+# Hoy en los tests de recorrido: miércoles 2026-12-09 a las 12:00. Las
+# fechas fijas de esos tests (2026-12-10, 2026-12-11) siguen siendo
+# futuras y el recorrido no las rechaza como pasadas (I12).
+HOY_MEDIODIA = datetime(2026, 12, 9, 12, 0, tzinfo=ZoneInfo("Europe/Madrid"))
+
 DELICIAS_T13 = "0b291231-f435-4bf6-8cf5-1ba10cab0e78"  # Zaragoza Delicias (T13)
 CALATAYUD_EST = "2e9df172-3660-40db-83fa-a03da770073c"  # Calatayud. Estacion
 HISPANIDAD = "e57975a6-1f9f-429c-a6b0-e998dc9608da"
 BLESA = "7b38f4ef-3681-46bb-b54f-cfa6259869e2"  # Blesa (T12-20 y T12-53)
 TIERMAS = "corr-t01-tiermas"  # Tiermas (T01-12, solo domingos D)
+TIERGA = "820f7ed5-8ef5-469e-8dbd-c21f28e6add2"  # Tierga (T13-07/08/57)
 NOTA_T12_53 = (
     "Reserva hasta las 13:00 h del miércoles anterior · Tels. 976 43 43 04 / "
     "976 43 43 91 · tad@autobusescampodebelchite.es · Atención: L–V 09:00–13:00 "
@@ -154,6 +179,9 @@ class ApiV2EstadoConcesionesTests(unittest.TestCase):
 class ApiV2MapaRecorridoTests(unittest.TestCase):
     def setUp(self):
         self.client = app.test_client()
+        self._parche_reloj = _congelar_hora(HOY_MEDIODIA)
+        self._parche_reloj.start()
+        self.addCleanup(self._parche_reloj.stop)
 
     def test_mapa_t13_con_hispanidad_y_rojo_exclusivo(self):
         r = self.client.get("/api/v2/concesiones/T13/mapa")
@@ -374,14 +402,29 @@ class ApiV2HorariosSalidasTests(unittest.TestCase):
             con_tramo[0]["telefono_reserva"], "976 21 93 20")
 
     def test_salidas_sin_servicio_devuelven_proxima_fecha(self):
-        # Tiermas (T01-12) un miércoles: sin salidas, con próxima
-        # fecha disponible (el botón «Ver próximo servicio» de la
-        # vista Parada usa este campo).
-        d = self.client.get(
-            f"/api/v2/paradas/{TIERMAS}/salidas"
-            "?concesion=T01&fecha=2026-12-09").get_json()
+        # Tierga (T13-07/08/57, a la demanda): primer día futuro sin
+        # salidas -> [] con próxima fecha disponible (el botón «Ver
+        # próximo servicio» de la vista Parada usa este campo). La
+        # fecha es dinámica: Tierga no tiene servicio los sábados.
+        from datetime import timedelta
+        hoy = date.today()
+        fecha = None
+        d = None
+        for delta in range(1, 8):
+            candidata = (hoy + timedelta(days=delta)).isoformat()
+            r = self.client.get(
+                f"/api/v2/paradas/{TIERGA}/salidas"
+                f"?concesion=T13&fecha={candidata}")
+            if r.status_code != 200:
+                continue
+            dd = r.get_json()
+            if dd["salidas"] == []:
+                fecha, d = candidata, dd
+                break
+        self.assertIsNotNone(fecha, "sin día sin servicio en 7 días")
         self.assertEqual(d["salidas"], [])
-        self.assertEqual(d["proxima_fecha_disponible"], "2026-12-10")
+        self.assertIsNotNone(d["proxima_fecha_disponible"])
+        self.assertGreater(d["proxima_fecha_disponible"], fecha)
 
     def test_salidas_rechazan_fecha_fuera_de_vigencia(self):
         r = self.client.get(
@@ -424,7 +467,11 @@ class ApiV2HorariosSalidasTests(unittest.TestCase):
             "vigencia_gtfs_hasta": "2027-01-03",
             "proxima_fecha_disponible": None,
         }
-        with patch("app.api.v2.obtener_horarios_parada",
+        # El mock va en app.api.paradas: get_salidas_parada usa la
+        # función importada en ese espacio de nombres, no la de
+        # app.api.v2 (parchear ahí no aplicaba y el test solo pasaba
+        # de noche, cuando no quedaban salidas reales).
+        with patch("app.api.paradas.obtener_horarios_parada",
                    return_value=(200, payload_horarios)), patch(
             "app.gtfsrt.llegadas.obtener_llegadas_en_tiempo_real",
             return_value={
@@ -674,11 +721,22 @@ class CatchAllSpaTests(unittest.TestCase):
         self.assertIn('id="btn-abrir-buzon"', html)
         self.assertIn("Buzón de sugerencias y quejas", html)
 
-    def test_rutas_desconocidas_son_404(self):
-        self.assertEqual(self.client.get("/ruta-inexistente").status_code, 404)
-        self.assertEqual(self.client.get("/api/inexistente").status_code, 404)
+    def test_rutas_desconocidas_sirven_la_shell(self):
+        # I14: una URL desconocida sirve la shell (el router muestra
+        # «En preparación» o Inicio), no un JSON 404 crudo. Las rutas
+        # /api/* que no existen siguen siendo JSON 404.
+        for ruta in ("/noexiste", "/foo/bar", "/ruta-inexistente"):
+            r = self.client.get(ruta)
+            self.assertEqual(r.status_code, 200, ruta)
+            self.assertIn("text/html", r.content_type)
+            self.assertIn("Mapa TPA", r.get_data(as_text=True))
+        r = self.client.get("/api/inexistente")
+        self.assertEqual(r.status_code, 404)
+        self.assertIn("application/json", r.content_type)
         self.assertEqual(
             self.client.get("/api/v2/inexistente").status_code, 404)
+        r = self.client.get("/static/no-existe.js")
+        self.assertEqual(r.status_code, 404)
 
     def test_router_js_define_todas_las_vistas(self):
         texto = (RAIZ / "static" / "js" / "router.js").read_text(encoding="utf-8")
@@ -690,6 +748,387 @@ class CatchAllSpaTests(unittest.TestCase):
             self.assertIn(ruta, texto)
         self.assertIn("pushState", texto)
         self.assertIn("popstate", texto)
+
+
+class ConcesionesNoRevisadasTests(unittest.TestCase):
+    """I1: las concesiones no revisadas no se exponen por enlace
+    profundo (404), pero el catálogo las sigue listando (15)."""
+
+    def setUp(self):
+        self.client = app.test_client()
+        dataset_t03 = state_mod.obtener_dataset_gtfs("T03")
+        self.stop_t03 = next(
+            iter(dataset_t03["map"]["stops"].values()))[0]["id"]
+        self.trip_t03 = dataset_t03["schedule"]["stop_times"][0]["trip_id"]
+
+    def test_t03_da_404_en_los_ocho_endpoints(self):
+        self.assertEqual(
+            self.client.get("/api/mapa/T03").status_code, 404)
+        self.assertEqual(
+            self.client.get(
+                "/api/v2/lineas/T03/T03-01/recorrido").status_code, 404)
+        self.assertEqual(
+            self.client.get(
+                f"/api/v2/paradas/{self.stop_t03}/salidas"
+                "?concesion=T03").status_code, 404)
+        self.assertEqual(
+            self.client.get(
+                f"/api/v2/paradas/{self.stop_t03}"
+                "?concesion=T03").status_code, 404)
+        self.assertEqual(
+            self.client.get(
+                f"/api/v2/viaje/T03/{self.trip_t03}").status_code, 404)
+        # Extensión I1: horarios, llegadas y líneas de la concesión.
+        self.assertEqual(
+            self.client.get(
+                f"/api/v2/paradas/{self.stop_t03}/horarios"
+                "?concesion=T03").status_code, 404)
+        self.assertEqual(
+            self.client.get(
+                f"/api/v2/paradas/{self.stop_t03}/llegadas"
+                "?concesion=T03").status_code, 404)
+        self.assertEqual(
+            self.client.get("/api/v2/concesiones/T03/lineas").status_code,
+            404)
+
+    def test_shim_api_horarios_y_llegadas_siguen_sirviendo_no_revisadas(self):
+        # Excepción deliberada: el shim /api/... mantiene el
+        # comportamiento anterior en horarios y llegadas (las pruebas
+        # de datos a nivel interno usan /api/paradas/<id>/horarios con
+        # T04: FusionParadasYTerminalesTests). La puerta I1 solo se
+        # aplica bajo /api/v2; el resto del shim sí hereda la guarda
+        # (ver test_t03_da_404_tambien_por_el_shim_v1).
+        self.assertEqual(
+            self.client.get(
+                f"/api/paradas/{self.stop_t03}/horarios"
+                "?concesion=T03&fecha=2026-12-10").status_code, 200)
+        self.assertEqual(
+            self.client.get(
+                f"/api/paradas/{self.stop_t03}/llegadas"
+                "?concesion=T03").status_code, 200)
+
+    def test_t03_da_404_tambien_por_el_shim_v1(self):
+        # El shim delega en los mismos handlers, así que la guarda
+        # se hereda sin tocar compat_v1.py.
+        self.assertEqual(
+            self.client.get("/api/recorrido/T03/T03-01").status_code, 404)
+        self.assertEqual(
+            self.client.get(f"/api/viaje/T03/{self.trip_t03}").status_code,
+            404)
+
+    def test_t13_sigue_200_en_los_ocho_endpoints(self):
+        self.assertEqual(
+            self.client.get("/api/v2/concesiones/T13/mapa").status_code,
+            200)
+        self.assertEqual(
+            self.client.get(
+                "/api/v2/lineas/T13/T13-01/recorrido").status_code, 200)
+        self.assertEqual(
+            self.client.get(
+                f"/api/v2/paradas/{DELICIAS_T13}/salidas"
+                "?concesion=T13&fecha=2026-12-10").status_code, 200)
+        self.assertEqual(
+            self.client.get(
+                f"/api/v2/paradas/{DELICIAS_T13}").status_code, 200)
+        dataset = state_mod.obtener_dataset_gtfs("T13")
+        trip_t13 = dataset["schedule"]["stop_times"][0]["trip_id"]
+        self.assertEqual(
+            self.client.get(
+                f"/api/v2/viaje/T13/{trip_t13}?fecha=2026-12-10"
+            ).status_code, 200)
+        # Extensión I1: horarios, llegadas y líneas de la concesión.
+        self.assertEqual(
+            self.client.get(
+                f"/api/v2/paradas/{DELICIAS_T13}/horarios"
+                "?concesion=T13&fecha=2026-12-10").status_code, 200)
+        self.assertEqual(
+            self.client.get(
+                f"/api/v2/paradas/{DELICIAS_T13}/llegadas"
+                "?concesion=T13").status_code, 200)
+        self.assertEqual(
+            self.client.get("/api/v2/concesiones/T13/lineas").status_code,
+            200)
+
+    def test_catalogo_sigue_listando_las_15_concesiones(self):
+        concesiones = self.client.get(
+            "/api/v2/concesiones").get_json()["concesiones"]
+        self.assertEqual(len(concesiones), 15)
+        t03 = next(c for c in concesiones if c["codigo"] == "T03")
+        self.assertFalse(t03["disponible"])
+        self.assertEqual(t03["estado"], "En preparación")
+
+    def test_grupo_fusionado_delicias_sigue_funcionando(self):
+        # Delicias agrupa paradas de varias concesiones revisadas; la
+        # guarda de I1 no lo rompe y el grupo nunca incluye no
+        # revisadas (el grupo se construye solo con revisadas).
+        d = self.client.get(
+            f"/api/v2/paradas/{DELICIAS_T13}").get_json()
+        self.assertEqual(d["name"], "Zaragoza. Estación Intermodal")
+        self.assertEqual(
+            sorted(d["concesiones"]),
+            ["T01", "T05", "T12", "T13", "T14"])
+        self.assertNotIn("T03", d["concesiones"])
+        self.assertNotIn("T04", d["concesiones"])
+
+
+class RecorridoServicioHoyTests(unittest.TestCase):
+    """I8 (servicio_hoy/terminado) e I12 (validación de fecha)."""
+
+    def setUp(self):
+        self.client = app.test_client()
+
+    def test_terminado_de_noche_hoy_si_manana_no(self):
+        # 23:51 del miércoles: la última T13-01 termina 23:30.
+        with _congelar_hora(datetime(
+                2026, 12, 9, 23, 51, tzinfo=ZoneInfo("Europe/Madrid"))):
+            d = self.client.get(
+                "/api/v2/lineas/T13/T13-01/recorrido"
+                "?fecha=2026-12-09").get_json()
+            self.assertTrue(d["servicio_hoy"])
+            self.assertTrue(d["terminado"])
+            d = self.client.get(
+                "/api/v2/lineas/T13/T13-01/recorrido"
+                "?fecha=2026-12-10").get_json()
+            self.assertTrue(d["servicio_hoy"])
+            self.assertFalse(d["terminado"])
+            self.assertIsNone(d["proxima_fecha_disponible"])
+
+    def test_a_mediodia_hoy_no_esta_terminado(self):
+        with _congelar_hora(HOY_MEDIODIA):
+            d = self.client.get(
+                "/api/v2/lineas/T13/T13-01/recorrido"
+                "?fecha=2026-12-09").get_json()
+            self.assertTrue(d["servicio_hoy"])
+            self.assertFalse(d["terminado"])
+
+    def test_sin_servicio_ese_dia_con_proxima_fecha(self):
+        # La T12-53 no circula el viernes 2026-12-11; la próxima es
+        # el jueves 2026-12-17. Sin horas inventadas.
+        with _congelar_hora(HOY_MEDIODIA):
+            d = self.client.get(
+                "/api/v2/lineas/T12/T12-53/recorrido"
+                "?fecha=2026-12-11").get_json()
+            self.assertFalse(d["servicio_hoy"])
+            self.assertFalse(d["terminado"])
+            self.assertEqual(d["proxima_fecha_disponible"], "2026-12-17")
+            self.assertTrue(all(
+                p["hora_proxima"] is None
+                for s in d["sentidos"] for p in s["paradas"]))
+
+    def test_fecha_fuera_de_vigencia_400(self):
+        with _congelar_hora(HOY_MEDIODIA):
+            r = self.client.get(
+                "/api/v2/lineas/T13/T13-01/recorrido?fecha=2027-01-10")
+            self.assertEqual(r.status_code, 400)
+            d = r.get_json()
+            self.assertIn("vigencia", d["error"])
+            self.assertEqual(d["vigencia_gtfs_hasta"], "2027-01-03")
+            self.assertIsNone(d["proxima_fecha_disponible"])
+            self.assertNotIn("sentidos", d)
+
+    def test_fecha_pasada_400_con_proxima_fecha(self):
+        with _congelar_hora(HOY_MEDIODIA):
+            r = self.client.get(
+                "/api/v2/lineas/T13/T13-01/recorrido?fecha=2026-12-08")
+            self.assertEqual(r.status_code, 400)
+            d = r.get_json()
+            self.assertIn("pasó", d["error"])
+            self.assertEqual(d["vigencia_gtfs_hasta"], "2027-01-03")
+            self.assertEqual(d["proxima_fecha_disponible"], "2026-12-09")
+
+    def test_fecha_invalida_400(self):
+        r = self.client.get(
+            "/api/v2/lineas/T13/T13-01/recorrido?fecha=09-12-2026")
+        self.assertEqual(r.status_code, 400)
+
+
+class ViajeFechaTests(unittest.TestCase):
+    """M4: el detalle de viaje lleva la fecha pedida y si circula."""
+
+    TRIP_T01_12 = "corr-T01-T01-12-0-005-6c9feba8"
+
+    def setUp(self):
+        self.client = app.test_client()
+
+    def test_viaje_fecha_y_circula_ese_dia(self):
+        # Ese viaje de la T01-12 circula el martes 2026-12-08 y el
+        # domingo 2026-12-13, pero no el jueves 2026-12-10. Sin
+        # fecha se usa hoy y el campo fecha va en el payload.
+        from unittest.mock import patch
+        from types import SimpleNamespace
+        with patch("app.gtfsrt.cliente.obtener_respuesta_cacheada",
+                   return_value=SimpleNamespace(status_code=0,
+                                                content=b"")):
+            for fecha, circula in (("2026-12-08", True),
+                                   ("2026-12-13", True),
+                                   ("2026-12-10", False)):
+                r = self.client.get(
+                    f"/api/v2/viaje/T01/{self.TRIP_T01_12}?fecha={fecha}")
+                self.assertEqual(r.status_code, 200, fecha)
+                d = r.get_json()
+                self.assertEqual(d["fecha"], fecha)
+                self.assertEqual(d["servicio_hoy"], circula, fecha)
+                self.assertTrue(d["paradas"])
+
+    def test_viaje_fecha_invalida_400(self):
+        r = self.client.get(
+            f"/api/v2/viaje/T01/{self.TRIP_T01_12}?fecha=mal")
+        self.assertEqual(r.status_code, 400)
+
+
+class MezclaTiempoRealTests(unittest.TestCase):
+    """I11 (pasado retira la salida) y M8 (tramo en llegadas solo-RT).
+
+    Con datos simulados: de noche el feed viene vacío y no se puede
+    verificar en vivo; queda pendiente de verificación en horario de
+    servicio.
+    """
+
+    def setUp(self):
+        self.client = app.test_client()
+
+    def test_pasado_retira_la_salida_programada(self):
+        from unittest.mock import patch
+        from app.api.paradas import _mezclar_tiempo_real
+        programada_pasada = {
+            "linea": "T05-01", "destino": "Fraga", "sentido": "Fraga",
+            "headsign": "Fraga - Zaragoza por Pueblos", "hora": "18:31",
+            "timestamp": 1765305060, "a_demanda": False,
+            "telefono_reserva": "", "nota_reserva": "",
+            "tramo_a_demanda": [], "direccion": "1", "direction_id": 1,
+            "trip_id": "trip-pasado", "fuente": "Horario oficial",
+        }
+        programada_futura = dict(programada_pasada)
+        programada_futura.update({
+            "hora": "19:42", "timestamp": 1765309320,
+            "trip_id": "trip-futuro", "direccion": "0", "direction_id": 0,
+        })
+        rt = {
+            "llegadas": [
+                {"linea": "T05-01", "destino": "Fraga",
+                 "sentido": "Fraga", "headsign": "Fraga - Zaragoza",
+                 "hora": "18:25", "minutos": 0, "timestamp": 1765304700,
+                 "retraso_segundos": -360, "pasado": True,
+                 "fuente": "Tiempo real", "trip_id": "trip-pasado",
+                 "direccion": "1", "direction_id": 1,
+                 "vehicle_id": "999"},
+                {"linea": "T05-01", "destino": "Zaragoza",
+                 "sentido": "Zaragoza", "headsign": "Fraga - Zaragoza",
+                 "hora": "19:42", "minutos": 60, "timestamp": 1765309320,
+                 "retraso_segundos": None, "pasado": False,
+                 "fuente": "Tiempo real", "trip_id": "trip-futuro",
+                 "direccion": "0", "direction_id": 0,
+                 "vehicle_id": "888"},
+            ],
+            "tiempo_real_disponible": True,
+            "actualizado": "18:30:00",
+        }
+        salidas = [dict(programada_pasada), dict(programada_futura)]
+        with patch(
+                "app.gtfsrt.llegadas.obtener_llegadas_en_tiempo_real",
+                return_value=rt):
+            disponible, actualizado = _mezclar_tiempo_real(
+                salidas, "T05",
+                "8ddaeb32-d3d4-4d85-85b9-b553093d0507", "")
+        self.assertTrue(disponible)
+        self.assertEqual(actualizado, "18:30:00")
+        # El autobús adelantado que ya pasó no se muestra como
+        # «Llegando»: su salida programada se retira.
+        self.assertEqual([s["trip_id"] for s in salidas], ["trip-futuro"])
+        self.assertEqual(salidas[0]["fuente"], "Tiempo real")
+        self.assertFalse(salidas[0]["pasado"])
+
+    def test_llegada_solo_rt_lleva_tramo_a_demanda(self):
+        from unittest.mock import patch
+        from app.api.paradas import _mezclar_tiempo_real
+        llegada = {
+            "linea": "T13-08", "destino": "Purujosa",
+            "sentido": "Purujosa", "headsign": "Calatayud - Purujosa",
+            "hora": "10:00", "minutos": 5, "timestamp": 1765274400,
+            "retraso_segundos": 0, "pasado": False,
+            "fuente": "Tiempo real", "trip_id": "trip-rt-t1308",
+            "direccion": "1", "direction_id": 1, "vehicle_id": "1",
+        }
+        rt = {"llegadas": [llegada], "tiempo_real_disponible": True,
+              "actualizado": "09:55:00"}
+        salidas = []
+        with patch(
+                "app.gtfsrt.llegadas.obtener_llegadas_en_tiempo_real",
+                return_value=rt):
+            _mezclar_tiempo_real(salidas, "T13", CALATAYUD_EST, "")
+        self.assertEqual(len(salidas), 1)
+        self.assertEqual(salidas[0]["fuente"], "Tiempo real")
+        self.assertEqual(
+            [t["paradas_cortas"] for t in salidas[0]["tramo_a_demanda"]],
+            [["Tierga", "Trasobares", "Calcena", "Purujosa"]])
+        self.assertEqual(salidas[0]["telefono_reserva"], "976 21 93 20")
+
+    def test_llegada_solo_rt_pasada_no_se_anade(self):
+        from unittest.mock import patch
+        from app.api.paradas import _mezclar_tiempo_real
+        llegada = {
+            "linea": "T05-01", "destino": "Fraga", "sentido": "Fraga",
+            "headsign": "Fraga - Zaragoza", "hora": "18:25",
+            "minutos": 0, "timestamp": 1765304700,
+            "retraso_segundos": -360, "pasado": True,
+            "fuente": "Tiempo real", "trip_id": "trip-rt-pasado",
+            "direccion": "1", "direction_id": 1, "vehicle_id": "999",
+        }
+        rt = {"llegadas": [llegada], "tiempo_real_disponible": True,
+              "actualizado": "18:30:00"}
+        salidas = []
+        with patch(
+                "app.gtfsrt.llegadas.obtener_llegadas_en_tiempo_real",
+                return_value=rt):
+            _mezclar_tiempo_real(
+                salidas, "T05",
+                "8ddaeb32-d3d4-4d85-85b9-b553093d0507", "")
+        self.assertEqual(salidas, [])
+
+
+class PlanificadorFechaTests(unittest.TestCase):
+    """M13: el planificador no acepta fechas pasadas y distingue
+    antes-del-inicio / después-del-fin fuera de vigencia."""
+
+    def setUp(self):
+        self.client = app.test_client()
+
+    def _planificar(self, fecha, hora="07:00"):
+        return self.client.post("/api/v2/rutas/planificar", json={
+            "origen": {"stop_id": DELICIAS_T13, "concesion": "T13"},
+            "destino": {"stop_id": CALATAYUD_EST, "concesion": "T13"},
+            "fecha": fecha, "hora": hora})
+
+    def test_fecha_pasada_400(self):
+        r = self._planificar("2026-12-08")
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("anterior a hoy", r.get_json()["error"])
+
+    def test_fecha_futura_fuera_de_vigencia_despues_del_fin(self):
+        r = self._planificar("2027-01-10")
+        self.assertEqual(r.status_code, 200)
+        d = r.get_json()
+        self.assertEqual(d["opciones"], [])
+        self.assertIn("servicio", d["motivo"].lower())
+        self.assertEqual(d["fuera_de_vigencia"], "despues_del_fin")
+        self.assertEqual(d["vigencia_inicio"], "2026-12-03")
+        self.assertEqual(d["vigencia_fin"], "2027-01-03")
+
+    def test_fecha_valida_sin_fuera_de_vigencia(self):
+        # Primera fecha futura con ruta Zaragoza -> Calatayud
+        # (dinámica: la fecha fija caduca).
+        hoy = date.today()
+        fecha = None
+        for delta in range(1, 8):
+            candidata = (hoy + timedelta(days=delta)).isoformat()
+            r = self._planificar(candidata)
+            if r.status_code == 200 and r.get_json()["opciones"]:
+                fecha = candidata
+                break
+        self.assertIsNotNone(fecha, "sin fecha con ruta en 7 días")
+        d = r.get_json()
+        self.assertNotIn("fuera_de_vigencia", d)
+        self.assertEqual(d["fecha"], fecha)
 
 
 if __name__ == "__main__":

@@ -36,7 +36,7 @@
       --borde-fuerte: #d8d3c2;
       --texto: #151b31;
       --texto-sec: #5a627a;
-      --texto-tenue: #8a90a6;
+      --texto-tenue: #5a627a;
       --sombra: 0 1px 2px rgba(13, 19, 48, .05), 0 10px 28px rgba(13, 19, 48, .09);
       --sombra-peq: 0 1px 2px rgba(13, 19, 48, .06), 0 4px 12px rgba(13, 19, 48, .07);
       --radio: 18px;
@@ -81,7 +81,7 @@
     }
     #insignia-vivo {
       display: none; align-items: center; gap: 7px; white-space: nowrap;
-      background: var(--coral); color: #fff; font-size: 12px; font-weight: 800;
+      background: var(--coral-oscuro); color: #fff; font-size: 12px; font-weight: 800;
       border-radius: 999px; padding: 7px 12px; letter-spacing: .4px;
       box-shadow: 0 4px 14px rgba(255, 74, 45, .45);
     }
@@ -121,7 +121,7 @@
     .btn:active { background: #efece1; transform: scale(.97); }
     .btn:disabled { opacity: .45; cursor: default; }
     .btn.primario {
-      background: var(--coral); border-color: var(--coral); color: #fff;
+      background: var(--coral-oscuro); border-color: var(--coral-oscuro); color: #fff;
       box-shadow: 0 6px 16px rgba(255, 74, 45, .35);
     }
     .btn.primario:active { background: var(--coral-oscuro); }
@@ -162,7 +162,7 @@
     .cabecera-contenido h2 { font-size: 20px; font-weight: 700; flex: 1 1 auto; min-width: 0; letter-spacing: -.3px; }
     .cabecera-contenido .subtitulo { font-size: 12.5px; color: var(--texto-sec); font-weight: 500; }
     .contador {
-      background: var(--coral); color: #fff; border-radius: 999px; font-size: 13px;
+      background: var(--coral-oscuro); color: #fff; border-radius: 999px; font-size: 13px;
       font-weight: 700; padding: 4px 11px; white-space: nowrap;
       box-shadow: 0 3px 8px rgba(255, 74, 45, .35);
     }
@@ -217,7 +217,7 @@
     /* Detalle del viaje */
     .ficha-detalle { background: var(--tarjeta); border: 1px solid var(--borde); border-radius: var(--radio); padding: 14px; margin-bottom: 12px; box-shadow: var(--sombra-peq); }
     .ficha-detalle .linea-destino { font-size: 19px; font-weight: 700; letter-spacing: -.3px; }
-    .ficha-detalle .linea-destino .codigo { color: var(--coral); }
+    .ficha-detalle .linea-destino .codigo { color: var(--coral-oscuro); }
     .ficha-detalle .estado-viaje { font-size: 13px; font-weight: 700; margin-top: 2px; }
     .ficha-detalle .estado-viaje.tarde { color: #b91c1c; }
     .ficha-detalle .estado-viaje.temprano { color: #0369a1; }
@@ -244,7 +244,7 @@
       border-radius: 50%; background: #fff; border: 2.5px solid var(--tinta);
     }
     .recorrido .hora { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 46px; font-size: 15px; }
-    .recorrido .hora-est { font-weight: 700; color: var(--coral); font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 46px; }
+    .recorrido .hora-est { font-weight: 700; color: var(--coral-oscuro); font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 46px; }
     .recorrido .nombre { flex: 1 1 auto; min-width: 0; }
     .recorrido .retraso-parada { font-size: 12px; font-weight: 700; white-space: nowrap; }
     .recorrido .retraso-parada.tarde { color: #b91c1c; }
@@ -262,12 +262,12 @@
 
     /* Salidas de parada */
     .salida {
-      display: flex; align-items: baseline; gap: 10px; background: var(--tarjeta);
+      display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; background: var(--tarjeta);
       border: 1px solid var(--borde); border-radius: 14px; padding: 11px 12px; margin-bottom: 8px;
       box-shadow: var(--sombra-peq);
     }
     .salida .hora { font-size: 19px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; letter-spacing: -.3px; }
-    .salida .linea { font-size: 12.5px; font-weight: 800; color: var(--coral); white-space: nowrap; }
+    .salida .linea { font-size: 12.5px; font-weight: 800; color: var(--coral-oscuro); white-space: nowrap; }
     .salida .destino { flex: 1 1 auto; min-width: 0; font-size: 13.5px; }
     .salida .en-min { font-size: 12px; font-weight: 700; color: var(--texto-sec); white-space: nowrap; }
 
@@ -315,8 +315,9 @@
     .demanda-bloque .nota-reserva { margin-top: 8px; font-size: 12.5px; color: #57534e; }
     .demanda-bloque a[href^="tel:"] {
       display: inline-flex; align-items: center; gap: 6px; font-weight: 800; color: #fff;
-      background: var(--coral); border-radius: 999px; padding: 8px 14px; margin-top: 8px;
+      background: var(--coral-oscuro); border-radius: 999px; padding: 8px 14px; margin-top: 8px;
       text-decoration: none; box-shadow: 0 4px 12px rgba(255, 74, 45, .3);
+      min-height: 44px;
     }
     .demanda-bloque a[href^="tel:"]::before { content: "☎"; font-size: 13px; }
     .recorrido-marca-demanda {
@@ -326,15 +327,15 @@
     .recorrido-marca-demanda .titulo { font-weight: 800; color: #7c4a03; font-family: var(--fuente-display); }
     .recorrido-marca-demanda a[href^="tel:"] {
       display: inline-flex; align-items: center; gap: 6px; font-weight: 800; color: #fff;
-      background: var(--coral); border-radius: 999px; padding: 7px 13px; margin-top: 8px;
-      text-decoration: none;
+      background: var(--coral-oscuro); border-radius: 999px; padding: 7px 13px; margin-top: 8px;
+      text-decoration: none; min-height: 44px;
     }
     .recorrido li.recorrido-parada-demanda .nombre { font-weight: 700; }
     .recorrido li.boton { cursor: pointer; }
     .recorrido li.boton:active { background: #fbf9f3; }
     .sentido-recorrido { margin-bottom: 18px; }
     .sentido-recorrido > h3 { font-size: 15px; font-weight: 700; margin-bottom: 8px; }
-    .sentido-recorrido > h3 .destino { color: var(--coral); }
+    .sentido-recorrido > h3 .destino { color: var(--coral-oscuro); }
 
     /* Buzón (vista propia) */
     .form-buzon { background: var(--tarjeta); border: 1px solid var(--borde); border-radius: var(--radio); padding: 14px; box-shadow: var(--sombra-peq); }
@@ -359,7 +360,12 @@
     .vista-aviso { text-align: center; color: var(--texto-sec); padding: 28px 16px; }
     .vista-aviso p { font-size: 13.5px; margin-bottom: 10px; }
 
-    /* Marcadores del mapa (divIcon, sin popups) */
+    /* Marcadores del mapa (divIcon, sin popups). El punto visual de la
+       parada mide 14 px pero su zona táctil es de 44 px: el contenedor
+       centra el punto dentro del icono de Leaflet. */
+    .marcador-parada-contenedor {
+      width: 44px; height: 44px; display: flex; align-items: center; justify-content: center;
+    }
     .marcador-bus {
       display: flex; align-items: center; justify-content: center;
       background: var(--color-linea, #2563eb); color: #fff;
@@ -399,7 +405,9 @@
       main.mapa-pequeno #mapa { flex: 0 0 170px; min-height: 170px; }
       main.mapa-pequeno #contenido { flex: 1 1 auto; }
     }
-    header h1 { cursor: pointer; }
+    header h1 a {
+      color: inherit; text-decoration: none; display: flex; align-items: center; gap: 9px;
+    }
 
     /* ── Buscador (P1, Inicio): héroe azul noche protagonista ── */
     .hero-inicio {
@@ -541,10 +549,11 @@
     .opcion-ruta:active { background: #fbf9f3; transform: scale(.99); }
     .opcion-ruta .horas { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -.3px; }
     .opcion-ruta .horas .flecha { color: var(--texto-tenue); font-weight: 600; }
+    .dia-siguiente { font-size: 13px; font-weight: 600; color: var(--texto-tenue); }
     .opcion-ruta .resumen { font-size: 13px; color: var(--texto-sec); margin-top: 3px; display: flex; flex-wrap: wrap; gap: 4px 10px; }
     .opcion-ruta .lineas-opcion { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
     .chip-linea-opcion {
-      font-size: 12px; font-weight: 800; border-radius: 999px; padding: 2px 9px;
+      font-size: 12px; font-weight: 800; border-radius: 999px; padding: 2px 9px; min-height: 44px;
       border: 2px solid var(--color-linea, #64748b); color: var(--texto); background: #fff;
     }
     .tramo { background: var(--tarjeta); border: 1px solid var(--borde); border-radius: var(--radio); padding: 12px 14px; margin-bottom: 10px; box-shadow: var(--sombra-peq); }
@@ -560,7 +569,7 @@
     .tramo .paradas-tramo li button {
       flex: 1 1 auto; min-width: 0; text-align: left; background: none; border: 0;
       font-family: inherit; font-size: 13.5px; cursor: pointer; padding: 0; color: var(--texto);
-      min-height: 24px;
+      min-height: 44px;
     }
     .tramo .paradas-tramo .hora-parada { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 46px; }
 
@@ -582,7 +591,7 @@
       box-shadow: var(--sombra-peq);
     }
     .favorito-fila .abrir {
-      flex: 1 1 auto; min-width: 0; text-align: left; background: none; border: 0;
+      flex: 1 1 auto; min-width: 0; min-height: 44px; text-align: left; background: none; border: 0;
       font-family: inherit; cursor: pointer; padding: 0; color: var(--texto);
     }
     .favorito-fila .nombre { display: block; font-size: 14px; font-weight: 800; }
@@ -621,11 +630,19 @@
     @media (prefers-reduced-motion: reduce) {
       * { animation: none !important; transition: none !important; }
     }
+
+    /* Texto de respaldo para botones solo-icono: oculto visualmente,
+       pero legible por lectores de pantalla y visible si se desactiva
+       el CSS de iconos; nunca depender solo del glifo de FontAwesome. */
+    .sr-only {
+      position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+      overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+    }
   </style>
 </head>
 <body>
   <header>
-    <h1><img class="logo-marca" src="/static/mapa-tpa-mark.svg" alt="" width="36" height="36">Mapa <b>TPA</b></h1>
+    <h1><a href="/" id="titulo-inicio"><img class="logo-marca" src="/static/mapa-tpa-mark.svg" alt="" width="36" height="36">Mapa <b>TPA</b></a></h1>
     <span id="insignia-vivo" role="status"><span class="punto"></span>EN VIVO · Solo T05</span>
   </header>
 
@@ -643,8 +660,8 @@
     <button id="btn-seguir" class="btn" type="button" hidden>
       <i class="fa-solid fa-location-arrow"></i><span>Dejar de seguir</span>
     </button>
-    <button id="btn-zoom-mas" class="btn icono" type="button" title="Acercar" aria-label="Acercar"><i class="fa-solid fa-plus"></i></button>
-    <button id="btn-zoom-menos" class="btn icono" type="button" title="Alejar" aria-label="Alejar"><i class="fa-solid fa-minus"></i></button>
+    <button id="btn-zoom-mas" class="btn icono" type="button" title="Acercar" aria-label="Acercar"><i class="fa-solid fa-plus" aria-hidden="true"></i><span class="sr-only">Acercar</span></button>
+    <button id="btn-zoom-menos" class="btn icono" type="button" title="Alejar" aria-label="Alejar"><i class="fa-solid fa-minus" aria-hidden="true"></i><span class="sr-only">Alejar</span></button>
     <button id="btn-abrir-buzon" class="btn" type="button" title="Buzón de sugerencias y quejas">
       <i class="fa-solid fa-envelope"></i>Buzón
     </button>
@@ -655,9 +672,10 @@
   </div>
 
   <main>
-    <div id="mapa" role="application" aria-label="Mapa en vivo"></div>
+    <div id="mapa" aria-label="Mapa en vivo"></div>
     <section id="contenido" aria-live="polite"></section>
   </main>
+  <noscript><div class="vacio" style="margin:14px;"><p><strong>Esta app necesita JavaScript activado.</strong></p><p>Sin JavaScript no se pueden mostrar el mapa, los horarios ni el planificador.</p></div></noscript>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="/static/js/router.js"></script>
@@ -671,6 +689,14 @@
 
   var REFRESCO_MS = 5000;          // refresco del tiempo real
   var UMBRAL_OBSOLETO_MS = 30000;  // sin datos nuevos → «datos obsoletos»
+  // Concesiones con paradas y horarios oficiales revisados (las demás
+  // van a la vista «En preparación»): coincide con
+  // /api/v2/estado → concesiones_revisadas y con `disponible` de
+  // /api/concesiones; se usa si el catálogo aún no ha cargado.
+  var CONCESIONES_REVISADAS = ["T01", "T05", "T12", "T13", "T14"];
+  // Última búsqueda del planificador, para re-ejecutarla al abrir
+  // /planificar/ruta/:i por enlace directo (sin estado en memoria).
+  var CLAVE_ULTIMA_PLANIFICACION = "mapa-tpa-ultima-planificacion-v1";
 
   /* ---------- Estado ---------- */
   var estado = {
@@ -696,6 +722,8 @@
     busquedaUltima: "",   // último texto buscado en Inicio
     localidadFiltro: null, // localidad seleccionada en resultados (P1)
     hayHistorialInterno: false, // ya se navegó dentro de la app (Volver usa el historial)
+    mapaSinLeaflet: false, // el CDN de Leaflet falló: hay app sin mapa
+    planRutaReintentada: null, // índice de ruta ya re-buscado por enlace directo
     planForm: null,       // último formulario del planificador
     planOpciones: null,   // opciones devueltas por POST /rutas/planificar
     planMotivo: null,     // motivo/sugerencia cuando no hay ruta
@@ -825,27 +853,129 @@
     }
     return codigo === "T05";
   }
+  // ¿Está revisada la concesión (paradas y horarios oficiales)? Se
+  // consulta el catálogo (`disponible` de /api/concesiones) y, si aún
+  // no ha cargado o la concesión no está en él, la lista conocida.
+  function concesionRevisada(codigo) {
+    codigo = String(codigo || "").toUpperCase();
+    for (var i = 0; i < (estado.concesiones || []).length; i++) {
+      if (String(estado.concesiones[i].codigo || "").toUpperCase() === codigo) {
+        return !!estado.concesiones[i].disponible;
+      }
+    }
+    return CONCESIONES_REVISADAS.indexOf(codigo) !== -1;
+  }
+  // Mensaje de error para enseñar al usuario: nunca exponer códigos
+  // crudos del tipo «HTTP 500» ni el texto técnico de la excepción
+  // (p. ej. «Failed to fetch» del navegador).
+  function mensajeErrorAmable(err) {
+    var texto = String((err && err.message) || err || "").trim();
+    if (!texto || /^HTTP \d+/.test(texto) ||
+        /failed to fetch|networkerror|network request failed|load failed/i.test(texto)) {
+      return "No se pudo cargar la información. Comprueba la conexión e inténtalo de nuevo.";
+    }
+    return texto;
+  }
+  // Bloque de error unificado: .vacio con mensaje y botón Reintentar.
+  function vacioErrorHTML(mensaje) {
+    return '<div class="vacio"><i class="fa-solid fa-triangle-exclamation"></i>' +
+      '<p>' + esc(mensaje) + '</p>' +
+      '<p><button class="btn primario" type="button" data-accion="reintentar">Reintentar</button></p></div>';
+  }
+  // Conecta el botón Reintentar de un bloque .vacio recién pintado.
+  function conectarReintento(contenedor, alReintentar) {
+    if (!contenedor || !alReintentar) return;
+    var boton = contenedor.querySelector('[data-accion="reintentar"]');
+    if (boton) boton.addEventListener("click", alReintentar);
+  }
+  // Localidad corta de un destino («Zaragoza. Estación Intermodal» →
+  // «zaragoza»): los destinos en vivo son la localidad corta y los del
+  // recorrido el nombre completo, así que la comparación directa nunca
+  // coincidía y el recorrido alternativo siempre enseñaba el sentido 0.
+  function localidadCorta(texto) {
+    return String(texto || "").split(/[.,]/)[0].trim().toLowerCase();
+  }
+  // ¿Es este sentido el del autobús? Por direction_id si el bus lo
+  // trae; si no, por localidad del destino o de su última parada.
+  function sentidoEsDestino(sentido, bus) {
+    if (!sentido || !bus) return false;
+    if (bus.direction_id != null && bus.direction_id !== "" &&
+        sentido.direccion != null && String(bus.direction_id) === String(sentido.direccion)) {
+      return true;
+    }
+    var destino = localidadCorta(bus.destino);
+    if (!destino) return false;
+    if (localidadCorta(sentido.destino) === destino) return true;
+    var paradas = sentido.paradas || [];
+    if (!paradas.length) return false;
+    var ultima = paradas[paradas.length - 1];
+    return localidadCorta(ultima.localidad) === destino ||
+      localidadCorta(ultima.name) === destino;
+  }
+  // Refresco de las cuentas atrás de la parada: 5 s si alguna salida
+  // está a 5 min o menos, 30 s en el resto de casos.
+  function intervaloRefrescoParada(salidas) {
+    var cerca = (salidas || []).some(function (s) {
+      var min = (s.minutos != null) ? s.minutos
+        : (s.timestamp ? minutosHasta(s.timestamp) : null);
+      return min != null && min >= 0 && min <= 5;
+    });
+    return cerca ? 5000 : 30000;
+  }
+  function reprogramarTimerParada(salidas) {
+    if (estado.paradaFecha !== fechaMadridISO()) return;
+    limpiarTimerParada();
+    var ms = intervaloRefrescoParada(salidas);
+    estado.timerParada = setInterval(function () {
+      if (estado.vista === "parada") {
+        cargarSalidasParada(estado.paradaSeleccionada, estado.paradaFecha);
+      }
+    }, ms);
+  }
+  // «Centrar en los buses» solo tiene sentido con tiempo real: en las
+  // demás concesiones el botón centra las paradas.
+  function actualizarTextoBotonCentrar() {
+    var boton = $("btn-centrar");
+    if (!boton) return;
+    boton.innerHTML = '<i class="fa-solid fa-location-crosshairs"></i>' +
+      (estado.tieneTiempoReal ? "Centrar en los buses" : "Centrar en las paradas");
+  }
 
   /* ---------- Mapa ---------- */
-  var mapa = L.map("mapa", { zoomControl: false, attributionControl: true }).setView([41.60, -0.30], 9);
-  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-    maxZoom: 19,
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-  }).addTo(mapa);
-
-  var capaParadas = L.layerGroup().addTo(mapa);
-  var capaBuses = L.layerGroup().addTo(mapa);
+  // Si falla el CDN de Leaflet, la app no debe quedar en blanco: sin
+  // L no se crea el mapa y el resto del arranque sigue (buscador,
+  // horarios, planificador). El error se enseña en el propio mapa.
+  var mapa = null;
+  var capaParadas = null;
+  var capaBuses = null;
   var marcadoresParadas = new Map(); // stop_id -> marker
+  if (typeof L === "undefined") {
+    estado.mapaSinLeaflet = true;
+    var zonaMapa = $("mapa");
+    if (zonaMapa) {
+      zonaMapa.innerHTML = '<div class="vacio"><i class="fa-solid fa-triangle-exclamation"></i>' +
+        '<p><strong>No se pudo cargar el mapa.</strong></p>' +
+        '<p>Comprueba la conexión e inténtalo de nuevo. Puedes seguir buscando paradas, horarios y rutas.</p></div>';
+    }
+  } else {
+    mapa = L.map("mapa", { zoomControl: false, attributionControl: true }).setView([41.60, -0.30], 9);
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+    }).addTo(mapa);
+    capaParadas = L.layerGroup().addTo(mapa);
+    capaBuses = L.layerGroup().addTo(mapa);
+    // Si el usuario arrastra el mapa, deja de seguir al autobús.
+    mapa.on("dragstart", function () { dejarDeSeguir(false); });
+  }
 
-  // Si el usuario arrastra el mapa, deja de seguir al autobús.
-  mapa.on("dragstart", function () { dejarDeSeguir(false); });
-
-  $("btn-zoom-mas").addEventListener("click", function () { mapa.zoomIn(); });
-  $("btn-zoom-menos").addEventListener("click", function () { mapa.zoomOut(); });
+  $("btn-zoom-mas").addEventListener("click", function () { if (mapa) mapa.zoomIn(); });
+  $("btn-zoom-menos").addEventListener("click", function () { if (mapa) mapa.zoomOut(); });
   $("btn-centrar").addEventListener("click", centrarEnBuses);
   $("btn-seguir").addEventListener("click", function () { dejarDeSeguir(true); });
 
   function centrarEnBuses() {
+    if (!mapa) return;
     var puntos = [];
     estado.buses.forEach(function (b) {
       if (lineaVisible(b.datos.linea)) puntos.push([b.actual.lat, b.actual.lon]);
@@ -912,11 +1042,13 @@
     actualizacion.textContent = estado.ultimoDato
       ? "Última actualización " + horaHHMMSS(estado.ultimoDato)
       : "";
+    actualizarTextoBotonCentrar();
   }
 
   function marcarAtenuados() {
     var obsoleto = datosObsoletos() || estado.feedError;
     estado.buses.forEach(function (b) {
+      if (!b.marcador) return;
       var el = b.marcador.getElement();
       if (el) {
         var inner = el.querySelector(".marcador-bus");
@@ -955,20 +1087,33 @@
     estado.feedError = false;
     estado.feedErrorMsg = "";
     estado.mapaCentradoInicial = false;
-    estado.buses.forEach(function (b) { capaBuses.removeLayer(b.marcador); });
+    estado.buses.forEach(function (b) { if (capaBuses && b.marcador) capaBuses.removeLayer(b.marcador); });
     estado.buses.clear();
     if (estado.timerRefresco) { clearInterval(estado.timerRefresco); estado.timerRefresco = null; }
     limpiarTimerParada();
+  }
+
+  function gestionarTimerRefresco() {
+    // El sondeo de buses (5 s) solo vive con el mapa visible (lista o
+    // detalle) y la pestaña visible: fuera de ahí se pausa.
+    if (estado.tieneTiempoReal && !document.hidden &&
+        (estado.vista === "lista" || estado.vista === "detalle")) {
+      if (!estado.timerRefresco) {
+        refrescarBuses();
+        estado.timerRefresco = setInterval(refrescarBuses, REFRESCO_MS);
+      }
+    } else if (estado.timerRefresco) {
+      clearInterval(estado.timerRefresco);
+      estado.timerRefresco = null;
+    }
   }
 
   function cambiarConcesion(codigo) {
     reiniciarEstadoConcesion(codigo);
     estado.vista = "lista";
     cargarMapaConcesion().then(function () {
-      if (estado.tieneTiempoReal) {
-        refrescarBuses();
-        estado.timerRefresco = setInterval(refrescarBuses, REFRESCO_MS);
-      } else {
+      gestionarTimerRefresco();
+      if (!estado.tieneTiempoReal) {
         renderContenido();
         actualizarBarraEstado();
       }
@@ -984,15 +1129,25 @@
     }
     reiniciarEstadoConcesion(codigo);
     return cargarMapaConcesion(false).then(function () {
-      if (estado.tieneTiempoReal && !estado.timerRefresco) {
-        refrescarBuses();
-        estado.timerRefresco = setInterval(refrescarBuses, REFRESCO_MS);
-      }
+      gestionarTimerRefresco();
       actualizarBarraEstado();
     });
   }
 
   /* ---------- Paradas y líneas de la concesión ---------- */
+  // Si falla la carga del mapa, no queda estado obsoleto: se limpian
+  // paradas, rutas, marcadores, chips y el tiempo real.
+  function limpiarEstadoMapaFallido() {
+    estado.rutas = [];
+    estado.paradas = [];
+    estado.tieneTiempoReal = false;
+    if (capaParadas) capaParadas.clearLayers();
+    marcadoresParadas.clear();
+    estado.buses.forEach(function (b) { if (capaBuses && b.marcador) capaBuses.removeLayer(b.marcador); });
+    estado.buses.clear();
+    dibujarChipsLineas();
+  }
+
   function cargarMapaConcesion(renderizar) {
     $("contenido").innerHTML = '<p class="cargando">Cargando paradas y líneas de la ' + esc(estado.concesion) + '…</p>';
     return fetch("/api/mapa/" + encodeURIComponent(estado.concesion)).then(function (r) {
@@ -1009,13 +1164,23 @@
       if (renderizar !== false) renderContenido();
       actualizarBarraEstado();
     }).catch(function (err) {
-      $("contenido").innerHTML =
-        '<div class="vacio"><i class="fa-solid fa-triangle-exclamation"></i>' +
-        '<p>No se pudo cargar el mapa de la ' + esc(estado.concesion) + '.</p>' +
-        '<p>Comprueba la conexión e inténtalo de nuevo.</p></div>';
+      limpiarEstadoMapaFallido();
+      var cont = $("contenido");
+      cont.innerHTML = vacioErrorHTML(
+        "No se pudo cargar el mapa de la " + estado.concesion + ". " + mensajeErrorAmable(err)) +
+        '<p style="margin-top:10px;"><button class="btn" type="button" data-accion="volver-mapa">Volver</button></p>';
+      conectarReintento(cont, function () {
+        cargarMapaConcesion().then(function () { gestionarTimerRefresco(); });
+      });
+      var btnVolverMapa = cont.querySelector('[data-accion="volver-mapa"]');
+      if (btnVolverMapa) btnVolverMapa.addEventListener("click", function () { volverAtras(); });
       $("estado-texto").textContent = "Error al cargar el mapa";
       $("estado-texto").className = "estado error";
-      $("estado-detalle").textContent = String(err && err.message ? err.message : err);
+      $("estado-detalle").textContent = "No se pudo cargar el mapa de la " + estado.concesion +
+        ". Comprueba la conexión e inténtalo de nuevo.";
+      // Sin tiempo real, actualizarBarraEstado pintaría «Horarios
+      // programados»: solo se actualiza el texto del botón centrar.
+      actualizarTextoBotonCentrar();
     });
   }
 
@@ -1054,11 +1219,13 @@
     marcadoresParadas.forEach(function (m, stopId) {
       var p = m._paradaRef;
       var visible = p && (p.lineas || []).some(lineaVisible);
+      if (!capaParadas) return;
       if (visible) { if (!capaParadas.hasLayer(m)) capaParadas.addLayer(m); }
       else capaParadas.removeLayer(m);
     });
     // Buses: ocultar/mostrar marcador según su línea.
     estado.buses.forEach(function (b) {
+      if (!capaBuses || !b.marcador) return;
       var visible = lineaVisible(b.datos.linea);
       if (visible) { if (!capaBuses.hasLayer(b.marcador)) capaBuses.addLayer(b.marcador); }
       else capaBuses.removeLayer(b.marcador);
@@ -1068,6 +1235,7 @@
   }
 
   function dibujarParadas() {
+    if (typeof L === "undefined" || !capaParadas) return;
     capaParadas.clearLayers();
     marcadoresParadas.clear();
     estado.paradas.forEach(function (p) {
@@ -1077,12 +1245,12 @@
       if (lineas.length) color = colorLinea(lineas[0]);
       var icono = L.divIcon({
         className: "",
-        html: '<div class="marcador-parada' + (p.a_demanda_exclusiva ? " a-demanda" : "") + '"' +
-              ' style="--color-linea:' + esc(color) + '"></div>',
-        iconSize: [14, 14],
-        iconAnchor: [7, 7]
+        html: '<div class="marcador-parada-contenedor"><div class="marcador-parada' + (p.a_demanda_exclusiva ? " a-demanda" : "") + '"' +
+              ' style="--color-linea:' + esc(color) + '"></div></div>',
+        iconSize: [44, 44],
+        iconAnchor: [22, 22]
       });
-      var m = L.marker([p.lat, p.lon], { icon: icono, keyboard: false });
+      var m = L.marker([p.lat, p.lon], { icon: icono, title: p.name || "" });
       m._paradaRef = p;
       m.on("click", function () { seleccionarParada(p); });
       marcadoresParadas.set(String(p.id), m);
@@ -1105,6 +1273,7 @@
 
   /* ---------- Autobuses en vivo ---------- */
   function crearMarcadorBus(bus) {
+    if (typeof L === "undefined") return null;
     var icono = L.divIcon({
       className: "",
       html: '<div class="marcador-bus" style="--color-linea:' + esc(colorLinea(bus.linea)) + '">' +
@@ -1112,13 +1281,16 @@
       iconSize: [52, 24],
       iconAnchor: [26, 12]
     });
-    var m = L.marker([bus.lat, bus.lon], { icon: icono, keyboard: false });
+    var m = L.marker([bus.lat, bus.lon], { icon: icono, title: (bus.linea || "") + " → " + (bus.destino || "") });
     m.on("click", function () { seleccionarBus(bus.id, true); });
     return m;
   }
 
   function refrescarBuses() {
     if (!estado.tieneTiempoReal) return;
+    // El sondeo se pausa fuera del mapa y con la pestaña oculta.
+    if (document.hidden) return;
+    if (estado.vista !== "lista" && estado.vista !== "detalle") return;
     fetch("/api/buses/" + encodeURIComponent(estado.concesion)).then(function (r) {
       if (r.status === 503) throw new Error("feed");
       if (!r.ok) throw new Error("HTTP " + r.status);
@@ -1171,7 +1343,7 @@
           inicioAnim: ahora,
         };
         estado.buses.set(id, reg);
-        if (lineaVisible(bus.linea)) capaBuses.addLayer(marcador);
+        if (lineaVisible(bus.linea) && capaBuses && marcador) capaBuses.addLayer(marcador);
       } else {
         // Movimiento suave: interpolar desde la posición actual
         // (interpolada) hasta la nueva durante los 5 s del refresco.
@@ -1179,7 +1351,7 @@
         reg.hasta = { lat: bus.lat, lon: bus.lon };
         reg.inicioAnim = ahora;
         reg.datos = bus;
-        var el = reg.marcador.getElement();
+        var el = reg.marcador ? reg.marcador.getElement() : null;
         if (el) {
           var inner = el.querySelector(".marcador-bus");
           if (inner) {
@@ -1187,8 +1359,10 @@
             inner.textContent = bus.linea;
           }
         }
-        if (lineaVisible(bus.linea)) { if (!capaBuses.hasLayer(reg.marcador)) capaBuses.addLayer(reg.marcador); }
-        else capaBuses.removeLayer(reg.marcador);
+        if (capaBuses && reg.marcador) {
+          if (lineaVisible(bus.linea)) { if (!capaBuses.hasLayer(reg.marcador)) capaBuses.addLayer(reg.marcador); }
+          else capaBuses.removeLayer(reg.marcador);
+        }
       }
     });
     // Eliminar los que ya no están en el feed (sin parpadeos ni duplicados).
@@ -1196,12 +1370,14 @@
     estado.buses.forEach(function (reg, id) { if (!vistos.has(id)) aBorrar.push(id); });
     aBorrar.forEach(function (id) {
       var reg = estado.buses.get(id);
-      capaBuses.removeLayer(reg.marcador);
+      if (capaBuses && reg.marcador) capaBuses.removeLayer(reg.marcador);
       estado.buses.delete(id);
       if (estado.busSeguido === id) dejarDeSeguir(false);
       if (estado.busSeleccionado === id && estado.vista === "detalle") {
-        // El autobús salió del feed: volver al mapa de la concesión.
-        volverALista();
+        // El autobús salió del feed: no desaparecer sin aviso; se
+        // enseña «Este servicio ha terminado» con su recorrido
+        // programado, como al abrirlo por enlace directo.
+        renderBusSinVivo(reg.datos.trip_id || estado.detalleTripId, estado.concesion);
       }
     });
     // Primera carga con buses: encuadrarlos una sola vez.
@@ -1220,9 +1396,9 @@
       if (t < 0) t = 0;
       reg.actual.lat = reg.desde.lat + (reg.hasta.lat - reg.desde.lat) * t;
       reg.actual.lon = reg.desde.lon + (reg.hasta.lon - reg.desde.lon) * t;
-      reg.marcador.setLatLng([reg.actual.lat, reg.actual.lon]);
+      if (reg.marcador) reg.marcador.setLatLng([reg.actual.lat, reg.actual.lon]);
     });
-    if (estado.busSeguido) {
+    if (estado.busSeguido && mapa) {
       var seguido = estado.buses.get(estado.busSeguido);
       if (seguido) mapa.setView([seguido.actual.lat, seguido.actual.lon], mapa.getZoom(), { animate: false });
     }
@@ -1251,7 +1427,7 @@
     estado.detalleTripId = reg.datos.trip_id || null;
     estado.detalleRecorridoHTML = null;
     seguirBus(String(busId));
-    if (centrar) mapa.setView([reg.actual.lat, reg.actual.lon], Math.max(mapa.getZoom(), 13), { animate: true });
+    if (centrar && mapa) mapa.setView([reg.actual.lat, reg.actual.lon], Math.max(mapa.getZoom(), 13), { animate: true });
     resaltarBusSeleccionado();
     renderContenido();
   }
@@ -1290,7 +1466,7 @@
     cont.innerHTML = '<div class="cabecera-contenido">' + botonVolver() +
       '<h2>Detalle del autobús</h2></div><div id="bus-sin-vivo">' +
       '<p class="cargando">Cargando recorrido programado…</p></div>';
-    cont.querySelector('[data-accion="volver"]').addEventListener("click", volverAtras);
+    cont.querySelector('[data-accion="volver"]').addEventListener("click", function () { volverAtras(); });
     fetch("/api/v2/viaje/" + encodeURIComponent(concesion) + "/" + encodeURIComponent(tripId))
       .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
       .then(function (data) {
@@ -1298,7 +1474,7 @@
         if (!zona || estado.vista !== "detalle") return;
         var html = '<div class="ficha-detalle"><div class="linea-destino"><span class="codigo">' +
           esc(data.linea || "") + '</span> → ' + esc(data.destino || "Sin datos") + '</div>' +
-          '<p class="nota">Este servicio ya no está en el feed en vivo. ' +
+          '<p class="nota">Este servicio ha terminado: ya no está en el feed en vivo. ' +
           'Se muestra su recorrido programado.</p></div>' +
           '<h3 style="font-size:14px;margin-bottom:6px;">Recorrido programado</h3><ul class="recorrido">';
         (data.paradas || []).forEach(function (p) {
@@ -1316,7 +1492,9 @@
         if (zona) {
           zona.innerHTML = '<div class="vacio"><i class="fa-solid fa-bus"></i>' +
             '<p><strong>Viaje no encontrado</strong></p>' +
-            '<p>Este servicio ya no está en el feed en vivo ni en los horarios.</p></div>';
+            '<p>Este servicio ya no está en el feed en vivo ni en los horarios.</p>' +
+            '<p><button class="btn primario" type="button" data-accion="reintentar">Reintentar</button></p></div>';
+          conectarReintento(zona, function () { renderBusSinVivo(tripId, concesion); });
         }
       });
   }
@@ -1339,6 +1517,7 @@
 
   function resaltarBusSeleccionado() {
     estado.buses.forEach(function (reg, id) {
+      if (!reg.marcador) return;
       var el = reg.marcador.getElement();
       if (!el) return;
       var inner = el.querySelector(".marcador-bus");
@@ -1375,7 +1554,7 @@
     estado.vista = "parada";
     estado.paradaFecha = fechaMadridISO();
     estado.busSeleccionado = null;
-    if (parada.lat != null && parada.lon != null) {
+    if (parada.lat != null && parada.lon != null && mapa) {
       mapa.setView([parada.lat, parada.lon], Math.max(mapa.getZoom(), 14), { animate: true });
     }
     resaltarParadaSeleccionada();
@@ -1430,7 +1609,15 @@
   // abrió por enlace directo, sin navegación interna previa, va a
   // la ruta de reserva (o al mapa de la concesión).
   function volverAtras(rutaSiNoHayHistorial) {
-    if (estado.hayHistorialInterno) { window.history.back(); return; }
+    // El click pasa el MouseEvent como argumento: solo vale una ruta
+    // (string). Sin esta guarda, el evento se trataba como ruta y al
+    // pulsar Volver tras abrir por enlace directo no pasaba nada.
+    if (typeof rutaSiNoHayHistorial !== "string") rutaSiNoHayHistorial = null;
+    // Solo hay historial interno real si la entrada actual la creó el
+    // router (history.state no nulo): al volver con Atrás hasta la
+    // vista de entrada, el state vuelve a ser nulo y history.back()
+    // sacaría de la app; ahí se usa la ruta de reserva o el mapa.
+    if (estado.hayHistorialInterno && window.history.state) { window.history.back(); return; }
     if (rutaSiNoHayHistorial && window.MapaTPARouter) {
       MapaTPARouter.navegar(rutaSiNoHayHistorial);
       return;
@@ -1466,6 +1653,7 @@
 
   function renderContenido() {
     actualizarLayoutMapa();
+    gestionarTimerRefresco();
     if (estado.vista === "inicio") { renderInicioContenido(); return; }
     if (estado.vista === "planificar") { renderPlanificadorContenido(); return; }
     if (estado.vista === "ruta") { renderRutaContenido(); return; }
@@ -1604,13 +1792,13 @@
       '</div>';
     cont.innerHTML = html;
 
-    cont.querySelector('[data-accion="volver"]').addEventListener("click", volverAtras);
+    cont.querySelector('[data-accion="volver"]').addEventListener("click", function () { volverAtras(); });
     var btnSeguir = cont.querySelector('[data-accion="seguir"]');
     if (btnSeguir) btnSeguir.addEventListener("click", function () { seguirBus(String(b.id)); renderContenido(); });
     var btnDejar = cont.querySelector('[data-accion="dejar-seguir"]');
     if (btnDejar) btnDejar.addEventListener("click", function () { dejarDeSeguir(true); renderContenido(); });
     cont.querySelector('[data-accion="centrar-bus"]').addEventListener("click", function () {
-      mapa.setView([reg.actual.lat, reg.actual.lon], Math.max(mapa.getZoom(), 13), { animate: true });
+      if (mapa) mapa.setView([reg.actual.lat, reg.actual.lon], Math.max(mapa.getZoom(), 13), { animate: true });
     });
 
     if (cargar) cargarRecorridoViaje(b);
@@ -1667,7 +1855,11 @@
           var sentidos = data.sentidos || [];
           var sentido = null;
           for (var i = 0; i < sentidos.length; i++) {
-            if (sentidos[i].destino === b.destino) { sentido = sentidos[i]; break; }
+            // El destino en vivo es la localidad corta («Fraga») y el
+            // del recorrido el nombre completo («Fraga. Estación de
+            // Autobuses»): comparar por localidad o direction_id,
+            // nunca por igualdad de texto (siempre caía en el sentido 0).
+            if (sentidoEsDestino(sentidos[i], b)) { sentido = sentidos[i]; break; }
           }
           if (!sentido) sentido = sentidos[0];
           if (!sentido || !(sentido.paradas || []).length) {
@@ -1689,8 +1881,9 @@
           estado.detalleCargando = false;
           var z = $("recorrido-viaje");
           if (z) {
-            z.innerHTML = '<p class="nota">No se pudo cargar el recorrido de este viaje.</p>';
+            z.innerHTML = vacioErrorHTML("No se pudo cargar el recorrido de este viaje.");
             estado.detalleRecorridoHTML = z.innerHTML;
+            conectarReintento(z, function () { cargarRecorridoViaje(b); });
           }
         });
     }
@@ -1815,7 +2008,7 @@
         '<h2>Parada no encontrada</h2></div>' +
         '<div class="vacio"><i class="fa-solid fa-map-marker-alt"></i>' +
         '<p>Esta parada no existe en la ' + esc(estado.concesion) + '.</p></div>';
-      cont.querySelector('[data-accion="volver"]').addEventListener("click", volverAtras);
+      cont.querySelector('[data-accion="volver"]').addEventListener("click", function () { volverAtras(); });
       return;
     }
     var chips = (p.lineas || []).map(function (linea) {
@@ -1857,7 +2050,7 @@
       '" min="' + esc(fechaMadridISO()) + '">' +
       '<span class="vigencia" id="vigencia-horarios"></span></div>' +
       '<div id="salidas-parada"><p class="cargando">Cargando próximas salidas…</p></div>';
-    cont.querySelector('[data-accion="volver"]').addEventListener("click", volverAtras);
+    cont.querySelector('[data-accion="volver"]').addEventListener("click", function () { volverAtras(); });
     var btnFavParada = cont.querySelector('[data-accion="favorito-parada"]');
     if (btnFavParada) {
       btnFavParada.addEventListener("click", function () {
@@ -1894,13 +2087,11 @@
       renderParadaContenido();
     });
     cargarSalidasParada(p, fecha);
-    // Refresco solo para hoy: las cuentas atrás y el tiempo real cambian.
+    // Refresco solo para hoy: las cuentas atrás y el tiempo real
+    // cambian; el intervalo se ajusta a 5 s si alguna salida está a
+    // 5 min o menos (ver reprogramarTimerParada).
     if (fecha === fechaMadridISO()) {
-      estado.timerParada = setInterval(function () {
-        if (estado.vista === "parada") {
-          cargarSalidasParada(estado.paradaSeleccionada, estado.paradaFecha);
-        }
-      }, 30000);
+      reprogramarTimerParada([]);
     }
   }
 
@@ -1970,6 +2161,9 @@
           html += demandaParadaHTML(salidas);
         }
         zona.innerHTML = html;
+        // Con salidas cerca (≤ 5 min), las cuentas atrás se refrescan
+        // cada 5 s en vez de cada 30 s.
+        reprogramarTimerParada(salidas);
         var btnProximo = zona.querySelector(".stop-next-service-button");
         if (btnProximo) {
           btnProximo.addEventListener("click", function () {
@@ -1995,7 +2189,10 @@
         });
       }).catch(function () {
         var zona = $("salidas-parada");
-        if (zona) zona.innerHTML = '<p class="nota">No se pudieron cargar las salidas de esta parada.</p>';
+        if (zona) {
+          zona.innerHTML = vacioErrorHTML("No se pudieron cargar las salidas de esta parada.");
+          conectarReintento(zona, function () { cargarSalidasParada(p, fecha); });
+        }
       });
   }
 
@@ -2010,7 +2207,7 @@
     cont.innerHTML = '<div class="cabecera-contenido">' + botonVolver() +
       '<h2>Recorrido de la línea</h2></div>' +
       '<div id="recorrido-linea"><p class="cargando">Cargando recorrido…</p></div>';
-    cont.querySelector('[data-accion="volver"]').addEventListener("click", volverAtras);
+    cont.querySelector('[data-accion="volver"]').addEventListener("click", function () { volverAtras(); });
     mostrarRecorridoLinea(sel.concesion, sel.linea, fecha);
   }
 
@@ -2027,7 +2224,10 @@
         if (!zonaRecorrido || estado.vista !== "linea") return;
         if (!res.ok) {
           zonaRecorrido.innerHTML = '<div class="vacio"><i class="fa-solid fa-route"></i>' +
-            '<p>Línea no encontrada en la ' + esc(concesion) + '.</p></div>';
+            '<p>Línea no encontrada en la ' + esc(concesion) + '.</p>' +
+            '<p><button class="btn" type="button" data-accion="volver-linea">Volver</button></p></div>';
+          var btnVolverLinea = zonaRecorrido.querySelector('[data-accion="volver-linea"]');
+          if (btnVolverLinea) btnVolverLinea.addEventListener("click", function () { volverAtras(); });
           return;
         }
         var datos = res.data || {};
@@ -2052,7 +2252,11 @@
         // el teléfono y la nota van en el bloque de cada tramo y el de
         // la línea sobra: decir «Reserva en la línea T13-08» daría a
         // entender que toda la línea es a la demanda.
-        if (datos.a_demanda || ((datos.telefono_reserva || datos.nota_reserva) && !hayTramos)) {
+        // Demanda por expedición (p. ej. T14-53, 6:23 desde Añón): el
+        // aviso tampoco va a nivel de línea, sino en el sentido cuya
+        // próxima expedición es a la demanda (ver abajo).
+        var hayDemandaPorExpedicion = (datos.a_demanda_expediciones || []).length > 0;
+        if ((datos.a_demanda || ((datos.telefono_reserva || datos.nota_reserva) && !hayTramos)) && !hayDemandaPorExpedicion) {
           html += bloqueDemandaHTML({
             titulo: datos.a_demanda
               ? "Línea " + (datos.linea || linea) + " a la demanda"
@@ -2062,12 +2266,20 @@
             nota: datos.nota_reserva
           });
         }
-        html += '<div class="selector-fecha"><label for="selectorFecha">Fecha</label>' +
-          '<input type="date" id="selectorFecha" value="' + esc(fecha) +
-          '" min="' + esc(fechaMadridISO()) + '">' +
-          '<span class="vigencia">Horas de paso de la próxima expedición de cada parada.</span></div>';
+        var vigenciaLinea = datos.vigencia_gtfs_hasta || estado.vigenciaEstado;
+        if (vigenciaLinea) estado.vigenciaEstado = vigenciaLinea;
+        html += '<div class="selector-fecha"><label for="selectorFechaLinea">Fecha</label>' +
+          '<input type="date" id="selectorFechaLinea" value="' + esc(fecha) +
+          '" min="' + esc(fechaMadridISO()) + '"' +
+          (vigenciaLinea ? ' max="' + esc(vigenciaLinea) + '"' : "") + '>' +
+          '<span class="vigencia" id="vigencia-horarios-linea">' +
+          (vigenciaLinea
+            ? "Horarios oficiales hasta " + formatearFechaCorta(vigenciaLinea) + ". Horas de paso de la próxima expedición de cada parada."
+            : "Horas de paso de la próxima expedición de cada parada.") + '</span></div>';
+        var algunSinServicio = false;
         (datos.sentidos || []).forEach(function (sentido) {
           var sinServicio = !(sentido.paradas || []).some(function (p) { return !!p.hora_proxima; });
+          if (sinServicio) algunSinServicio = true;
           html += '<div class="sentido-recorrido"><h3>→ <span class="destino">' +
             esc(sentido.destino || "") + '</span></h3>';
           (sentido.tramos_a_demanda || []).forEach(function (tramo) {
@@ -2083,21 +2295,63 @@
                 : '') +
               '</div>';
           });
+          // Demanda por expedición: solo si la próxima expedición de
+          // este sentido es a la demanda (p. ej. T14-53, 6:23 desde
+          // Añón de Moncayo). Las demás expediciones del sentido no
+          // llevan el aviso.
+          if (sentido.proxima_expedicion_a_demanda) {
+            html += bloqueDemandaHTML({
+              titulo: "Expedición de las " + (sentido.proxima_expedicion_hora || "") + " a la demanda",
+              tramo: null,
+              telefono: sentido.telefono_reserva,
+              nota: sentido.nota_reserva
+            });
+          }
           if (sinServicio) {
-            html += '<p class="nota">Sin servicio en esta fecha.</p>';
+            // Si el servicio de hoy ya terminó, decirlo: no es que no
+            // haya servicio ese día, es que ya pasó la última salida.
+            // Sin servicio ese día, se mantiene el texto de siempre.
+            html += '<p class="nota">' +
+              (datos.terminado ? "El servicio de hoy ya ha terminado." : "Sin servicio en esta fecha.") +
+              '</p>';
           }
           html += '<ul class="recorrido">';
           (sentido.paradas || []).forEach(function (p) {
-            html += '<li class="boton' + (p.a_demanda ? " recorrido-parada-demanda" : "") +
-              '" data-parada="' + esc(p.id) + '">' +
+            // A la demanda por parada (tramo) o por expedición (la
+            // próxima de este sentido, p. ej. T14-53 6:23).
+            var paradaADemanda = p.a_demanda || p.a_demanda_expedicion;
+            html += '<li class="boton' + (paradaADemanda ? " recorrido-parada-demanda" : "") +
+              '" tabindex="0" role="button" data-parada="' + esc(p.id) + '">' +
               '<span class="hora">' + esc(p.hora_proxima || "—") + '</span>' +
               '<span class="nombre">' + esc(p.name || p.id || "") +
-              (p.a_demanda ? '<span class="etiqueta-demanda">Parada a la demanda</span>' : "") +
+              (paradaADemanda ? '<span class="etiqueta-demanda">Parada a la demanda</span>' : "") +
               '</span></li>';
           });
           html += '</ul></div>';
         });
+        if (algunSinServicio && datos.proxima_fecha_disponible) {
+          html += '<button class="btn primario stop-next-service-button" type="button" data-fecha="' +
+            esc(datos.proxima_fecha_disponible) + '">Ver próximo servicio: ' +
+            esc(formatearFechaCorta(datos.proxima_fecha_disponible)) + '</button>';
+        }
         zonaRecorrido.innerHTML = html;
+        if (!vigenciaLinea) {
+          // Sin vigencia en el recorrido ni en el estado, pedirla para
+          // poner el max del selector aunque se entre por enlace directo.
+          fetch("/api/v2/estado").then(function (r) { return r.json(); }).then(function (d) {
+            if (d.vigencia_gtfs_hasta) {
+              estado.vigenciaEstado = d.vigencia_gtfs_hasta;
+              var sel = $("selectorFechaLinea");
+              if (sel) sel.max = d.vigencia_gtfs_hasta;
+              var vig = $("vigencia-horarios-linea");
+              if (vig) {
+                vig.textContent = "Horarios oficiales hasta " +
+                  formatearFechaCorta(d.vigencia_gtfs_hasta) +
+                  ". Horas de paso de la próxima expedición de cada parada.";
+              }
+            }
+          }).catch(function () { /* sin vigencia: el selector queda sin max */ });
+        }
         var btnFavLinea = zonaRecorrido.querySelector('[data-accion="favorito-linea"]');
         if (btnFavLinea) {
           btnFavLinea.addEventListener("click", function () {
@@ -2105,30 +2359,48 @@
             mostrarRecorridoLinea(concesion, linea, estado.lineaFecha || fechaMadridISO());
           });
         }
-        var selectorFecha = $("selectorFecha");
+        var selectorFecha = $("selectorFechaLinea");
         if (selectorFecha) {
           selectorFecha.addEventListener("change", actualizarRecorridoLinea);
         }
+        var btnProximoLinea = zonaRecorrido.querySelector(".stop-next-service-button");
+        if (btnProximoLinea) {
+          btnProximoLinea.addEventListener("click", function () {
+            var fechaSiguiente = btnProximoLinea.getAttribute("data-fecha");
+            estado.lineaFecha = fechaSiguiente;
+            mostrarRecorridoLinea(concesion, linea, fechaSiguiente);
+          });
+        }
         zonaRecorrido.querySelectorAll("[data-parada]").forEach(function (el) {
-          el.addEventListener("click", function () {
+          function irAParadaRecorrido() {
             if (window.MapaTPARouter) {
               MapaTPARouter.navegar("/parada/" + encodeURIComponent(estado.concesion) +
                 "/" + encodeURIComponent(el.getAttribute("data-parada")));
+            }
+          }
+          el.addEventListener("click", irAParadaRecorrido);
+          el.addEventListener("keydown", function (evento) {
+            if (evento.key === "Enter" || evento.key === " ") {
+              evento.preventDefault();
+              irAParadaRecorrido();
             }
           });
         });
       }).catch(function () {
         var zonaRecorrido = $("recorrido-linea");
         if (zonaRecorrido) {
-          zonaRecorrido.innerHTML = '<p class="nota">No se pudo cargar el recorrido de la línea ' +
-            esc(linea) + '.</p>';
+          zonaRecorrido.innerHTML = vacioErrorHTML(
+            "No se pudo cargar el recorrido de la línea " + linea + ".");
+          conectarReintento(zonaRecorrido, function () {
+            mostrarRecorridoLinea(concesion, linea, estado.lineaFecha || fechaMadridISO());
+          });
         }
       });
   }
 
   // Vuelve a pedir el recorrido con la fecha del selector.
   function actualizarRecorridoLinea() {
-    var selectorFecha = $("selectorFecha");
+    var selectorFecha = $("selectorFechaLinea");
     if (!selectorFecha || !estado.lineaSeleccionada) return;
     estado.lineaFecha = selectorFecha.value || fechaMadridISO();
     mostrarRecorridoLinea(
@@ -2145,7 +2417,7 @@
     cont.innerHTML = '<div class="cabecera-contenido">' + botonVolver() +
       '<h2>Buzón de sugerencias y quejas</h2></div>' +
       '<div id="buzon-contenido"><p class="cargando">Comprobando si el buzón está disponible…</p></div>';
-    cont.querySelector('[data-accion="volver"]').addEventListener("click", volverAtras);
+    cont.querySelector('[data-accion="volver"]').addEventListener("click", function () { volverAtras(); });
     fetch("/api/v2/buzon/estado")
       .then(function (r) { return r.json(); })
       .then(function (estadoBuzon) {
@@ -2227,7 +2499,7 @@
     cont.innerHTML = '<div class="cabecera-contenido">' + botonVolver() +
       '<h2>' + esc(info.titulo) + '</h2></div>' +
       '<div class="vista-aviso"><p>' + esc(info.texto) + '</p></div>';
-    cont.querySelector('[data-accion="volver"]').addEventListener("click", volverAtras);
+    cont.querySelector('[data-accion="volver"]').addEventListener("click", function () { volverAtras(); });
   }
 
   /* ----- Favoritos (localStorage; MISMO formato que la v1) ----- */
@@ -2690,11 +2962,12 @@
               '" data-fav-concesion="' + esc(f.concesion || "") + '" aria-label="' +
               (f.avisos ? "Desactivar avisos" : "Activar avisos") + '" title="' +
               (f.avisos ? "Desactivar avisos" : "Activar avisos") + '">' +
-              '<i class="fa-solid ' + (f.avisos ? "fa-bell" : "fa-bell-slash") + '"></i></button>'
+              '<i class="fa-solid ' + (f.avisos ? "fa-bell" : "fa-bell-slash") + '" aria-hidden="true"></i>' +
+              '<span class="sr-only">' + (f.avisos ? "Desactivar avisos" : "Activar avisos") + '</span></button>'
             : "") +
           '<button class="btn icono peligro" type="button" data-fav-quitar="' + esc(f.id) +
           '" data-fav-concesion="' + esc(f.concesion || "") + '" aria-label="Quitar de favoritos" title="Quitar de favoritos">' +
-          '<i class="fa-solid fa-trash"></i></button>' +
+          '<i class="fa-solid fa-trash" aria-hidden="true"></i><span class="sr-only">Quitar de favoritos</span></button>' +
           '</div></div>';
       });
     }
@@ -2714,7 +2987,7 @@
           '<div class="acciones">' +
           '<button class="btn icono peligro" type="button" data-fav-quitar-linea="' + esc(f.id) +
           '" data-fav-concesion="' + esc(f.concesion || "") + '" aria-label="Quitar de favoritos" title="Quitar de favoritos">' +
-          '<i class="fa-solid fa-trash"></i></button>' +
+          '<i class="fa-solid fa-trash" aria-hidden="true"></i><span class="sr-only">Quitar de favoritos</span></button>' +
           '</div></div>';
       });
     }
@@ -2859,7 +3132,9 @@
         var zona = $("avanza-contenido");
         if (zona) {
           zona.innerHTML = '<div class="vacio"><i class="fa-solid fa-triangle-exclamation"></i>' +
-            '<p>No se pudo comprobar la sesión de Avanza.</p><p>Comprueba la conexión e inténtalo de nuevo.</p></div>';
+            '<p>No se pudo comprobar la sesión de Avanza.</p><p>Comprueba la conexión e inténtalo de nuevo.</p>' +
+            '<p><button class="btn primario" type="button" data-accion="reintentar">Reintentar</button></p></div>';
+          conectarReintento(zona, comprobarSesionAvanza);
         }
       });
   }
@@ -2879,7 +3154,6 @@
       evento.preventDefault();
       iniciarSesionAvanza();
     });
-    setTimeout(function () { var u = $("avanza-login-user"); if (u) u.focus(); }, 40);
   }
 
   async function iniciarSesionAvanza() {
@@ -2934,7 +3208,7 @@
       '<p class="nota" id="avanza-bus-search-status" aria-live="polite">Mostrando todos los vehículos.</p>' +
       '</div>' +
       '<div class="seccion-vista"><h3>Vehículos localizados <span class="contador" id="avanza-list-count">0</span></h3>' +
-      '<div id="avanza-bus-list" role="list" aria-live="polite"><p class="cargando">Buscando autobuses de Avanza…</p></div></div>' +
+      '<div id="avanza-bus-list" role="list"><p class="cargando">Buscando autobuses de Avanza…</p></div></div>' +
       '<div class="fila-acciones">' +
       '<button class="btn" type="button" id="avanza-forzar"><i class="fa-solid fa-rotate"></i>Forzar barrido</button>' +
       '<button class="btn peligro" type="button" id="avanza-salir"><i class="fa-solid fa-right-from-bracket"></i>Cerrar sesión</button>' +
@@ -3159,7 +3433,6 @@
         '<p class="nota">Aún no tienes paradas favoritas. Guárdalas desde la vista de una parada.</p></div>';
     }
     cont.innerHTML =
-      '<div class="cabecera-contenido"><h2>Mapa TPA</h2></div>' +
       '<div class="hero-inicio"><h2>¿Adónde quieres ir?</h2>' +
       '<p class="sub">Busca una parada, una línea o un pueblo y te decimos qué autobús sale, a qué hora y si va en vivo.</p>' +
       '<div class="buscador">' +
@@ -3187,8 +3460,7 @@
       '<button class="btn" type="button" data-accion="ir-buzon"><i class="fa-solid fa-envelope"></i>Buzón</button>' +
       '<button class="btn" type="button" data-accion="ir-avanza"><i class="fa-solid fa-bus"></i>Avanza · Urbanos</button>' +
       '</div></div>' +
-      '<p class="pie-inicio">CTAZ: pendiente de datos GTFS/GTFS-RT del Consorcio. ' +
-      'Horarios oficiales de la Dirección General de Transportes de Aragón.</p>';
+      '<p class="pie-inicio">Horarios oficiales de la Dirección General de Transportes de Aragón.</p>';
 
     var buscador = $("buscador-inicio");
     buscador.addEventListener("input", function () {
@@ -3253,7 +3525,7 @@
         (c.disponible ? "" : " disabled") + '>' +
         '<span class="codigo">' + esc(c.codigo) + '</span>' +
         '<span class="descripcion">' + esc(c.descripcion || "") + '</span>' +
-        '<span class="estado-concesion">' + (c.disponible ? "" : "🔒 ") + esc(etiqueta) + '</span></button>';
+        '<span class="estado-concesion">' + (c.disponible ? "" : '<i class="fa-solid fa-lock" aria-hidden="true"></i> ') + esc(etiqueta) + '</span></button>';
     });
     cont.innerHTML = html;
     cont.querySelectorAll("[data-concesion]").forEach(function (el) {
@@ -3292,7 +3564,7 @@
     zona.innerHTML = '<p class="cargando">Buscando…</p>';
     var q = encodeURIComponent(texto);
     Promise.all([
-      fetch("/api/v2/paradas?q=" + q + "&limite=20").then(function (r) { return r.json(); }),
+      fetch("/api/v2/paradas?q=" + q + "&limite=100").then(function (r) { return r.json(); }),
       fetch("/api/v2/lineas/buscar?q=" + q + "&limite=10").then(function (r) { return r.json(); })
     ]).then(function (res) {
       if (estado.busquedaUltima !== texto) return; // búsqueda más reciente
@@ -3301,7 +3573,8 @@
       pintarResultadosBusqueda(paradas, lineas, texto);
     }).catch(function () {
       if (estado.busquedaUltima !== texto) return;
-      zona.innerHTML = '<p class="nota">No se pudo buscar. Comprueba la conexión.</p>';
+      zona.innerHTML = vacioErrorHTML("No se pudo buscar. Comprueba la conexión.");
+      conectarReintento(zona, function () { buscarInicio(texto); });
     });
   }
 
@@ -3371,7 +3644,7 @@
     var html = "";
     if (filtro) {
       html += '<p class="nota">Localidad: <strong>' + esc(filtro) + '</strong> ' +
-        '<button class="btn" type="button" data-accion="quitar-filtro" style="min-height:32px;padding:0 10px;">Quitar filtro</button></p>';
+        '<button class="btn" type="button" data-accion="quitar-filtro">Quitar filtro</button></p>';
     }
     if (paradasVisibles.length) {
       html += '<div class="seccion-resultados"><h3>Paradas</h3>';
@@ -3550,11 +3823,12 @@
       '<option value="0"' + (form.maxTransbordos === "0" ? " selected" : "") + '>0 (directo)</option>' +
       '<option value="1"' + (form.maxTransbordos === "1" ? " selected" : "") + '>1</option>' +
       '<option value="2"' + (form.maxTransbordos === "2" ? " selected" : "") + '>2</option>' +
+      '<option value="3"' + (form.maxTransbordos === "3" ? " selected" : "") + '>3</option>' +
       '</select></label>' +
       '<label><input type="checkbox" id="campo-evitar-demanda"' +
       (form.evitarDemanda ? " checked" : "") + '> Evitar tramos a la demanda</label>' +
       '</div>' +
-      '<button class="btn primario" type="submit" id="btn-planificar">Buscar rutas</button>' +
+      '<button class="btn primario" type="submit" id="btn-buscar-rutas">Buscar rutas</button>' +
       '<p class="ayuda">Solo red TPA interurbana (sin Avanza ni CTAZ). Los tramos a pie son ' +
       'en línea recta, hasta 400 m. El tiempo real solo se aplica en la T05.</p>' +
       '<p class="resultado-formulario" id="planificador-resultado" role="status"></p></form>' +
@@ -3708,20 +3982,12 @@
     if (resultado) resultado.textContent = "Buscando rutas…";
     // Sin hora: el servidor devuelve todas las salidas del día; si la
     // fecha es hoy, desde la hora actual.
-    var cuerpo = {
-      origen: form.origen.lat != null
-        ? { lat: form.origen.lat, lon: form.origen.lon }
-        : { stop_id: form.origen.stop_id, concesion: form.origen.concesion },
-      destino: form.destino.lat != null
-        ? { lat: form.destino.lat, lon: form.destino.lon }
-        : { stop_id: form.destino.stop_id, concesion: form.destino.concesion },
-      fecha: form.fecha,
-      criterios: {
-        max_transbordos: Number(form.maxTransbordos),
-        evitar_a_demanda: form.evitarDemanda
-      }
-    };
+    var cuerpo = cuerpoPlanificacion(form);
+    if (!cuerpo) return;
     estado.planCargando = true;
+    estado.planRutaReintentada = null;
+    var botonBuscar = $("btn-buscar-rutas");
+    if (botonBuscar) botonBuscar.disabled = true;
     fetch("/api/v2/rutas/planificar", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -3730,20 +3996,31 @@
       return r.json().then(function (d) { return { ok: r.ok, data: d }; });
     }).then(function (res) {
       estado.planCargando = false;
+      if (botonBuscar) botonBuscar.disabled = false;
       var zonaResultado = $("planificador-resultado");
       if (!res.ok) {
-        if (zonaResultado) zonaResultado.textContent = (res.data && res.data.error) || "No se pudo planificar la ruta.";
+        if (zonaResultado) zonaResultado.textContent =
+          mensajeErrorAmable((res.data && res.data.error) || "No se pudo planificar la ruta.");
         return;
       }
       var datos = res.data || {};
       estado.planOpciones = datos.opciones || [];
       estado.planMotivo = { motivo: datos.motivo, sugerencia: datos.sugerencia };
+      guardarUltimaPlanificacion();
       if (zonaResultado) zonaResultado.textContent = "";
       pintarOpcionesRuta(estado.planOpciones, estado.planMotivo);
     }).catch(function () {
       estado.planCargando = false;
+      if (botonBuscar) botonBuscar.disabled = false;
       if (resultado) resultado.textContent = "No se pudo planificar la ruta. Comprueba la conexión.";
     });
+  }
+
+  // M9: la llegada cae al día siguiente (p. ej. 22:35 → 00:30): se
+  // pinta «+1 día» junto a la hora para no confundirla con una
+  // llegada de la misma noche.
+  function horaLlegadaConDia(hora, diaSiguiente) {
+    return esc(hora) + (diaSiguiente ? ' <span class="dia-siguiente">+1 día</span>' : "");
   }
 
   function pintarOpcionesRuta(opciones, motivo) {
@@ -3765,7 +4042,7 @@
         if (t.tipo === "bus" && lineas.indexOf(t.linea) === -1) lineas.push(t.linea);
       });
       html += '<button class="opcion-ruta" type="button" data-opcion="' + i + '">' +
-        '<span class="horas">' + esc(op.salida) + ' <span class="flecha">→</span> ' + esc(op.llegada) + '</span>' +
+        '<span class="horas">' + esc(op.salida) + ' <span class="flecha">→</span> ' + horaLlegadaConDia(op.llegada, op.llegada_dia_siguiente) + '</span>' +
         '<span class="resumen"><span>' + esc(String(op.duracion_min)) + ' min</span>' +
         '<span>' + (op.transbordos === 0 ? "Directo" : esc(String(op.transbordos)) +
           (op.transbordos === 1 ? " transbordo" : " transbordos")) + '</span>' +
@@ -3799,19 +4076,109 @@
     renderContenido();
   }
 
+  // Última búsqueda del planificador en localStorage: al abrir
+  // /planificar/ruta/:i por enlace directo no hay estado en memoria
+  // (estado.planOpciones solo vive en la sesión) y la ruta se puede
+  // re-ejecutar sin pedir nada al usuario.
+  function guardarUltimaPlanificacion() {
+    try {
+      if (estado.planForm && estado.planForm.origen && estado.planForm.destino) {
+        localStorage.setItem(CLAVE_ULTIMA_PLANIFICACION, JSON.stringify(estado.planForm));
+      }
+    } catch (e) { /* Sin almacenamiento no se puede persistir. */ }
+  }
+  function leerUltimaPlanificacion() {
+    try {
+      var crudo = localStorage.getItem(CLAVE_ULTIMA_PLANIFICACION);
+      if (!crudo) return null;
+      var form = JSON.parse(crudo);
+      if (!form || !form.origen || !form.destino) return null;
+      return form;
+    } catch (e) { return null; }
+  }
+  // Cuerpo de POST /api/v2/rutas/planificar desde un formulario
+  // guardado (sin leer el DOM: la vista de ruta no tiene formulario).
+  function cuerpoPlanificacion(form) {
+    if (!form || !form.origen || !form.destino) return null;
+    return {
+      origen: form.origen.lat != null
+        ? { lat: form.origen.lat, lon: form.origen.lon }
+        : { stop_id: form.origen.stop_id, concesion: form.origen.concesion },
+      destino: form.destino.lat != null
+        ? { lat: form.destino.lat, lon: form.destino.lon }
+        : { stop_id: form.destino.stop_id, concesion: form.destino.concesion },
+      fecha: form.fecha || fechaMadridISO(),
+      criterios: {
+        max_transbordos: Number(form.maxTransbordos || "2"),
+        evitar_a_demanda: !!form.evitarDemanda
+      }
+    };
+  }
+  // Re-ejecuta la última búsqueda guardada y, al tener las opciones,
+  // enseña el detalle pedido (enlace directo a /planificar/ruta/:i).
+  function reejecutarPlanificacionGuardada(indice) {
+    var form = leerUltimaPlanificacion();
+    var cuerpo = cuerpoPlanificacion(form);
+    if (!cuerpo) return false;
+    estado.planForm = form;
+    estado.planRutaReintentada = indice;
+    fetch("/api/v2/rutas/planificar", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(cuerpo)
+    }).then(function (r) {
+      return r.json().then(function (d) { return { ok: r.ok, data: d }; });
+    }).then(function (res) {
+      if (estado.vista !== "ruta") return;
+      if (res.ok) {
+        estado.planOpciones = (res.data || {}).opciones || [];
+        estado.planMotivo = { motivo: (res.data || {}).motivo, sugerencia: (res.data || {}).sugerencia };
+        guardarUltimaPlanificacion();
+      }
+      renderContenido();
+    }).catch(function () {
+      if (estado.vista === "ruta") renderContenido();
+    });
+    return true;
+  }
+
   function renderRutaContenido() {
     var cont = $("contenido");
     dejarDeSeguir(false);
     var indice = estado.planDetalle;
     var opcion = (estado.planOpciones || [])[indice];
     if (!opcion) {
+      // Enlace directo sin estado en memoria: re-ejecutar la última
+      // búsqueda guardada (una sola vez) en vez de dar la ruta por
+      // perdida. Sin búsqueda guardada, el aviso de siempre.
+      if (estado.planRutaReintentada !== indice && leerUltimaPlanificacion()) {
+        reejecutarPlanificacionGuardada(indice);
+        cont.innerHTML = '<div class="cabecera-contenido">' + botonVolver() +
+          '<h2>Detalle de la ruta</h2></div>' +
+          '<p class="cargando">Buscando la ruta de nuevo…</p>';
+        cont.querySelector('[data-accion="volver"]').addEventListener("click", function () {
+          volverAtras("/planificar");
+        });
+        return;
+      }
       cont.innerHTML = '<div class="cabecera-contenido">' + botonVolver() +
         '<h2>Detalle de la ruta</h2></div>' +
         '<div class="vacio"><i class="fa-solid fa-route"></i>' +
-        '<p>Esta ruta ya no está disponible: vuelve a buscarla en el planificador.</p></div>';
+        '<p>Esta ruta ya no está disponible: vuelve a buscarla en el planificador.</p>' +
+        (leerUltimaPlanificacion()
+          ? '<p><button class="btn primario" type="button" data-accion="reintentar-ruta">Reintentar</button></p>'
+          : "") +
+        '</div>';
       cont.querySelector('[data-accion="volver"]').addEventListener("click", function () {
         volverAtras("/planificar");
       });
+      var btnReintentarRuta = cont.querySelector('[data-accion="reintentar-ruta"]');
+      if (btnReintentarRuta) {
+        btnReintentarRuta.addEventListener("click", function () {
+          estado.planRutaReintentada = null;
+          renderContenido();
+        });
+      }
       return;
     }
     var form = estado.planForm || {};
@@ -3819,7 +4186,7 @@
       '<h2>' + esc((form.origen && form.origen.name) || "Origen") + ' → ' +
       esc((form.destino && form.destino.name) || "Destino") + '</h2></div>' +
       '<div class="ficha-detalle"><div class="linea-destino">' +
-      esc(opcion.salida) + ' → ' + esc(opcion.llegada) + '</div>' +
+      esc(opcion.salida) + ' → ' + horaLlegadaConDia(opcion.llegada, opcion.llegada_dia_siguiente) + '</div>' +
       '<div class="subtitulo">' + esc(String(opcion.duracion_min)) + ' min · ' +
       (opcion.transbordos === 0 ? "Directo" :
         esc(String(opcion.transbordos)) + (opcion.transbordos === 1 ? " transbordo" : " transbordos")) +
@@ -3891,6 +4258,20 @@
   }
 
   /* ---------- Router SPA: una vista por URL, Atrás funcional ---------- */
+  // Concesión sin revisar por enlace profundo: a «En preparación» en
+  // vez de enseñar un error crudo (o datos sin revisar del backend).
+  function mostrarPreparacionConcesion(codigo) {
+    estado.vista = "preparacion";
+    estado.busSeleccionado = null;
+    estado.paradaSeleccionada = null;
+    estado.lineaSeleccionada = null;
+    estado.vistaPreparacion = {
+      titulo: "Concesión en preparación",
+      texto: "La " + codigo + " aún no está revisada: sus paradas y horarios oficiales todavía no están disponibles en la app."
+    };
+    renderContenido();
+  }
+
   function onNavegar(evento) {
     var resuelta = (evento && evento.detail) ||
       (window.MapaTPARouter && MapaTPARouter.resolverRuta(window.location.pathname));
@@ -3903,6 +4284,12 @@
     var vista = resuelta.vista;
     // Navegación interna: a partir de aquí «Volver» puede usar el
     // historial del navegador para regresar a donde estaba el usuario.
+    // Entrar a una vista raíz por enlace directo (o con Atrás hasta
+    // ella) resetea el historial interno: si no, un Volver posterior
+    // haría history.back() y sacaría de la app.
+    if ((vista === "inicio" || vista === "mapa") && !resuelta.interno) {
+      estado.hayHistorialInterno = false;
+    }
     if (resuelta.interno) estado.hayHistorialInterno = true;
     if (vista !== "avanza") detenerAvanza();
     if (vista !== "favoritos") limpiarTimerFavoritos();
@@ -3916,6 +4303,7 @@
     }
     if (vista === "mapa") {
       var codigoMapa = String(resuelta.params[0] || "T05").toUpperCase();
+      if (!concesionRevisada(codigoMapa)) { mostrarPreparacionConcesion(codigoMapa); return; }
       if (codigoMapa === estado.concesion) {
         estado.vista = "lista";
         estado.busSeleccionado = null;
@@ -3929,6 +4317,7 @@
     }
     if (vista === "parada") {
       var codigoParada = String(resuelta.params[0] || estado.concesion).toUpperCase();
+      if (!concesionRevisada(codigoParada)) { mostrarPreparacionConcesion(codigoParada); return; }
       var stopId = decodeURIComponent(resuelta.params[1] || "");
       asegurarConcesion(codigoParada).then(function () {
         estado.vista = "parada";
@@ -3964,6 +4353,7 @@
     }
     if (vista === "linea") {
       var codigoLinea = String(resuelta.params[0] || estado.concesion).toUpperCase();
+      if (!concesionRevisada(codigoLinea)) { mostrarPreparacionConcesion(codigoLinea); return; }
       var linea = decodeURIComponent(resuelta.params[1] || "");
       asegurarConcesion(codigoLinea).then(function () {
         estado.vista = "linea";
@@ -3975,6 +4365,7 @@
     }
     if (vista === "bus") {
       var codigoBus = String(resuelta.params[0] || estado.concesion).toUpperCase();
+      if (!concesionRevisada(codigoBus)) { mostrarPreparacionConcesion(codigoBus); return; }
       var tripId = decodeURIComponent(resuelta.params[1] || "");
       mostrarBusPorTrip(tripId, codigoBus);
       return;
@@ -4051,17 +4442,18 @@
     if (window.MapaTPARouter) MapaTPARouter.navegar("/planificar");
   });
   // El título es el enlace a Inicio (buscador).
-  document.querySelector("header h1").addEventListener("click", function () {
-    if (window.MapaTPARouter) MapaTPARouter.navegar("/");
-  });
+  var enlaceInicio = $("titulo-inicio");
+  if (enlaceInicio) {
+    enlaceInicio.addEventListener("click", function (evento) {
+      evento.preventDefault();
+      if (window.MapaTPARouter) MapaTPARouter.navegar("/");
+    });
+  }
 
   cargarConcesiones().then(function () {
     return cargarMapaConcesion();
   }).then(function () {
-    if (estado.tieneTiempoReal) {
-      refrescarBuses();
-      estado.timerRefresco = setInterval(refrescarBuses, REFRESCO_MS);
-    }
+    gestionarTimerRefresco();
     // Resolver la ruta inicial (enlace profundo o /) sin añadir historial:
     // abrir /parada/... o /linea/... carga esa vista directamente.
     if (window.MapaTPARouter) {
@@ -4079,6 +4471,8 @@
     } else {
       iniciarSondeoAlertasFavoritos();
     }
+    // El sondeo de buses también se pausa con la pestaña oculta.
+    gestionarTimerRefresco();
   });
   </script>
 </body>

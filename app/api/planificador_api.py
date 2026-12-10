@@ -13,6 +13,7 @@ from flask import Blueprint, jsonify, request
 from .. import config as config
 from .. import state as state
 from ..data import datasets as datasets
+from ..dominio import horarios as horarios
 from ..dominio import planificador as planificador
 from ..gtfsrt import llegadas as llegadas
 from .v2 import _error
@@ -60,6 +61,36 @@ def _estimaciones_t05_si_hoy(fecha, opciones):
     return retrasos or None
 
 
+def _vigencia_red():
+    """(inicio, fin) de la vigencia GTFS en las concesiones revisadas.
+
+    El inicio es la primera fecha cubierta por algún calendario o
+    excepción; el fin, la última (misma regla que
+    horarios.obtener_vigencia_gtfs por concesión)."""
+    inicios = []
+    fines = []
+    for codigo in sorted(datasets.CONCESIONES_REVISADAS):
+        dataset = state.obtener_dataset_gtfs(codigo)
+        horario = dataset.get("schedule", {})
+        for servicio in horario.get("services", {}).values():
+            try:
+                inicios.append(datetime.strptime(
+                    str(servicio.get("start_date", "")), "%Y%m%d").date())
+            except (TypeError, ValueError):
+                pass
+        for excepcion in horario.get("exceptions", []):
+            try:
+                inicios.append(datetime.strptime(
+                    str(excepcion.get("date", "")), "%Y%m%d").date())
+            except (TypeError, ValueError):
+                pass
+        vigencia = horarios.obtener_vigencia_gtfs(horario)
+        if vigencia:
+            fines.append(vigencia)
+    return (min(inicios) if inicios else None,
+            max(fines) if fines else None)
+
+
 @bp_planificador.route("/rutas/planificar", methods=["POST"])
 def planificar_ruta():
     """Planifica origen -> destino con RAPTOR (max. 2 transbordos).
@@ -88,6 +119,11 @@ def planificar_ruta():
         )
     except (TypeError, ValueError):
         return _error("fecha no válida (YYYY-MM-DD)", 400)
+    # M13: no se planifica en el pasado.
+    if fecha < ahora.date():
+        return _error(
+            "La fecha no puede ser anterior a hoy: no se puede "
+            "planificar un trayecto en el pasado.", 400)
     todo_el_dia = False
     if hora_texto:
         if planificador._hhmm_a_segundos(hora_texto) is None:
@@ -129,6 +165,27 @@ def planificar_ruta():
                                     + ("ese día." if todo_el_dia
                                        else "después de esa hora.")),
                          "sugerencia": "Prueba con una hora más temprana."}
+    # M13: distinguir «antes del inicio» de «después del fin» cuando
+    # la fecha está fuera de la vigencia (el motivo que cita el fin
+    # lo afina el dominio; aquí queda la distinción en la respuesta
+    # con los límites de vigencia). Una fecha futura fuera de
+    # vigencia sigue siendo 200 con opciones [] y motivo (así lo
+    # espera el test de fecha sin servicio); solo el pasado es 400.
+    inicio_vigencia, fin_vigencia = _vigencia_red()
+    fuera = None
+    if inicio_vigencia and fecha < inicio_vigencia:
+        fuera = "antes_del_inicio"
+    elif fin_vigencia and fecha > fin_vigencia:
+        fuera = "despues_del_fin"
+    if fuera:
+        resultado = {
+            **resultado,
+            "fuera_de_vigencia": fuera,
+            "vigencia_inicio": (
+                inicio_vigencia.isoformat() if inicio_vigencia else None),
+            "vigencia_fin": (
+                fin_vigencia.isoformat() if fin_vigencia else None),
+        }
     respuesta = jsonify(resultado)
     respuesta.headers["Cache-Control"] = "no-store"
     return respuesta

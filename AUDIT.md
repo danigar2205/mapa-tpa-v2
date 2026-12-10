@@ -6,7 +6,7 @@ Comparación expediente por expediente entre la app actual (v1, `~/workspace/map
 
 **0 discrepancias.** La v2 sirve exactamente los mismos horarios, días, paradas, demanda, notas, renombres y menú que la v1 en las concesiones auditadas.
 
-Mejoras deliberadas de la v2 sobre la v1 (mismo servicio, mejor presentado; no son discrepancias): el orden de los recorridos de la T05 (ver «Recorridos T05 corregidos en la v2»).
+Mejoras deliberadas de la v2 sobre la v1 (mismo servicio, mejor presentado; no son discrepancias): el orden de los recorridos (ver «Recorridos con el orden corregido en la v2»).
 
 ## Totales auditados por concesión
 
@@ -69,17 +69,30 @@ La parada T01 `77159a86-d1bd-4527-9c6b-272795da770b` y la Delicias fusionada de 
 
 **Decisión: corregida la fusión en la v2** (`app/data/correcciones_runtime.json`, grupo `zaragoza-delicias`, ahora 14 ids). Es una mejora deliberada sobre la v1, no un cambio de horarios: mismas horas, mismos días, mejor agrupación. La parada T01 se sirve ahora con las coordenadas canónicas del grupo (41.659593, -0.910664), las mismas que la Delicias de la T13, así que el planificador ya no añade el tramo a pie de 1 min (101 m) en trayectos T01 → Zaragoza: Tiermas → Delicias llega a las 11:30, no a las 11:31 (el tramo a pie resultante es de 0 m y se descarta en el resumen, como ya pasaba con la Delicias de la T05). La v1 no se toca: su grupo sigue sin la parada T01, y esta es la única diferencia en las paradas servidas en el mapa.
 
-> La parada T01 de Delicias (77159a86…) ya no se sirve como parada suelta con sus coordenadas GTFS: forma parte del grupo fusionado «Zaragoza. Estación Intermodal» y se sirve con sus coordenadas canónicas (41.659593, -0.910664), las mismas que la Delicias de la T13. Mismo nombre, mismas líneas (T01-01, T01-02, T01-03, T01-04, T01-05, T01-06, T01-07, T01-20, T01-21, T01-29), mismas horas y mismos días: solo cambia la agrupación en el mapa y en el planificador, que une ambas paradas con un tramo a pie de 0 m (descartado en el resumen).
+> La parada Zaragoza. Estación Intermodal (77159a86…) de T01 forma parte del grupo fusionado «Zaragoza. Estación Intermodal» y se sirve con sus coordenadas canónicas (41.659593, -0.910664). Mismo nombre, mismas líneas (T01-01, T01-02, T01-03, T01-04, T01-05, T01-06, T01-07, T01-20, T01-21, T01-29), mismas horas y mismos días: solo cambia la agrupación en el mapa.
 
-## Recorridos T05 corregidos en la v2
+## Recorridos con el orden corregido en la v2
 
-Los stop_times de la T05 no traen stop_sequence (todos valen 0): la v1 ordenaba las paradas de cada viaje por tuplas (secuencia, stop_id), lo que degeneraba en orden alfabetico por el codigo interno de la parada y dejaba el destino mal en ambos sentidos (p. ej. «La Puebla Alfindén» en la T05-20, cuyo viaje real es Castejón de Monegros 08:00 → Zaragoza Intermodal 09:59). La v2 ordena por la secuencia real del lookup y las horas de paso de cada sentido pertenecen a una sola expedicion (la proxima); las paradas que esa expedicion no sirve quedan sin hora en vez de tomar la de otra expedicion (p. ej. Plenas ya no muestra las 18:28 dentro de la expedicion de las 10:00 de la T12-20, que va por Moneva). Mismos horarios y dias: solo cambia el orden, el destino y la coherencia de las horas, verificados contra el volcado canonico.
+Los stop_times de la T05 no traen stop_sequence (todos valen 0): la v1 ordenaba las paradas de cada viaje por tuplas (secuencia, stop_id), lo que degeneraba en orden alfabetico por el codigo interno de la parada y dejaba el destino mal en ambos sentidos (p. ej. «La Puebla Alfindén» en la T05-20, cuyo viaje real es Castejón de Monegros 08:00 → Zaragoza Intermodal 09:59). La v2 ordena por la secuencia real del lookup y las horas de paso de cada sentido pertenecen a una sola expedicion (la proxima); las paradas que esa expedicion no sirve quedan sin hora en vez de tomar la de otra expedicion (p. ej. Plenas ya no muestra las 18:28 dentro de la expedicion de las 10:00 de la T12-20, que va por Moneva). En el resto de lineas (I10) la v1 sirve el orden de la linea (viaje mas largo) y la v2 el de la proxima expedicion, que puede ordenar sus paradas distinto (p. ej. la T13-01 dir. 1 sirve María Agustín 07:00 antes que Intermodal 07:05; la T12-02 dir. 1 sirve Codo antes que Belchite). Mismos horarios y dias: solo cambia el orden, el destino y la coherencia de las horas, verificados contra el volcado canonico.
 
 > Recorrido T05 T05-01: la v1 lo servia ordenado por el codigo interno de la parada (sentido 0: La Puebla Alfindén, sentido 1: La Puebla Alfindén) y la v2 lo sirve en el orden de la ruta (sentido 0: Zaragoza.  Estación Intermodal, sentido 1: Fraga. Estación). Mismos horarios y dias: solo cambia el orden y el destino, verificados contra el volcado canonico.
 
 > Recorrido T05 T05-20: la v1 lo servia ordenado por el codigo interno de la parada (sentido 0: La Puebla Alfindén, sentido 1: La Puebla Alfindén) y la v2 lo sirve en el orden de la ruta (sentido 0: Zaragoza.  Estación Intermodal, sentido 1: Castejón de Monegros.). Mismos horarios y dias: solo cambia el orden y el destino, verificados contra el volcado canonico.
 
 > Recorrido T05 T05-50: la v1 lo servia ordenado por el codigo interno de la parada (sentido 0: Bujaraloz. Rte español (original), sentido 1: Bujaraloz. Rte español (original)) y la v2 lo sirve en el orden de la ruta (sentido 0: Bujaraloz. Rte español, sentido 1: Valfarta). Mismos horarios y dias: solo cambia el orden y el destino, verificados contra el volcado canonico.
+
+> Recorrido T12 T12-02: la v1 lo servia en el orden de la linea (viaje mas largo; sentido 0: Zaragoza.  Estación Intermodal, sentido 1: Lécera) y la v2 en el orden de la proxima expedicion (sentido 0: Zaragoza.  Estación Intermodal, sentido 1: Lécera). Mismas paradas, mismo destino, mismos horarios y dias: solo cambia el orden, que es el de una variante real de la linea, verificado contra el volcado canonico.
+
+> Recorrido T13 T13-01: la v1 lo servia en el orden de la linea (viaje mas largo; sentido 0: Zaragoza.  Estación Intermodal, sentido 1: Calatayud. Estación de autobuses) y la v2 en el orden de la proxima expedicion (sentido 0: Zaragoza.  Estación Intermodal, sentido 1: Calatayud. Estación de autobuses). Mismas paradas, mismo destino, mismos horarios y dias: solo cambia el orden, que es el de una variante real de la linea, verificado contra el volcado canonico.
+
+## Fusiones de paradas en la v2
+
+Paradas que son el mismo punto fisico con dos registros GTFS y que la v2 sirve como un solo marcador con las coordenadas canonicas del grupo (ver «Caso Delicias (T01)» para la de Delicias).
+
+> La parada Figueruelas. Casa Beltrán (23e01865…) de T13 forma parte del grupo fusionado «Figueruelas. Casa Beltrán» y se sirve con sus coordenadas canónicas (41.7593788, -1.1561176). Mismo nombre, mismas líneas (T13-09, T13-58), mismas horas y mismos días: solo cambia la agrupación en el mapa.
+
+> La parada Figueruelas. Casa Beltrán (796c53fa…) de T14 forma parte del grupo fusionado «Figueruelas. Casa Beltrán» y se sirve con sus coordenadas canónicas (41.7593788, -1.1561176). Mismo nombre, mismas líneas (T14-03, T14-04), mismas horas y mismos días: solo cambia la agrupación en el mapa.
+
 
 ## Demanda, renombres, eliminadas, menú y tiempo real
 
@@ -94,7 +107,9 @@ Los stop_times de la T05 no traen stop_sequence (todos valen 0): la v1 ordenaba 
 ## Correcciones aplicadas en la v2 durante la auditoría
 
 - Fusión de Delicias T01 en el grupo `zaragoza-delicias` (ver arriba): única corrección; no es una discrepancia de horarios.
+- Fusión de Figueruelas. Casa Beltrán en el grupo `figueruelas-casa-beltran` (un registro en T13 y otro en T14, servidos con las coordenadas canónicas del grupo): misma parada física, no es una discrepancia de horarios.
 - Orden de los recorridos de la T05 por la secuencia real del lookup y horas de una sola expedición por sentido (ver arriba): corrección, no discrepancia.
+- Orden de los recorridos por la próxima expedición (I10: T13-01 dir. 1 y T12-02 dir. 1 sirven sus paradas en el orden de la variante, no en el de la línea): corrección, no discrepancia.
 
 ## Notas
 

@@ -314,12 +314,17 @@ class AuditoriaCompletaTests(unittest.TestCase):
             self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
             self.assertIn("Discrepancias: 0", proc.stdout)
             self.assertIn("Casos nombrados: 34/34", proc.stdout)
-            # La correccion del orden de los recorridos T05 queda
+            # La correccion del orden de los recorridos queda
             # registrada como mejora deliberada, no como discrepancia.
             informe_texto = Path(informe).read_text(encoding="utf-8")
-            self.assertIn("Recorridos T05 corregidos en la v2",
+            self.assertIn("Recorridos con el orden corregido en la v2",
                           informe_texto)
             self.assertIn("Recorrido T05 T05-20", informe_texto)
+            # El orden por variante (I10) y la fusión de Figueruelas
+            # también quedan registrados como mejoras deliberadas.
+            self.assertIn("Recorrido T13 T13-01", informe_texto)
+            self.assertIn("Recorrido T12 T12-02", informe_texto)
+            self.assertIn("Figueruelas. Casa Beltrán", informe_texto)
 
 
 if __name__ == "__main__":

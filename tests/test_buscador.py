@@ -300,5 +300,182 @@ class ParadasFusionadasTests(unittest.TestCase):
                             for s in d["salidas"]))
 
 
+class BusquedaLineasPorRelevanciaTests(unittest.TestCase):
+    """I4: buscar «Zaragoza» reparte por concesión (antes solo T01)."""
+
+    def setUp(self):
+        self.client = app.test_client()
+
+    def test_buscar_zaragoza_reparte_por_concesion(self):
+        d = self.client.get("/api/v2/lineas/buscar",
+                            query_string={"q": "Zaragoza",
+                                          "limite": 10}).get_json()
+        self.assertEqual(len(d["lineas"]), 10)
+        concesiones = {l["concesion"] for l in d["lineas"]}
+        self.assertGreaterEqual(len(concesiones), 2)
+        for codigo in ("T01", "T05", "T12", "T13", "T14"):
+            self.assertIn(codigo, concesiones)
+
+    def test_buscar_zaragoza_sigue_ordenada_por_codigo_en_cada_concesion(self):
+        d = self.client.get("/api/v2/lineas/buscar",
+                            query_string={"q": "Zaragoza",
+                                          "limite": 10}).get_json()
+        por_concesion = {}
+        for linea in d["lineas"]:
+            por_concesion.setdefault(linea["concesion"], []).append(
+                linea["short_name"])
+        for nombres in por_concesion.values():
+            self.assertEqual(nombres, sorted(nombres))
+
+
+class BusquedaAliasYTokenizacionTests(unittest.TestCase):
+    """I5: alias Delicias y consulta tokenizada."""
+
+    def setUp(self):
+        self.client = app.test_client()
+
+    def test_delicias_es_la_estacion_intermodal(self):
+        d = self.client.get("/api/v2/paradas",
+                            query_string={"q": "Delicias",
+                                          "limite": 5}).get_json()
+        self.assertTrue(d["paradas"])
+        self.assertEqual(d["paradas"][0]["name"],
+                         "Zaragoza. Estación Intermodal")
+
+    def test_codigo_con_espacio_guion_o_sin_nada(self):
+        for q in ("T13 01", "T13-01", "t13 01", "T1301"):
+            d = self.client.get("/api/v2/lineas/buscar",
+                                query_string={"q": q}).get_json()
+            self.assertEqual([l["short_name"] for l in d["lineas"]],
+                             ["T13-01"], q)
+
+    def test_dos_palabras_en_cualquier_orden_lineas(self):
+        for q in ("Zaragoza Calatayud", "Calatayud Zaragoza"):
+            d = self.client.get("/api/v2/lineas/buscar",
+                                query_string={"q": q}).get_json()
+            nombres = [l["short_name"] for l in d["lineas"]]
+            self.assertIn("T13-01", nombres, q)
+
+    def test_dos_palabras_en_cualquier_orden_paradas(self):
+        d = self.client.get("/api/v2/paradas",
+                            query_string={"q": "Zaragoza Calatayud",
+                                          "limite": 5}).get_json()
+        nombres = [p["name"] for p in d["paradas"]]
+        self.assertIn("Zaragoza. Estación Intermodal", nombres)
+        self.assertIn("Calatayud. Estación de autobuses", nombres)
+
+
+class BusquedaValidacionTests(unittest.TestCase):
+    """M12: mínimo 2 caracteres, limite válido y concesión revisada."""
+
+    def setUp(self):
+        self.client = app.test_client()
+
+    def test_consulta_de_un_caracter_400(self):
+        self.assertEqual(
+            self.client.get("/api/v2/paradas",
+                            query_string={"q": "a"}).status_code, 400)
+        self.assertEqual(
+            self.client.get("/api/v2/lineas/buscar",
+                            query_string={"q": "a"}).status_code, 400)
+
+    def test_limite_cero_400_y_limite_grande_recorta(self):
+        self.assertEqual(
+            self.client.get("/api/v2/paradas",
+                            query_string={"q": "zaragoza",
+                                          "limite": 0}).status_code, 400)
+        self.assertEqual(
+            self.client.get("/api/v2/lineas/buscar",
+                            query_string={"q": "T13",
+                                          "limite": 0}).status_code, 400)
+        d = self.client.get("/api/v2/paradas",
+                            query_string={"q": "zaragoza",
+                                          "limite": 200}).get_json()
+        self.assertLessEqual(len(d["paradas"]), 50)
+
+    def test_concesion_no_revisada_400_y_desconocida_404(self):
+        for ruta, q in (("/api/v2/paradas", "zaragoza"),
+                        ("/api/v2/lineas/buscar", "T02")):
+            r = self.client.get(ruta, query_string={"q": q,
+                                                    "concesion": "T02"})
+            self.assertEqual(r.status_code, 400, ruta)
+            self.assertIn("revisada", r.get_json()["error"])
+            r = self.client.get(ruta, query_string={"q": q,
+                                                    "concesion": "T99"})
+            self.assertEqual(r.status_code, 404, ruta)
+
+
+FIGUERUELAS_T13 = "23e01865-4125-40df-8af6-339b5347af43"
+FIGUERUELAS_T14 = "796c53fa-9388-422a-8dbf-6c88f72ad191"
+
+
+class FigueruelasFusionadaTests(unittest.TestCase):
+    """I6: «Figueruelas. Casa Beltrán» (T13 y T14, 22,5 m) es una
+    sola parada por grupo explícito en correcciones_runtime.json."""
+
+    def setUp(self):
+        self.client = app.test_client()
+
+    def test_busqueda_figueruelas_una_sola_fila(self):
+        d = self.client.get("/api/v2/paradas",
+                            query_string={"q": "Figueruelas",
+                                          "limite": 10}).get_json()
+        filas = [p for p in d["paradas"]
+                 if p["name"] == "Figueruelas. Casa Beltrán"]
+        self.assertEqual(len(filas), 1)
+        fila = filas[0]
+        self.assertEqual(sorted(fila["concesiones"]), ["T13", "T14"])
+        for linea in ("T13-09", "T13-58", "T14-03", "T14-04"):
+            self.assertIn(linea, fila["lineas"])
+        self.assertIn(FIGUERUELAS_T13, fila["stop_ids"])
+        self.assertIn(FIGUERUELAS_T14, fila["stop_ids"])
+
+    def test_detalle_figueruelas_devuelve_el_grupo(self):
+        d = self.client.get(
+            f"/api/v2/paradas/{FIGUERUELAS_T13}?concesion=T13").get_json()
+        self.assertEqual(sorted(d["concesiones"]), ["T13", "T14"])
+        self.assertEqual(d["linea_concesion"]["T13-09"], "T13")
+        self.assertEqual(d["linea_concesion"]["T14-03"], "T14")
+        self.assertEqual(len(d["paradas_fisicas"]), 2)
+
+    def test_salidas_grupo_figueruelas_con_las_dos_concesiones(self):
+        from datetime import date, timedelta
+        hoy = date.today()
+        fecha = None
+        d = None
+        for delta in range(1, 8):
+            candidata = (hoy + timedelta(days=delta)).isoformat()
+            r = self.client.get(
+                f"/api/v2/paradas/{FIGUERUELAS_T13}/salidas"
+                f"?concesion=T13&fecha={candidata}&grupo=1")
+            if r.status_code != 200:
+                continue
+            dd = r.get_json()
+            lineas = {s["linea"] for s in dd.get("salidas", [])}
+            if (lineas & {"T13-09", "T13-58"}
+                    and lineas & {"T14-03", "T14-04"}):
+                fecha, d = candidata, dd
+                break
+        self.assertIsNotNone(
+            fecha, "sin fecha con salidas de T13 y T14 en 7 días")
+        self.assertEqual(sorted(d["concesiones"]), ["T13", "T14"])
+        lineas = {s["linea"] for s in d["salidas"]}
+        self.assertTrue(lineas & {"T13-09", "T13-58"})
+        self.assertTrue(lineas & {"T14-03", "T14-04"})
+        horas = [s["hora"] for s in d["salidas"]]
+        self.assertEqual(horas, sorted(horas))
+
+    def test_opel_sigue_sin_fusionar(self):
+        # El par «Opel» (125 m) es ambiguo y no se toca: sigue en
+        # dos filas, una por concesión.
+        d = self.client.get("/api/v2/paradas",
+                            query_string={"q": "Opel",
+                                          "limite": 10}).get_json()
+        filas = [p for p in d["paradas"] if p["name"] == "Opel"]
+        self.assertEqual(len(filas), 2)
+        self.assertEqual({tuple(f["concesiones"]) for f in filas},
+                         {("T13",), ("T14",)})
+
+
 if __name__ == "__main__":
     unittest.main()

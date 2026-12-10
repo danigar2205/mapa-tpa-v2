@@ -239,15 +239,17 @@ def create_app():
         /parada/T05/<id>, /mapa/T05, ...) llega a la vista sin 404; el
         router SPA de la interfaz resuelve la vista sin recargar la pagina.
         Las rutas /api/* y /static/* que no existen siguen siendo 404.
+        Cualquier otra ruta desconocida (/noexiste, /foo/bar, ...)
+        también sirve la shell (I14): el router muestra «En
+        preparación» o Inicio con replaceState a / (parte del
+        frontend); antes devolvía un JSON 404 crudo y el fallback a
+        «En preparación» era inalcanzable.
         """
         primer = ruta.split("/", 1)[0]
         if primer in {"api", "static"}:
             return jsonify({"error": "No encontrado",
                             "codigo": "NO_ENCONTRADO"}), 404
-        if primer in RUTAS_CLIENTE:
-            return render_template("index.html")
-        return jsonify({"error": "No encontrado",
-                        "codigo": "NO_ENCONTRADO"}), 404
+        return render_template("index.html")
 
     return app
 

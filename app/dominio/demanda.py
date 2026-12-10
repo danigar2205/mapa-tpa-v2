@@ -52,6 +52,66 @@ def parada_a_la_demanda(info_ruta: dict, stop_id) -> bool:
     return str(stop_id) in {str(valor) for valor in paradas}
 
 
+def expedicion_a_la_demanda(info_ruta: dict, direccion, hora_salida):
+    """Expedición concreta a la demanda (p. ej. T14-53 06:23).
+
+    ``info_ruta`` lleva ``a_demanda_expediciones`` (desde
+    correcciones_runtime.json): entradas {direccion, hora_salida,
+    telefono}. ``direccion`` es el direction_id del viaje y
+    ``hora_salida`` la hora de salida de su primera parada ("HH:MM").
+    Devuelve la entrada que casa o None: solo esa expedición es a la
+    demanda, no toda la línea (las de las 07:45 y 09:00 de la T14-53
+    por las mismas paradas no lo son).
+    """
+    expediciones = info_ruta.get("a_demanda_expediciones") or []
+    try:
+        direccion = int(direccion)
+    except (TypeError, ValueError):
+        return None
+    hora = str(hora_salida or "")[:5]
+    for expedicion in expediciones:
+        if not isinstance(expedicion, dict):
+            continue
+        try:
+            direccion_expedicion = int(expedicion.get("direccion"))
+        except (TypeError, ValueError):
+            continue
+        if (direccion_expedicion == direccion
+                and str(expedicion.get("hora_salida") or "") == hora):
+            return expedicion
+    return None
+
+
+def origenes_viaje(horario: dict) -> dict:
+    """Origen de cada viaje: trip_id -> (secuencia, direccion, hora).
+
+    La hora es la salida ("HH:MM") de la primera parada (menor
+    stop_sequence; sin secuencia, la primera del fichero). Un solo
+    paseo por stop_times: lo usan las salidas para decidir la demanda
+    por expedición sin releer el horario por registro.
+    """
+    origenes: dict[str, tuple] = {}
+    for registro in horario.get("stop_times", []):
+        trip_id = str(registro.get("trip_id") or "")
+        if not trip_id:
+            continue
+        try:
+            secuencia = int(registro.get("stop_sequence") or 0)
+        except (TypeError, ValueError):
+            secuencia = 0
+        anterior = origenes.get(trip_id)
+        if anterior is not None and secuencia >= anterior[0]:
+            continue
+        try:
+            direccion = int(registro.get("direction_id"))
+        except (TypeError, ValueError):
+            direccion = None
+        hora = str(registro.get("departure_time")
+                   or registro.get("arrival_time") or "")[:5]
+        origenes[trip_id] = (secuencia, direccion, hora)
+    return origenes
+
+
 def nombre_corto_localidad(nombre):
     """Nombre corto de una parada: solo la localidad, sin el detalle.
 

@@ -15,10 +15,15 @@ todos sus ``stop_id`` resuelven al mismo. Los transbordos a pie son
 aristas haversine entre nodos distintos a <= radio (por defecto 400 m,
 max. 800 m) a 5 km/h, etiquetadas como distancia en linea recta.
 
-Algoritmo: Dijkstra de llegada mas temprana (desempate: menos
-transbordos, menos a pie) sobre el grafo tiempo-dependiente; se repite
-con la salida minima desplazada para devolver hasta 3 opciones no
-dominadas (distinta primera salida). Max. 2 transbordos por defecto.
+Algoritmo: Dijkstra de llegada mas temprana sobre el grafo
+tiempo-dependiente, con etiquetas Pareto por nodo (llegada,
+transbordos): una llegada 2 min antes con un transbordo mas no
+descarta la ruta directa. El primer bus no cuenta como transbordo
+aunque vaya precedido de un tramo a pie. Las opciones se enumeran
+por primera salida (siguiente salida del nodo origen) en vez de por
+llegada mas temprana, para no perder salidas anteriores que llegan
+despues; de cada primera salida se devuelve su frontera Pareto
+(llegada, transbordos). Max. 2 transbordos por defecto.
 
 Tiempo real (solo T05): ``aplicar_tiempo_real`` desplaza las horas de
 los tramos T05 con el retraso de TripUpdates; si el ajuste hace perder
@@ -30,9 +35,12 @@ from __future__ import annotations
 import heapq
 import math
 from datetime import date as _date
+from datetime import datetime as _datetime
+from datetime import timedelta as _timedelta
 
 from .. import state as state
 from ..data import datasets as datasets
+from . import demanda as demanda
 from . import horarios as horarios
 
 VELOCIDAD_A_PIE_M_S = 5000.0 / 3600.0  # 5 km/h
@@ -217,11 +225,16 @@ def _construir_viajes(fecha):
             nodo = id_a_nodo.get(str(registro.get("stop_id") or ""))
             if nodo is None:
                 continue
+            try:
+                direccion_registro = int(registro.get("direction_id"))
+            except (TypeError, ValueError):
+                direccion_registro = None
             por_viaje.setdefault(trip_id, {
                 "trip_id": trip_id,
                 "concesion": codigo,
                 "route_id": str(registro.get("route_id") or ""),
                 "service_id": str(registro.get("service_id") or ""),
+                "direction_id": direccion_registro,
                 "paradas": [],
             })["paradas"].append({
                 "nodo": nodo,
@@ -235,9 +248,23 @@ def _construir_viajes(fecha):
             info_ruta = rutas.get(viaje["route_id"], {})
             viaje["short_name"] = str(info_ruta.get("short_name", "") or "")
             viaje["long_name"] = str(info_ruta.get("long_name", "") or "")
-            viaje["a_demanda"] = bool(info_ruta.get("a_demanda"))
+            # Demanda por expedición (T14-53 06:23): solo ese viaje es
+            # a la demanda, no toda la línea; el teléfono es el de la
+            # expedición y la nota la de la línea (solo se enseña si el
+            # viaje es a la demanda).
+            expedicion_demanda = None
+            if info_ruta.get("a_demanda_expediciones") and viaje["paradas"]:
+                hora_origen = _segundos_a_hhmm(
+                    viaje["paradas"][0]["salida_s"])
+                expedicion_demanda = demanda.expedicion_a_la_demanda(
+                    info_ruta, viaje.get("direction_id"), hora_origen)
+            viaje["a_demanda"] = (
+                bool(info_ruta.get("a_demanda"))
+                or expedicion_demanda is not None
+            )
             viaje["telefono_reserva"] = str(
-                info_ruta.get("telefono_reserva", "") or "")
+                (expedicion_demanda or {}).get("telefono")
+                or info_ruta.get("telefono_reserva", "") or "")
             viaje["nota_reserva"] = str(info_ruta.get("nota_reserva", "") or "")
             viaje["paradas_a_demanda"] = {
                 str(v) for v in (info_ruta.get("a_demanda_paradas") or [])
@@ -262,14 +289,279 @@ def obtener_viajes(fecha):
     return _INDICE_VIAJES_POR_FECHA[clave]
 
 
-def _vigencia_maxima():
-    vigencias = []
+def _rango_vigencia():
+    """(primera, ultima) fecha cubierta por los calendarios GTFS."""
+    inicios, fines = [], []
     for codigo in CONCESIONES:
         dataset = state.obtener_dataset_gtfs(codigo)
-        vigencia = horarios.obtener_vigencia_gtfs(dataset.get("schedule", {}))
-        if vigencia:
-            vigencias.append(vigencia)
-    return max(vigencias) if vigencias else None
+        horario = dataset.get("schedule", {})
+        for servicio in horario.get("services", {}).values():
+            try:
+                inicios.append(_datetime.strptime(
+                    str(servicio.get("start_date", "")), "%Y%m%d").date())
+                fines.append(_datetime.strptime(
+                    str(servicio.get("end_date", "")), "%Y%m%d").date())
+            except (TypeError, ValueError):
+                pass
+        for excepcion in horario.get("exceptions", []):
+            try:
+                fines.append(_datetime.strptime(
+                    str(excepcion.get("date", "")), "%Y%m%d").date())
+            except (TypeError, ValueError):
+                pass
+    if not inicios:
+        return None
+    return (min(inicios), max(fines))
+
+
+def _vigencia_maxima():
+    rango = _rango_vigencia()
+    return rango[1] if rango else None
+
+
+def _viajes_prometedores(destino_clave, destino_nodo, fecha,
+                         max_transbordos, radio_a_pie_m):
+    """Viajes que pueden llegar al destino con <= max_transbordos.
+
+    Alcance inverso sin horarios (generoso: ignora las horas): un
+    viaje promete si sirve al destino, a una parada de un viaje que
+    lo sirve, etc., o a un vecino a pie de una de esas paradas.
+    Sirve para no probar cada salida del dia en todo_el_dia (I2).
+    """
+    indice_nodos = obtener_nodos()
+    nodos = dict(indice_nodos["nodos"])
+    if destino_clave.startswith("geo:"):
+        nodos[destino_clave] = destino_nodo
+    rejilla = _construir_rejilla(nodos)
+    indice_viajes = obtener_viajes(fecha)
+    viajes = indice_viajes["viajes"]
+    alcanzables = {destino_clave}
+    nodo_destino = nodos.get(destino_clave)
+    if nodo_destino is not None:
+        for vecino, _dist in _vecinos_a_pie(
+                nodo_destino, nodos, rejilla, radio_a_pie_m):
+            alcanzables.add(vecino)
+    # S_0 = destino y sus vecinos a pie; S_{i+1} = S_i mas las paradas
+    # de los viajes que sirven S_i (y sus vecinos). Tras m+1 rondas,
+    # los viajes que sirven S_m son los que llegan con <= m
+    # transbordos: se devuelve el conjunto de la ultima ronda, no el
+    # de la siguiente (una ronda de mas lo hincha a casi toda la red).
+    sirven = set()
+    for _ in range(max_transbordos + 1):
+        sirven = {tid for tid, v in viajes.items()
+                  if any(p["nodo"] in alcanzables for p in v["paradas"])}
+        nuevos = set()
+        for tid in sirven:
+            for p in viajes[tid]["paradas"]:
+                nuevos.add(p["nodo"])
+        ampliados = set(alcanzables) | nuevos
+        for clave_nodo in nuevos:
+            nodo = nodos.get(clave_nodo)
+            if nodo is None:
+                continue
+            for vecino, _dist in _vecinos_a_pie(
+                    nodo, nodos, rejilla, radio_a_pie_m):
+                ampliados.add(vecino)
+        if ampliados == alcanzables:
+            break
+        alcanzables = ampliados
+    return sirven
+
+
+def _primeras_salidas(origen_clave, origen_nodo, fecha, salida_min_s,
+                      prometedores, radio_a_pie_m):
+    """Primeras subidas posibles desde el origen, por hora de salida.
+
+    Devuelve [(dep_s, trip_id, idx, nodo_abordaje)]. Solo subidas
+    con parada posterior (no el final del viaje) y a las que se
+    llega a pie desde el origen (vecinos directos y vecinos de
+    vecinos, con la distancia en linea recta como cota inferior del
+    camino a pie). Por viaje, la subida factible mas temprana.
+    """
+    indice_nodos = obtener_nodos()
+    nodos = dict(indice_nodos["nodos"])
+    if origen_clave.startswith("geo:"):
+        nodos[origen_clave] = origen_nodo
+    rejilla = _construir_rejilla(nodos)
+    indice_viajes = obtener_viajes(fecha)
+    viajes = indice_viajes["viajes"]
+    salidas_por_nodo = indice_viajes["salidas_por_nodo"]
+    nodos_abordaje = {origen_clave: 0}
+    lat_o, lon_o = origen_nodo.get("lat"), origen_nodo.get("lon")
+    if lat_o is not None and lon_o is not None:
+        nivel1 = _vecinos_a_pie(origen_nodo, nodos, rejilla, radio_a_pie_m)
+        for vecino, dist in nivel1:
+            nodos_abordaje[vecino] = dist
+        for vecino, _dist in nivel1:
+            nodo_v = nodos.get(vecino)
+            if nodo_v is None:
+                continue
+            for vecino2, _d2 in _vecinos_a_pie(
+                    nodo_v, nodos, rejilla, radio_a_pie_m):
+                if vecino2 not in nodos_abordaje:
+                    otro = nodos.get(vecino2)
+                    if otro is None or otro.get("lat") is None:
+                        continue
+                    nodos_abordaje[vecino2] = _distancia_m(
+                        lat_o, lon_o, otro["lat"], otro["lon"])
+    por_viaje = {}
+    for clave_nodo, dist in nodos_abordaje.items():
+        a_pie_s = int(dist / VELOCIDAD_A_PIE_M_S)
+        for trip_id, idx, dep_s in salidas_por_nodo.get(clave_nodo, []):
+            if trip_id not in prometedores:
+                continue
+            if dep_s < salida_min_s + a_pie_s:
+                continue
+            viaje = viajes.get(trip_id)
+            if viaje is None or idx + 1 >= len(viaje["paradas"]):
+                continue
+            anterior = por_viaje.get(trip_id)
+            if anterior is None or dep_s < anterior[0]:
+                por_viaje[trip_id] = (dep_s, trip_id, idx, clave_nodo)
+    return sorted(por_viaje.values(), key=lambda c: (c[0], c[1]))
+
+
+def _llegada_abs(opcion):
+    """Llegada en segundos absolutos (con +1 dia si corresponde)."""
+    segundos = _hhmm_a_segundos(opcion["llegada"]) or 0
+    if opcion.get("llegada_dia_siguiente"):
+        segundos += 86400
+    return segundos
+
+
+def _primera_salida_bus(opcion):
+    """Hora de salida del primer bus de la opcion (o la salida)."""
+    for tramo in opcion.get("tramos", []):
+        if tramo.get("tipo") == "bus":
+            return tramo["desde"]["hora"]
+    return opcion["salida"]
+
+
+def _filtrar_dominadas(opciones):
+    """Quita opciones con transbordo dominadas en todo por otra:
+    salir mas tarde (o a la vez), llegar antes (o a la vez) y con
+    menos transbordos. Las directas (0 transbordos) nunca se quitan:
+    en todo_el_dia cada salida directa es una salida del dia (I2),
+    y en hora la de menos duracion entre iguales ya se ordena aparte
+    (M10: alli las de igual llegada y mismos transbordos se quedan).
+    """
+    if len(opciones) < 2:
+        return opciones
+
+    def salida_abs(o):
+        return _llegada_abs(o) - o["duracion_min"] * 60
+
+    keep = []
+    for a in opciones:
+        if a["transbordos"] == 0:
+            keep.append(a)
+            continue
+        dominada = False
+        for b in opciones:
+            if b is a:
+                continue
+            if (salida_abs(b) >= salida_abs(a)
+                    and _llegada_abs(b) <= _llegada_abs(a)
+                    and b["transbordos"] < a["transbordos"]):
+                dominada = True
+                break
+        if not dominada:
+            keep.append(a)
+    return keep
+
+
+def _seleccionar_con_hora(opciones):
+    """3 opciones con hora: se prefieren salidas distintas (la mejor
+    de cada hora de salida); si hay menos de 3, se completan con
+    variantes de la misma salida (p. ej. la directa Tiermas-Jaca).
+    Ordenadas por llegada (desempate: menos duracion)."""
+    if len(opciones) <= MAX_OPCIONES:
+        return sorted(opciones,
+                      key=lambda o: (_llegada_abs(o), o["duracion_min"]))
+    mejores = {}
+    for opcion in opciones:
+        clave_dep = _primera_salida_bus(opcion)
+        actual = mejores.get(clave_dep)
+        if (actual is None
+                or (_llegada_abs(opcion), opcion["duracion_min"])
+                < (_llegada_abs(actual), actual["duracion_min"])):
+            mejores[clave_dep] = opcion
+    distintas = sorted(mejores.values(),
+                       key=lambda o: (_llegada_abs(o), o["duracion_min"]))
+    elegidas = distintas[:MAX_OPCIONES]
+    if len(elegidas) < MAX_OPCIONES:
+        ids_elegidas = {id(o) for o in elegidas}
+        resto = [o for o in opciones if id(o) not in ids_elegidas]
+        resto.sort(key=lambda o: (_llegada_abs(o), o["duracion_min"]))
+        elegidas.extend(resto[:MAX_OPCIONES - len(elegidas)])
+        elegidas.sort(key=lambda o: (_llegada_abs(o), o["duracion_min"]))
+    return elegidas
+
+
+def _ordenar_opciones(opciones, todo_el_dia):
+    """Orden final (M10): con hora, por llegada (desempate: menos
+    duracion); todo el dia, por salida, y entre llegadas iguales
+    por duracion ascendente."""
+    if not todo_el_dia:
+        opciones.sort(key=lambda o: (_llegada_abs(o), o["duracion_min"]))
+        return opciones
+    grupos = {}
+    for opcion in opciones:
+        grupos.setdefault(_llegada_abs(opcion), []).append(opcion)
+    ordenadas = []
+    for grupo in grupos.values():
+        grupo.sort(key=lambda o: o["duracion_min"])
+        ordenadas.extend(grupo)
+    return ordenadas
+
+
+def _agregar_opciones(opciones, vistos, fronteras, estimaciones_rt):
+    """Convierte fronteras (listas de tramos) en opciones publicas."""
+    for tramos in fronteras:
+        if not tramos:
+            continue
+        opcion = _tramos_a_opcion(tramos)
+        if opcion is None:
+            continue
+        clave_opcion = (opcion["salida"], opcion["llegada"],
+                        tuple(t.get("trip_id") for t in opcion["tramos"]))
+        if clave_opcion in vistos:
+            continue
+        vistos.add(clave_opcion)
+        if estimaciones_rt:
+            opcion = aplicar_tiempo_real_a_opcion(opcion, estimaciones_rt)
+            if opcion is None:
+                # Transbordo perdido por el retraso: se descarta.
+                continue
+        opciones.append(opcion)
+
+
+def _buscar_ruta_existe(origen_clave, origen_nodo, destino_clave,
+                        destino_nodo, fecha, salida_min_s, max_transbordos,
+                        radio_a_pie_m, evitar_a_demanda):
+    """True si hay alguna ruta (busqueda sin forzar primera salida)."""
+    fronteras = _buscar_una_opcion(
+        origen_clave, origen_nodo, destino_clave, destino_nodo, fecha,
+        salida_min_s, max_transbordos, radio_a_pie_m, evitar_a_demanda)
+    return bool(fronteras)
+
+
+def _proxima_fecha_con_servicio(origen_clave, origen_nodo, destino_clave,
+                                destino_nodo, fecha, max_transbordos,
+                                radio_a_pie_m, evitar_a_demanda):
+    """Primera fecha posterior con ruta (max. 14 dias, en vigencia)."""
+    rango = _rango_vigencia()
+    fin = rango[1] if rango else None
+    dia = fecha + _timedelta(days=1)
+    for _ in range(14):
+        if fin is not None and dia > fin:
+            return None
+        if _buscar_ruta_existe(origen_clave, origen_nodo, destino_clave,
+                                destino_nodo, dia, 0, max_transbordos,
+                                radio_a_pie_m, evitar_a_demanda):
+            return dia
+        dia += _timedelta(days=1)
+    return None
 
 
 # ---------------------------------------------------------------------------
@@ -339,15 +631,22 @@ def _punto_publico(clave, nodo):
 
 def _dijkstra(origen_clave, origen_nodo, destino_clave, destino_nodo,
                fecha, salida_min_s, max_transbordos, radio_a_pie_m,
-               evitar_a_demanda, modo="llegada", llegada_maxima=None):
-    """Dijkstra tiempo-dependiente; devuelve la cadena de aristas o None.
+               evitar_a_demanda, primer_boarding=None):
+    """Dijkstra tiempo-dependiente con etiquetas Pareto por nodo.
 
-    modo "llegada": etiqueta (llegada, transbordos, a_pie) — llegada mas
-    temprana. modo "transbordos": etiqueta (transbordos, llegada, a_pie)
-    con llegada <= llegada_maxima — menos transbordos entre las rutas
-    que llegan a la hora mas temprana (criterio RAPTOR: una ruta que
-    llega 2 min antes a un transbordo con un bus extra no es mejor si
-    ambas cogen el mismo bus siguiente).
+    Etiqueta por (nodo, nº de buses subidos): (llegada, a_pie, padre).
+    Dos etiquetas con distinto nº de buses no se dominan entre si:
+    una llegada 2 min antes con un transbordo mas no descarta la
+    ruta directa (I3b). Lo que cuenta como transbordo es el nº de
+    buses subidos: el primer bus cuenta 0 aunque vaya precedido de
+    un tramo a pie (I3a).
+
+    ``primer_boarding``: (trip_id, idx) que debe ser el primer bus
+    (enumeracion por primera salida, I2); None = cualquier bus.
+
+    Devuelve la frontera Pareto en el destino: lista de
+    (n_buses, llegada_s, aristas) ordenada por (llegada, n_buses),
+    o [] si no hay ruta.
     """
     indice_nodos = obtener_nodos()
     nodos = dict(indice_nodos["nodos"])
@@ -362,29 +661,33 @@ def _dijkstra(origen_clave, origen_nodo, destino_clave, destino_nodo,
     # por coordenadas), que no estan en el indice cacheado.
     rejilla = _construir_rejilla(nodos)
 
-    def clave_etiqueta(llegada, transbordos, a_pie_m):
-        if modo == "transbordos":
-            return (transbordos, llegada, a_pie_m)
-        return (llegada, transbordos, a_pie_m)
-
-    # Etiqueta por nodo: (llegada_s, transbordos, a_pie_m, padre).
-    # padre: (nodo_anterior, arista) con arista bus/a_pie.
-    mejor = {origen_clave: (salida_min_s, 0, 0, None)}
-    heap = [(clave_etiqueta(salida_min_s, 0, 0), origen_clave)]
+    # mejor[nodo][n_buses] = (llegada_s, a_pie_m, padre); padre =
+    # ((nodo_anterior, n_buses_anterior), arista) o None.
+    mejor = {origen_clave: {0: (salida_min_s, 0, None)}}
+    heap = [((salida_min_s, 0, 0), origen_clave, 0)]
     while heap:
-        clave_ord, clave = heapq.heappop(heap)
-        etiqueta = mejor.get(clave)
-        if etiqueta is None:
-            continue
-        llegada, transbordos, a_pie_m = etiqueta[:3]
-        if clave_etiqueta(llegada, transbordos, a_pie_m) != clave_ord:
-            continue
-        if clave == destino_clave:
-            break
+        (llegada, n_buses, a_pie), clave, k = heapq.heappop(heap)
+        etiqueta = mejor.get(clave, {}).get(k)
+        if etiqueta is None or etiqueta[0] != llegada or etiqueta[1] != a_pie:
+            continue  # Etiqueta obsoleta: ya hay una mejor para (nodo, buses).
+        # Salida anticipada: el destino tiene su frontera completa y
+        # nada de lo que queda en la cola puede mejorarla (las
+        # llegadas solo crecen; una etiqueta futura solo importaria
+        # con menos buses que el minimo del destino, y con 0-1 buses
+        # ya cubiertos eso es imposible salvo el paseo, que se
+        # descarta si llega mas tarde que un bus).
+        etiquetas_destino = mejor.get(destino_clave)
+        if etiquetas_destino:
+            k_min_destino = min(etiquetas_destino)
+            max_lleg_destino = max(e[0] for e in etiquetas_destino.values())
+            siguiente = heap[0][0][0] if heap else None
+            if (k_min_destino <= 1 and siguiente is not None
+                    and siguiente > max_lleg_destino):
+                break
         nodo = nodos.get(clave)
         if nodo is None:
             continue
-        padre = etiqueta[3]
+        padre = etiqueta[2]
         min_transbordo = (TIEMPO_MIN_TRANSBORDO_S
                           if padre and padre[1]["tipo"] == "bus" else 0)
         # A pie hasta nodos cercanos (incluye el destino).
@@ -392,23 +695,24 @@ def _dijkstra(origen_clave, origen_nodo, destino_clave, destino_nodo,
             if vecino == origen_clave:
                 continue
             t2 = llegada + int(dist / VELOCIDAD_A_PIE_M_S)
-            if llegada_maxima is not None and t2 > llegada_maxima:
-                continue
-            cand = (t2, transbordos, a_pie_m + dist,
-                    (clave, {"tipo": "a_pie", "distancia_m": dist}))
-            actual = mejor.get(vecino)
-            if (actual is None
-                    or clave_etiqueta(*cand[:3]) < clave_etiqueta(*actual[:3])):
-                mejor[vecino] = cand
-                heapq.heappush(heap, (clave_etiqueta(*cand[:3]), vecino))
+            actual = mejor.get(vecino, {}).get(n_buses)
+            if actual is None or (t2, a_pie + dist) < (actual[0], actual[1]):
+                mejor.setdefault(vecino, {})[n_buses] = (
+                    t2, a_pie + dist,
+                    ((clave, n_buses), {"tipo": "a_pie",
+                                        "distancia_m": dist}))
+                heapq.heappush(heap, ((t2, n_buses, a_pie + dist),
+                                       vecino, n_buses))
         # Subir a un viaje que pare aqui (max. transbordos).
         for trip_id, idx, dep_s in salidas_por_nodo.get(clave, []):
             if dep_s < llegada + min_transbordo:
                 continue
+            if (primer_boarding is not None and n_buses == 0
+                    and (trip_id, idx) != primer_boarding):
+                continue
             viaje = viajes[trip_id]
-            # El primer bus no cuenta como transbordo.
-            nuevos_transbordos = 0 if padre is None else transbordos + 1
-            if nuevos_transbordos > max_transbordos:
+            nuevos_buses = n_buses + 1
+            if nuevos_buses - 1 > max_transbordos:
                 continue
             for j in range(idx + 1, len(viaje["paradas"])):
                 parada_fin = viaje["paradas"][j]
@@ -419,38 +723,67 @@ def _dijkstra(origen_clave, origen_nodo, destino_clave, destino_nodo,
                 # Un viaje no puede llegar antes de salir del origen.
                 if arr < dep_s:
                     continue
-                if llegada_maxima is not None and arr > llegada_maxima:
-                    continue
-                cand = (arr, nuevos_transbordos, a_pie_m,
-                        (clave, {"tipo": "bus", "trip_id": trip_id,
-                                 "desde_idx": idx, "hasta_idx": j}))
-                actual = mejor.get(parada_fin["nodo"])
-                if (actual is None
-                        or clave_etiqueta(*cand[:3])
-                        < clave_etiqueta(*actual[:3])):
-                    mejor[parada_fin["nodo"]] = cand
-                    heapq.heappush(heap, (clave_etiqueta(*cand[:3]),
-                                           parada_fin["nodo"]))
-    if destino_clave not in mejor:
-        return None
-    # Reconstruir: cadena de padres desde el destino al origen.
-    aristas = []
-    clave = destino_clave
-    while clave != origen_clave:
-        etiqueta = mejor.get(clave)
-        if etiqueta is None or etiqueta[3] is None:
-            return None
-        anterior, arista = etiqueta[3]
-        aristas.append((anterior, clave, arista))
-        clave = anterior
-    aristas.reverse()
-    return aristas
+                actual = mejor.get(parada_fin["nodo"], {}).get(nuevos_buses)
+                if actual is None or (arr, a_pie) < (actual[0], actual[1]):
+                    mejor.setdefault(parada_fin["nodo"], {})[nuevos_buses] = (
+                        arr, a_pie,
+                        ((clave, n_buses),
+                         {"tipo": "bus", "trip_id": trip_id,
+                          "desde_idx": idx, "hasta_idx": j}))
+                    heapq.heappush(heap, ((arr, nuevos_buses, a_pie),
+                                           parada_fin["nodo"], nuevos_buses))
+    etiquetas_destino = mejor.get(destino_clave)
+    if not etiquetas_destino:
+        return []
+    # Frontera Pareto en (llegada, buses): por llegada creciente, una
+    # etiqueta solo sobrevive si usa menos buses que todas las
+    # anteriores (que llegan antes o a la vez que ella).
+    ordenadas = sorted(etiquetas_destino.items(),
+                       key=lambda kv: (kv[1][0], kv[0]))
+    frontera = []
+    min_buses_visto = None
+    for k, (lleg, _a_pie, _padre) in ordenadas:
+        if min_buses_visto is not None and k >= min_buses_visto:
+            continue
+        min_buses_visto = k if min_buses_visto is None else min(
+            min_buses_visto, k)
+        frontera.append((k, lleg))
+    cadenas = []
+    for k, lleg in frontera:
+        aristas = []
+        clave_actual, k_actual = destino_clave, k
+        while (clave_actual, k_actual) != (origen_clave, 0):
+            etiqueta = mejor.get(clave_actual, {}).get(k_actual)
+            if etiqueta is None or etiqueta[2] is None:
+                aristas = None
+                break
+            (prev_clave, prev_k), arista = etiqueta[2]
+            aristas.append((prev_clave, clave_actual, arista))
+            clave_actual, k_actual = prev_clave, prev_k
+        if aristas is None:
+            continue
+        aristas.reverse()
+        cadenas.append((k, lleg, aristas))
+    # Solo a pie: si hay opcion en bus, el paseo no aporta nada (el
+    # Dijkstra antiguo devolvia solo la llegada mas temprana).
+    if any(any(a[2]["tipo"] == "bus" for a in c[2]) for c in cadenas):
+        cadenas = [c for c in cadenas
+                   if any(a[2]["tipo"] == "bus" for a in c[2])]
+    cadenas.sort(key=lambda c: (c[1], c[0]))
+    return cadenas
 
 
 def _buscar_una_opcion(origen_clave, origen_nodo, destino_clave,
                        destino_nodo, fecha, salida_min_s, max_transbordos,
-                       radio_a_pie_m, evitar_a_demanda):
-    """Una ruta: llegada mas temprana y, entre ellas, menos transbordos."""
+                       radio_a_pie_m, evitar_a_demanda,
+                       primer_boarding=None):
+    """Frontera Pareto de rutas: lista de listas de tramos.
+
+    Cada elemento es una opcion no dominada en (llegada, transbordos).
+    Con ``primer_boarding`` (trip_id, idx) todas comparten esa primera
+    subida; sin el, son las opciones de llegada mas temprana. Lista
+    vacia si no hay ruta. Ordenada por llegada.
+    """
     indice_viajes = obtener_viajes(fecha)
     viajes = indice_viajes["viajes"]
     indice_nodos = obtener_nodos()
@@ -459,24 +792,16 @@ def _buscar_una_opcion(origen_clave, origen_nodo, destino_clave,
         nodos[origen_clave] = origen_nodo
     if destino_clave.startswith("geo:"):
         nodos[destino_clave] = destino_nodo
-    aristas = _dijkstra(origen_clave, origen_nodo, destino_clave,
+    cadenas = _dijkstra(origen_clave, origen_nodo, destino_clave,
                         destino_nodo, fecha, salida_min_s, max_transbordos,
-                        radio_a_pie_m, evitar_a_demanda, modo="llegada")
-    if aristas is None:
-        return None
-    tramos = _aristas_a_tramos(aristas, nodos, viajes, salida_min_s)
-    if not tramos:
-        return None
-    llegada_temprana = tramos[-1]["_hasta_s"]
-    # Segunda fase: menos transbordos entre las que llegan a esa hora.
-    aristas2 = _dijkstra(origen_clave, origen_nodo, destino_clave,
-                         destino_nodo, fecha, salida_min_s, max_transbordos,
-                         radio_a_pie_m, evitar_a_demanda,
-                         modo="transbordos",
-                         llegada_maxima=llegada_temprana)
-    if aristas2 is not None:
-        aristas = aristas2
-    return _aristas_a_tramos(aristas, nodos, viajes, salida_min_s)
+                        radio_a_pie_m, evitar_a_demanda,
+                        primer_boarding=primer_boarding)
+    opciones = []
+    for _k, _lleg, aristas in cadenas:
+        tramos = _aristas_a_tramos(aristas, nodos, viajes, salida_min_s)
+        if tramos:
+            opciones.append(tramos)
+    return opciones
 
 
 def _tramo_es_a_demanda(viaje, paradas_tramo):
@@ -541,6 +866,24 @@ def _aristas_a_tramos(aristas, nodos, viajes, salida_min_s):
             "_desde_s": dep_s,
             "_hasta_s": arr_s,
         })
+    # El tramo a pie inicial (origen geo, o cambio de nodo en la misma
+    # parada como Delicias T01/T13) se hace justo antes del primer
+    # bus, no a la hora de la consulta: el planificador no hace
+    # esperar en la parada. En todo_el_dia la busqueda parte de las
+    # 00:00 y sin este ajuste la salida saldria a las 00:00.
+    for i, tramo in enumerate(tramos):
+        if tramo["tipo"] == "bus":
+            if i > 0:
+                espera = tramo["_desde_s"] - tramos[i - 1]["_hasta_s"]
+                if espera > 0:
+                    for previo in tramos[:i]:
+                        previo["_desde_s"] += espera
+                        previo["_hasta_s"] += espera
+                        previo["desde"]["hora"] = _segundos_a_hhmm(
+                            previo["_desde_s"])
+                        previo["hasta"]["hora"] = _segundos_a_hhmm(
+                            previo["_hasta_s"])
+            break
     return tramos
 
 
@@ -559,8 +902,9 @@ def _tramos_a_opcion(tramos):
         return None
     salida = tramos[0]["desde"]["hora"]
     llegada = tramos[-1]["hasta"]["hora"]
-    duracion = max(0, round(
-        (tramos[-1]["_hasta_s"] - tramos[0]["_desde_s"]) / 60))
+    salida_s = tramos[0]["_desde_s"]
+    llegada_s = tramos[-1]["_hasta_s"]
+    duracion = max(0, round((llegada_s - salida_s) / 60))
     publicos = []
     for tramo in tramos:
         publico = {k: v for k, v in tramo.items() if not k.startswith("_")}
@@ -568,6 +912,10 @@ def _tramos_a_opcion(tramos):
     return {
         "salida": salida,
         "llegada": llegada,
+        # La llegada cae al dia siguiente (M9): el GTFS codifica las
+        # horas pasada la medianoche como 24:xx, asi que la llegada
+        # absoluta supera las 24 h (o es menor que la salida).
+        "llegada_dia_siguiente": llegada_s >= 86400 or llegada_s < salida_s,
         "duracion_min": duracion,
         "transbordos": max(0, sum(1 for t in tramos if t["tipo"] == "bus") - 1),
         "tiempo_real": any(t.get("tiempo_real") for t in tramos),
@@ -654,6 +1002,9 @@ def aplicar_tiempo_real_a_opcion(opcion, estimaciones):
     return {
         "salida": salida,
         "llegada": llegada,
+        # Las horas RT son HH:MM del dia: la llegada es del dia
+        # siguiente cuando su hora es anterior a la de salida.
+        "llegada_dia_siguiente": hora_anterior_s < primera_salida_s,
         "duracion_min": duracion,
         "transbordos": opcion["transbordos"],
         "tiempo_real": any(t.get("tiempo_real") for t in tramos),
@@ -729,6 +1080,7 @@ def planificar(origen, destino, fecha, hora=None, criterios=None,
         opcion = {
             "salida": hora_texto,
             "llegada": hora_texto,
+            "llegada_dia_siguiente": False,
             "duracion_min": 0,
             "transbordos": 0,
             "tiempo_real": False,
@@ -751,72 +1103,132 @@ def planificar(origen, destino, fecha, hora=None, criterios=None,
 
     indice_viajes = obtener_viajes(fecha)
     if not indice_viajes["viajes"]:
-        vigencia = _vigencia_maxima()
-        motivo = "No hay servicio en la red TPA ese día."
-        if vigencia:
-            motivo += (" La vigencia de los horarios oficiales termina el "
-                       f"{vigencia.isoformat()}.")
+        # Sin ningun viaje en la red ese dia: casi siempre fuera de
+        # vigencia (M13). Se distingue antes del inicio (se cita el
+        # inicio, nunca el fin) y despues del fin (se cita el fin).
+        rango = _rango_vigencia()
+        if rango is None:
+            motivo = "No hay servicio en la red TPA ese día."
+        elif fecha < rango[0]:
+            motivo = ("No hay servicio en la red TPA ese día. La vigencia "
+                      "de los horarios oficiales empieza el "
+                      f"{rango[0].isoformat()}.")
+        elif fecha > rango[1]:
+            motivo = ("No hay servicio en la red TPA ese día. La vigencia "
+                      "de los horarios oficiales termina el "
+                      f"{rango[1].isoformat()}.")
+        else:
+            motivo = "No hay servicio en la red TPA ese día."
+        proxima = _proxima_fecha_con_servicio(
+            origen_clave, origen_nodo, destino_clave, destino_nodo, fecha,
+            max_transbordos, radio_a_pie_m, evitar_a_demanda)
         return {**base, "opciones": [], "motivo": motivo,
-                "sugerencia": "Prueba con otra fecha dentro de la vigencia."}
+                "sugerencia": "Prueba con otra fecha dentro de la vigencia.",
+                "proxima_fecha_disponible":
+                    proxima.isoformat() if proxima else None}
 
-    # Origen geo: el primer tramo a pie se reconstruye despues; el
-    # Dijkstra parte del nodo mas cercano a esa hora.
+    # Enumerar por primera salida (I2): cada primera subida factible
+    # desde el origen se prueba con su frontera Pareto (I3b). Con
+    # hora se devuelven las 3 de llegada mas temprana; todo el dia,
+    # todas las salidas del dia (tope de seguridad: 40).
+    prometedores = _viajes_prometedores(
+        destino_clave, destino_nodo, fecha, max_transbordos, radio_a_pie_m)
+    candidatos = _primeras_salidas(
+        origen_clave, origen_nodo, fecha, salida_min_s, prometedores,
+        radio_a_pie_m)
     opciones = []
     vistos = set()
-    salida_busqueda = salida_min_s
-    for _ in range(MAX_OPCIONES_DIA if todo_el_dia else 8):
-        if len(opciones) >= limite_opciones:
-            break
-        tramos = _buscar_una_opcion(
+    max_candidatos = 200 if todo_el_dia else 100
+    lista_candidatos = candidatos[:max_candidatos]
+    for i, (_dep, trip_id, idx, _nodo) in enumerate(lista_candidatos):
+        fronteras = _buscar_una_opcion(
             origen_clave, origen_nodo, destino_clave, destino_nodo, fecha,
-            salida_busqueda, max_transbordos, radio_a_pie_m,
-            evitar_a_demanda)
-        if tramos is None:
-            break
-        opcion = _tramos_a_opcion(tramos)
-        if opcion is None:
-            break
-        clave_opcion = (opcion["salida"], opcion["llegada"],
-                        tuple(t.get("trip_id") for t in opcion["tramos"]))
-        if clave_opcion in vistos:
-            break
-        vistos.add(clave_opcion)
-        if estimaciones_rt:
-            opcion = aplicar_tiempo_real_a_opcion(opcion, estimaciones_rt)
-            if opcion is None:
-                # Transbordo perdido por el retraso: buscar la siguiente.
-                primer_bus = next(
-                    (t for t in tramos if t["tipo"] == "bus"), None)
-                if primer_bus is None:
+            salida_min_s, max_transbordos, radio_a_pie_m,
+            evitar_a_demanda, primer_boarding=(trip_id, idx))
+        _agregar_opciones(opciones, vistos, fronteras, estimaciones_rt)
+        if not todo_el_dia and len(opciones) >= MAX_OPCIONES:
+            # Con hora basta con las 3 de llegada mas temprana entre
+            # salidas distintas: una salida posterior no puede llegar
+            # antes que la 3a si sale despues de ella. Se para al ver
+            # la primera que ya no mejora (sobre opciones filtradas,
+            # que son las que se devuelven).
+            filtradas = _filtrar_dominadas(opciones)
+            mejores = {}
+            for o in filtradas:
+                clave_dep = _primera_salida_bus(o)
+                actual = mejores.get(clave_dep)
+                if (actual is None
+                        or (_llegada_abs(o), o["duracion_min"])
+                        < (_llegada_abs(actual), actual["duracion_min"])):
+                    mejores[clave_dep] = o
+            distintas = sorted(
+                mejores.values(),
+                key=lambda o: (_llegada_abs(o), o["duracion_min"]))
+            if len(distintas) >= MAX_OPCIONES:
+                tercera = _llegada_abs(distintas[MAX_OPCIONES - 1])
+                siguiente = (lista_candidatos[i + 1][0]
+                             if i + 1 < len(lista_candidatos) else None)
+                if siguiente is None or siguiente > tercera:
                     break
-                salida_busqueda = primer_bus["_desde_s"] + 60
-                continue
-        opciones.append(opcion)
-        primer_bus = next((t for t in tramos if t["tipo"] == "bus"), None)
-        if primer_bus is None:
-            break
-        salida_busqueda = primer_bus["_desde_s"] + 60
+    if not opciones:
+        # Red de seguridad: la enumeracion solo mira subidas a pie
+        # desde el origen (y sus vecinos); una ruta con una primera
+        # subida mas lejana (a pie en cadena) la encuentra la
+        # busqueda sin forzar.
+        fronteras = _buscar_una_opcion(
+            origen_clave, origen_nodo, destino_clave, destino_nodo, fecha,
+            salida_min_s, max_transbordos, radio_a_pie_m, evitar_a_demanda)
+        _agregar_opciones(opciones, vistos, fronteras, estimaciones_rt)
 
     if not opciones:
+        # Motivos que distinguen la causa (M1): ya no quedan salidas
+        # hoy / no hay ruta con los criterios / no hay servicio.
         if evitar_a_demanda:
             motivo = ("No hay ruta sin tramos a la demanda entre esas "
                       "paradas: la única conexión exige reserva previa.")
             sugerencia = ("Quita la opción «Evitar tramos a la demanda» "
                           "para ver la ruta con su teléfono de reserva.")
+            proxima = None
+        elif _buscar_ruta_existe(
+                origen_clave, origen_nodo, destino_clave, destino_nodo,
+                fecha, 0, max_transbordos, radio_a_pie_m, False):
+            motivo = (f"Ya no quedan salidas de {origen_nodo.get('name')} "
+                      f"a {destino_nodo.get('name')} el "
+                      f"{fecha.isoformat()} después de las "
+                      f"{hora_texto}.")
+            sugerencia = "Prueba mañana o con otra fecha."
+            proxima = None
+        elif _buscar_ruta_existe(
+                origen_clave, origen_nodo, destino_clave, destino_nodo,
+                fecha, 0, MAX_TRANSBORDOS_MAX, RADIO_A_PIE_M_MAX, False):
+            motivo = (f"No hay ruta de {origen_nodo.get('name')} a "
+                      f"{destino_nodo.get('name')} ese día con los "
+                      f"criterios elegidos.")
+            sugerencia = ("Prueba con más transbordos o más distancia "
+                          "a pie.")
+            proxima = None
         else:
-            if todo_el_dia:
-                motivo = (f"No hay ruta de {origen_nodo.get('name')} a "
-                          f"{destino_nodo.get('name')} ese día.")
+            motivo = (f"No hay servicio de {origen_nodo.get('name')} a "
+                      f"{destino_nodo.get('name')} ese día.")
+            proxima = _proxima_fecha_con_servicio(
+                origen_clave, origen_nodo, destino_clave, destino_nodo,
+                fecha, max_transbordos, radio_a_pie_m, False)
+            if proxima is not None:
+                sugerencia = (f"La próxima fecha con servicio es el "
+                              f"{proxima.isoformat()}.")
+            else:
                 sugerencia = ("Prueba con otra fecha o con una parada "
                               "cercana.")
-            else:
-                motivo = (f"No hay ruta de {origen_nodo.get('name')} a "
-                          f"{destino_nodo.get('name')} después de las {hora_texto}.")
-                sugerencia = ("Prueba con una hora más temprana, con otra "
-                              "fecha o con una parada cercana.")
         return {**base, "opciones": [], "motivo": motivo,
-                "sugerencia": sugerencia}
+                "sugerencia": sugerencia,
+                "proxima_fecha_disponible":
+                    proxima.isoformat() if proxima else None}
 
+    opciones = _filtrar_dominadas(opciones)
+    if todo_el_dia:
+        opciones = _ordenar_opciones(opciones, True)[:limite_opciones]
+    else:
+        opciones = _seleccionar_con_hora(opciones)
     # Origen geo: el primer tramo a pie ya viene del Dijkstra (el nodo
     # virtual es el origen de la busqueda); no hay que anteponer nada.
     return {**base, "opciones": opciones, "motivo": None,

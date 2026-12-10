@@ -16,6 +16,8 @@ Estilo unittest (lo ejecutan tanto `pytest` como `unittest discover`).
 """
 import time
 import unittest
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from app import app
 from app.dominio import planificador as planificador_mod
@@ -26,8 +28,24 @@ TIERMAS = "corr-t01-tiermas"
 PURUJOSA = "95829155-cb7e-463e-b07e-c4fa628accce"
 UTRILLAS = "36d884ce-3db7-449a-993f-a692a5f77e87"
 
-MIERCOLES = "2026-12-09"  # miercoles; los PDF y el GTFS cubren este dia
-JUEVES = "2026-12-10"  # jueves; mismo servicio LMXJV que el miercoles
+
+def _proximo_dia_semana(dia_semana):
+    """Próximo día con ese día de semana (0=lunes), estrictamente
+    futuro. Las fechas fijas 2026-12-09/10 caducan y el planificador
+    ya no acepta fechas pasadas (M13: 400); el servicio LMXJV es el
+    mismo todos los miércoles y jueves dentro de la vigencia, así
+    que las expectativas (22:00 -> 23:30, 07:05 -> 08:15, ...) no
+    cambian. Hoy se toma en Madrid (la app usa Europe/Madrid, no la
+    zona del sistema)."""
+    hoy = datetime.now(ZoneInfo("Europe/Madrid")).date()
+    d = hoy + timedelta(days=1)
+    while d.weekday() != dia_semana:
+        d += timedelta(days=1)
+    return d.isoformat()
+
+
+MIERCOLES = _proximo_dia_semana(2)  # miércoles; los PDF y el GTFS cubren este dia
+JUEVES = _proximo_dia_semana(3)  # jueves; mismo servicio LMXJV que el miercoles
 
 
 def _planificar(client, origen, destino, fecha=MIERCOLES, hora="07:00",
@@ -184,6 +202,50 @@ class PlanificadorDemandaTests(unittest.TestCase):
         self.assertEqual(d["opciones"], [])
         self.assertIn("demanda", d["motivo"].lower())
 
+    def test_t14_53_solo_0623_a_la_demanda(self):
+        # T14-53 (martes 2026-12-15): Añón -> Tarazona 06:23 a la
+        # demanda (976 909 147) y 07:45 normal, por las mismas
+        # paradas. Solo la opción de las 06:23 lleva a_demanda con
+        # teléfono y nota; la de las 07:45 no.
+        anon = {"stop_id": "06916c57-cc6b-49c3-8e77-007d2a38674c",
+                "concesion": "T14"}
+        tarazona = {"stop_id": "ec38688e-1814-4323-a1d9-1063e734143e",
+                    "concesion": "T14"}
+        r = _planificar_sin_hora(self.client, anon, tarazona,
+                                 fecha="2026-12-15")
+        self.assertEqual(r.status_code, 200)
+        d = r.get_json()
+        por_salida = {op["salida"]: op for op in d["opciones"]}
+        self.assertEqual(set(por_salida), {"06:23", "07:45"})
+        seis = por_salida["06:23"]
+        self.assertEqual(seis["llegada"], "06:58")
+        self.assertTrue(seis["a_demanda"])
+        tramo = seis["tramos"][0]
+        self.assertEqual(tramo["linea"], "T14-53")
+        self.assertTrue(tramo["a_demanda"])
+        self.assertEqual(tramo["telefono"], "976 909 147")
+        self.assertIn("6:23", tramo["nota"])
+        siete = por_salida["07:45"]
+        self.assertEqual(siete["llegada"], "08:20")
+        self.assertFalse(siete["a_demanda"])
+        self.assertFalse(siete["tramos"][0]["a_demanda"])
+        self.assertEqual(siete["tramos"][0]["telefono"], "")
+        self.assertEqual(siete["tramos"][0]["nota"], "")
+
+    def test_t14_53_evitar_a_demanda_quita_solo_0623(self):
+        # Con evitar_a_demanda, la 06:23 desaparece y la 07:45 queda.
+        anon = {"stop_id": "06916c57-cc6b-49c3-8e77-007d2a38674c",
+                "concesion": "T14"}
+        tarazona = {"stop_id": "ec38688e-1814-4323-a1d9-1063e734143e",
+                    "concesion": "T14"}
+        r = _planificar_sin_hora(
+            self.client, anon, tarazona, fecha="2026-12-15",
+            criterios={"evitar_a_demanda": True})
+        self.assertEqual(r.status_code, 200)
+        d = r.get_json()
+        self.assertEqual(
+            [op["salida"] for op in d["opciones"]], ["07:45"])
+
 
 class PlanificadorSinRutaTests(unittest.TestCase):
     def setUp(self):
@@ -240,8 +302,12 @@ class PlanificadorCoordenadasTests(unittest.TestCase):
         self.assertEqual(opcion["tramos"][0]["hasta"]["stop_id"],
                          DELICIAS_T13)
         self.assertLessEqual(opcion["tramos"][0]["distancia_m"], 400)
-        # Se sale a pie a las 21:00 y se espera el bus de las 22:00.
-        self.assertEqual(opcion["salida"], "21:00")
+        # El paseo (3 m) se temporiza para llegar al bus de las
+        # 22:00: se sale a las 21:59, no a las 21:00 (el planificador
+        # no hace esperar en la parada). El bus sale a las 22:00 y
+        # llega a Calatayud a las 23:30.
+        self.assertEqual(opcion["salida"], "21:59")
+        self.assertEqual(opcion["tramos"][0]["desde"]["hora"], "21:59")
         self.assertEqual(opcion["tramos"][1]["desde"]["hora"], "22:00")
         self.assertEqual(opcion["llegada"], "23:30")
 
@@ -386,6 +452,216 @@ class PlanificadorTiempoRealTests(unittest.TestCase):
             tramo, {})
         self.assertEqual(sin_ajuste["desde"]["hora"], "07:30")
         self.assertFalse(sin_ajuste["tiempo_real"])
+
+
+HUESCA = "b752ad5b-ef42-4fb4-a40a-06b750975e7c"  # Huesca. Estación (T01)
+JACA = "d7f6aa60-c895-432f-b7fa-0af08e502c47"  # Jaca. Estación (T01)
+PRADILLA = "corr-t14-pradilla-costa"  # Pradilla de Ebro (T14-05)
+DELICIAS_T01 = "77159a86-d1bd-4527-9c6b-272795da770b"  # Delicias (T01)
+JUEVES_FIJO = date(2026, 12, 10)  # jueves LMXJV; fechas fijas a nivel
+# de dominio (sin pasar por la API, que rechaza fechas pasadas).
+
+
+def _planificar_dominio(origen, destino, fecha, hora=None, criterios=None,
+                        todo_el_dia=False):
+    return planificador_mod.planificar(
+        origen, destino, fecha, hora, criterios, todo_el_dia=todo_el_dia)
+
+
+class PlanificadorTodoElDiaTests(unittest.TestCase):
+    """I2: todo el día enumera por primera salida, no por llegada."""
+
+    def test_todo_el_dia_delicias_huesca_todas_las_salidas(self):
+        # 26 salidas directas Delicias -> Huesca el jueves 2026-12-10
+        # (GTFS + correcciones). Antes salían 22: el bucle avanzaba
+        # por llegada más temprana y perdía las salidas anteriores
+        # que llegan después (T01-06 06:35, 10:00 y 16:05, y la
+        # T01-02 14:30). La tarea hablaba de 25; el dato trae 26.
+        d = _planificar_dominio(
+            {"stop_id": DELICIAS_T13}, {"stop_id": HUESCA},
+            JUEVES_FIJO, todo_el_dia=True)
+        self.assertEqual(d["todo_el_dia"], True)
+        pares = {(o["salida"], o["llegada"]) for o in d["opciones"]}
+        esperados = {
+            ("06:00", "07:14"), ("06:35", "08:30"), ("07:00", "08:10"),
+            ("08:00", "09:14"), ("09:00", "10:14"), ("09:30", "10:40"),
+            ("10:00", "11:55"), ("10:30", "11:40"), ("11:30", "12:44"),
+            ("12:30", "13:40"), ("13:30", "14:44"), ("14:30", "16:18"),
+            ("14:50", "15:59"), ("15:30", "16:40"), ("16:05", "18:08"),
+            ("16:30", "17:44"), ("17:00", "18:10"), ("17:30", "18:40"),
+            ("18:00", "19:14"), ("18:40", "19:54"), ("18:45", "19:54"),
+            ("19:30", "20:44"), ("20:00", "21:10"), ("20:35", "22:30"),
+            ("21:35", "23:30"), ("22:35", "00:30"),
+        }
+        self.assertEqual(len(esperados), 26)
+        self.assertTrue(esperados <= pares, pares ^ esperados)
+        self.assertGreaterEqual(len(d["opciones"]), 26)
+        # Las 3 que faltaban, con sus horas y líneas exactas.
+        por_salida = {o["salida"]: o for o in d["opciones"]}
+        for salida, llegada, linea in (
+                ("06:35", "08:30", "T01-06"),
+                ("10:00", "11:55", "T01-06"),
+                ("16:05", "18:08", "T01-06"),
+                ("14:30", "16:18", "T01-02")):
+            opcion = por_salida[salida]
+            self.assertEqual(opcion["llegada"], llegada)
+            self.assertEqual(opcion["tramos"][0]["linea"], linea)
+            self.assertEqual(opcion["transbordos"], 0)
+
+    def test_llegada_dia_siguiente_marcada(self):
+        # M9: la última Delicias -> Huesca llega a las 00:30 del día
+        # siguiente y debe llevar la marca; las del mismo día no.
+        d = _planificar_dominio(
+            {"stop_id": DELICIAS_T13}, {"stop_id": HUESCA},
+            JUEVES_FIJO, todo_el_dia=True)
+        por_salida = {o["salida"]: o for o in d["opciones"]}
+        self.assertTrue(por_salida["22:35"]["llegada_dia_siguiente"])
+        self.assertEqual(por_salida["22:35"]["llegada"], "00:30")
+        self.assertFalse(por_salida["07:00"]["llegada_dia_siguiente"])
+        self.assertFalse(por_salida["06:00"]["llegada_dia_siguiente"])
+
+
+class PlanificadorTransbordosParetoTests(unittest.TestCase):
+    """I3: etiquetas Pareto y primera subida tras un tramo a pie."""
+
+    def test_delicias_t01_max_cero_da_directas(self):
+        # (a) La primera subida tras el paseo Delicias T01 -> T13
+        # (0 m) contaba como transbordo: con el stop_id T01 y max 0
+        # no salía nada; con el T13 salían 3 directas. Ahora igual.
+        for origen in (DELICIAS_T01, DELICIAS_T13):
+            d = _planificar_dominio(
+                {"stop_id": origen}, {"stop_id": CALATAYUD_EST},
+                JUEVES_FIJO, "07:00", {"max_transbordos": 0})
+            self.assertEqual([o["salida"] for o in d["opciones"]],
+                             ["07:05", "09:00", "11:00"])
+            self.assertTrue(all(o["transbordos"] == 0
+                                for o in d["opciones"]))
+
+    def test_tiermas_jaca_directa_aparece(self):
+        # (b) La directa Tiermas 07:20 -> Jaca 08:47 (0 transbordos)
+        # se descartaba por una llegada 2 min antes con 1 transbordo
+        # (07:20 -> 08:45 vía T01-31). Ahora aparecen las dos.
+        d = _planificar_dominio(
+            {"stop_id": TIERMAS}, {"stop_id": JACA},
+            JUEVES_FIJO, "07:00")
+        directas = [o for o in d["opciones"]
+                    if o["salida"] == "07:20"
+                    and o["llegada"] == "08:47"
+                    and o["transbordos"] == 0]
+        self.assertEqual(len(directas), 1)
+        buses = [t for t in directas[0]["tramos"] if t["tipo"] == "bus"]
+        self.assertEqual([t["linea"] for t in buses], ["T01-12"])
+
+    def test_tiermas_delicias_max_uno(self):
+        # (b) Tiermas -> Delicias con max 1 daba 0 opciones aunque la
+        # ruta real tiene 1 transbordo (Jaca 09:00 -> 11:30).
+        d = _planificar_dominio(
+            {"stop_id": TIERMAS}, {"stop_id": DELICIAS_T13},
+            JUEVES_FIJO, "07:00", {"max_transbordos": 1})
+        self.assertTrue(d["opciones"])
+        opcion = d["opciones"][0]
+        self.assertEqual(opcion["salida"], "07:20")
+        self.assertEqual(opcion["llegada"], "11:30")
+        self.assertEqual(opcion["transbordos"], 1)
+        buses = [t for t in opcion["tramos"] if t["tipo"] == "bus"]
+        self.assertEqual([t["linea"] for t in buses], ["T01-12", "T01-01"])
+
+
+class PlanificadorMotivosTests(unittest.TestCase):
+    """M1 y M13 (dominio): motivos que distinguen la causa."""
+
+    def test_sin_salidas_hoy_despues_de_la_hora(self):
+        # M1 (1): el día sí tiene servicio (8 salidas Delicias ->
+        # Calatayud) pero a las 23:30 ya no queda ninguna.
+        d = _planificar_dominio(
+            {"stop_id": DELICIAS_T13}, {"stop_id": CALATAYUD_EST},
+            date(2026, 12, 9), "23:30")
+        self.assertEqual(d["opciones"], [])
+        self.assertIn("Ya no quedan salidas", d["motivo"])
+        self.assertTrue(d.get("sugerencia"))
+        self.assertIsNone(d.get("proxima_fecha_disponible"))
+
+    def test_sabado_sin_servicio_proxima_lunes(self):
+        # M1 (2): el sábado 2026-12-12 no hay ningún servicio
+        # Delicias -> Purujosa. La próxima fecha con servicio es el
+        # lunes 2026-12-14 (13:45 -> 15:43): el domingo 13 la T13-07
+        # circula en sentido contrario, Purujosa -> Zaragoza
+        # (17:45 -> 19:44), así que no vale como próxima.
+        d = _planificar_dominio(
+            {"stop_id": DELICIAS_T13}, {"stop_id": PURUJOSA},
+            date(2026, 12, 12), "07:00")
+        self.assertEqual(d["opciones"], [])
+        self.assertIn("No hay servicio", d["motivo"])
+        self.assertEqual(d.get("proxima_fecha_disponible"), "2026-12-14")
+
+    def test_max_cero_motivo_criterios_no_servicio(self):
+        # Sin ruta por los criterios (max 0) no es "sin servicio":
+        # ese día sí hay servicio, con transbordo.
+        d = _planificar_dominio(
+            {"stop_id": TIERMAS}, {"stop_id": DELICIAS_T13},
+            JUEVES_FIJO, "07:00", {"max_transbordos": 0})
+        self.assertEqual(d["opciones"], [])
+        self.assertIn("criterios", d["motivo"].lower())
+        self.assertNotIn("no hay servicio", d["motivo"].lower())
+
+    def test_fecha_antes_de_vigencia_cita_inicio(self):
+        # M13 (dominio): 2026-12-01 es anterior al inicio de la
+        # vigencia (2026-12-03): el motivo cita el inicio, nunca el
+        # fin, y la próxima fecha con servicio es el 2026-12-03.
+        d = _planificar_dominio(
+            {"stop_id": DELICIAS_T13}, {"stop_id": CALATAYUD_EST},
+            date(2026, 12, 1), "07:00")
+        self.assertEqual(d["opciones"], [])
+        self.assertIn("empieza el 2026-12-03", d["motivo"])
+        self.assertNotIn("termina", d["motivo"])
+        self.assertEqual(d.get("proxima_fecha_disponible"), "2026-12-03")
+
+    def test_fecha_despues_de_vigencia_cita_fin(self):
+        # M13 (dominio): 2027-01-10 es posterior al fin de la
+        # vigencia (2027-01-03): el motivo cita el fin.
+        d = _planificar_dominio(
+            {"stop_id": DELICIAS_T13}, {"stop_id": CALATAYUD_EST},
+            date(2027, 1, 10), "07:00")
+        self.assertEqual(d["opciones"], [])
+        self.assertIn("termina el 2027-01-03", d["motivo"])
+        self.assertNotIn("empieza", d["motivo"])
+        self.assertIsNone(d.get("proxima_fecha_disponible"))
+
+
+class PlanificadorOrdenTests(unittest.TestCase):
+    """M10: entre llegadas iguales, la de menor duración primero."""
+
+    def test_misma_llegada_menor_duracion_primero(self):
+        # Calatayud -> Pradilla 2026-12-10 07:00: 3 opciones llegan
+        # a las 13:53; antes salía primero la de 323 min.
+        d = _planificar_dominio(
+            {"stop_id": CALATAYUD_EST}, {"stop_id": PRADILLA},
+            JUEVES_FIJO, "07:00")
+        self.assertEqual(len(d["opciones"]), 3)
+        self.assertTrue(all(o["llegada"] == "13:53"
+                            for o in d["opciones"]))
+        self.assertEqual([o["duracion_min"] for o in d["opciones"]],
+                         [188, 278, 323])
+        self.assertEqual([o["salida"] for o in d["opciones"]],
+                         ["10:45", "09:15", "08:30"])
+
+    def test_tiempo_real_conserva_llegada_dia_siguiente(self):
+        # M9 en el ajuste RT: la marca sobrevive al ajuste.
+        opcion = {"salida": "22:35", "llegada": "00:30",
+                  "duracion_min": 115, "transbordos": 0,
+                  "tiempo_real": False, "a_demanda": False,
+                  "tramos": [{"tipo": "bus", "concesion": "T05",
+                              "trip_id": "t1", "linea": "T05-01",
+                              "desde": {"hora": "22:35"},
+                              "hasta": {"hora": "00:30"}}]}
+        ajustada = planificador_mod.aplicar_tiempo_real_a_opcion(
+            opcion, {"t1": 0})
+        self.assertTrue(ajustada["llegada_dia_siguiente"])
+        opcion["llegada"] = "23:30"
+        opcion["tramos"][0]["hasta"]["hora"] = "23:30"
+        ajustada = planificador_mod.aplicar_tiempo_real_a_opcion(
+            opcion, {"t1": 0})
+        self.assertFalse(ajustada["llegada_dia_siguiente"])
 
 
 if __name__ == "__main__":

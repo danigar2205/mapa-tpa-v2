@@ -233,8 +233,30 @@ class FavoritosFormatoTests(unittest.TestCase):
         self.assertIn("function volverAtras(", self.html)
         self.assertIn("window.history.back();", self.html)
         self.assertIn("hayHistorialInterno", self.html)
+        # B1: nunca cablear el MouseEvent como ruta: los 7 Volver van
+        # envueltos en function(){volverAtras();} y volverAtras ignora
+        # cualquier argumento que no sea una ruta (string).
         self.assertEqual(
-            self.html.count('addEventListener("click", volverAtras)'), 7)
+            self.html.count('addEventListener("click", volverAtras)'), 0)
+        self.assertEqual(
+            self.html.count(
+                'addEventListener("click", function () { volverAtras(); })'),
+            9)  # los 7 Volver de vista + Volver de error de mapa (M2)
+        # y de línea no encontrada (recorrido)
+        self.assertIn(
+            'if (typeof rutaSiNoHayHistorial !== "string") '
+            "rutaSiNoHayHistorial = null;", self.html)
+        # B1: entrar a una vista raíz por enlace directo resetea el
+        # historial interno (si no, Volver haría history.back() y
+        # sacaría de la app); además Volver solo usa history.back()
+        # si la entrada actual la creó el router (history.state).
+        self.assertIn(
+            'if ((vista === "inicio" || vista === "mapa") && !resuelta.interno) {',
+            self.html)
+        self.assertIn(
+            "if (estado.hayHistorialInterno && window.history.state) { "
+            "window.history.back(); return; }",
+            self.html)
         self.assertEqual(
             self.html.count('addEventListener("click", volverALista)'), 0)
         router = open("static/js/router.js", encoding="utf-8").read()
@@ -434,18 +456,67 @@ class DemandaRepasoTests(unittest.TestCase):
             hacia_zaragoza["tramos_a_demanda"][0]["paradas_cortas"],
             ["Purujosa", "Calcena", "Trasobares", "Tierga"])
 
-    def test_salidas_t14_53_llevan_la_nota_exacta(self):
-        # La T14-53 es a la demanda solo en la expedicion de las 6:23;
-        # la nota viaja en cada salida de la linea para que la vista
-        # Parada la ensene (bloque de nota de reserva).
+    def test_salidas_t14_53_solo_0623_a_la_demanda(self):
+        # La T14-53 es a la demanda SOLO en la expedición de las 6:23
+        # (martes 2026-12-15: 06:23 a la demanda y 07:45 normal, por
+        # las mismas paradas). Solo la fila de las 06:23 lleva
+        # a_demanda, teléfono y nota exacta; la de las 07:45 no lleva
+        # nada de eso. La vista Parada enseña el bloque de reserva
+        # solo para esa salida (demandaParadaHTML).
         d = self.client.get(
             f"/api/v2/paradas/{ANON}/salidas"
-            "?concesion=T14&fecha=2026-12-10").get_json()
+            "?concesion=T14&fecha=2026-12-15").get_json()
         t53 = [s for s in d["salidas"] if s["linea"] == "T14-53"]
-        self.assertTrue(t53)
-        for salida in t53:
-            self.assertEqual(salida["nota_reserva"], NOTA_T14_53)
-        self.assertTrue(any(s["hora"] == "06:23" for s in t53))
+        self.assertEqual(
+            {s["hora"] for s in t53}, {"06:23", "07:45"})
+        seis = next(s for s in t53 if s["hora"] == "06:23")
+        self.assertTrue(seis["a_demanda"])
+        self.assertEqual(seis["telefono_reserva"], "976 909 147")
+        self.assertEqual(seis["nota_reserva"], NOTA_T14_53)
+        siete = next(s for s in t53 if s["hora"] == "07:45")
+        self.assertFalse(siete["a_demanda"])
+        self.assertEqual(siete["telefono_reserva"], "")
+        self.assertEqual(siete["nota_reserva"], "")
+
+    def test_recorrido_t14_53_solo_0623_a_la_demanda(self):
+        # Recorrido (martes 2026-12-15): la próxima expedición del
+        # sentido a Tarazona es la de las 06:23, a la demanda; la del
+        # sentido a Añón es la de las 13:50, normal. La línea no es a
+        # la demanda entera y su teléfono sigue vacío a nivel de
+        # línea (el teléfono es de la expedición, no de la línea).
+        d = self.client.get(
+            "/api/v2/lineas/T14/T14-53/recorrido?fecha=2026-12-15"
+        ).get_json()
+        self.assertFalse(d["a_demanda"])
+        self.assertEqual(d["telefono_reserva"], "")
+        self.assertEqual(d["nota_reserva"], NOTA_T14_53)
+        self.assertEqual(d["a_demanda_expediciones"], [
+            {"direccion": 0, "hora_salida": "06:23",
+             "telefono": "976 909 147"}])
+        hacia_tarazona = next(
+            s for s in d["sentidos"] if s["direccion"] == 0)
+        self.assertTrue(hacia_tarazona["proxima_expedicion_a_demanda"])
+        self.assertEqual(
+            hacia_tarazona["proxima_expedicion_hora"], "06:23")
+        self.assertEqual(
+            hacia_tarazona["telefono_reserva"], "976 909 147")
+        self.assertEqual(
+            hacia_tarazona["nota_reserva"], NOTA_T14_53)
+        con_hora = [p for p in hacia_tarazona["paradas"]
+                    if p.get("hora_proxima")]
+        self.assertTrue(con_hora)
+        self.assertTrue(all(p["a_demanda_expedicion"] for p in con_hora))
+        hacia_anon = next(
+            s for s in d["sentidos"] if s["direccion"] == 1)
+        self.assertFalse(hacia_anon["proxima_expedicion_a_demanda"])
+        self.assertFalse(any(p["a_demanda_expedicion"]
+                             for p in hacia_anon["paradas"]))
+        # La vista de línea enseña el aviso en el sentido de las
+        # 06:23 (no a nivel de línea) y marca sus filas.
+        html = _shell(self.client, "/")
+        self.assertIn("proxima_expedicion_a_demanda", html)
+        self.assertIn("a_demanda_expedicion", html)
+        self.assertIn("Expedición de las ", html)
 
     def test_recorrido_t14_60_nota_de_domingo_y_linea_entera(self):
         d = self.client.get("/api/v2/lineas/T14/T14-60/recorrido").get_json()
@@ -478,6 +549,245 @@ class DemandaRepasoTests(unittest.TestCase):
         self.assertEqual(d["telefono_reserva"], "")
         self.assertEqual(d["nota_reserva"], NOTA_T14_53)
         self.assertIn("telefonoDeTexto", _shell(self.client, "/"))
+
+
+class CorreccionInterfazTests(unittest.TestCase):
+    """Revisión de interfaz 2026-12-09 (B1, I1/I8/I12/I13/I15/I16/I18/
+    I19, M2/M3/M5/M6/M7/M11/M14/M15/M16/M17): cada hallazgo se verifica
+    leyendo el template, como el resto de tests de este fichero, y con
+    el contrato del backend cuando ya existe en vivo."""
+
+    def setUp(self):
+        self.client = app.test_client()
+        self.html = _shell(self.client, "/")
+
+    def _regla_css(self, selector):
+        import re
+        m = re.search(re.escape(selector) + r" \{(.*?)\}",
+                      self.html, re.S)
+        self.assertIsNotNone(m, "falta la regla CSS " + selector)
+        return m.group(1)
+
+    # B1 (ver test_volver_vuelve_donde_estaba, actualizado arriba).
+
+    def test_i1_concesion_no_revisada_va_a_en_preparacion(self):
+        self.assertIn('CONCESIONES_REVISADAS = ["T01", "T05", "T12", "T13", "T14"]',
+                      self.html)
+        self.assertIn("function concesionRevisada(", self.html)
+        self.assertIn("function mostrarPreparacionConcesion(", self.html)
+        for llamada in ("mostrarPreparacionConcesion(codigoMapa)",
+                        "mostrarPreparacionConcesion(codigoParada)",
+                        "mostrarPreparacionConcesion(codigoLinea)",
+                        "mostrarPreparacionConcesion(codigoBus)"):
+            self.assertIn(llamada, self.html)
+        self.assertIn("Concesión en preparación", self.html)
+        # El backend ya devuelve 404 para las no revisadas.
+        self.assertEqual(self.client.get("/api/mapa/T02").status_code, 404)
+        self.assertEqual(
+            self.client.get("/api/v2/lineas/T02/T02-01/recorrido").status_code,
+            404)
+        self.assertEqual(
+            self.client.get("/api/v2/estado").get_json()["concesiones_revisadas"],
+            ["T01", "T05", "T12", "T13", "T14"])
+
+    def test_i8_servicio_terminado_frente_a_sin_servicio(self):
+        self.assertIn("El servicio de hoy ya ha terminado.", self.html)
+        self.assertIn("Sin servicio en esta fecha.", self.html)
+        self.assertIn("datos.terminado", self.html)
+        # Contrato del backend: el recorrido trae servicio_hoy y
+        # terminado; para el 2026-12-10 la T13-07 no tiene servicio.
+        d = self.client.get(
+            "/api/v2/lineas/T13/T13-07/recorrido?fecha=2026-12-10").get_json()
+        for campo in ("servicio_hoy", "terminado", "proxima_fecha_disponible",
+                      "vigencia_gtfs_hasta"):
+            self.assertIn(campo, d)
+        self.assertFalse(d["servicio_hoy"])
+        self.assertEqual(d["proxima_fecha_disponible"], "2026-12-11")
+
+    def test_i12_linea_con_max_vigencia_y_proximo_servicio(self):
+        self.assertIn('id="selectorFechaLinea"', self.html)
+        self.assertIn("vigencia-horarios-linea", self.html)
+        self.assertIn("Horarios oficiales hasta", self.html)
+        self.assertIn("datos.proxima_fecha_disponible", self.html)
+        self.assertIn("Ver próximo servicio", self.html)
+        self.assertIn("sel.max = d.vigencia_gtfs_hasta", self.html)
+        d = self.client.get(
+            "/api/v2/lineas/T13/T13-07/recorrido?fecha=2026-12-10").get_json()
+        self.assertEqual(d["vigencia_gtfs_hasta"], "2027-01-03")
+
+    def test_i13_ruta_por_enlace_directo_re_ejecuta_la_busqueda(self):
+        self.assertIn(
+            'CLAVE_ULTIMA_PLANIFICACION = "mapa-tpa-ultima-planificacion-v1"',
+            self.html)
+        self.assertIn("function guardarUltimaPlanificacion(", self.html)
+        self.assertIn("function leerUltimaPlanificacion(", self.html)
+        self.assertIn("function reejecutarPlanificacionGuardada(", self.html)
+        self.assertIn("Buscando la ruta de nuevo", self.html)
+        self.assertIn('data-accion="reintentar-ruta"', self.html)
+        # La búsqueda re-ejecutable existe: el endpoint admite la
+        # petición que se reconstruye desde el formulario guardado.
+        calatayud = self.client.get(
+            "/api/v2/paradas?q=Calatayud&limite=1").get_json()["paradas"][0]
+        r = self.client.post("/api/v2/rutas/planificar", json={
+            "origen": {"stop_id": "0b291231-f435-4bf6-8cf5-1ba10cab0e78",
+                       "concesion": "T13"},
+            "destino": {"stop_id": calatayud["stop_id"],
+                        "concesion": calatayud["concesion"]},
+            "fecha": "2026-12-10",
+            "criterios": {"max_transbordos": 2, "evitar_a_demanda": False}})
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("opciones", r.get_json())
+
+    def test_i15_marcadores_grandes_y_con_teclado(self):
+        self.assertIn("iconSize: [44, 44]", self.html)
+        self.assertIn("iconAnchor: [22, 22]", self.html)
+        self.assertIn("marcador-parada-contenedor", self.html)
+        self.assertNotIn("keyboard: false", self.html)
+        self.assertNotIn("iconSize: [14, 14]", self.html)
+        self.assertIn("title: p.name", self.html)
+
+    def test_i16_sin_leaflet_no_queda_en_blanco(self):
+        self.assertIn('typeof L === "undefined"', self.html)
+        self.assertIn("mapaSinLeaflet", self.html)
+        self.assertIn("No se pudo cargar el mapa.", self.html)
+        self.assertIn("<noscript>", self.html)
+        self.assertIn("necesita JavaScript", self.html)
+
+    def test_i18_salida_con_flex_wrap(self):
+        self.assertIn("flex-wrap: wrap", self._regla_css(".salida"))
+
+    def test_i19_recorrido_y_titulo_con_semantica(self):
+        self.assertIn('tabindex="0" role="button" data-parada="', self.html)
+        self.assertIn('evento.key === "Enter"', self.html)
+        self.assertIn('id="titulo-inicio"', self.html)
+        self.assertIn('<a href="/" id="titulo-inicio">', self.html)
+        self.assertIn("evento.preventDefault();", self.html)
+        self.assertNotIn("header h1 { cursor: pointer; }", self.html)
+
+    def test_m2_fallo_de_carga_limpia_el_estado_y_ofrece_volver(self):
+        self.assertIn("function limpiarEstadoMapaFallido(", self.html)
+        self.assertIn("limpiarEstadoMapaFallido();", self.html)
+        self.assertIn('data-accion="volver-mapa"', self.html)
+        self.assertEqual(self.client.get("/api/mapa/T99").status_code, 404)
+
+    def test_m3_bus_fuera_del_feed_avisa_y_conserva_el_recorrido(self):
+        self.assertIn("Este servicio ha terminado", self.html)
+        self.assertIn("renderBusSinVivo(reg.datos.trip_id", self.html)
+        self.assertNotIn("volver al mapa de la concesión", self.html)
+
+    def test_m5_sentido_alternativo_por_localidad_o_direccion(self):
+        self.assertIn("function sentidoEsDestino(", self.html)
+        self.assertIn("function localidadCorta(", self.html)
+        self.assertIn("sentidoEsDestino(sentidos[i], b)", self.html)
+        self.assertNotIn("sentidos[i].destino === b.destino", self.html)
+
+    def test_m6_sondeo_de_buses_se_pausa_fuera_del_mapa(self):
+        self.assertIn("function gestionarTimerRefresco(", self.html)
+        self.assertIn(
+            'if (estado.vista !== "lista" && estado.vista !== "detalle") return;',
+            self.html)
+        self.assertIn("if (document.hidden) return;", self.html)
+        self.assertIn("gestionarTimerRefresco();", self.html)
+
+    def test_m7_cuentas_atras_a_5_segundos_si_falta_poco(self):
+        self.assertIn("function intervaloRefrescoParada(", self.html)
+        self.assertIn("return cerca ? 5000 : 30000;", self.html)
+        self.assertIn("reprogramarTimerParada(salidas);", self.html)
+
+    def test_m11_localidades_sobre_mas_paradas(self):
+        self.assertIn('"&limite=100"', self.html)
+        def localidades(limite):
+            d = self.client.get(
+                f"/api/v2/paradas?q=T01-02&limite={limite}").get_json()
+            return {p.get("localidad") for p in d.get("paradas", [])}
+        self.assertNotIn("Zaragoza", localidades(20))
+        self.assertIn("Zaragoza", localidades(100))
+
+    def test_m14_transbordos_hasta_3(self):
+        self.assertIn('<option value="3"', self.html)
+        self.assertIn('form.maxTransbordos === "3"', self.html)
+
+    def test_m15_ids_unicos_btn_planificar_y_selector_fecha(self):
+        self.assertEqual(self.html.count('id="btn-planificar"'), 1)
+        self.assertIn('id="btn-buscar-rutas"', self.html)
+        self.assertIn('$("btn-buscar-rutas")', self.html)
+        self.assertEqual(self.html.count('id="selectorFecha"'), 1)
+        self.assertIn('id="selectorFechaLinea"', self.html)
+
+    def test_m16_errores_unificados_con_reintento_y_sin_http_crudo(self):
+        self.assertIn("function mensajeErrorAmable(", self.html)
+        self.assertIn("function vacioErrorHTML(", self.html)
+        self.assertIn("function conectarReintento(", self.html)
+        self.assertIn('data-accion="reintentar"', self.html)
+        self.assertNotIn(
+            '$("estado-detalle").textContent = String(err', self.html)
+
+    def test_m9_llegada_dia_siguiente_se_pinta(self):
+        # M9: el dominio ya marcaba llegada_dia_siguiente cuando la
+        # llegada cae al día siguiente (p. ej. 22:35 → 00:30); la
+        # vista pinta «+1 día» junto a la llegada en las filas de
+        # opciones y en el detalle de ruta, y nunca cuando es el
+        # mismo día (el campo manda, no la hora).
+        self.assertIn("llegada_dia_siguiente", self.html)
+        self.assertIn("+1 día", self.html)
+        self.assertIn("dia-siguiente", self.html)
+        self.assertIn("function horaLlegadaConDia(", self.html)
+        self.assertIn(
+            "horaLlegadaConDia(op.llegada, op.llegada_dia_siguiente)",
+            self.html)
+        self.assertIn(
+            "horaLlegadaConDia(opcion.llegada, "
+            "opcion.llegada_dia_siguiente)",
+            self.html)
+
+    def test_i17_contraste_wcag_aa(self):
+        # I17: blanco sobre coral #ff4a2d daba 3,35:1 y el texto coral
+        # sobre blanco otro tanto; --texto-tenue #8a90a6 daba 3,17:1.
+        # El coral vivo queda solo como acento decorativo (bordes,
+        # puntos, franja); el texto y los fondos con texto blanco usan
+        # --coral-oscuro #d63a1f (4,68:1) y --texto-tenue es #5a627a.
+        self.assertIn("--texto-tenue: #5a627a;", self.html)
+        self.assertNotIn("#8a90a6", self.html)
+        self.assertIn("--coral-oscuro: #d63a1f;", self.html)
+        self.assertIn("background: var(--coral-oscuro); border-color:"
+                      " var(--coral-oscuro); color: #fff;", self.html)
+        self.assertIn(".contador {\n      background: var(--coral-oscuro);",
+                      self.html)
+        self.assertIn(".ficha-detalle .linea-destino .codigo { color:"
+                      " var(--coral-oscuro); }", self.html)
+        self.assertIn(".recorrido .hora-est { font-weight: 700; color:"
+                      " var(--coral-oscuro);", self.html)
+        self.assertIn(".salida .linea { font-size: 12.5px; font-weight:"
+                      " 800; color: var(--coral-oscuro);", self.html)
+        self.assertIn(".sentido-recorrido > h3 .destino { color:"
+                      " var(--coral-oscuro); }", self.html)
+
+    def test_m17_etiquetas_y_accesibilidad(self):
+        self.assertIn("Centrar en las paradas", self.html)
+        self.assertIn("Centrar en los buses", self.html)
+        self.assertIn("function actualizarTextoBotonCentrar(", self.html)
+        self.assertNotIn("<h2>Mapa TPA</h2>", self.html)
+        self.assertNotIn("CTAZ: pendiente de datos", self.html)
+        self.assertNotIn("🔒", self.html)
+        self.assertIn("fa-lock", self.html)
+        self.assertIn("sr-only", self.html)
+        self.assertIn('<span class="sr-only">Acercar</span>', self.html)
+        self.assertIn('<span class="sr-only">Quitar de favoritos</span>',
+                      self.html)
+        self.assertNotIn('role="application"', self.html)
+        self.assertNotIn(
+            'id="avanza-bus-list" role="list" aria-live="polite"', self.html)
+        self.assertNotIn("u.focus()", self.html)
+        self.assertNotIn("min-height:32px", self.html)
+        self.assertNotIn("min-height: 24px", self.html)
+        self.assertIn("botonBuscar.disabled = true;", self.html)
+        self.assertIn("botonBuscar.disabled = false;", self.html)
+        self.assertIn("min-height: 44px",
+                      self._regla_css(".chip-linea-opcion"))
+        self.assertIn("min-height: 44px",
+                      self._regla_css(".favorito-fila .abrir"))
+        self.assertIn("min-height: 44px",
+                      self._regla_css('.demanda-bloque a[href^="tel:"]'))
 
 
 class DeliciasT01FusionTests(unittest.TestCase):

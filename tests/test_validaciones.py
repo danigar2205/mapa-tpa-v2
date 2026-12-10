@@ -13,9 +13,11 @@ sys.path.insert(
     0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts")
 )
 from importar_gtfs import etiquetas_de_servicio
+from app.api.v2 import _construir_mapa
 
 from app import (
     app,
+    state,
     validar_coordenadas,
     resolver_destino_y_parada,
     T05_ROUTE_NAMES,
@@ -666,9 +668,25 @@ class DetalleViajeEnVivoTests(unittest.TestCase):
         primera = registros[0]
         segunda = registros[1]
         ahora = int(time.time())
+        # El viaje circula LXV (lunes/miércoles/viernes): si hoy no
+        # tiene servicio, el resolutor elige el instante programado
+        # activo más cercano (otro día) y el retraso sale desplazado
+        # un día entero. El evento simulado se construye para el
+        # próximo día con servicio del viaje (máx. 7 días).
+        servicios = {r["service_id"] for r in registros}
         hoy = datetime.now(ZoneInfo("Europe/Madrid")).date()
+        fecha_evento = None
+        for desplazamiento in range(7):
+            candidata = hoy + timedelta(days=desplazamiento)
+            if any(servicio_activo_gtfs(
+                    sid, candidata, GTFS_T05_SCHEDULE)
+                   for sid in servicios):
+                fecha_evento = candidata
+                break
+        self.assertIsNotNone(
+            fecha_evento, "el viaje no tiene servicio en 7 días")
         programada_segunda = datetime.combine(
-            hoy,
+            fecha_evento,
             datetime.strptime(segunda["departure_time"], "%H:%M:%S").time(),
             tzinfo=ZoneInfo("Europe/Madrid"),
         )
@@ -1430,8 +1448,14 @@ class FusionParadasYTerminalesTests(unittest.TestCase):
         self.client = app.test_client()
 
     def _paradas_por_nombre(self, concesion, nombre):
-        datos = self.client.get(f"/api/mapa/{concesion}").get_json()
-        return [parada for parada in datos["stops"] if parada["name"] == nombre]
+        # La puerta I1 devuelve 404 para concesiones no revisadas en
+        # /api/mapa/<código> (comportamiento correcto, no se debilita):
+        # la fusión de paradas es un hecho de los datos, así que se
+        # verifica con la función interna que construye el payload del
+        # mapa, sin pasar por HTTP.
+        dataset = state.obtener_dataset_gtfs(concesion)
+        _, paradas = _construir_mapa(dataset, concesion)
+        return [parada for parada in paradas if parada["name"] == nombre]
 
     def test_huesca_estacion_es_un_solo_marcador_en_t04(self):
         # GTFS 2026-12-03: la parada 2954b4ec-… ya no existe en T04 (tampoco
@@ -2143,17 +2167,18 @@ class CapasMapaGTFSTests(unittest.TestCase):
         self.assertIn('id="lista-concesiones"', html)
         self.assertIn('fetch("/api/concesiones")', html)
         self.assertIn("pintarConcesionesInicio", html)
-        self.assertIn("🔒 ", html)
+        self.assertIn("fa-solid fa-lock", html)
         self.assertIn("En preparación", html)
 
     def test_concesiones_sin_tiempo_real_muestran_paradas_y_horarios(self):
-        # Las 14 concesiones sin feed en tiempo real ofrecen mapa y
-        # horarios oficiales del GTFS estático del 2026-12-03.
+        # Las concesiones revisadas sin feed en tiempo real ofrecen
+        # mapa y horarios oficiales del GTFS estático del 2026-12-03.
+        # Las no revisadas no se comprueban por HTTP: la puerta I1
+        # devuelve 404 en /api/mapa/<código> (ver
+        # FusionParadasYTerminalesTests, que verifica sus datos con la
+        # función interna del mapa).
         manana = (date.today() + timedelta(days=1)).isoformat()
-        for codigo in (
-            "T01", "T02", "T03", "T04", "T06", "T07", "T08",
-            "T09", "T10", "T11", "T12", "T13", "T14", "T15",
-        ):
+        for codigo in ("T01", "T12", "T13", "T14"):
             mapa = self.client.get(f"/api/mapa/{codigo.lower()}").get_json()
             self.assertTrue(mapa.get("routes"), codigo)
             self.assertTrue(mapa.get("stops"), codigo)
@@ -2227,8 +2252,12 @@ class CapasMapaGTFSTests(unittest.TestCase):
 
 class CorreccionesCoordenadasT11Tests(unittest.TestCase):
     def test_t11_usa_las_dos_coordenadas_corregidas(self):
-        datos = app.test_client().get("/api/mapa/T11").get_json()
-        por_nombre = {parada["name"]: parada for parada in datos["stops"]}
+        # La puerta I1 devuelve 404 para concesiones no revisadas en
+        # /api/mapa/<código>: las coordenadas corregidas son un hecho
+        # de los datos y se verifican con la función interna del mapa.
+        dataset = state.obtener_dataset_gtfs("T11")
+        _, paradas = _construir_mapa(dataset, "T11")
+        por_nombre = {parada["name"]: parada for parada in paradas}
 
         violante = por_nombre["C/ Violante De Hungría (Escuela de Idiomas)"]
         self.assertEqual((violante["lat"], violante["lon"]), (41.642076, -0.905206))
@@ -3726,23 +3755,31 @@ class NotasReservaYTramoDemandaTests(unittest.TestCase):
              if h["linea"] == "T14-04"],
             [],
         )
-        # La T14-53 en el popup lleva su nota (6:23 desde Añón) aunque
-        # la línea no sea a la demanda entera; la T14-60, en domingo,
-        # lleva la suya (jueves 20:00) y sí es a la demanda.
+        # La T14-53 en el popup lleva su nota (6:23 desde Añón) SOLO
+        # en la expedición de las 6:23 (martes 2026-12-15: 06:23 a la
+        # demanda y 07:45 normal); la T14-60, en domingo, lleva la
+        # suya (jueves 20:00) y sí es a la demanda.
         anon = "06916c57-cc6b-49c3-8e77-007d2a38674c"
         respuesta = self.client.get(
             "/api/paradas/" + anon + "/horarios"
-            "?concesion=T14&fecha=2026-12-10"
+            "?concesion=T14&fecha=2026-12-15"
         )
         salidas_53 = [
             h for h in respuesta.get_json()["horarios"]
             if h["linea"] == "T14-53"
         ]
-        self.assertTrue(salidas_53)
-        for salida in salidas_53:
-            self.assertFalse(salida["a_demanda"])
-            self.assertIn("6:23", salida["nota_reserva"])
-            self.assertEqual(salida["tramo_a_demanda"], [])
+        self.assertEqual(
+            {h["hora"] for h in salidas_53}, {"06:23", "07:45"})
+        seis = next(h for h in salidas_53 if h["hora"] == "06:23")
+        self.assertTrue(seis["a_demanda"])
+        self.assertEqual(seis["telefono_reserva"], "976 909 147")
+        self.assertIn("6:23", seis["nota_reserva"])
+        self.assertEqual(seis["tramo_a_demanda"], [])
+        siete = next(h for h in salidas_53 if h["hora"] == "07:45")
+        self.assertFalse(siete["a_demanda"])
+        self.assertEqual(siete["telefono_reserva"], "")
+        self.assertEqual(siete["nota_reserva"], "")
+        self.assertEqual(siete["tramo_a_demanda"], [])
 
     def test_mapa_rojo_solo_paradas_exclusivamente_a_la_demanda(self):
         # T12: Blesa es mixta (T12-20 normal, T12-53 a la demanda) y es

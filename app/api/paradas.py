@@ -7,6 +7,7 @@ programados como funcion pura).
 from __future__ import annotations
 
 import math
+import re
 import unicodedata
 from datetime import datetime
 
@@ -17,6 +18,7 @@ from .. import state as state
 from ..data import datasets as datasets
 from ..dominio import demanda as demanda
 from ..dominio import horarios as horarios
+from ..dominio import recorrido as recorrido
 from ..gtfsrt import llegadas as llegadas
 from .v2 import _construir_mapa, _error, obtener_horarios_parada
 
@@ -27,6 +29,69 @@ def _normalizar_texto(valor):
     """Texto sin tildes y en minusculas, para buscar sin depender de tildes."""
     texto = unicodedata.normalize("NFKD", str(valor or "").casefold())
     return "".join(c for c in texto if not unicodedata.combining(c))
+
+
+def _tokenizar_consulta(texto):
+    """Palabras de la consulta normalizadas (tildes fuera, guiones,
+    espacios y otros signos como separadores): «T13 01», «T13-01» y
+    «T13_01» son la misma consulta; «Zaragoza Calatayud» son dos
+    palabras, en cualquier orden."""
+    texto_norm = _normalizar_texto(texto)
+    return [t for t in re.split(r"[^a-z0-9]+", texto_norm) if t]
+
+
+def _tokens_en_texto(tokens, *textos):
+    """True si cada token aparece (subcadena) en alguno de los textos
+    dados (normalizados). Los tokens pueden repartirse entre textos:
+    «Zaragoza Calatayud» casa con una parada de Zaragoza servida por
+    una linea «Calatayud - Zaragoza»."""
+    normalizados = [_normalizar_texto(t) for t in textos if t]
+    return all(
+        any(token in texto for texto in normalizados)
+        for token in tokens
+    )
+
+
+# Alias coloquiales de paradas reales: palabra buscada -> palabras del
+# nombre oficial GTFS. «Delicias» es la Estación Intermodal de
+# Zaragoza; «Intermodal» ya funciona por nombre. No inventar alias:
+# solo nombres que corresponden a paradas reales.
+ALIAS_PARADAS = {
+    "delicias": ("estacion", "intermodal"),
+}
+
+
+def _variantes_tokens(tokens):
+    """Listas de tokens a probar: la consulta tal cual y, si alguna
+    palabra es un alias conocido, la consulta con el alias expandido
+    a las palabras del nombre oficial (I5)."""
+    variantes = [tokens]
+    expandidos = []
+    cambio = False
+    for token in tokens:
+        if token in ALIAS_PARADAS:
+            expandidos.extend(ALIAS_PARADAS[token])
+            cambio = True
+        else:
+            expandidos.append(token)
+    if cambio:
+        variantes.append(expandidos)
+    return variantes
+
+
+def _validar_limite(valor_texto, por_defecto=20):
+    """limite de la API: entero entre 1 y 50 (M12). Devuelve
+    (limite, mensaje_de_error): limite=0 o negativo ya no se silencia
+    a 1, es un 400; por encima de 50 se recorta (comportamiento
+    anterior)."""
+    try:
+        limite = int(valor_texto if valor_texto is not None
+                     else str(por_defecto))
+    except (TypeError, ValueError):
+        return None, "limite no válido"
+    if limite < 1:
+        return None, "limite debe ser 1 o más (máximo 50)"
+    return min(50, limite), None
 
 
 
@@ -136,11 +201,10 @@ def buscar_paradas():
         radio = float(request.args.get("radio_m", "2000"))
     except ValueError:
         return _error("radio_m no válido", 400)
-    try:
-        limite = int(request.args.get("limite", "20"))
-    except ValueError:
-        return _error("limite no válido", 400)
-    limite = max(1, min(50, limite))
+    limite, error_limite = _validar_limite(
+        request.args.get("limite", "20"))
+    if error_limite is not None:
+        return _error(error_limite, 400)
     concesion_param = (request.args.get("concesion") or "").upper()
     punto = None
     if cerca:
@@ -151,25 +215,55 @@ def buscar_paradas():
             return _error("cerca debe ser lat,lon", 400)
     if not texto and punto is None:
         return _error("Indica q= o cerca=lat,lon", 400)
+    # M12: una consulta de 1 carácter es ruido (el buscador y el
+    # autocompletado del planificador ya exigen 2 en el frontend).
+    tokens = _tokenizar_consulta(texto) if texto else []
+    if texto and len("".join(tokens)) < 2:
+        return _error(
+            "La búsqueda necesita al menos 2 caracteres", 400)
+    # Texto normalizado para ordenar por relevancia (una palabra) o
+    # para comparar la localidad exacta.
+    texto_norm = " ".join(tokens)
     codigos = ([concesion_param] if concesion_param
                else sorted(datasets.CONCESIONES_REVISADAS))
     for codigo in codigos:
         if codigo not in datasets.CATALOGO_CONCESIONES:
             return _error("Concesión no reconocida", 404)
-    texto_norm = _normalizar_texto(texto)
+        if codigo not in datasets.CONCESIONES_REVISADAS:
+            # M12: concesión conocida pero no revisada -> 400 con
+            # explicación (no un 200 con []).
+            return _error(
+                "Concesión no revisada (en preparación): " + codigo, 400)
+    variantes = _variantes_tokens(tokens)
     resultados = []
     for codigo in codigos:
         dataset = state.obtener_dataset_gtfs(codigo)
         _, paradas = _construir_mapa(dataset, codigo)
+        # Nombre largo de cada línea, para consultas de varias
+        # palabras que describen un corredor («Zaragoza Calatayud»).
+        largos_por_linea = {
+            str(info.get("short_name", "")): str(info.get("long_name", ""))
+            for info in dataset["map"].get("routes", {}).values()
+        }
         for parada in paradas:
             nombre = str(parada.get("name", ""))
             localidad = horarios.extraer_localidad_parada_gtfs(nombre)
-            if texto_norm:
-                hay = texto_norm in _normalizar_texto(nombre)
-                hay = hay or texto_norm in _normalizar_texto(localidad)
-                hay = hay or any(
-                    texto_norm in _normalizar_texto(linea)
-                    for linea in parada.get("lineas", []))
+            if tokens:
+                lineas_parada = list(parada.get("lineas", []))
+                textos_base = [nombre, localidad] + lineas_parada
+                # Con una sola palabra se busca como antes (nombre,
+                # localidad o línea); con varias, los tokens pueden
+                # repartirse entre esos textos y el nombre largo de
+                # las líneas que sirven la parada.
+                if len(tokens) > 1:
+                    textos_base += [
+                        largos_por_linea.get(linea, "")
+                        for linea in lineas_parada
+                    ]
+                hay = any(
+                    _tokens_en_texto(variante, *textos_base)
+                    for variante in variantes
+                )
                 if not hay:
                     continue
             item = {
@@ -244,7 +338,12 @@ def buscar_paradas():
         def _relevancia(item):
             localidad_norm = _normalizar_texto(item.get("localidad") or "")
             nombre_norm = _normalizar_texto(item.get("name") or "")
-            if localidad_norm and localidad_norm == texto_norm:
+            # Localidad exacta de la consulta, o de alguna de sus
+            # palabras («Zaragoza Calatayud»: primero las paradas de
+            # Zaragoza y de Calatayud, no las del corredor en orden
+            # alfabético).
+            if localidad_norm and (localidad_norm == texto_norm
+                                   or localidad_norm in tokens):
                 grupo = 0
             elif nombre_norm.startswith(texto_norm):
                 grupo = 1
@@ -269,6 +368,14 @@ def get_parada(stop_id):
     for codigo in codigos:
         if codigo not in datasets.CATALOGO_CONCESIONES:
             return _error("Concesión no reconocida", 404)
+        if codigo not in datasets.CONCESIONES_REVISADAS:
+            # I1: concesión no revisada -> 404, aunque la parada
+            # exista en sus datos. Los grupos fusionados que se
+            # devuelven solo incluyen concesiones revisadas
+            # (_grupo_fisico_parada itera CONCESIONES_REVISADAS), así
+            # que un grupo como Delicias sigue funcionando.
+            return _error(
+                "Concesión no revisada (en preparación)", 404)
     halladas = []
     for codigo in codigos:
         dataset = state.obtener_dataset_gtfs(codigo)
@@ -372,11 +479,47 @@ def _mezclar_tiempo_real(salidas, concesion, stop_id, stop_ids_texto):
     ids |= ids_param
     rt = llegadas.obtener_llegadas_en_tiempo_real(stop_id, concesion, ids)
     rutas_por_nombre = {}
-    for info in dataset["map"].get("routes", {}).values():
-        rutas_por_nombre[str(info.get("short_name", "")).upper()] = info
+    ruta_id_por_nombre = {}
+    for route_id, info in dataset["map"].get("routes", {}).items():
+        nombre = str(info.get("short_name", "")).upper()
+        rutas_por_nombre[nombre] = info
+        ruta_id_por_nombre[nombre] = route_id
+    # Tramos a la demanda por ruta y sentido (perezoso, una vez por
+    # ruta): igual que en las salidas programadas, también para las
+    # llegadas que solo trae el tiempo real (M8).
+    tramos_por_ruta = {}
+
+    def _tramo_a_demanda_rt(linea_corta, direccion):
+        info = rutas_por_nombre.get(str(linea_corta or "").upper())
+        route_id = ruta_id_por_nombre.get(str(linea_corta or "").upper())
+        if not info or not route_id:
+            return []
+        if route_id not in tramos_por_ruta:
+            tramos_por_ruta[route_id] = {
+                sentido_rec["direccion"]:
+                    sentido_rec.get("tramos_a_demanda", [])
+                for sentido_rec in recorrido.sentidos_recorrido_linea(
+                    dataset, route_id, info)
+            }
+        if direccion is None:
+            return []
+        return tramos_por_ruta[route_id].get(direccion, [])
+
     por_trip = {s["trip_id"]: s for s in salidas if s.get("trip_id")}
+    retirar = set()
     for llegada in rt.get("llegadas", []):
         trip = llegada.get("trip_id")
+        pasado = bool(llegada.get("pasado"))
+        if pasado:
+            # I11: un autobús adelantado que ya pasó por esta parada
+            # no se muestra como «Llegando»: se retira su salida
+            # programada (llegadas.py conserva pasado:true hasta
+            # 30 min justo para esto) y no se añade como llegada
+            # nueva. Pendiente de verificar en vivo en horario de
+            # servicio (de noche el feed viene vacío).
+            if trip and trip in por_trip:
+                retirar.add(trip)
+            continue
         if trip and trip in por_trip:
             base = por_trip[trip]
             base["hora"] = llegada.get("hora") or base["hora"]
@@ -386,10 +529,19 @@ def _mezclar_tiempo_real(salidas, concesion, stop_id, stop_ids_texto):
             base["destino"] = llegada.get("destino") or base["destino"]
             base["sentido"] = llegada.get("sentido") or base["sentido"]
             base["vehicle_id"] = llegada.get("vehicle_id")
+            base["pasado"] = False
             base["fuente"] = "Tiempo real"
         else:
             info_ruta = rutas_por_nombre.get(
                 str(llegada.get("linea", "")).upper(), {})
+            direccion_rt = llegada.get("direction_id")
+            if direccion_rt not in (0, 1):
+                try:
+                    direccion_rt = int(llegada.get("direccion"))
+                except (TypeError, ValueError):
+                    direccion_rt = None
+                if direccion_rt not in (0, 1):
+                    direccion_rt = None
             salidas.append({
                 "linea": llegada.get("linea"),
                 "concesion": concesion,
@@ -405,12 +557,17 @@ def _mezclar_tiempo_real(salidas, concesion, stop_id, stop_ids_texto):
                 "direccion": llegada.get("direccion", ""),
                 "direction_id": llegada.get("direction_id"),
                 "vehicle_id": llegada.get("vehicle_id"),
+                "pasado": False,
                 "a_demanda": bool(demanda.parada_a_la_demanda(
                     info_ruta, stop_id)),
                 "telefono_reserva": info_ruta.get("telefono_reserva", "") or "",
                 "nota_reserva": info_ruta.get("nota_reserva", "") or "",
-                "tramo_a_demanda": [],
+                "tramo_a_demanda": _tramo_a_demanda_rt(
+                    llegada.get("linea"), direccion_rt),
             })
+    if retirar:
+        salidas[:] = [s for s in salidas
+                      if s.get("trip_id") not in retirar]
     return (bool(rt.get("tiempo_real_disponible")),
             rt.get("actualizado"))
 
@@ -426,6 +583,13 @@ def get_salidas_parada(stop_id):
     salidas de todas, ordenadas por hora y con su concesion.
     """
     concesion = (request.args.get("concesion") or "T05").upper()
+    if concesion not in datasets.CATALOGO_CONCESIONES:
+        return jsonify({"error": "Concesión no reconocida",
+                        "salidas": []}), 404
+    if concesion not in datasets.CONCESIONES_REVISADAS:
+        # I1: concesión no revisada -> 404 por enlace profundo.
+        return jsonify({"error": "Concesión no revisada (en preparación)",
+                        "salidas": []}), 404
     fecha_param = request.args.get("fecha")
     stop_ids_param = request.args.get("stop_ids", "")
     grupo = (request.args.get("grupo") or "").strip() in (

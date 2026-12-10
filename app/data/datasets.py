@@ -96,6 +96,45 @@ GRUPOS_PARADAS_FUSIONADAS = tuple(
     for grupo in _CORRECCIONES_RUNTIME.get("grupos_paradas_fusionadas", [])
 )
 
+# Expediciones concretas a la demanda (no la línea entera ni unas
+# paradas): {concesión: {línea: [{direccion, hora_salida, telefono}]}}.
+# La hora es la salida de la primera parada del viaje ("HH:MM"). Solo
+# esa expedición es a la demanda (p. ej. T14-53, dir. 0, 06:23 desde
+# Añón de Moncayo; las de las 07:45 y 09:00 por las mismas paradas no).
+def _normalizar_demanda_expediciones(raw: dict) -> dict:
+    """Normaliza a_demanda_expediciones; una entrada rota se descarta."""
+    normalizado: dict[str, dict[str, list[dict]]] = {}
+    for codigo, lineas in (raw or {}).items():
+        if not isinstance(lineas, dict):
+            continue
+        por_linea: dict[str, list[dict]] = {}
+        for linea, expediciones in lineas.items():
+            entradas = []
+            for expedicion in expediciones or []:
+                if not isinstance(expedicion, dict):
+                    continue
+                try:
+                    direccion = int(expedicion.get("direccion"))
+                except (TypeError, ValueError):
+                    continue
+                hora = str(expedicion.get("hora_salida") or "")[:5]
+                if not hora:
+                    continue
+                entradas.append({
+                    "direccion": direccion,
+                    "hora_salida": hora,
+                    "telefono": str(expedicion.get("telefono") or ""),
+                })
+            if entradas:
+                por_linea[str(linea)] = entradas
+        if por_linea:
+            normalizado[str(codigo)] = por_linea
+    return normalizado
+
+
+A_DEMANDA_EXPEDICIONES = _normalizar_demanda_expediciones(
+    _CORRECCIONES_RUNTIME.get("a_demanda_expediciones"))
+
 
 MAPA_VACIO: dict[str, Any] = {"routes": {}, "shapes": {}, "stops": {}}
 LOOKUP_VACIO: dict[str, Any] = {"stops": {}, "trips": {}}
@@ -242,6 +281,34 @@ def _leer_json_gzip_b64(ruta: Path, valor_vacio: dict[str, Any]) -> dict[str, An
         return dict(valor_vacio)
 
 
+def _aplicar_demanda_expediciones(mapa: dict[str, Any],
+                                  horarios: dict[str, Any],
+                                  codigo: str) -> None:
+    """Anota las expediciones a la demanda en la info de la ruta.
+
+    Se aplica en runtime desde correcciones_runtime.json (no va en los
+    datasets horneados: el importador solo marca líneas enteras o
+    paradas). Se anota tanto en el mapa como en el horario porque las
+    salidas y el planificador leen las rutas del horario y el
+    recorrido las del mapa; el teléfono y la nota de la línea no se
+    tocan (la línea no es a la demanda entera).
+    """
+    lineas = A_DEMANDA_EXPEDICIONES.get(codigo) or {}
+    if not lineas:
+        return
+    for rutas in (mapa.get("routes", {}), horarios.get("routes", {})):
+        if not isinstance(rutas, dict):
+            continue
+        for info in rutas.values():
+            if not isinstance(info, dict):
+                continue
+            expediciones = lineas.get(str(info.get("short_name", "")))
+            if expediciones:
+                info["a_demanda_expediciones"] = [
+                    dict(expedicion) for expedicion in expediciones
+                ]
+
+
 def cargar_datasets_gtfs(data_dir: str | Path) -> dict[str, dict[str, Any]]:
     """Carga los tres ficheros normalizados de cada concesión."""
     directorio = Path(data_dir)
@@ -264,6 +331,7 @@ def cargar_datasets_gtfs(data_dir: str | Path) -> dict[str, dict[str, Any]]:
             _corregir_coordenadas_t11(mapa)
 
         _fusionar_paradas_equivalentes(mapa)
+        _aplicar_demanda_expediciones(mapa, horarios, codigo)
 
         # Un mapa solo se considera disponible si contiene rutas y paradas.
         tiene_mapa = bool(mapa.get("routes")) and any(
