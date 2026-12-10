@@ -1358,25 +1358,23 @@
       vistos.add(id);
       var reg = estado.buses.get(id);
       if (!reg) {
-        // Autobús nuevo: aparece en su posición actual.
+        // Autobús nuevo: aparece en su posición real.
         var marcador = crearMarcadorBus(bus);
         reg = {
           datos: bus,
           marcador: marcador,
-          desde: { lat: bus.lat, lon: bus.lon },
-          hasta: { lat: bus.lat, lon: bus.lon },
           actual: { lat: bus.lat, lon: bus.lon },
-          inicioAnim: ahora,
         };
         estado.buses.set(id, reg);
         if (lineaVisible(bus.linea) && capaBuses && marcador) capaBuses.addLayer(marcador);
       } else {
-        // Movimiento suave: interpolar desde la posición actual
-        // (interpolada) hasta la nueva durante los 5 s del refresco.
-        reg.desde = { lat: reg.actual.lat, lon: reg.actual.lon };
-        reg.hasta = { lat: bus.lat, lon: bus.lon };
-        reg.inicioAnim = ahora;
+        // Solo posiciones reales: el marcador salta a la posición
+        // que trae el feed, sin interpolar. Antes se deslizaba entre
+        // refrescos por posiciones inventadas (petición de Daniel,
+        // 2026-12-10: que no se inventen movimientos).
+        reg.actual = { lat: bus.lat, lon: bus.lon };
         reg.datos = bus;
+        if (reg.marcador) reg.marcador.setLatLng([bus.lat, bus.lon]);
         var el = reg.marcador ? reg.marcador.getElement() : null;
         if (el) {
           var inner = el.querySelector(".marcador-bus");
@@ -1417,17 +1415,11 @@
     }
   }
 
-  // Bucle de animación: interpola cada autobús entre refrescos y, si se
-  // está siguiendo uno, mantiene el mapa centrado en él.
-  function bucleAnimacion(ahora) {
-    estado.buses.forEach(function (reg) {
-      var t = (ahora - reg.inicioAnim) / REFRESCO_MS;
-      if (t > 1) t = 1;
-      if (t < 0) t = 0;
-      reg.actual.lat = reg.desde.lat + (reg.hasta.lat - reg.desde.lat) * t;
-      reg.actual.lon = reg.desde.lon + (reg.hasta.lon - reg.desde.lon) * t;
-      if (reg.marcador) reg.marcador.setLatLng([reg.actual.lat, reg.actual.lon]);
-    });
+  // Bucle de seguimiento: si se está siguiendo un autobús, mantiene
+  // el mapa centrado en su posición real. Ya no interpola entre
+  // refrescos: el marcador solo está donde dice el feed, nunca en
+  // una posición inventada (petición de Daniel, 2026-12-10).
+  function bucleAnimacion() {
     if (estado.busSeguido && mapa) {
       var seguido = estado.buses.get(estado.busSeguido);
       if (seguido) mapa.setView([seguido.actual.lat, seguido.actual.lon], mapa.getZoom(), { animate: false });

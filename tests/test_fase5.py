@@ -669,6 +669,18 @@ class CorreccionInterfazTests(unittest.TestCase):
                       trozo)
         self.assertNotIn("inner.textContent = bus.linea", self.html)
 
+    def test_bus_solo_posiciones_reales_sin_interpolar(self):
+        """El autobús del mapa solo está donde dice el feed: al
+        refrescar salta a la posición real, sin deslizarse por
+        posiciones inventadas entre refrescos (petición de Daniel,
+        2026-12-10: que no se inventen movimientos)."""
+        self.assertNotIn("reg.actual.lat = reg.desde.lat", self.html)
+        self.assertNotIn("reg.actual.lon = reg.desde.lon", self.html)
+        self.assertNotIn("inicioAnim", self.html)
+        self.assertNotIn("Movimiento suave: interpolar", self.html)
+        self.assertIn("reg.marcador.setLatLng([bus.lat, bus.lon])",
+                      self.html)
+
     def test_salidas_mas_de_60_min_en_horas(self):
         """Las salidas a más de 60 min se enseñan en horas y minutos
         (85 -> «1 h 25 min»), no como «85 min» (petición de Daniel,
