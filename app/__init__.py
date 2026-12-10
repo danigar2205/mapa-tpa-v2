@@ -229,7 +229,10 @@ def create_app():
 
     @app.route("/")
     def index():
-        return render_template("index.html")
+        # Sin caché: tras cada publicación el móvil recibe la
+        # versión nueva (ver shell_cliente).
+        return render_template("index.html"), 200, {
+            "Cache-Control": "no-cache, no-store, must-revalidate"}
 
     @app.route("/<path:ruta>")
     def shell_cliente(ruta):
@@ -249,7 +252,12 @@ def create_app():
         if primer in {"api", "static"}:
             return jsonify({"error": "No encontrado",
                             "codigo": "NO_ENCONTRADO"}), 404
-        return render_template("index.html")
+        # La shell no se guarda en caché: tras cada publicación el
+        # móvil debe recibir la versión nueva, no la vieja guardada
+        # (el icono del autobús se veía mal por una versión antigua
+        # en caché, 2026-12-10).
+        return render_template("index.html"), 200, {
+            "Cache-Control": "no-cache, no-store, must-revalidate"}
 
     return app
 

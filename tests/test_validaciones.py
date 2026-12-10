@@ -42,6 +42,26 @@ from app import (
 )
 
 
+def _proximo_dia_semana(dia_semana):
+    """Próximo día con ese día de semana (0=lunes), estrictamente
+    futuro (Europe/Madrid). Las fechas fijas caducan: el endpoint de
+    horarios solo devuelve salidas por venir, así que un test con
+    fecha de hoy falla en cuanto pasa la primera salida del día
+    (p. ej. la T12-53 de Blesa sale a las 08:30). El servicio de cada
+    día de semana es el mismo dentro de la vigencia del GTFS."""
+    hoy = datetime.now(ZoneInfo("Europe/Madrid")).date()
+    d = hoy + timedelta(days=1)
+    while d.weekday() != dia_semana:
+        d += timedelta(days=1)
+    return d.isoformat()
+
+
+MARTES = _proximo_dia_semana(1)
+JUEVES = _proximo_dia_semana(3)
+VIERNES = _proximo_dia_semana(4)
+DOMINGO = _proximo_dia_semana(6)
+
+
 class BuzonSugerenciasQuejasTests(unittest.TestCase):
     CONFIGURACION_SMTP = {
         "BUZON_SMTP_HOST": "smtp.test.local",
@@ -3704,12 +3724,12 @@ class NotasReservaYTramoDemandaTests(unittest.TestCase):
         self.assertIn("telefono_reserva", html)
 
     def test_horarios_t14_del_pdf_pradilla_y_dias(self):
-        # Pradilla de Ebro (C/Costa), parada nueva del PDF: el jueves
-        # 2026-12-10 la T14-05 pasa a las 9:28 y 16:32 hacia Zaragoza
+        # Pradilla de Ebro (C/Costa), parada nueva del PDF: un jueves
+        # la T14-05 pasa a las 9:28 y 16:32 hacia Zaragoza
         # y a las 13:53 y 20:23 hacia Novillas.
         respuesta = self.client.get(
             "/api/paradas/corr-t14-pradilla-costa/horarios"
-            "?concesion=T14&fecha=2026-12-10"
+            f"?concesion=T14&fecha={JUEVES}"
         )
         self.assertEqual(respuesta.status_code, 200)
         salidas = [
@@ -3720,11 +3740,11 @@ class NotasReservaYTramoDemandaTests(unittest.TestCase):
             {h["hora"] for h in salidas},
             {"09:28", "13:53", "16:32", "20:23"},
         )
-        # T14-02, domingo 2026-12-13: la DF de las 14:45 del PDF (el
+        # T14-02, un domingo: la DF de las 14:45 del PDF (el
         # GTFS trae 15:00) y no la de las 15:00.
         respuesta = self.client.get(
             "/api/paradas/ec38688e-1814-4323-a1d9-1063e734143e/horarios"
-            "?concesion=T14&fecha=2026-12-13"
+            f"?concesion=T14&fecha={DOMINGO}"
         )
         self.assertEqual(respuesta.status_code, 200)
         horas_t14_02 = {
@@ -3734,12 +3754,12 @@ class NotasReservaYTramoDemandaTests(unittest.TestCase):
         }
         self.assertIn("14:45", horas_t14_02)
         self.assertNotIn("15:00", horas_t14_02)
-        # T14-04: viernes 2026-12-11 sí hay servicio (7:15 desde
-        # Tabuenca, 18:30 desde Zaragoza); jueves 2026-12-10 no.
+        # T14-04: un viernes sí hay servicio (7:15 desde
+        # Tabuenca, 18:30 desde Zaragoza); un jueves no.
         tabuenca = "4a41a42e-fc49-4428-a3c6-e600578106cc"
         respuesta = self.client.get(
             "/api/paradas/" + tabuenca + "/horarios"
-            "?concesion=T14&fecha=2026-12-11"
+            f"?concesion=T14&fecha={VIERNES}"
         )
         self.assertEqual(
             {h["hora"] for h in respuesta.get_json()["horarios"]
@@ -3748,7 +3768,7 @@ class NotasReservaYTramoDemandaTests(unittest.TestCase):
         )
         respuesta = self.client.get(
             "/api/paradas/" + tabuenca + "/horarios"
-            "?concesion=T14&fecha=2026-12-10"
+            f"?concesion=T14&fecha={JUEVES}"
         )
         self.assertEqual(
             [h for h in respuesta.get_json()["horarios"]
@@ -3762,7 +3782,7 @@ class NotasReservaYTramoDemandaTests(unittest.TestCase):
         anon = "06916c57-cc6b-49c3-8e77-007d2a38674c"
         respuesta = self.client.get(
             "/api/paradas/" + anon + "/horarios"
-            "?concesion=T14&fecha=2026-12-15"
+            f"?concesion=T14&fecha={MARTES}"
         )
         salidas_53 = [
             h for h in respuesta.get_json()["horarios"]
@@ -3867,11 +3887,12 @@ class NotasReservaYTramoDemandaTests(unittest.TestCase):
             )
 
     def test_horarios_blesa_t12_53_con_nota_exacta(self):
-        # Blesa, jueves 2026-12-10: la T12-53 es a la demanda y lleva la
+        # Blesa, un jueves: la T12-53 es a la demanda y lleva la
         # nota exacta del PDF; la T12-20, en la misma parada, no.
         stop_id = "7b38f4ef-3681-46bb-b54f-cfa6259869e2"  # Blesa
         respuesta = self.client.get(
-            "/api/paradas/" + stop_id + "/horarios?concesion=T12&fecha=2026-12-10"
+            "/api/paradas/" + stop_id + "/horarios"
+            f"?concesion=T12&fecha={JUEVES}"
         )
         self.assertEqual(respuesta.status_code, 200)
         horarios = respuesta.get_json()["horarios"]

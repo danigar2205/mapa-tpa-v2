@@ -45,6 +45,22 @@ def _congelar_hora(fija):
 # futuras y el recorrido no las rechaza como pasadas (I12).
 HOY_MEDIODIA = datetime(2026, 12, 9, 12, 0, tzinfo=ZoneInfo("Europe/Madrid"))
 
+
+def _proximo_jueves():
+    """Próximo jueves estrictamente futuro (Europe/Madrid). La T12-53
+    solo circula los jueves y su única salida desde Blesa es a las
+    08:30: con fecha fija 2026-12-10 el test fallaba en cuanto pasaba
+    esa hora. El servicio de los jueves es el mismo dentro de la
+    vigencia del GTFS (hasta 2027-01-03)."""
+    hoy = datetime.now(ZoneInfo("Europe/Madrid")).date()
+    d = hoy + timedelta(days=1)
+    while d.weekday() != 3:
+        d += timedelta(days=1)
+    return d.isoformat()
+
+
+JUEVES = _proximo_jueves()
+
 DELICIAS_T13 = "0b291231-f435-4bf6-8cf5-1ba10cab0e78"  # Zaragoza Delicias (T13)
 CALATAYUD_EST = "2e9df172-3660-40db-83fa-a03da770073c"  # Calatayud. Estacion
 HISPANIDAD = "e57975a6-1f9f-429c-a6b0-e998dc9608da"
@@ -363,12 +379,12 @@ class ApiV2HorariosSalidasTests(unittest.TestCase):
         self.assertEqual(h22[0]["fuente"], "Horario oficial")
 
     def test_salidas_blesa_t12_53_nota_exacta_y_tramo_de_una_parada(self):
-        # Blesa, jueves 2026-12-10 (vista Parada): la T12-53 es a la
+        # Blesa, un jueves (vista Parada): la T12-53 es a la
         # demanda y lleva la nota exacta del PDF; su tramo es solo
         # Blesa. La T12-20, en la misma parada, no es a la demanda.
         d = self.client.get(
             f"/api/v2/paradas/{BLESA}/salidas"
-            "?concesion=T12&fecha=2026-12-10").get_json()
+            f"?concesion=T12&fecha={JUEVES}").get_json()
         demanda = [s for s in d["salidas"] if s["linea"] == "T12-53"]
         self.assertTrue(demanda)
         for salida in demanda:

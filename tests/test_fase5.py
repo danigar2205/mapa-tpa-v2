@@ -649,15 +649,27 @@ class CorreccionInterfazTests(unittest.TestCase):
     def test_marcador_bus_es_dibujo(self):
         """El autobús en el mapa es un dibujito de autobús, no una
         pastilla con el número de línea (petición de Daniel,
-        2026-12-10). Al pulsarlo se sigue abriendo su detalle."""
+        2026-12-10). Al pulsarlo se sigue abriendo su detalle. El
+        dibujo es un SVG incrustado, no un icono de fuente externa,
+        para que se vea aunque el móvil no cargue la fuente."""
         inicio = self.html.index("function crearMarcadorBus")
-        trozo = self.html[inicio:inicio + 900]
-        self.assertIn("fa-solid fa-bus", trozo)
+        trozo = self.html[inicio:inicio + 1600]
+        self.assertIn("<svg", trozo)
+        self.assertIn('viewBox="0 0 24 24"', trozo)
+        self.assertNotIn("fa-solid fa-bus", trozo)
         self.assertNotIn("esc(bus.linea)", trozo)
         self.assertIn("iconSize: [44, 44]", trozo)
         self.assertIn("iconAnchor: [22, 22]", trozo)
         self.assertIn('m.on("click", function () { seleccionarBus(bus.id, true); });',
                       trozo)
+
+    def test_shell_sin_cache(self):
+        """La shell no se guarda en caché: tras publicar, el móvil
+        recibe la versión nueva (el icono del autobús se veía mal
+        por una versión antigua en caché, 2026-12-10)."""
+        r = self.client.get("/")
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("no-store", r.headers.get("Cache-Control", ""))
 
     def test_i16_sin_leaflet_no_queda_en_blanco(self):
         self.assertIn('typeof L === "undefined"', self.html)
