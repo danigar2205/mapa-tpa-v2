@@ -4,6 +4,10 @@
 .env
 .env.*
 
+# Registro en vivo (hilo registrador GTFS-RT): fichero de runtime
+# generado por el servidor, no se versiona.
+app/data/registro_vivo.json
+
 # Bases de datos SQLite locales (el estado del bot de Telegram vive aquí
 # en local; en Render va en el disco persistente /var/data)
 *.sqlite3

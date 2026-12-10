@@ -832,5 +832,36 @@ class DeliciasT01FusionTests(unittest.TestCase):
         self.assertIn(DELICIAS_T01, p01.get("stop_ids") or [])
 
 
+class DetalleViajeHoraRealPlantillaTests(unittest.TestCase):
+    """El detalle del viaje enseña la hora real registrada."""
+
+    def setUp(self):
+        self.client = app.test_client()
+        self.html = _shell(self.client, "/")
+
+    def _funcion(self, nombre, fin):
+        inicio = self.html.index("function " + nombre)
+        return self.html[inicio:self.html.index(fin, inicio)]
+
+    def test_pintar_con_viaje_ensena_hora_real(self):
+        cuerpo = self._funcion(
+            "pintarConViaje", "function pintarConRecorridoProgramado")
+        self.assertIn("Pasó a las", cuerpo)
+        self.assertIn("hora-real", cuerpo)
+        self.assertIn("p.hora_real", cuerpo)
+        self.assertIn(
+            "Las paradas ya pasadas enseñan la hora real registrada "
+            "por el servidor.", cuerpo)
+
+    def test_render_bus_sin_vivo_ensena_hora_real(self):
+        cuerpo = self._funcion("renderBusSinVivo", "function seguirBus")
+        self.assertIn("Pasó a las", cuerpo)
+        self.assertIn("hora-real", cuerpo)
+        self.assertIn("p.hora_real", cuerpo)
+
+    def test_css_hora_real_en_el_recorrido(self):
+        self.assertIn(".recorrido .hora-est.hora-real", self.html)
+
+
 if __name__ == "__main__":
     unittest.main()

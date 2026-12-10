@@ -43,6 +43,11 @@ from ..dominio import horarios as horarios
 from . import cliente as cliente
 from . import llegadas as llegadas
 
+try:
+    from . import registro as registro
+except Exception:  # pragma: no cover - el registro es opcional
+    registro = None
+
 
 def obtener_vehiculos(linea):
     """Vehiculos en vivo de una concesion (funcion pura).
@@ -442,8 +447,9 @@ def obtener_detalle_viaje(concesion, trip_id, fecha_texto=None):
     horario = dataset.get("schedule", {})
     trip_id_texto = str(trip_id or "")
     registros = [
-        registro for registro in horario.get("stop_times", [])
-        if str(registro.get("trip_id") or "") == trip_id_texto
+        registro_horario
+        for registro_horario in horario.get("stop_times", [])
+        if str(registro_horario.get("trip_id") or "") == trip_id_texto
     ]
     if not registros:
         return 404, {"error": "Viaje no encontrado"}
@@ -464,7 +470,7 @@ def obtener_detalle_viaje(concesion, trip_id, fecha_texto=None):
     seq_por_parada = horarios.secuencia_lookup_viaje(dataset, trip_id_texto)
     if seq_por_parada:
         registros = [
-            registro for _, registro in sorted(
+            registro_horario for _, registro_horario in sorted(
                 enumerate(registros),
                 key=lambda par: (
                     seq_por_parada.get(
@@ -473,9 +479,9 @@ def obtener_detalle_viaje(concesion, trip_id, fecha_texto=None):
             )
         ]
     else:
-        def _secuencia(registro):
+        def _secuencia(registro_horario):
             try:
-                return int(registro.get("stop_sequence"))
+                return int(registro_horario.get("stop_sequence"))
             except (TypeError, ValueError):
                 return 0
 
@@ -547,11 +553,12 @@ def obtener_detalle_viaje(concesion, trip_id, fecha_texto=None):
         retraso_viaje = int(retraso_viaje) if retraso_viaje is not None else None
     except (TypeError, ValueError):
         retraso_viaje = None
-    for registro in registros:
-        stop_id = str(registro.get("stop_id") or "")
+    for registro_horario in registros:
+        stop_id = str(registro_horario.get("stop_id") or "")
         parada = paradas_por_id.get(stop_id) or {}
         segundos = horarios.segundos_horario_gtfs(
-            registro.get("departure_time") or registro.get("arrival_time")
+            registro_horario.get("departure_time")
+            or registro_horario.get("arrival_time")
         )
         programada = _formatear_hora_corta_hhmm(segundos)
         estimada_epoch, retraso = actualizaciones.get(stop_id, (None, None))
@@ -584,6 +591,46 @@ def obtener_detalle_viaje(concesion, trip_id, fecha_texto=None):
         else:
             estado = "futura"
 
+        # Hora real de paso: el feed deja de estimar las paradas ya
+        # pasadas, así que la hora real registrada por el servidor
+        # tiene preferencia; si no hay registro y el feed aún trae
+        # una estimación pasada, se usa esa; si no, None. Solo para
+        # hoy: el registro guarda los pasos del día actual. Si el
+        # módulo registro falla, la hora real queda a None sin tumbar
+        # el detalle.
+        hora_real = None
+        hora_real_epoch = None
+        hora_real_del_registro = False
+        if fecha == hoy and estado == "pasada":
+            if registro is not None:
+                try:
+                    hora_real_epoch = registro.hora_real_paso(
+                        trip_id_texto, stop_id)
+                except Exception:
+                    hora_real_epoch = None
+            if hora_real_epoch is not None:
+                hora_real_del_registro = True
+            elif (estimada_epoch is not None
+                    and estimada_epoch < ahora_epoch):
+                hora_real_epoch = estimada_epoch
+            if hora_real_epoch is not None:
+                hora_real = datetime.fromtimestamp(
+                    int(hora_real_epoch), config.ZONA_HORARIA
+                ).strftime("%H:%M")
+                # Retraso real (solo con hora del registro): diferencia
+                # entre la hora real y la programada. Con hora del feed
+                # se conserva el retraso del feed.
+                if hora_real_del_registro and segundos is not None:
+                    instante_programado = (
+                        datetime.combine(
+                            fecha, datetime.min.time(),
+                            tzinfo=config.ZONA_HORARIA)
+                        + timedelta(seconds=int(segundos))
+                    ).timestamp()
+                    retraso = (
+                        int(hora_real_epoch) - int(instante_programado)
+                    )
+
         paradas.append({
             "stop_id": stop_id,
             "nombre": parada.get("name") or stop_id,
@@ -591,6 +638,7 @@ def obtener_detalle_viaje(concesion, trip_id, fecha_texto=None):
             "lon": parada.get("lon"),
             "programada": programada,
             "estimada": estimada,
+            "hora_real": hora_real,
             "retraso_segundos": retraso,
             "estado": estado,
             "a_demanda": bool(demanda_linea or stop_id in paradas_a_demanda),

@@ -245,6 +245,7 @@
     }
     .recorrido .hora { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 46px; font-size: 15px; }
     .recorrido .hora-est { font-weight: 700; color: var(--coral-oscuro); font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 46px; }
+    .recorrido .hora-est.hora-real { white-space: normal; font-size: 12px; color: var(--texto-sec); }
     .recorrido .nombre { flex: 1 1 auto; min-width: 0; }
     .recorrido .retraso-parada { font-size: 12px; font-weight: 700; white-space: nowrap; }
     .recorrido .retraso-parada.tarde { color: #b91c1c; }
@@ -1482,11 +1483,16 @@
           'Se muestra su recorrido programado.</p></div>' +
           '<h3 style="font-size:14px;margin-bottom:6px;">Recorrido programado</h3><ul class="recorrido">';
         (data.paradas || []).forEach(function (p) {
+          var horaEst = p.hora_real
+            ? '<span class="hora-est hora-real">Pasó a las ' + esc(p.hora_real) + '</span>'
+            : '<span class="hora-est">Sin datos</span>';
           html += '<li><span class="hora">' + esc(p.programada || "—") + '</span>' +
-            '<span class="hora-est">Sin datos</span>' +
+            horaEst +
             '<span class="nombre">' + esc(p.nombre || p.stop_id || "") +
             (p.a_demanda ? '<span class="etiqueta-demanda">a demanda</span>' : "") + '</span>' +
-            '<span class="retraso-parada">Sin datos</span></li>';
+            '<span class="retraso-parada ' + (p.retraso_segundos > 0 ? "tarde" : "hora") + '">' +
+            esc(p.retraso_segundos == null ? "Sin datos" : retrasoCorto(p.retraso_segundos, null)) +
+            '</span></li>';
         });
         html += '</ul>';
         zona.innerHTML = html;
@@ -1834,17 +1840,22 @@
       var html = '<ul class="recorrido">';
       paradas.forEach(function (p) {
         var clase = p.estado === "pasada" ? "pasada" : (p.estado === "proxima" ? "proxima" : "");
+        var horaEst = p.hora_real
+          ? '<span class="hora-est hora-real">Pasó a las ' + esc(p.hora_real) + '</span>'
+          : '<span class="hora-est">' + esc(p.estimada || "Sin datos") + '</span>';
         html += '<li class="' + clase + '">' +
           '<span class="hora">' + esc(p.programada || "—") + '</span>' +
-          '<span class="hora-est">' + esc(p.estimada || "Sin datos") + '</span>' +
+          horaEst +
           '<span class="nombre">' + esc(p.nombre || p.stop_id || "") +
           (p.a_demanda ? '<span class="etiqueta-demanda">a demanda</span>' : "") + '</span>' +
           '<span class="retraso-parada ' + (p.retraso_segundos > 0 ? "tarde" : "hora") + '">' +
           esc(p.retraso_segundos == null ? "Sin datos" : retrasoCorto(p.retraso_segundos, null)) +
           '</span></li>';
       });
+      var algunaHoraReal = paradas.some(function (p) { return !!p.hora_real; });
       html += '</ul><p class="nota">Hora programada · hora estimada en vivo · retraso por parada.' +
-        (data.vehiculo ? '' : ' Sin vehículo asignado en el feed.') + '</p>';
+        (data.vehiculo ? '' : ' Sin vehículo asignado en el feed.') +
+        (algunaHoraReal ? ' Las paradas ya pasadas enseñan la hora real registrada por el servidor.' : '') + '</p>';
       z.innerHTML = html;
       estado.detalleRecorridoHTML = html;
     }

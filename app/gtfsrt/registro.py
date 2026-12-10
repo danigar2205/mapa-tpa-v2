@@ -1,0 +1,470 @@
+"""Hilo registrador del registro en vivo (Mapa TPA v2).
+
+El feed GTFS-RT de Aragón (TripUpdates y VehiclePositions) solo dice
+dónde está cada autobús ahora y cuáles son sus próximas paradas: cuando
+el autobús ya ha pasado por una parada, el feed deja de publicarla y
+la hora real de paso se pierde. Este módulo sondea los feeds cada
+pocos segundos y registra la primera observación de cada paso
+(trip_id, stop_id) en ``app/data/registro_vivo.json``, para que el
+detalle del viaje pueda enseñar la hora real de paso por cada parada
+en vez de «Sin datos».
+
+Reglas:
+
+- Solo el día actual (``config.ZONA_HORARIA``); al cambiar de día el
+  contenido anterior se poda.
+- Si un (trip_id, stop_id) ya tiene un paso registrado, se conserva
+  el PRIMERO: la primera observación de un evento pasado es la más
+  cercana a la hora real.
+- De TripUpdates solo se registran eventos (arrival o departure, con
+  departure primero) cuya hora absoluta ya haya pasado. SKIPPED y
+  NO_DATA se ignoran.
+- De VehiclePositions solo aportan horas los vehículos con
+  ``current_status == STOPPED_AT``: la parada de
+  ``current_stop_sequence`` con el timestamp del vehículo. Los
+  vehículos IN_TRANSIT_TO o INCOMING_AT no aportan horas: no se
+  puede saber a qué hora pasaron por las paradas anteriores y nunca
+  se inventan horas.
+- El fichero es de runtime y NO se versiona (ver ``.gitignore``).
+- ``procesar_tick`` nunca lanza excepciones: si un feed falla, ese
+  tick registra 0 pasos y el hilo sigue.
+
+Otro agente (``app/gtfsrt/vehiculos.py``) leerá los pasos con
+:func:`hora_real_paso`; la interfaz de este módulo no debe cambiar.
+"""
+from __future__ import annotations
+
+import gzip
+import json
+import os
+import tempfile
+import threading
+import time
+from datetime import datetime
+from pathlib import Path
+
+from .. import config as config
+from .. import state as state
+from ..data import datasets as datasets
+from . import cliente as cliente
+
+# Raíz del repo, resuelta desde este fichero (app/gtfsrt/registro.py).
+RUTA_REGISTRO = Path(__file__).resolve().parents[2] / "app" / "data" / "registro_vivo.json"
+
+_HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
+    "Accept": "*/*",
+}
+
+# Store en memoria: {"fecha": "YYYY-MM-DD", "pasos": {trip_id: {stop_id: epoch}}}.
+_BLOQUEO = threading.RLock()
+_store: dict = {"fecha": "", "pasos": {}}
+_sucio = False
+
+# Hilo registrador (idempotente; ver iniciar_registrador).
+_bloqueo_hilo = threading.Lock()
+_hilo: threading.Thread | None = None
+_parada = threading.Event()
+
+
+def _hoy_iso() -> str:
+    return datetime.now(config.ZONA_HORARIA).date().isoformat()
+
+
+def _tiene_campo(mensaje, nombre: str) -> bool:
+    """HasField tolerante: algunos campos escalares no admiten consulta."""
+    comprobar = getattr(mensaje, "HasField", None)
+    if not callable(comprobar):
+        return False
+    try:
+        return bool(comprobar(nombre))
+    except (TypeError, ValueError):
+        return False
+
+
+def _asegurar_hoy_bloqueado() -> None:
+    """Vacía el store si su fecha no es hoy. Llamar con _BLOQUEO tomado."""
+    global _sucio
+    hoy = _hoy_iso()
+    if _store.get("fecha") != hoy:
+        _store["fecha"] = hoy
+        _store["pasos"] = {}
+        _sucio = False
+
+
+def cargar_registro() -> None:
+    """Carga el fichero en el store en memoria.
+
+    Tolera fichero inexistente o JSON corrupto (empieza vacío, sin
+    lanzar). Si la fecha guardada no es hoy, se descarta el contenido.
+    """
+    global _sucio
+    hoy = _hoy_iso()
+    with _BLOQUEO:
+        _store["fecha"] = hoy
+        _store["pasos"] = {}
+        _sucio = False
+        try:
+            datos = json.loads(RUTA_REGISTRO.read_text(encoding="utf-8"))
+        except (OSError, ValueError, UnicodeError):
+            return
+        if not isinstance(datos, dict):
+            return
+        if datos.get("fecha") != hoy:
+            return
+        pasos = datos.get("pasos")
+        if not isinstance(pasos, dict):
+            return
+        limpios: dict[str, dict[str, int]] = {}
+        for trip_id, por_parada in pasos.items():
+            if not isinstance(por_parada, dict):
+                continue
+            entradas = {}
+            for stop_id, epoch in por_parada.items():
+                try:
+                    entradas[str(stop_id)] = int(epoch)
+                except (TypeError, ValueError):
+                    continue
+            if entradas:
+                limpios[str(trip_id)] = entradas
+        _store["pasos"] = limpios
+
+
+def guardar_registro() -> bool:
+    """Escribe el store en disco de forma atómica (tmp + os.replace).
+
+    Devuelve True si se escribió, False si falló (sin lanzar).
+    """
+    with _BLOQUEO:
+        global _sucio
+        _asegurar_hoy_bloqueado()
+        datos = {"fecha": _store["fecha"], "pasos": _store["pasos"]}
+        ruta = Path(RUTA_REGISTRO)
+        try:
+            ruta.parent.mkdir(parents=True, exist_ok=True)
+            fd, tmp = tempfile.mkstemp(
+                dir=str(ruta.parent), prefix=ruta.name + ".", suffix=".tmp"
+            )
+            try:
+                with os.fdopen(fd, "w", encoding="utf-8") as fichero:
+                    json.dump(datos, fichero, ensure_ascii=False)
+                    fichero.flush()
+                    os.fsync(fichero.fileno())
+                os.replace(tmp, ruta)
+            except BaseException:
+                try:
+                    os.unlink(tmp)
+                except OSError:
+                    pass
+                raise
+        except OSError as exc:
+            print(f"[REGISTRO VIVO ERROR] no se pudo guardar {ruta}: {exc}")
+            return False
+        _sucio = False
+        return True
+
+
+def hora_real_paso(trip_id, stop_id) -> int | None:
+    """Epoch registrado para hoy de (trip_id, stop_id), o None.
+
+    Lee del store en memoria; si el fichero cambió en disco no hace
+    falta re-leerlo en caliente.
+    """
+    with _BLOQUEO:
+        if _store.get("fecha") != _hoy_iso():
+            return None
+        return _store.get("pasos", {}).get(str(trip_id), {}).get(str(stop_id))
+
+
+def registrar_paso(trip_id, stop_id, epoch, fuente="tu") -> bool:
+    """Registra un paso; si ya existe uno para ese par, queda el PRIMERO.
+
+    Devuelve True si el paso es nuevo (el store queda marcado como
+    modificado), False si ya existía uno. ``fuente`` es informativa
+    («tu» TripUpdates, «vp» VehiclePositions).
+    """
+    global _sucio
+    try:
+        epoch = int(epoch)
+    except (TypeError, ValueError):
+        return False
+    trip_id = str(trip_id or "")
+    stop_id = str(stop_id or "")
+    if not trip_id or not stop_id:
+        return False
+    with _BLOQUEO:
+        _asegurar_hoy_bloqueado()
+        por_viaje = _store["pasos"].setdefault(trip_id, {})
+        if stop_id in por_viaje:
+            return False
+        por_viaje[stop_id] = epoch
+        _sucio = True
+        return True
+
+
+def _resolver_stop_id(dataset, trip_id: str, stop_sequence) -> str | None:
+    """stop_id del lookup trips[trip_id][str(seq)], o None."""
+    if stop_sequence is None:
+        return None
+    try:
+        seq = str(int(stop_sequence))
+    except (TypeError, ValueError):
+        return None
+    stop_id = (
+        dataset.get("lookup", {}).get("trips", {}).get(str(trip_id), {}).get(seq, "")
+    )
+    return str(stop_id) or None
+
+
+def _descomprimir(contenido: bytes) -> bytes:
+    if contenido and contenido.startswith(b"\x1f\x8b"):
+        try:
+            return gzip.decompress(contenido)
+        except (OSError, EOFError):
+            return contenido
+    return contenido
+
+
+def extraer_pasos_tripupdates(contenido, concesion, ahora_epoch) -> list:
+    """Pasos ya pasados de un FeedMessage TripUpdates.
+
+    Por cada trip_update no cancelado y con route_id válido en el
+    dataset: los stop_time_update con evento arrival o departure
+    (departure primero) cuya hora absoluta sea <= ahora_epoch.
+    Ignora SKIPPED y NO_DATA. Si falta stop_id pero hay
+    stop_sequence, se resuelve con el lookup del dataset.
+    """
+    try:
+        from google.transit import gtfs_realtime_pb2
+    except Exception:
+        return []
+    try:
+        feed = gtfs_realtime_pb2.FeedMessage()
+        feed.ParseFromString(_descomprimir(contenido))
+    except Exception:
+        return []
+    try:
+        dataset = state.obtener_dataset_gtfs(concesion)
+    except Exception:
+        return []
+    rutas_validas = set(dataset.get("map", {}).get("routes", {}).keys())
+    pasos = []
+    try:
+        for entidad in feed.entity:
+            if not entidad.HasField("trip_update"):
+                continue
+            tu = entidad.trip_update
+            if not tu.HasField("trip"):
+                continue
+            viaje = tu.trip
+            route_id = str(viaje.route_id or "")
+            trip_id = str(viaje.trip_id or "")
+            if not trip_id or route_id not in rutas_validas:
+                continue
+            if (
+                viaje.HasField("schedule_relationship")
+                and viaje.schedule_relationship
+                == gtfs_realtime_pb2.TripDescriptor.CANCELED
+            ):
+                continue
+            for stu in tu.stop_time_update:
+                if (
+                    stu.HasField("schedule_relationship")
+                    and stu.schedule_relationship
+                    in (
+                        gtfs_realtime_pb2.TripUpdate.StopTimeUpdate.SKIPPED,
+                        gtfs_realtime_pb2.TripUpdate.StopTimeUpdate.NO_DATA,
+                    )
+                ):
+                    continue
+                # Departure primero (como en llegadas.py): la hora de
+                # salida es la referencia del paso por la parada.
+                evento_time = None
+                for nombre_evento in ("departure", "arrival"):
+                    if not stu.HasField(nombre_evento):
+                        continue
+                    candidato = getattr(stu, nombre_evento)
+                    if candidato.HasField("time"):
+                        evento_time = int(candidato.time)
+                        break
+                if evento_time is None or evento_time > ahora_epoch:
+                    continue
+                stop_id = (
+                    str(stu.stop_id)
+                    if stu.HasField("stop_id") and stu.stop_id
+                    else None
+                )
+                if not stop_id and stu.HasField("stop_sequence"):
+                    stop_id = _resolver_stop_id(
+                        dataset, trip_id, stu.stop_sequence
+                    )
+                if not stop_id:
+                    continue
+                pasos.append((trip_id, stop_id, evento_time))
+    except Exception:
+        return []
+    return pasos
+
+
+def extraer_pasos_vehiclepositions(contenido, concesion, ahora_epoch) -> list:
+    """Pasos de un FeedMessage VehiclePositions.
+
+    Solo los vehículos con current_status == STOPPED_AT: el stop de
+    current_stop_sequence con el timestamp del vehículo (si no hay
+    timestamp, ahora_epoch). IN_TRANSIT_TO e INCOMING_AT no aportan
+    horas. Si el stop no se puede resolver con el lookup, se ignora
+    ese vehículo.
+    """
+    try:
+        from google.transit import gtfs_realtime_pb2
+    except Exception:
+        return []
+    try:
+        feed = gtfs_realtime_pb2.FeedMessage()
+        feed.ParseFromString(_descomprimir(contenido))
+    except Exception:
+        return []
+    try:
+        dataset = state.obtener_dataset_gtfs(concesion)
+    except Exception:
+        return []
+    rutas_validas = set(dataset.get("map", {}).get("routes", {}).keys())
+    pasos = []
+    try:
+        for entidad in feed.entity:
+            if not entidad.HasField("vehicle"):
+                continue
+            v = entidad.vehicle
+            if not v.HasField("trip"):
+                continue
+            trip_id = str(v.trip.trip_id or "")
+            if not trip_id:
+                continue
+            route_id = str(v.trip.route_id or "")
+            if route_id and route_id not in rutas_validas:
+                continue
+            if v.current_status != gtfs_realtime_pb2.VehiclePosition.STOPPED_AT:
+                continue
+            if not _tiene_campo(v, "current_stop_sequence"):
+                continue
+            stop_id = _resolver_stop_id(
+                dataset, trip_id, v.current_stop_sequence
+            )
+            if not stop_id:
+                continue
+            if _tiene_campo(v, "timestamp"):
+                epoch = int(v.timestamp)
+            else:
+                epoch = int(ahora_epoch)
+            pasos.append((trip_id, stop_id, epoch))
+    except Exception:
+        return []
+    return pasos
+
+
+def procesar_tick(ahora=None) -> int:
+    """Un ciclo de sondeo: descarga ambos feeds por concesión con
+    tiempo real, extrae los pasos ya pasados, los registra, poda las
+    fechas distintas a hoy y guarda el fichero SOLO si hubo cambios.
+
+    Devuelve el número de pasos nuevos. Nunca lanza excepciones.
+    """
+    try:
+        ahora_epoch = int(ahora if ahora is not None else time.time())
+    except (TypeError, ValueError):
+        ahora_epoch = int(time.time())
+    nuevos = 0
+    try:
+        with _BLOQUEO:
+            _asegurar_hoy_bloqueado()
+        for concesion in sorted(datasets.CONCESIONES_CON_TIEMPO_REAL):
+            try:
+                fuentes = config.FUENTES_GTFSRT_POR_CONCESION.get(concesion, {})
+                if not fuentes:
+                    continue
+                for familia, extractor in (
+                    ("tripupdates", extraer_pasos_tripupdates),
+                    ("vehiclepositions", extraer_pasos_vehiclepositions),
+                ):
+                    for url in fuentes.get(familia, []):
+                        try:
+                            res = cliente.obtener_respuesta_cacheada(
+                                url, familia, 5, _HEADERS, 8
+                            )
+                            if res.status_code != 200 or not res.content:
+                                continue
+                            fuente = "tu" if familia == "tripupdates" else "vp"
+                            for trip_id, stop_id, epoch in extractor(
+                                res.content, concesion, ahora_epoch
+                            ):
+                                if registrar_paso(
+                                    trip_id, stop_id, epoch, fuente=fuente
+                                ):
+                                    nuevos += 1
+                        except Exception as exc:
+                            print(
+                                f"[REGISTRO VIVO ERROR {familia} {url}]: {exc}"
+                            )
+                            continue
+            except Exception as exc:
+                print(f"[REGISTRO VIVO ERROR {concesion}]: {exc}")
+                continue
+        with _BLOQUEO:
+            hay_cambios = _sucio
+        if hay_cambios:
+            guardar_registro()
+    except Exception as exc:
+        print(f"[REGISTRO VIVO ERROR tick]: {exc}")
+        return 0
+    return nuevos
+
+
+def _bucle_registrador(intervalo_segundos: float) -> None:
+    while not _parada.is_set():
+        try:
+            procesar_tick()
+        except Exception as exc:  # pragma: no cover - doble red
+            print(f"[REGISTRO VIVO ERROR tick]: {exc}")
+        _parada.wait(timeout=max(1.0, float(intervalo_segundos)))
+
+
+def iniciar_registrador(intervalo_segundos=30) -> threading.Thread | None:
+    """Arranca el hilo demonio del registrador, si no está ya arrancado.
+
+    Idempotente: una segunda llamada devuelve el hilo vivo sin crear
+    otro. El hilo hace un tick inmediato y repite cada
+    ``intervalo_segundos``.
+    """
+    global _hilo
+    with _bloqueo_hilo:
+        if _hilo is not None and _hilo.is_alive():
+            return _hilo
+        _parada.clear()
+        _hilo = threading.Thread(
+            target=_bucle_registrador,
+            args=(intervalo_segundos,),
+            name="registro-vivo",
+            daemon=True,
+        )
+        _hilo.start()
+        return _hilo
+
+
+def detener_registrador(timeout: float = 5.0) -> None:
+    """Para el hilo registrador (para tests). No lanza si no hay hilo."""
+    global _hilo
+    with _bloqueo_hilo:
+        hilo = _hilo
+        _hilo = None
+    if hilo is None:
+        return
+    _parada.set()
+    if threading.current_thread() is not hilo:
+        hilo.join(timeout=timeout)
+
+
+# Carga inicial (tolerante: fichero ausente o corrupto -> vacío).
+try:
+    cargar_registro()
+except Exception:  # pragma: no cover - cargar_registro ya no lanza
+    pass

@@ -8,6 +8,7 @@ mapa en vivo (/api/buses con timestamp, /api/viaje).
 
 Estilo unittest (lo ejecutan tanto `pytest` como `unittest discover`).
 """
+import copy
 import unittest
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -584,6 +585,146 @@ class ApiV2VehiculosViajeTests(unittest.TestCase):
         self.assertTrue(d["paradas"])
         self.assertTrue(all(p["estimada"] is None for p in d["paradas"]))
         self.assertEqual(d["retraso"], "Sin datos")
+
+
+class DetalleViajeHoraRealTests(unittest.TestCase):
+    """Detalle del viaje con hora real registrada (registro en vivo).
+
+    Tiempo congelado: jueves 2026-12-10 a las 23:00 Europe/Madrid,
+    día en el que circula el viaje T05-01 Fraga 07:30 -> Zaragoza.
+    A esa hora todas sus paradas son «pasada» y el feed ya no estima
+    ninguna, así que la hora real solo puede venir del registro (o de
+    una estimación pasada del feed). Sin red: TripUpdates, estimaciones
+    y vehículo se parchean a {} / None.
+    """
+
+    TRIP = "787c4db4-43b1-4f46-9537-03b0305d67f4"
+    FIJA = datetime(2026, 12, 10, 23, 0, tzinfo=ZoneInfo("Europe/Madrid"))
+
+    def setUp(self):
+        self.client = app.test_client()
+        from app.gtfsrt import registro as registro_mod
+        from app.gtfsrt import vehiculos as vehiculos_mod
+        self.registro = registro_mod
+        self.vehiculos = vehiculos_mod
+        # El registro no expone reseteo: se guarda/restaura el store en
+        # memoria (no se toca el fichero en disco).
+        self._store_copia = copy.deepcopy(registro_mod._store)
+        self._sucio_copia = registro_mod._sucio
+
+        fija = self.FIJA
+        real_dt = datetime
+
+        class _Reloj(real_dt):
+            @classmethod
+            def now(cls, tz=None):
+                return fija
+
+            @classmethod
+            def strptime(cls, *args, **kwargs):
+                return real_dt.strptime(*args, **kwargs)
+
+            @classmethod
+            def combine(cls, *args, **kwargs):
+                return real_dt.combine(*args, **kwargs)
+
+            @classmethod
+            def fromtimestamp(cls, *args, **kwargs):
+                return real_dt.fromtimestamp(*args, **kwargs)
+
+        self._patchers = [
+            patch("app.gtfsrt.vehiculos.datetime", _Reloj),
+            patch("app.gtfsrt.vehiculos.time.time",
+                  return_value=int(fija.timestamp())),
+            patch("app.gtfsrt.vehiculos.obtener_actualizaciones_viaje_tripupdates",
+                  return_value={}),
+            patch("app.gtfsrt.vehiculos.llegadas.obtener_estimaciones_tripupdates",
+                  return_value={}),
+            patch("app.gtfsrt.vehiculos.obtener_vehiculo_viaje_gtfsrt",
+                  return_value=None),
+            # Por si vehiculos se importó antes de existir registro.
+            patch("app.gtfsrt.vehiculos.registro", registro_mod),
+        ]
+        for parche in self._patchers:
+            parche.start()
+
+        # stop_ids reales del viaje, resueltos desde el dataset.
+        dataset = state_mod.obtener_dataset_gtfs("T05")
+        registros = [
+            r for r in dataset["schedule"]["stop_times"]
+            if str(r.get("trip_id")) == self.TRIP
+        ]
+        seq = horarios_mod.secuencia_lookup_viaje(dataset, self.TRIP)
+        registros.sort(
+            key=lambda r: seq.get(str(r.get("stop_id") or ""), 10 ** 9))
+        self.registros = registros
+        self.fraga_stop = str(registros[0]["stop_id"])
+        self.assertEqual(registros[0].get("departure_time"), "07:30:00")
+
+    def tearDown(self):
+        for parche in self._patchers:
+            parche.stop()
+        with self.registro._BLOQUEO:
+            self.registro._store.clear()
+            self.registro._store.update(self._store_copia)
+            self.registro._sucio = self._sucio_copia
+
+    def _epoch(self, hora, minuto):
+        return int(datetime(
+            2026, 12, 10, hora, minuto,
+            tzinfo=ZoneInfo("Europe/Madrid")).timestamp())
+
+    def _detalle(self):
+        codigo, payload = self.vehiculos.obtener_detalle_viaje(
+            "T05", self.TRIP)
+        self.assertEqual(codigo, 200)
+        return payload
+
+    def test_pasada_con_paso_registrado_ensena_hora_real_y_retraso(self):
+        self.assertTrue(self.registro.registrar_paso(
+            self.TRIP, self.fraga_stop, self._epoch(7, 31)))
+        d = self._detalle()
+        fraga = d["paradas"][0]
+        self.assertEqual(fraga["stop_id"], self.fraga_stop)
+        self.assertEqual(fraga["programada"], "07:30")
+        self.assertEqual(fraga["estado"], "pasada")
+        self.assertIsNone(fraga["estimada"])
+        self.assertEqual(fraga["hora_real"], "07:31")
+        self.assertEqual(fraga["retraso_segundos"], 60)
+
+    def test_sin_paso_registrado_hora_real_none_y_comportamiento_actual(self):
+        d = self._detalle()
+        fraga = d["paradas"][0]
+        self.assertEqual(fraga["estado"], "pasada")
+        self.assertIsNone(fraga["hora_real"])
+        self.assertIsNone(fraga["estimada"])
+        self.assertIsNone(fraga["retraso_segundos"])
+        self.assertTrue(all(p["hora_real"] is None for p in d["paradas"]))
+
+    def test_estimada_pasada_del_feed_como_hora_real_sin_registro(self):
+        epoch_0731 = self._epoch(7, 31)
+        with patch(
+                "app.gtfsrt.vehiculos.obtener_actualizaciones_viaje_tripupdates",
+                return_value={self.fraga_stop: (epoch_0731, 60)}):
+            d = self._detalle()
+        fraga = d["paradas"][0]
+        self.assertEqual(fraga["estado"], "pasada")
+        self.assertEqual(fraga["estimada"], "07:31")
+        self.assertEqual(fraga["hora_real"], "07:31")
+        # Con hora del feed se conserva el retraso del feed.
+        self.assertEqual(fraga["retraso_segundos"], 60)
+
+    def test_endpoint_viaje_devuelve_hora_real(self):
+        self.assertTrue(self.registro.registrar_paso(
+            self.TRIP, self.fraga_stop, self._epoch(7, 31)))
+        r = self.client.get(f"/api/v2/viaje/T05/{self.TRIP}")
+        self.assertEqual(r.status_code, 200)
+        d = r.get_json()
+        fraga = d["paradas"][0]
+        self.assertEqual(fraga["stop_id"], self.fraga_stop)
+        self.assertEqual(fraga["estado"], "pasada")
+        self.assertEqual(fraga["hora_real"], "07:31")
+        self.assertEqual(fraga["retraso_segundos"], 60)
 
 
 class ApiV2BuzonTests(unittest.TestCase):
