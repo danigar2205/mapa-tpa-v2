@@ -402,6 +402,180 @@ class RegistroVivoTests(unittest.TestCase):
         )
 
 
+class _RedisFalso:
+    """Cliente Redis en memoria para los tests: get/set/delete."""
+
+    def __init__(self, fallar=False):
+        self.datos = {}
+        self.fallar = fallar
+
+    def get(self, clave):
+        if self.fallar:
+            raise ConnectionError("redis caído")
+        return self.datos.get(clave)
+
+    def set(self, clave, valor, ex=None):
+        if self.fallar:
+            raise ConnectionError("redis caído")
+        self.datos[clave] = valor
+        return True
+
+    def delete(self, clave):
+        return self.datos.pop(clave, None) is not None
+
+
+class RegistroVivoRedisTests(unittest.TestCase):
+    """El registro sobrevive al reinicio del proceso: Redis es el
+    almacén principal y el fichero local su espejo/fallback."""
+
+    def setUp(self):
+        registro_mod.detener_registrador()
+        registro_mod._ultimo_tick_epoch = None
+        registro_mod._ultimo_tick_nuevos = 0
+        registro_mod._reiniciar_cliente_redis()
+        self._tmp = tempfile.TemporaryDirectory()
+        self.ruta = Path(self._tmp.name) / "registro_vivo.json"
+        self._parche_ruta = patch.object(
+            registro_mod, "RUTA_REGISTRO", self.ruta
+        )
+        self._parche_ruta.start()
+        from app import config as config_mod
+
+        self._parche_url = patch.object(
+            config_mod, "REGISTRO_VIVO_REDIS_URL", "redis://falso:6379/0"
+        )
+        self._parche_url.start()
+        self.fake = _RedisFalso()
+        self._parche_cliente = patch.object(
+            registro_mod, "_obtener_cliente_redis", return_value=self.fake
+        )
+        self._parche_cliente.start()
+        registro_mod.cargar_registro()
+
+    def tearDown(self):
+        registro_mod.detener_registrador()
+        self._parche_cliente.stop()
+        self._parche_url.stop()
+        self._parche_ruta.stop()
+        self._tmp.cleanup()
+        registro_mod._reiniciar_cliente_redis()
+        registro_mod.cargar_registro()
+
+    def _clave_redis(self):
+        from app import config as config_mod
+
+        return config_mod.REGISTRO_VIVO_REDIS_KEY
+
+    def test_guardar_sube_a_redis_y_cargar_recupera_sin_fichero(self):
+        # Simula el reinicio de Render: el fichero local desaparece.
+        self.assertTrue(
+            registro_mod.registrar_paso(TRIP_T0501, STOP_FRAGA, 1000)
+        )
+        self.assertTrue(registro_mod.guardar_registro())
+        crudo = self.fake.get(self._clave_redis())
+        self.assertIsNotNone(crudo)
+        self.assertEqual(
+            json.loads(crudo)["pasos"][TRIP_T0501][STOP_FRAGA], 1000
+        )
+        self.ruta.unlink()
+        registro_mod.cargar_registro()
+        self.assertEqual(
+            registro_mod.hora_real_paso(TRIP_T0501, STOP_FRAGA), 1000
+        )
+        # Y el fichero se vuelve a escribir como espejo.
+        self.assertTrue(self.ruta.is_file())
+
+    def test_el_primero_gana_tambien_tras_recargar_de_redis(self):
+        registro_mod.registrar_paso(TRIP_T0501, STOP_FRAGA, 1000)
+        registro_mod.guardar_registro()
+        self.assertFalse(
+            registro_mod.registrar_paso(TRIP_T0501, STOP_FRAGA, 2000)
+        )
+        self.ruta.unlink()
+        registro_mod.cargar_registro()
+        self.assertEqual(
+            registro_mod.hora_real_paso(TRIP_T0501, STOP_FRAGA), 1000
+        )
+
+    def test_redis_caido_no_rompe_el_fichero(self):
+        self.fake.fallar = True
+        self.assertTrue(
+            registro_mod.registrar_paso(TRIP_T0501, STOP_FRAGA, 1000)
+        )
+        # El fichero guarda igual aunque Redis falle.
+        self.assertTrue(registro_mod.guardar_registro())
+        self.assertEqual(
+            registro_mod.hora_real_paso(TRIP_T0501, STOP_FRAGA), 1000
+        )
+        # Y al cargar con Redis caído, el fichero hace de fallback.
+        registro_mod.cargar_registro()
+        self.assertEqual(
+            registro_mod.hora_real_paso(TRIP_T0501, STOP_FRAGA), 1000
+        )
+
+    def test_redis_con_fecha_de_ayer_se_descarta(self):
+        ayer = (
+            datetime.now(ZONA).date() - timedelta(days=1)
+        ).isoformat()
+        self.fake.set(
+            self._clave_redis(),
+            json.dumps({
+                "fecha": ayer,
+                "pasos": {TRIP_T0501: {STOP_FRAGA: 1000}},
+            }),
+        )
+        registro_mod.cargar_registro()
+        self.assertIsNone(
+            registro_mod.hora_real_paso(TRIP_T0501, STOP_FRAGA)
+        )
+        self.assertEqual(registro_mod._store["pasos"], {})
+
+    def test_fichero_sirve_de_fallback_y_luego_se_sube_a_redis(self):
+        self.ruta.write_text(
+            json.dumps({
+                "fecha": _hoy_iso(),
+                "pasos": {TRIP_T0501: {STOP_FRAGA: 1000}},
+            }),
+            encoding="utf-8",
+        )
+        registro_mod.cargar_registro()
+        self.assertEqual(
+            registro_mod.hora_real_paso(TRIP_T0501, STOP_FRAGA), 1000
+        )
+        self.assertTrue(registro_mod.guardar_registro())
+        self.assertEqual(
+            json.loads(self.fake.get(self._clave_redis()))["pasos"][
+                TRIP_T0501
+            ][STOP_FRAGA],
+            1000,
+        )
+
+    def test_sin_url_de_redis_solo_fichero(self):
+        with patch.object(
+            registro_mod, "_obtener_cliente_redis", return_value=None
+        ):
+            self.assertTrue(
+                registro_mod.registrar_paso(TRIP_T0501, STOP_FRAGA, 1000)
+            )
+            self.assertTrue(registro_mod.guardar_registro())
+            self.assertTrue(self.ruta.is_file())
+            estado = registro_mod.estado_registrador()
+        self.assertFalse(estado["redis_configurado"])
+
+    def test_estado_muestra_redis_tras_guardar(self):
+        registro_mod.registrar_paso(TRIP_T0501, STOP_FRAGA, 1000)
+        registro_mod.guardar_registro()
+        estado = registro_mod.estado_registrador()
+        self.assertTrue(estado["redis_configurado"])
+        self.assertTrue(estado["redis_ok"])
+        self.assertEqual(estado["pasos_registrados"], 1)
+
+    def test_ttl_hasta_fin_de_dia(self):
+        segundos = registro_mod._segundos_hasta_fin_dia()
+        self.assertGreaterEqual(segundos, 60)
+        self.assertLessEqual(segundos, 25 * 3600)
+
+
 class RegistroVivoWsgiTests(unittest.TestCase):
     """El arranque en app/wsgi.py: con MAPA_TPA_REGISTRO_VIVO=0 no
     se lanza el hilo; por defecto sí."""

@@ -13,7 +13,7 @@ menu y tiempo real solo en T05. Ningun horario ni dia cambia.
 - ``test_auditoria_completa_sin_discrepancias`` ejecuta el script de
   auditoria (``scripts/auditar_paridad.py``), que vuelca los datos
   canonicos de CADA app con su propio codigo y los compara expediente
-  por expediente (1.709 expediciones), y exige 0 discrepancias.
+  por expediente (2.012 expediciones), y exige 0 discrepancias.
 
 Estilo unittest (lo ejecutan tanto `pytest` como `unittest discover`).
 """
@@ -33,7 +33,7 @@ from app.dominio import horarios as horarios_mod
 
 RAIZ = Path(__file__).resolve().parent.parent
 V1_ROOT = Path("/home/hatch/workspace/mapa-tpa")
-CONCESIONES = ("T01", "T05", "T12", "T13", "T14")
+CONCESIONES = ("T01", "T04", "T05", "T12", "T13", "T14")
 
 DELICIAS_T01 = "77159a86-d1bd-4527-9c6b-272795da770b"
 DELICIAS_T13 = "0b291231-f435-4bf6-8cf5-1ba10cab0e78"
@@ -156,6 +156,79 @@ class DiasDeCirculacionTests(unittest.TestCase):
             _dias_activos(horario, servicios_0820, self.INICIO, self.FIN),
             {5})
 
+    def test_t04_21_0650_lectivo_y_no_lectivo(self):
+        # PDF T04: la T04-21 06:50 Usón -> Huesca tiene variante
+        # lectiva (16 paradas, llega 08:35) y no lectiva (14 paradas,
+        # llega 08:12, sin las paradas de los IES). El GTFS solo trae
+        # la lectiva: la no lectiva se añade (lectivo por viaje).
+        grupos, horario = _viajes_por_salida("T04")
+        viajes = grupos[("T04-21", "0", "06:50:00")]
+        self.assertTrue(viajes)
+        lectivos, no_lectivos = [], []
+        for trip_id, sid in viajes:
+            if horarios_mod.servicio_activo_gtfs(
+                    sid, date(2026, 12, 9), horario):
+                lectivos.append((trip_id, sid))
+            elif horarios_mod.servicio_activo_gtfs(
+                    sid, date(2026, 12, 23), horario):
+                no_lectivos.append((trip_id, sid))
+        self.assertTrue(lectivos, "sin variante lectiva")
+        self.assertTrue(no_lectivos, "sin variante no lectiva")
+        por_trip = {}
+        for registro in horario.get("stop_times", []):
+            por_trip.setdefault(str(registro.get("trip_id") or ""), []).append(registro)
+        for trip_id, _ in lectivos:
+            pasos = por_trip[trip_id]
+            self.assertEqual(len(pasos), 16)
+            self.assertEqual(
+                max(p["departure_time"] for p in pasos), "08:35:00")
+        for trip_id, _ in no_lectivos:
+            pasos = por_trip[trip_id]
+            self.assertEqual(len(pasos), 14)
+            self.assertEqual(
+                max(p["departure_time"] for p in pasos), "08:12:00")
+
+    def test_t04_25_0725_segunda_expedicion(self):
+        # PDF T04: la T04-25 tiene dos expediciones dir. 0 (06:25 y
+        # 07:25 desde Orillena); el GTFS solo trae la 06:25.
+        grupos, _ = _viajes_por_salida("T04")
+        self.assertTrue(grupos[("T04-25", "0", "07:25:00")])
+        self.assertTrue(grupos[("T04-25", "0", "06:25:00")])
+
+    def test_t04_25_vicien_1536_errata_del_pdf(self):
+        # Errata del PDF (diciembre 2026): en la T04-25 dir. 1 no
+        # lectiva, Vicién figura a las 15:36, la misma hora que
+        # Cantalobos, entre Tabernas (14:27) y Sangarrén (14:32). Se
+        # conserva el valor impreso.
+        dataset = state.obtener_dataset_gtfs("T04")
+        vicien = next(
+            p["id"] for lista in (dataset.get("map") or {}).get("stops", {}).values()
+            for p in lista if p.get("name") == "Vicién")
+        grupos, horario = _viajes_por_salida("T04")
+        viajes = grupos[("T04-25", "1", "14:15:00")]
+        no_lectivo = [tid for tid, sid in viajes
+                      if horarios_mod.servicio_activo_gtfs(
+                          sid, date(2026, 12, 23), horario)]
+        self.assertTrue(no_lectivo)
+        horas = {r["departure_time"]
+                 for r in horario.get("stop_times", [])
+                 if str(r.get("trip_id")) in no_lectivo
+                 and str(r.get("stop_id")) == vicien}
+        self.assertEqual(horas, {"15:36:00"})
+
+    def test_t04_25_parada_nueva_p_bus(self):
+        # «Huesca. P. Bus / frente estación de autobuses» (T04-25
+        # dir. 0) no está en el GTFS: se añade con las coordenadas de
+        # la Estación de Autobuses, pendientes de confirmar.
+        dataset = state.obtener_dataset_gtfs("T04")
+        parada = next(
+            p for lista in (dataset.get("map") or {}).get("stops", {}).values()
+            for p in lista if p.get("id") == "corr-t04-huesca-p-bus")
+        self.assertEqual(
+            parada["name"], "Huesca. P. Bus / frente estación de autobuses")
+        self.assertAlmostEqual(parada["lat"], 42.1337222, places=5)
+        self.assertAlmostEqual(parada["lon"], -0.4096834, places=5)
+
     def test_t13_01_22h_y_2030_son_lmxjv(self):
         # PR #64: 22:00 Zaragoza -> Calatayud y 20:30 Calatayud ->
         # Zaragoza eran solo sabados; el PDF dice LMXJV.
@@ -176,6 +249,7 @@ class DiasDeCirculacionTests(unittest.TestCase):
 class DemandaYNotasTests(unittest.TestCase):
     def test_demanda_por_linea_conteos_y_telefonos(self):
         esperados = {"T01": ("607.361.730", 28),
+                     "T04": ("976 225 723", 3),
                      "T14": ("976 909 147", 5)}
         for codigo, (telefono, n_lineas) in esperados.items():
             dataset = state.obtener_dataset_gtfs(codigo)
@@ -186,6 +260,16 @@ class DemandaYNotasTests(unittest.TestCase):
             telefonos = {i.get("telefono_reserva") for i in a_demanda
                          if i.get("telefono_reserva")}
             self.assertIn(telefono, telefonos)
+
+    def test_demanda_por_parada_t04(self):
+        # PDF T04: demanda por parada con * (8 líneas, 17 pares) y
+        # teléfono 976 225 723; Lanaja solo en la T04-20 17:00.
+        dataset = state.obtener_dataset_gtfs("T04")
+        rutas = (dataset.get("map") or {}).get("routes", {})
+        pares = sum(len(i.get("a_demanda_paradas") or [])
+                    for i in rutas.values())
+        lineas = sum(1 for i in rutas.values() if i.get("a_demanda_paradas"))
+        self.assertEqual((lineas, pares), (8, 17))
 
     def test_demanda_por_parada_t13_y_t12(self):
         dataset = state.obtener_dataset_gtfs("T13")
@@ -269,7 +353,7 @@ class MenuYRTTests(unittest.TestCase):
         entradas = {c["codigo"]: c for c in catalogo["concesiones"]}
         disponibles = sorted(c for c, e in entradas.items()
                              if e["disponible"])
-        self.assertEqual(disponibles, ["T01", "T05", "T12", "T13", "T14"])
+        self.assertEqual(disponibles, ["T01", "T04", "T05", "T12", "T13", "T14"])
         for codigo, entrada in entradas.items():
             if codigo not in disponibles:
                 self.assertEqual(entrada["estado"], "En preparación")
@@ -280,7 +364,7 @@ class MenuYRTTests(unittest.TestCase):
         estado = self.client.get("/api/v2/estado").get_json()
         self.assertEqual(estado["tiempo_real_concesiones"], ["T05"])
         self.assertEqual(sorted(estado["concesiones_revisadas"]),
-                         ["T01", "T05", "T12", "T13", "T14"])
+                         ["T01", "T04", "T05", "T12", "T13", "T14"])
         catalogo = self.client.get("/api/v2/concesiones").get_json()
         for entrada in catalogo["concesiones"]:
             esperado = entrada["codigo"] == "T05"
@@ -302,7 +386,7 @@ class DeliciasFusionTests(unittest.TestCase):
 
 class AuditoriaCompletaTests(unittest.TestCase):
     def test_auditoria_completa_sin_discrepancias(self):
-        """La auditoria v1 <-> v2 (1.709 expediciones) da 0 discrepancias."""
+        """La auditoria v1 <-> v2 (2.012 expediciones) da 0 discrepancias."""
         with tempfile.TemporaryDirectory() as tmp:
             informe = str(Path(tmp) / "AUDIT.md")
             proc = subprocess.run(
@@ -313,7 +397,7 @@ class AuditoriaCompletaTests(unittest.TestCase):
                 cwd=str(RAIZ))
             self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
             self.assertIn("Discrepancias: 0", proc.stdout)
-            self.assertIn("Casos nombrados: 34/34", proc.stdout)
+            self.assertIn("Casos nombrados: 45/45", proc.stdout)
             # La correccion del orden de los recorridos queda
             # registrada como mejora deliberada, no como discrepancia.
             informe_texto = Path(informe).read_text(encoding="utf-8")

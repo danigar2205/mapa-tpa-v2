@@ -272,17 +272,36 @@ class PlanificadorSinRutaTests(unittest.TestCase):
         self.assertEqual(d["opciones"], [])
         self.assertIn("servicio", d["motivo"].lower())
 
-    def test_origen_igual_destino_es_a_pie(self):
+    def test_origen_igual_destino_sin_opciones(self):
+        # Misma parada (diciembre 2026): ya no se ofrece el trayecto
+        # absurdo «a pie, 0 min»; no hay opciones y el motivo lo dice.
         r = _planificar(self.client,
                         {"stop_id": DELICIAS_T13, "concesion": "T13"},
                         {"stop_id": DELICIAS_T13, "concesion": "T13"},
                         hora="07:00")
         d = r.get_json()
-        self.assertEqual(len(d["opciones"]), 1)
-        opcion = d["opciones"][0]
-        self.assertEqual(opcion["duracion_min"], 0)
-        self.assertEqual(opcion["transbordos"], 0)
-        self.assertEqual(opcion["tramos"][0]["tipo"], "a_pie")
+        self.assertEqual(d["opciones"], [])
+        self.assertEqual(d["motivo"],
+                         "El origen y el destino son la misma parada.")
+        self.assertTrue(d.get("sugerencia"))
+
+    def test_misma_parada_fusionada_alagon_sin_opciones(self):
+        # Alagón. Marquesina Esq. C/ Mayor con C/ Fernando el
+        # Católico. está registrada en T13 y en T14 a 7 m (diciembre
+        # 2026): el planificador la fusionaba en listas y buscador
+        # pero planeaba «18:24 → 18:24 · A pie · 7 m · 0 min» de un
+        # registro al otro. Con la fusión física, misma parada.
+        r = _planificar(
+            self.client,
+            {"stop_id": "a053b47a-6f69-474d-ad7c-cc02b838c788",
+             "concesion": "T13"},
+            {"stop_id": "530c250e-cfbd-49a9-a2f9-4b631527cdbb",
+             "concesion": "T14"},
+            hora="18:00")
+        d = r.get_json()
+        self.assertEqual(d["opciones"], [])
+        self.assertEqual(d["motivo"],
+                         "El origen y el destino son la misma parada.")
 
 
 class PlanificadorCoordenadasTests(unittest.TestCase):

@@ -705,5 +705,151 @@ class ImportadorGTFSTests(unittest.TestCase):
                 self.assertEqual(activas_jueves, [], (prefijo, hora))
 
 
+    def test_clasificacion_lectivo_servicio(self):
+        # Un servicio laborable con fechas solo hasta 2026-12-22 es
+        # lectivo; solo desde 2026-12-23, no lectivo; sábado y DF
+        # abarcan ambos periodos y valen para los dos (T04).
+        from scripts.importar_gtfs import clasificacion_lectivo_servicio
+
+        self.assertEqual(
+            clasificacion_lectivo_servicio(
+                [date(2026, 12, 3), date(2026, 12, 10), date(2026, 12, 17)]),
+            "lectivo")
+        self.assertEqual(
+            clasificacion_lectivo_servicio(
+                [date(2026, 12, 23), date(2026, 12, 30)]),
+            "no_lectivo")
+        self.assertEqual(
+            clasificacion_lectivo_servicio(
+                [date(2026, 12, 5), date(2026, 12, 12), date(2026, 12, 19),
+                 date(2026, 12, 26), date(2027, 1, 2)]),
+            "ambos")
+        self.assertEqual(
+            clasificacion_lectivo_servicio(
+                [date(2026, 12, 6), date(2026, 12, 25), date(2027, 1, 3)]),
+            "ambos")
+        self.assertEqual(clasificacion_lectivo_servicio([]), "ambos")
+
+    def test_reimporta_t04_real_aplicando_correcciones_del_pdf(self):
+        # Reimportar la T04 desde el ZIP GTFS real con el registro
+        # duradero (data/correcciones_gtfs.json) reconstruye las 19
+        # rutas del PDF oficial (Horarios_T04__1.pdf, a 16 de
+        # noviembre de 2026) con sus horas (el GTFS trae las
+        # intermedias interpoladas), marca las 3 líneas a la demanda
+        # enteras y las 8 con paradas a la demanda con el teléfono
+        # 976 225 723, y añade la parada «Huesca. P. Bus / frente
+        # estación de autobuses». Las 19 rutas GTFS están en el PDF:
+        # ninguna se elimina. Las variantes no lectivas de T04-21,
+        # T04-25 y T04-26 no existen en el GTFS y se añaden (lectivo
+        # por viaje). Si el ZIP real no está, se salta.
+        import shutil
+
+        repo = Path(__file__).resolve().parents[1]
+        zip_real = (
+            repo.parent / "user" / "files" /
+            "20261203_050107_AUTOBUSES_DEL_GOBIERNO_DE_ARAGON_0_746c.zip"
+        )
+        if not zip_real.is_file():
+            self.skipTest("ZIP GTFS real no disponible")
+        with tempfile.TemporaryDirectory() as temporal:
+            data_dir = Path(temporal) / "data"
+            data_dir.mkdir()
+            shutil.copy(
+                repo / "data" / "correcciones_gtfs.json",
+                data_dir / "correcciones_gtfs.json",
+            )
+            resumen = convertir_gtfs("T04", zip_real, data_dir)
+            t04 = cargar_datasets_gtfs(data_dir)["T04"]
+
+            self.assertEqual(resumen["rutas"], 19)
+            self.assertEqual(resumen["rutas_corregidas"], 19)
+            # 64 expediciones del PDF expandidas por día de servicio.
+            self.assertEqual(resumen["viajes"], 303)
+            self.assertEqual(resumen["rutas_eliminadas"], 0)
+            self.assertEqual(resumen["viajes_eliminados"], 0)
+            self.assertEqual(resumen["paradas_nuevas"], 1)
+            self.assertEqual(
+                {info["short_name"] for info in t04["map"]["routes"].values()},
+                {"T04-{:02d}".format(n) for n in range(1, 8)}
+                | {"T04-{}".format(n) for n in range(20, 29) if n != 24}
+                | {"T04-{}".format(n) for n in range(50, 54)},
+            )
+            # Demanda por línea entera con su teléfono; demanda por
+            # parada en 8 líneas (17 pares).
+            rutas = t04["map"]["routes"]
+            for info in rutas.values():
+                if info["short_name"] in ("T04-51", "T04-52", "T04-53"):
+                    self.assertTrue(info["a_demanda"], info["short_name"])
+                    self.assertEqual(
+                        info["telefono_reserva"], "976 225 723",
+                        info["short_name"])
+                else:
+                    self.assertFalse(
+                        info.get("a_demanda", False), info["short_name"])
+            pares = sum(len(i.get("a_demanda_paradas") or [])
+                        for i in rutas.values())
+            lineas_demanda = sum(
+                1 for i in rutas.values() if i.get("a_demanda_paradas"))
+            self.assertEqual((lineas_demanda, pares), (8, 17))
+            # Parada nueva: Huesca. P. Bus en la T04-25 dir. 0.
+            paradas_t04_25 = t04["map"]["stops"]["T04-25"]
+            p_bus = next(
+                p for p in paradas_t04_25
+                if p["id"] == "corr-t04-huesca-p-bus")
+            self.assertEqual(
+                p_bus["name"],
+                "Huesca. P. Bus / frente estación de autobuses")
+            self.assertAlmostEqual(p_bus["lat"], 42.1337222, places=5)
+            self.assertAlmostEqual(p_bus["lon"], -0.4096834, places=5)
+            # Primeras salidas por línea y sentido según el PDF.
+            salidas = {}
+            por_trip = {}
+            for paso in t04["schedule"]["stop_times"]:
+                por_trip.setdefault(paso["trip_id"], []).append(paso)
+            rutas_horario = t04["schedule"]["routes"]
+            for trip_id, pasos in por_trip.items():
+                primero = min(pasos, key=lambda p: int(p["stop_sequence"]))
+                nombre = rutas_horario[primero["route_id"]]["short_name"]
+                salidas.setdefault(
+                    (nombre, primero["direction_id"]), set()
+                ).add(primero["departure_time"][:5])
+            self.assertEqual(salidas[("T04-01", "0")], {"08:00"})
+            self.assertEqual(salidas[("T04-01", "1")], {"19:00"})
+            self.assertEqual(salidas[("T04-20", "0")], {"09:10", "16:00"})
+            self.assertEqual(salidas[("T04-20", "1")], {"08:10", "17:00"})
+            self.assertEqual(salidas[("T04-21", "0")], {"06:50"})
+            self.assertEqual(salidas[("T04-23", "1")], {"11:00"})
+            self.assertEqual(salidas[("T04-25", "0")], {"06:25", "07:25"})
+            self.assertEqual(salidas[("T04-26", "1")], {"14:28", "14:45"})
+            self.assertEqual(salidas[("T04-27", "1")], {"18:35"})
+            # Lectivo/no lectivo (T04-21 06:50): la lectiva circula el
+            # miércoles 2026-12-09 y no el 2026-12-23; la no lectiva
+            # al revés; con 16 y 14 paradas respectivamente.
+            horario = t04["schedule"]
+            lectiva = self._instancias_activas(
+                horario, "corr-T04-T04-21-0-000", "06:50", date(2026, 12, 9))
+            self.assertEqual(
+                self._instancias_activas(
+                    horario, "corr-T04-T04-21-0-000", "06:50",
+                    date(2026, 12, 23)),
+                [])
+            no_lectiva = self._instancias_activas(
+                horario, "corr-T04-T04-21-0-001", "06:50", date(2026, 12, 23))
+            self.assertEqual(
+                self._instancias_activas(
+                    horario, "corr-T04-T04-21-0-001", "06:50",
+                    date(2026, 12, 9)),
+                [])
+            self.assertEqual(len(lectiva), 1)
+            self.assertEqual(len(no_lectiva), 1)
+            conteos = {}
+            for trip_id in lectiva + no_lectiva:
+                conteos[trip_id] = sum(
+                    1 for p in horario["stop_times"]
+                    if p["trip_id"] == trip_id)
+            self.assertEqual(conteos[lectiva[0]], 16)
+            self.assertEqual(conteos[no_lectiva[0]], 14)
+
+
 if __name__ == "__main__":
     unittest.main()

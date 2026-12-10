@@ -1537,9 +1537,12 @@ class FusionParadasYTerminalesTests(unittest.TestCase):
             )
             self.assertEqual(respuesta.status_code, 200)
             horas = [item["hora"] for item in respuesta.get_json()["horarios"]]
-            if "08:13" in horas:
+            if "08:10" in horas:
                 break
-        self.assertIn("08:13", horas)  # Inicio de un servicio hacia otro destino.
+        # La T04-20 dir. 1 (Huesca -> Sariñena) sale a las 08:10 según
+        # el PDF oficial; el GTFS traía 08:13 (interpolada). Inicio de
+        # un servicio hacia otro destino.
+        self.assertIn("08:10", horas)
         self.assertNotIn("08:09", horas)  # El viaje vuelve a terminar en esta misma estación.
         self.assertNotIn("08:22", horas)  # La llamada terminal no se anuncia como llegada a sí misma.
 
@@ -2153,7 +2156,7 @@ class CapasMapaGTFSTests(unittest.TestCase):
 
     def test_todas_las_concesiones_con_datos_se_habilitan_en_el_menu(self):
         # Solo las concesiones revisadas se pueden seleccionar en el menú:
-        # T01, T05, T12, T13 y T14. El resto queda bloqueado con candado
+        # T01, T04, T05, T12, T13 y T14. El resto queda bloqueado con candado
         # y «En preparación» hasta que se revise (ver CONCESIONES_REVISADAS
         # en gtfs_datasets.py: basta añadir el código al revisarla). La
         # T05 sigue seleccionable aunque no tenga PDF revisado: es la de
@@ -2162,7 +2165,7 @@ class CapasMapaGTFSTests(unittest.TestCase):
         # configuracion.disponible y configuracion.estado.
         catalogo = self.client.get("/api/concesiones").get_json()["concesiones"]
         por_codigo = {item["codigo"]: item for item in catalogo}
-        revisadas = {"T01", "T05", "T12", "T13", "T14"}
+        revisadas = {"T01", "T04", "T05", "T12", "T13", "T14"}
         for numero in range(1, 16):
             codigo = "T{:02d}".format(numero)
             self.assertIn(codigo, por_codigo, codigo)
@@ -2215,11 +2218,11 @@ class CapasMapaGTFSTests(unittest.TestCase):
         # GTFS 2026-12-03: las 15 concesiones tienen datos (T03 es nueva).
         # Todas ofrecen paradas y horarios; solo T05 tiene tiempo real.
         # Pero en el menú solo se pueden seleccionar las revisadas
-        # (T01, T05, T12, T13 y T14); las demás quedan «En preparación».
+        # (T01, T04, T05, T12, T13 y T14); las demás quedan «En preparación».
         catalogo = self.client.get("/api/concesiones").get_json()["concesiones"]
         por_codigo = {item["codigo"]: item for item in catalogo}
         self.assertEqual(len(por_codigo), 15)
-        revisadas = {"T01", "T05", "T12", "T13", "T14"}
+        revisadas = {"T01", "T04", "T05", "T12", "T13", "T14"}
         for codigo in (
             "T01", "T02", "T03", "T04", "T05", "T06", "T07", "T08",
             "T09", "T10", "T11", "T12", "T13", "T14", "T15",

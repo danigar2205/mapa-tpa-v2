@@ -3,7 +3,7 @@
 
 Compara, expediente por expediente, lo que sirve la app actual (v1,
 ~/workspace/mapa-tpa, solo lectura) con lo que sirve la app nueva (v2),
-para las concesiones reconstruidas desde PDF (T01, T12, T13, T14) y la
+para las concesiones reconstruidas desde PDF (T01, T04, T12, T13, T14) y la
 T05 de tiempo real:
 
 1. Ficheros de datos brutos (los 45 datasets + correcciones_gtfs.json).
@@ -58,7 +58,7 @@ V2_ROOT = Path(__file__).resolve().parent.parent
 V1_ROOT = Path("/home/hatch/workspace/mapa-tpa")
 VENV_PYTHON = Path("/home/hatch/workspace/mapa-tpa-venv/bin/python")
 TMP_DIR = Path("/tmp/auditoria-fase6")
-CONCESIONES = ("T01", "T05", "T12", "T13", "T14")
+CONCESIONES = ("T01", "T04", "T05", "T12", "T13", "T14")
 ELIMINADAS = {"T13": ("T13-25", "T13-59"),
               "T12": ("T12-04", "T12-21", "T12-22", "T12-52", "T12-54", "T12-55")}
 DELICIAS_T01 = "77159a86-d1bd-4527-9c6b-272795da770b"
@@ -451,7 +451,7 @@ def _comparar_http_y_menu(aud: Auditoria, v1: dict, v2: dict) -> None:
                 aud.fallo(f"Catalogo (menu) {codigo} distinto "
                           f"v1={v1['catalogo'].get(codigo)} "
                           f"v2={v2['catalogo'].get(codigo)}")
-    revisadas = {"T01", "T05", "T12", "T13", "T14"}
+    revisadas = {"T01", "T04", "T05", "T12", "T13", "T14"}
     if set(v1["revisadas"]) != revisadas or set(v2["revisadas"]) != revisadas:
         aud.fallo(f"Concesiones revisadas: v1={v1['revisadas']} "
                   f"v2={v2['revisadas']} (esperado {sorted(revisadas)})")
@@ -593,7 +593,7 @@ def _casos_nombrados(aud: Auditoria, v1: dict, v2: dict) -> None:
                  f"nombre={nombre!r} coords={coords}")
     # Demanda: conteos y telefonos servidos coinciden con correcciones.
     corr = v2["correcciones"]
-    for codigo, esperado in (("T01", 28), ("T14", 5)):
+    for codigo, esperado in (("T01", 28), ("T04", 3), ("T14", 5)):
         n1 = sum(1 for r in v1["concesiones"][codigo]["rutas"].values()
                  if r["a_demanda"])
         n2 = sum(1 for r in v2["concesiones"][codigo]["rutas"].values()
@@ -613,8 +613,16 @@ def _casos_nombrados(aud: Auditoria, v1: dict, v2: dict) -> None:
              if r["a_demanda_paradas"]]
     aud.caso("Demanda por parada T12: solo Blesa (T12-53)",
              blesa == ["T12-53"], f"lineas con paradas a la demanda: {blesa}")
+    pares_t04 = sum(len(r["a_demanda_paradas"]) for r in
+                    v2["concesiones"]["T04"]["rutas"].values())
+    lineas_t04 = sum(1 for r in v2["concesiones"]["T04"]["rutas"].values()
+                     if r["a_demanda_paradas"])
+    aud.caso("Demanda por parada T04: 8 lineas, 17 pares",
+             pares_t04 == 17 and lineas_t04 == 8,
+             f"v2={pares_t04} pares/{lineas_t04} lineas")
     telefonos = {"T01": "607.361.730", "T13": "976 21 93 20",
-                 "T12": "976 43 43 04", "T14": "976 909 147"}
+                 "T12": "976 43 43 04", "T14": "976 909 147",
+                 "T04": "976 225 723"}
     for codigo, tel in telefonos.items():
         servidos = {r["telefono_reserva"] for r in
                     v2["concesiones"][codigo]["rutas"].values()
@@ -630,11 +638,56 @@ def _casos_nombrados(aud: Auditoria, v1: dict, v2: dict) -> None:
                  or v2["recorridos_http"][codigo][linea]["nota_reserva"])
         aud.caso(f"Nota de reserva {linea}", nota.lower() in texto.lower(),
                  f"nota={texto[:80]!r}")
+    # T04: variantes lectivas y no lectivas (T04-21 06:50 Uson ->
+    # Huesca: lectiva 16 paradas, llega 08:35; no lectiva 14 paradas,
+    # llega 08:12), segunda expedicion T04-25 07:25 desde Orillena (no
+    # esta en el GTFS original) y la errata del PDF en la T04-25 no
+    # lectiva (Vicien 15:36, entre Tabernas 14:27 y Sangarren 14:32;
+    # se conserva el valor impreso).
+    for etiqueta, datos in (("v1", v1), ("v2", v2)):
+        c = datos["concesiones"]["T04"]
+        rid21 = c["rutas"]["T04-21"]["route_id"]
+        variantes_0650 = []
+        for viaje in c["viajes"].values():
+            if (viaje["route_id"] == rid21
+                    and viaje["direction_id"] == "0" and viaje["paradas"]
+                    and viaje["paradas"][0][2] == "06:50:00"):
+                fechas = _fechas_servicio(c, viaje["service_id"])
+                lectivo = bool(fechas) and all(f <= "20261222" for f in fechas)
+                variantes_0650.append(
+                    (lectivo, len(viaje["paradas"]), viaje["paradas"][-1][2]))
+        lec = [v for v in variantes_0650 if v[0]]
+        nolec = [v for v in variantes_0650 if not v[0]]
+        aud.caso(f"T04-21 06:50 lectiva 16 paradas, 08:35 ({etiqueta})",
+                 any(n == 16 and h == "08:35:00" for _, n, h in lec),
+                 f"variantes lectivas: {lec}")
+        aud.caso(f"T04-21 06:50 no lectiva 14 paradas, 08:12 ({etiqueta})",
+                 any(n == 14 and h == "08:12:00" for _, n, h in nolec),
+                 f"variantes no lectivas: {nolec}")
+        rid25 = c["rutas"]["T04-25"]["route_id"]
+        hay_0725 = any(
+            viaje["route_id"] == rid25 and viaje["direction_id"] == "0"
+            and viaje["paradas"] and viaje["paradas"][0][2] == "07:25:00"
+            for viaje in c["viajes"].values())
+        aud.caso(f"T04-25 07:25 desde Orillena ({etiqueta})", hay_0725,
+                 "segunda expedicion dir. 0 del PDF, ausente en el GTFS")
+        vicien = None
+        for viaje in c["viajes"].values():
+            if (viaje["route_id"] == rid25
+                    and viaje["direction_id"] == "1" and viaje["paradas"]
+                    and viaje["paradas"][0][2] == "14:15:00"):
+                fechas = _fechas_servicio(c, viaje["service_id"])
+                if fechas and all(f > "20261222" for f in fechas):
+                    for paso in viaje["paradas"]:
+                        if c["paradas_lookup"].get(paso[1]) == "Vicién":
+                            vicien = paso[2]
+        aud.caso(f"T04-25 Vicien 15:36 no lectiva ({etiqueta})",
+                 vicien == "15:36:00", f"Vicien: {vicien}")
     # Menu y tiempo real.
     disp1 = sorted(c for c, e in v1["catalogo"].items() if e["disponible"])
     disp2 = sorted(c for c, e in v2["catalogo"].items() if e["disponible"])
-    aud.caso("Menu: solo T01/T05/T12/T13/T14 seleccionables",
-             disp1 == disp2 == ["T01", "T05", "T12", "T13", "T14"],
+    aud.caso("Menu: solo T01/T04/T05/T12/T13/T14 seleccionables",
+             disp1 == disp2 == ["T01", "T04", "T05", "T12", "T13", "T14"],
              f"v1={disp1} v2={disp2}")
     resto = sorted(c for c, e in v2["catalogo"].items() if not e["disponible"])
     aud.caso("Menu: resto bloqueado «En preparación»",

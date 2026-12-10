@@ -361,3 +361,23 @@ AVANZA_REDIS_LOCK_KEY = os.environ.get(
 
 
 AVANZA_REDIS_LOCK_TTL = 60
+
+
+# Registro en vivo (GTFS-RT T05): dónde guarda los pasos observados.
+# Reutiliza el mismo Redis que Avanza (instancia gratuita
+# «mapa-tpa-avanza» en Render, plan free): en la v1 esa URL llega por
+# AVANZA_REDIS_URL; en la v2 hay que configurar la misma variable en
+# el servicio mapa-tpa-v2 (ver render.yaml). Sin URL, el registro
+# sigue funcionando solo con el fichero local (que se pierde al
+# reiniciarse la instancia gratuita de Render).
+REGISTRO_VIVO_REDIS_URL = (
+    os.environ.get("REGISTRO_VIVO_REDIS_URL", "").strip()
+    or AVANZA_REDIS_URL
+)
+
+
+# Clave propia del registro en Redis (prefijo mapa-tpa:), distinta de
+# las de Avanza, para no mezclar sus datos.
+REGISTRO_VIVO_REDIS_KEY = os.environ.get(
+    "REGISTRO_VIVO_REDIS_KEY", "mapa-tpa:registro-vivo"
+)

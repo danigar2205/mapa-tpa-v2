@@ -13,11 +13,12 @@ Mejoras deliberadas de la v2 sobre la v1 (mismo servicio, mejor presentado; no s
 | Concesión | Rutas | Expediciones | Filas de horario | Servicios | Excepciones |
 |---|---:|---:|---:|---:|---:|
 | T01 | 55 | 706 | 8216 | 7 | 23 |
+| T04 | 19 | 303 | 3405 | 11 | 19 |
 | T05 | 3 | 24 | 322 | 4 | 26 |
 | T12 | 7 | 253 | 2791 | 11 | 19 |
 | T13 | 34 | 517 | 5041 | 8 | 22 |
 | T14 | 16 | 209 | 2213 | 7 | 23 |
-| **Total** | **115** | **1709** | **18583** | **37** | **113** |
+| **Total** | **134** | **2012** | **21988** | **48** | **132** |
 
 Ficheros de datos brutos comparados (decodificados): 46 (idénticos).
 
@@ -44,18 +45,29 @@ Ficheros de datos brutos comparados (decodificados): 46 (idénticos).
 - ✅ **Via Hispanidad renombre y coords (v1)**: nombre='Zaragoza. Vía Hispanidad (NII - CEIP Hispanidad)' coords=(41.646449, -0.92294)
 - ✅ **Via Hispanidad renombre y coords (v2)**: nombre='Zaragoza. Vía Hispanidad (NII - CEIP Hispanidad)' coords=(41.646449, -0.92294)
 - ✅ **Demanda por linea T01: 28 lineas**: v1=28 v2=28
+- ✅ **Demanda por linea T04: 3 lineas**: v1=3 v2=3
 - ✅ **Demanda por linea T14: 5 lineas**: v1=5 v2=5
 - ✅ **Demanda por parada T13: 21 lineas, 80 pares**: v1=80 pares/21 lineas, v2=80 pares
 - ✅ **Demanda por parada T12: solo Blesa (T12-53)**: lineas con paradas a la demanda: ['T12-53']
+- ✅ **Demanda por parada T04: 8 lineas, 17 pares**: v2=17 pares/8 lineas
 - ✅ **Telefono de demanda T01: 607.361.730**: telefonos servidos: ['607.361.730']
 - ✅ **Telefono de demanda T13: 976 21 93 20**: telefonos servidos: ['976 21 93 20']
 - ✅ **Telefono de demanda T12: 976 43 43 04**: telefonos servidos: ['976 43 43 04']
 - ✅ **Telefono de demanda T14: 976 909 147**: telefonos servidos: ['976 909 147']
+- ✅ **Telefono de demanda T04: 976 225 723**: telefonos servidos: ['976 225 723']
 - ✅ **Nota de reserva T12-53**: nota='Reserva hasta las 13:00 h del miércoles anterior · Tels. 976 43 43 04 / 976 43 4'
 - ✅ **Nota de reserva T14-53**: nota='La expedición con salida a las 6:23 desde Añón de Moncayo es un servicio a la de'
 - ✅ **Nota de reserva T14-60**: nota='Las reservas de plaza del transporte a la demanda de Domingos y Festivos deben h'
-- ✅ **Menu: solo T01/T05/T12/T13/T14 seleccionables**: v1=['T01', 'T05', 'T12', 'T13', 'T14'] v2=['T01', 'T05', 'T12', 'T13', 'T14']
-- ✅ **Menu: resto bloqueado «En preparación»**: bloqueadas: ['T02', 'T03', 'T04', 'T06', 'T07', 'T08', 'T09', 'T10', 'T11', 'T15']
+- ✅ **T04-21 06:50 lectiva 16 paradas, 08:35 (v1)**: variantes lectivas: [(True, 16, '08:35:00'), (True, 16, '08:35:00'), (True, 16, '08:35:00'), (True, 16, '08:35:00'), (True, 16, '08:35:00')]
+- ✅ **T04-21 06:50 no lectiva 14 paradas, 08:12 (v1)**: variantes no lectivas: [(False, 14, '08:12:00'), (False, 14, '08:12:00'), (False, 14, '08:12:00'), (False, 14, '08:12:00')]
+- ✅ **T04-25 07:25 desde Orillena (v1)**: segunda expedicion dir. 0 del PDF, ausente en el GTFS
+- ✅ **T04-25 Vicien 15:36 no lectiva (v1)**: Vicien: 15:36:00
+- ✅ **T04-21 06:50 lectiva 16 paradas, 08:35 (v2)**: variantes lectivas: [(True, 16, '08:35:00'), (True, 16, '08:35:00'), (True, 16, '08:35:00'), (True, 16, '08:35:00'), (True, 16, '08:35:00')]
+- ✅ **T04-21 06:50 no lectiva 14 paradas, 08:12 (v2)**: variantes no lectivas: [(False, 14, '08:12:00'), (False, 14, '08:12:00'), (False, 14, '08:12:00'), (False, 14, '08:12:00')]
+- ✅ **T04-25 07:25 desde Orillena (v2)**: segunda expedicion dir. 0 del PDF, ausente en el GTFS
+- ✅ **T04-25 Vicien 15:36 no lectiva (v2)**: Vicien: 15:36:00
+- ✅ **Menu: solo T01/T04/T05/T12/T13/T14 seleccionables**: v1=['T01', 'T04', 'T05', 'T12', 'T13', 'T14'] v2=['T01', 'T04', 'T05', 'T12', 'T13', 'T14']
+- ✅ **Menu: resto bloqueado «En preparación»**: bloqueadas: ['T02', 'T03', 'T06', 'T07', 'T08', 'T09', 'T10', 'T11', 'T15']
 - ✅ **Tiempo real solo T05**: v1=['T05'] v2=['T05']
 
 ## Caso Delicias (T01)

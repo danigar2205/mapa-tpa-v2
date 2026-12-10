@@ -571,7 +571,7 @@ class CorreccionInterfazTests(unittest.TestCase):
     # B1 (ver test_volver_vuelve_donde_estaba, actualizado arriba).
 
     def test_i1_concesion_no_revisada_va_a_en_preparacion(self):
-        self.assertIn('CONCESIONES_REVISADAS = ["T01", "T05", "T12", "T13", "T14"]',
+        self.assertIn('CONCESIONES_REVISADAS = ["T01", "T04", "T05", "T12", "T13", "T14"]',
                       self.html)
         self.assertIn("function concesionRevisada(", self.html)
         self.assertIn("function mostrarPreparacionConcesion(", self.html)
@@ -588,7 +588,7 @@ class CorreccionInterfazTests(unittest.TestCase):
             404)
         self.assertEqual(
             self.client.get("/api/v2/estado").get_json()["concesiones_revisadas"],
-            ["T01", "T05", "T12", "T13", "T14"])
+            ["T01", "T04", "T05", "T12", "T13", "T14"])
 
     def test_i8_servicio_terminado_frente_a_sin_servicio(self):
         self.assertIn("El servicio de hoy ya ha terminado.", self.html)
@@ -714,8 +714,103 @@ class CorreccionInterfazTests(unittest.TestCase):
         self.assertIn("<noscript>", self.html)
         self.assertIn("necesita JavaScript", self.html)
 
-    def test_i18_salida_con_flex_wrap(self):
-        self.assertIn("flex-wrap: wrap", self._regla_css(".salida"))
+    def test_raiz_muestra_inicio_desde_la_primera_pintura(self):
+        # Diciembre 2026: al abrir / lo primero que se veía era el
+        # mapa de la T05 con «Conectando con el mapa en vivo de la
+        # T05», porque la shell nacía con el mapa visible y el
+        # arranque cargaba la T05 antes de resolver la ruta. Ahora
+        # la shell ya nace con la vista que toca: en / es Inicio
+        # (sin mapa, con el héroe del buscador en el HTML), y en
+        # /mapa/T05 sigue siendo el mapa.
+        raiz = self.client.get("/").get_data(as_text=True)
+        self.assertIn('<body class="sin-mapa">', raiz)
+        self.assertIn('<main class="sin-mapa">', raiz)
+        self.assertIn(
+            '<section id="contenido" aria-live="polite"><div class="hero-inicio">', raiz)
+        self.assertNotIn("Conectando con el mapa en vivo de la T05", raiz)
+        mapa = self.client.get("/mapa/T05").get_data(as_text=True)
+        self.assertNotIn('<body class="sin-mapa">', mapa)
+        self.assertNotIn('<main class="sin-mapa">', mapa)
+        self.assertIn("Conectando con el mapa en vivo de la T05", mapa)
+        self.assertNotIn(
+            '<section id="contenido" aria-live="polite"><div class="hero-inicio">', mapa)
+        mapa_t12 = self.client.get("/mapa/T12").get_data(as_text=True)
+        self.assertNotIn('<body class="sin-mapa">', mapa_t12)
+        planificar = self.client.get("/planificar").get_data(as_text=True)
+        self.assertIn('<body class="sin-mapa">', planificar)
+        self.assertNotIn(
+            '<section id="contenido" aria-live="polite"><div class="hero-inicio">',
+            planificar)
+        linea = self.client.get("/linea/T13/T13-01").get_data(as_text=True)
+        self.assertIn('<body class="sin-mapa">', linea)
+        desconocida = self.client.get("/noexiste").get_data(as_text=True)
+        self.assertIn('<body class="sin-mapa">', desconocida)
+        self.assertIn(
+            '<section id="contenido" aria-live="polite"><div class="hero-inicio">',
+            desconocida)
+
+    def test_arranque_resuelve_la_ruta_antes_de_cargar_el_mapa(self):
+        # El arranque ya no carga el mapa de la T05 por defecto: en
+        # Inicio no se pide /api/mapa/T05 y en un enlace profundo se
+        # carga la concesión de la ruta.
+        self.assertIn("Resolver la ruta ANTES de cargar nada", self.html)
+        self.assertIn("var rutaInicial", self.html)
+        self.assertIn("var usaMapaInicial", self.html)
+        self.assertIn("if (!usaMapaInicial) {", self.html)
+        self.assertIn(
+            "estado.concesion = String(rutaInicial.params[0]).toUpperCase();",
+            self.html)
+        self.assertIn(
+            "return cargarMapaConcesion().then(arrancarRutaInicial);",
+            self.html)
+        self.assertNotIn(
+            "return cargarMapaConcesion();\n  }).then(function () {",
+            self.html)
+
+    def test_i18_salida_con_rejilla_fija(self):
+        # Diciembre 2026: la plantilla flex con `flex-wrap` dejaba la
+        # insignia «Horario oficial» y la cuenta atrás cada una en un
+        # sitio distinto según lo largo que fuera el destino (T14-02
+        # a «Tarazona Avenida de Ciudad de Teruel» dejaba el «en 36
+        # min» en una tercera línea). Ahora es una rejilla fija: hora
+        # y línea con ancho fijo, destino flexible y columna derecha
+        # fija con insignia, retraso y cuenta atrás.
+        regla = self._regla_css(".salida")
+        self.assertIn("display: grid", regla)
+        self.assertIn(
+            "grid-template-columns: 50px 54px minmax(0, 1fr) 118px", regla)
+        self.assertNotIn("flex-wrap: wrap", regla)
+        self.assertIn("salida-derecha", self.html)
+        self.assertIn("width: 112px", self._regla_css(".salida .salida-derecha .fuente"))
+
+    def test_zoom_inicial_en_zaragoza_y_carga_con_limite(self):
+        # Diciembre 2026: al abrir la app el mapa arrancaba con zoom
+        # 9 sobre [41.60, -0.30] (toda Cataluña y Aragón) atascado en
+        # «Cargando… Conectando con el mapa en vivo de la T05».
+        # Ahora arranca en Zaragoza de cerca y la carga tiene límite
+        # de 30 s (si cuelga, error con reintento) y aviso a los 8 s.
+        self.assertIn("setView([41.65, -0.88], 11)", self.html)
+        self.assertNotIn("setView([41.60, -0.30], 9)", self.html)
+        self.assertIn("AbortController", self.html)
+        self.assertIn("30000", self.html)
+        self.assertIn("avisoArranqueLento", self.html)
+        self.assertIn("La primera carga puede tardar unos segundos",
+                      self.html)
+
+    def test_marcadores_parada_iguales_en_tamano_y_color(self):
+        # Diciembre 2026 (Daniel): todos los puntos de parada iguales
+        # en tamaño y color: un solo estilo neutro, sin el rojo de
+        # demanda ni el color de la línea en el punto. La demanda se
+        # sigue indicando al pulsar la parada y en el recorrido.
+        regla = self._regla_css(".marcador-parada")
+        self.assertIn("width: 14px", regla)
+        self.assertIn("border: 3px solid #475569", regla)
+        self.assertNotIn("--color-linea", regla)
+        self.assertNotIn(".marcador-parada.a-demanda", self.html)
+        self.assertNotIn("a_demanda_exclusiva ? \" a-demanda\"", self.html)
+        # La demanda sigue en la parada y en el recorrido.
+        self.assertIn("demandaParadaHTML", self.html)
+        self.assertIn("tramos_a_demanda", self.html)
 
     def test_i19_recorrido_y_titulo_con_semantica(self):
         self.assertIn('tabindex="0" role="button" data-parada="', self.html)

@@ -34,6 +34,15 @@ services:
         sync: false
       - key: AVANZA_LOGIN_PASSWORD
         sync: false
+      # Redis compartido con Avanza (instancia gratuita
+      # «mapa-tpa-avanza» en Render, plan free): la misma URL que
+      # usa la v1 en AVANZA_REDIS_URL. Sin ella, el registro en
+      # vivo solo guarda en el fichero local y se pierde al
+      # reiniciarse la instancia gratuita. El registro usa su
+      # propia clave (mapa-tpa:registro-vivo) y no toca los datos
+      # de Avanza.
+      - key: AVANZA_REDIS_URL
+        sync: false
       # Buzón de sugerencias y quejas (ver docs/CONFIGURACION_BUZON.md).
       # Resend (recomendado en el plan gratuito) o Gmail SMTP (plan de pago).
       - key: BUZON_RESEND_API_KEY

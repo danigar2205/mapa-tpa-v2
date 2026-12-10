@@ -101,8 +101,24 @@ _INDICE_NODOS = None          # {"nodos": {...}, "id_a_nodo": {...}}
 _INDICE_VIAJES_POR_FECHA = {}  # fecha ISO -> indice de viajes
 
 
+def _clave_fisica_nodo(nombre, lat, lon):
+    """Clave de parada fisica: mismo nombre y coordenadas redondeadas.
+
+    La misma que en app/api/paradas.py (``_clave_fisica``): dos
+    concesiones pueden registrar la misma marquesina con coordenadas
+    que difieren unos metros (p. ej. Alagón T13/T14, 7 m); 4 decimales
+    son ~11 m. Sin nombre o sin coordenadas no hay clave fisica.
+    """
+    if not nombre:
+        return None
+    try:
+        return (str(nombre), round(float(lat), 4), round(float(lon), 4))
+    except (TypeError, ValueError):
+        return None
+
+
 def _construir_nodos():
-    """Nodos (paradas fusionadas) de las 5 concesiones revisadas."""
+    """Nodos (paradas fusionadas) de las concesiones revisadas."""
     nodos = {}
     id_a_nodo = {}
     for codigo in CONCESIONES:
@@ -136,6 +152,30 @@ def _construir_nodos():
                 # Nombre de la parada fusionada (grupo) o, si falta, del lookup.
                 if not nodo["name"]:
                     nodo["name"] = str(nombres.get(sid, ""))
+    # Fusion fisica: dos registros de la misma marquesina en
+    # concesiones distintas (Alagon T13/T14, 7 m) son un solo nodo.
+    # Sin fusionarlos, el planificador los trata como paradas
+    # distintas y planea andar de un registro al otro.
+    por_fisica = {}
+    for clave, nodo in nodos.items():
+        fisica = _clave_fisica_nodo(
+            nodo.get("name"), nodo.get("lat"), nodo.get("lon"))
+        if fisica is None:
+            continue
+        por_fisica.setdefault(fisica, []).append(clave)
+    for claves in por_fisica.values():
+        if len(claves) < 2:
+            continue
+        destino = sorted(claves)[0]
+        for otra in sorted(claves)[1:]:
+            otro = nodos.pop(otra)
+            nodo_destino = nodos[destino]
+            nodo_destino["stop_ids"] = (
+                set(nodo_destino["stop_ids"]) | set(otro["stop_ids"]))
+            nodo_destino["lineas"] = (
+                set(nodo_destino["lineas"]) | set(otro["lineas"]))
+            for sid in otro["stop_ids"]:
+                id_a_nodo[sid] = destino
     for nodo in nodos.values():
         nodo["stop_ids"] = sorted(nodo["stop_ids"])
         nodo["lineas"] = sorted(nodo["lineas"])
@@ -1076,30 +1116,11 @@ def planificar(origen, destino, fecha, hora=None, criterios=None,
     }
 
     if origen_clave == destino_clave:
-        # Misma parada: a pie, sin bus.
-        opcion = {
-            "salida": hora_texto,
-            "llegada": hora_texto,
-            "llegada_dia_siguiente": False,
-            "duracion_min": 0,
-            "transbordos": 0,
-            "tiempo_real": False,
-            "a_demanda": False,
-            "tramos": [{
-                "tipo": "a_pie",
-                "desde": {"stop_id": origen_nodo.get("stop_id"),
-                          "name": origen_nodo.get("name"), "hora": hora_texto},
-                "hasta": {"stop_id": destino_nodo.get("stop_id"),
-                          "name": destino_nodo.get("name"), "hora": hora_texto},
-                "duracion_min": 0,
-                "distancia_m": 0,
-                "a_demanda": False,
-                "telefono": "",
-                "nota": "",
-            }],
-        }
-        return {**base, "opciones": [opcion], "motivo": None,
-                "sugerencia": None}
+        # Misma parada (también fusionada: p. ej. Alagón T13/T14):
+        # no hay trayecto que ofrecer, ni siquiera a pie.
+        return {**base, "opciones": [],
+                "motivo": "El origen y el destino son la misma parada.",
+                "sugerencia": "Elige otra parada como destino."}
 
     indice_viajes = obtener_viajes(fecha)
     if not indice_viajes["viajes"]:

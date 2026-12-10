@@ -26,6 +26,15 @@ Reglas:
   puede saber a qué hora pasaron por las paradas anteriores y nunca
   se inventan horas.
 - El fichero es de runtime y NO se versiona (ver ``.gitignore``).
+- Persistencia: el almacén principal es Redis (la misma instancia
+  gratuita que Avanza, clave ``mapa-tpa:registro-vivo``), que
+  sobrevive a los reinicios del servicio web; el fichero local es
+  espejo y fallback cuando no hay REDIS_URL o Redis falla. Sin
+  Redis, el comportamiento es el de antes (solo fichero). El Redis
+  gratuito no tiene persistencia propia: si se reinicia la propia
+  instancia Redis, los pasos se pierden, pero el fichero y la
+  memoria del proceso los conservan y el siguiente guardado los
+  vuelve a subir a Redis.
 - ``procesar_tick`` nunca lanza excepciones: si un feed falla, ese
   tick registra 0 pasos y el hilo sigue.
 
@@ -48,6 +57,11 @@ from .. import state as state
 from ..data import datasets as datasets
 from . import cliente as cliente
 
+try:
+    import redis
+except ImportError:  # pragma: no cover - Redis es opcional en local
+    redis = None
+
 # Raíz del repo, resuelta desde este fichero (app/gtfsrt/registro.py).
 RUTA_REGISTRO = Path(__file__).resolve().parents[2] / "app" / "data" / "registro_vivo.json"
 
@@ -60,6 +74,11 @@ _HEADERS = {
 _BLOQUEO = threading.RLock()
 _store: dict = {"fecha": "", "pasos": {}}
 _sucio = False
+
+# Cliente Redis (perezoso; ver _obtener_cliente_redis) y si la última
+# operación con Redis fue bien.
+_cliente_redis_cache = None
+_redis_ok = False
 
 # Hilo registrador (idempotente; ver iniciar_registrador).
 _bloqueo_hilo = threading.Lock()
@@ -98,76 +117,199 @@ def _asegurar_hoy_bloqueado() -> None:
         _sucio = False
 
 
+def _validar_pasos(datos) -> dict | None:
+    """Pasos limpios {trip_id: {stop_id: epoch}} de un dict cargado
+    (fichero o Redis), o None si la fecha no es hoy o no es válido."""
+    if not isinstance(datos, dict):
+        return None
+    if datos.get("fecha") != _hoy_iso():
+        return None
+    pasos = datos.get("pasos")
+    if not isinstance(pasos, dict):
+        return None
+    limpios: dict[str, dict[str, int]] = {}
+    for trip_id, por_parada in pasos.items():
+        if not isinstance(por_parada, dict):
+            continue
+        entradas = {}
+        for stop_id, epoch in por_parada.items():
+            try:
+                entradas[str(stop_id)] = int(epoch)
+            except (TypeError, ValueError):
+                continue
+        if entradas:
+            limpios[str(trip_id)] = entradas
+    return limpios
+
+
+def _obtener_cliente_redis():
+    """Cliente Redis del registro, o None si no hay URL o no hay
+    librería. No conecta hasta el primer comando (from_url es
+    perezoso), así que es barato llamarlo en cada operación."""
+    global _cliente_redis_cache
+    if _cliente_redis_cache is not None:
+        return _cliente_redis_cache
+    url = getattr(config, "REGISTRO_VIVO_REDIS_URL", "") or ""
+    if not url or redis is None:
+        return None
+    try:
+        _cliente_redis_cache = redis.Redis.from_url(
+            url,
+            decode_responses=True,
+            socket_connect_timeout=2,
+            socket_timeout=2,
+            health_check_interval=30,
+        )
+    except Exception:
+        return None
+    return _cliente_redis_cache
+
+
+def _reiniciar_cliente_redis() -> None:
+    """Olvida el cliente Redis cacheado (para tests)."""
+    global _cliente_redis_cache, _redis_ok
+    _cliente_redis_cache = None
+    _redis_ok = False
+
+
+def _segundos_hasta_fin_dia() -> int:
+    """Segundos hasta la medianoche local + 1 h de gracia: el TTL de
+    la clave de Redis. Al cambiar de día el contenido se poda igual
+    por fecha, así que el TTL es solo limpieza."""
+    from datetime import timedelta
+
+    ahora = datetime.now(config.ZONA_HORARIA)
+    medianoche = (ahora + timedelta(days=1)).replace(
+        hour=0, minute=0, second=0, microsecond=0
+    )
+    return max(60, int((medianoche - ahora).total_seconds()) + 3600)
+
+
+def _leer_redis():
+    """Pasos de hoy guardados en Redis, o None si no hay nada válido
+    (sin Redis, clave ausente, fecha de otro día o error). Nunca
+    lanza."""
+    global _redis_ok
+    cliente = _obtener_cliente_redis()
+    if cliente is None:
+        return None
+    try:
+        crudo = cliente.get(config.REGISTRO_VIVO_REDIS_KEY)
+    except Exception as exc:
+        _redis_ok = False
+        print(f"[REGISTRO VIVO ERROR] no se pudo leer Redis: {exc}")
+        return None
+    if crudo is None:
+        return None
+    try:
+        datos = json.loads(crudo)
+    except (ValueError, TypeError, UnicodeError):
+        return None
+    limpios = _validar_pasos(datos)
+    if limpios is not None:
+        _redis_ok = True
+    return limpios
+
+
+def _escribir_redis(datos) -> bool:
+    """Escribe todo el store en Redis (clave única, TTL hasta fin de
+    día). Devuelve True si se escribió, False si no hay Redis o
+    falló (sin lanzar)."""
+    global _redis_ok
+    cliente = _obtener_cliente_redis()
+    if cliente is None:
+        return False
+    try:
+        cliente.set(
+            config.REGISTRO_VIVO_REDIS_KEY,
+            json.dumps(datos, ensure_ascii=False),
+            ex=_segundos_hasta_fin_dia(),
+        )
+    except Exception as exc:
+        _redis_ok = False
+        print(f"[REGISTRO VIVO ERROR] no se pudo guardar en Redis: {exc}")
+        return False
+    _redis_ok = True
+    return True
+
+
+def _guardar_fichero(datos) -> bool:
+    """Escribe datos en el fichero local de forma atómica
+    (tmp + os.replace). Devuelve True si se escribió, False si
+    falló (sin lanzar). No toca _sucio."""
+    ruta = Path(RUTA_REGISTRO)
+    try:
+        ruta.parent.mkdir(parents=True, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(
+            dir=str(ruta.parent), prefix=ruta.name + ".", suffix=".tmp"
+        )
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as fichero:
+                json.dump(datos, fichero, ensure_ascii=False)
+                fichero.flush()
+                os.fsync(fichero.fileno())
+            os.replace(tmp, ruta)
+        except BaseException:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+            raise
+    except OSError as exc:
+        print(f"[REGISTRO VIVO ERROR] no se pudo guardar {ruta}: {exc}")
+        return False
+    return True
+
+
 def cargar_registro() -> None:
-    """Carga el fichero en el store en memoria.
+    """Carga el registro en el store en memoria.
+
+    Fuente principal: Redis (sobrevive a los reinicios del servicio
+    web). Si Redis no tiene nada válido para hoy, se usa el fichero
+    local; si el fichero tampoco, se empieza vacío. Cuando los pasos
+    vienen de Redis, se escriben también en el fichero como espejo.
 
     Tolera fichero inexistente o JSON corrupto (empieza vacío, sin
     lanzar). Si la fecha guardada no es hoy, se descarta el contenido.
     """
     global _sucio
     hoy = _hoy_iso()
+    pasos_redis = _leer_redis()
+    pasos_fichero = None
+    try:
+        datos = json.loads(RUTA_REGISTRO.read_text(encoding="utf-8"))
+        pasos_fichero = _validar_pasos(datos)
+    except (OSError, ValueError, UnicodeError):
+        pasos_fichero = None
     with _BLOQUEO:
         _store["fecha"] = hoy
         _store["pasos"] = {}
         _sucio = False
-        try:
-            datos = json.loads(RUTA_REGISTRO.read_text(encoding="utf-8"))
-        except (OSError, ValueError, UnicodeError):
-            return
-        if not isinstance(datos, dict):
-            return
-        if datos.get("fecha") != hoy:
-            return
-        pasos = datos.get("pasos")
-        if not isinstance(pasos, dict):
-            return
-        limpios: dict[str, dict[str, int]] = {}
-        for trip_id, por_parada in pasos.items():
-            if not isinstance(por_parada, dict):
-                continue
-            entradas = {}
-            for stop_id, epoch in por_parada.items():
-                try:
-                    entradas[str(stop_id)] = int(epoch)
-                except (TypeError, ValueError):
-                    continue
-            if entradas:
-                limpios[str(trip_id)] = entradas
-        _store["pasos"] = limpios
+        if pasos_redis is not None:
+            _store["pasos"] = pasos_redis
+        elif pasos_fichero is not None:
+            _store["pasos"] = pasos_fichero
+    if pasos_redis is not None and pasos_fichero != pasos_redis:
+        _guardar_fichero({"fecha": hoy, "pasos": pasos_redis})
 
 
 def guardar_registro() -> bool:
-    """Escribe el store en disco de forma atómica (tmp + os.replace).
+    """Escribe el store en el fichero local y en Redis (si hay).
 
-    Devuelve True si se escribió, False si falló (sin lanzar).
+    Devuelve True si al menos uno de los dos guardó, False si los
+    dos fallaron (sin lanzar). Si el fichero falla, el store queda
+    marcado como modificado para que el próximo tick reintente el
+    espejo local.
     """
     with _BLOQUEO:
         global _sucio
         _asegurar_hoy_bloqueado()
         datos = {"fecha": _store["fecha"], "pasos": _store["pasos"]}
-        ruta = Path(RUTA_REGISTRO)
-        try:
-            ruta.parent.mkdir(parents=True, exist_ok=True)
-            fd, tmp = tempfile.mkstemp(
-                dir=str(ruta.parent), prefix=ruta.name + ".", suffix=".tmp"
-            )
-            try:
-                with os.fdopen(fd, "w", encoding="utf-8") as fichero:
-                    json.dump(datos, fichero, ensure_ascii=False)
-                    fichero.flush()
-                    os.fsync(fichero.fileno())
-                os.replace(tmp, ruta)
-            except BaseException:
-                try:
-                    os.unlink(tmp)
-                except OSError:
-                    pass
-                raise
-        except OSError as exc:
-            print(f"[REGISTRO VIVO ERROR] no se pudo guardar {ruta}: {exc}")
-            return False
-        _sucio = False
-        return True
+        ok_fichero = _guardar_fichero(datos)
+        ok_redis = _escribir_redis(datos)
+        if ok_fichero:
+            _sucio = False
+        return ok_fichero or ok_redis
 
 
 def hora_real_paso(trip_id, stop_id) -> int | None:
@@ -371,7 +513,8 @@ def extraer_pasos_vehiclepositions(contenido, concesion, ahora_epoch) -> list:
 def procesar_tick(ahora=None) -> int:
     """Un ciclo de sondeo: descarga ambos feeds por concesión con
     tiempo real, extrae los pasos ya pasados, los registra, poda las
-    fechas distintas a hoy y guarda el fichero SOLO si hubo cambios.
+    fechas distintas a hoy y guarda (fichero + Redis) SOLO si hubo
+    cambios.
 
     Devuelve el número de pasos nuevos. Nunca lanza excepciones.
     """
@@ -475,6 +618,10 @@ def estado_registrador() -> dict:
         ),
         "ultimo_tick_nuevos": _ultimo_tick_nuevos,
         "pasos_registrados": total,
+        # Redis: configurado (hay URL) y si la última operación fue
+        # bien. Sin Redis el registro vive solo en el fichero local.
+        "redis_configurado": _obtener_cliente_redis() is not None,
+        "redis_ok": _redis_ok,
     }
 
 

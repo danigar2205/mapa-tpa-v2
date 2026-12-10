@@ -61,6 +61,26 @@ def _proximo_jueves():
 
 JUEVES = _proximo_jueves()
 
+
+def _proximo_miercoles():
+    """Próximo miércoles estrictamente futuro (Europe/Madrid). Las
+    fechas fijas 2026-12-09/10 caducan: la API ya no devuelve salidas
+    de días pasados (ni de hoy una vez pasada la hora), así que los
+    tests de horarios usan el próximo miércoles/jueves. El servicio
+    LMXJV es el mismo dentro de la vigencia del GTFS (2027-01-03)."""
+    hoy = datetime.now(ZoneInfo("Europe/Madrid")).date()
+    d = hoy + timedelta(days=1)
+    while d.weekday() != 2:
+        d += timedelta(days=1)
+    return d.isoformat()
+
+
+MIERCOLES = _proximo_miercoles()
+SABADO_TRAS_MIERCOLES = (
+    date.fromisoformat(MIERCOLES) + timedelta(days=3)).isoformat()
+SABADO_TRAS_JUEVES = (
+    date.fromisoformat(JUEVES) + timedelta(days=2)).isoformat()
+
 DELICIAS_T13 = "0b291231-f435-4bf6-8cf5-1ba10cab0e78"  # Zaragoza Delicias (T13)
 CALATAYUD_EST = "2e9df172-3660-40db-83fa-a03da770073c"  # Calatayud. Estacion
 HISPANIDAD = "e57975a6-1f9f-429c-a6b0-e998dc9608da"
@@ -77,7 +97,7 @@ NOTA_T12_53 = (
 class CapaDatosTests(unittest.TestCase):
     def test_datasets_cargan_las_15_concesiones(self):
         self.assertEqual(len(state_mod.GTFS_DATASETS), 15)
-        for codigo in ("T01", "T05", "T12", "T13", "T14"):
+        for codigo in ("T01", "T04", "T05", "T12", "T13", "T14"):
             self.assertTrue(state_mod.GTFS_DATASETS[codigo]["has_map"])
             self.assertTrue(state_mod.GTFS_DATASETS[codigo]["has_schedules"])
 
@@ -136,7 +156,7 @@ class CapaDatosTests(unittest.TestCase):
         por_codigo = {c["codigo"]: c for c in catalogo}
         disponibles = {c for c, v in por_codigo.items() if v["disponible"]}
         self.assertEqual(
-            disponibles, {"T01", "T05", "T12", "T13", "T14"})
+            disponibles, {"T01", "T04", "T05", "T12", "T13", "T14"})
         self.assertEqual(por_codigo["T13"]["operador"], "Monbus")
         self.assertEqual(por_codigo["T05"]["operador"], "Ágreda Bus / ALSA")
         self.assertEqual(por_codigo["T05"]["logo"], "/static/agreda-bus.svg")
@@ -155,7 +175,7 @@ class ApiV2EstadoConcesionesTests(unittest.TestCase):
         d = r.get_json()
         self.assertEqual(d["app"], "mapa-tpa-v2")
         self.assertEqual(d["concesiones_revisadas"],
-                         ["T01", "T05", "T12", "T13", "T14"])
+                         ["T01", "T04", "T05", "T12", "T13", "T14"])
         self.assertEqual(d["tiempo_real_concesiones"], ["T05"])
         self.assertEqual(d["vigencia_gtfs_hasta"], "2027-01-03")
         self.assertIn("T05", d["feeds_rt"])
@@ -302,28 +322,30 @@ class ApiV2HorariosSalidasTests(unittest.TestCase):
         self.client = app.test_client()
 
     def test_zaragoza_calatayud_22h_miercoles_si_sabado_no(self):
-        # Miercoles 2026-12-09: la 22:00 Zaragoza -> Calatayud existe.
+        # Miércoles (próximo, LMXJV): la 22:00 Zaragoza -> Calatayud
+        # existe. Sábado siguiente: no hay 22:00 (era solo LMXJV).
         d = self.client.get(
             f"/api/v2/paradas/{DELICIAS_T13}/horarios"
-            "?concesion=T13&fecha=2026-12-09").get_json()
+            f"?concesion=T13&fecha={MIERCOLES}").get_json()
         h22 = [h for h in d["horarios"] if h["hora"] == "22:00"]
         self.assertEqual(len(h22), 1)
         self.assertEqual(h22[0]["linea"], "T13-01")
         self.assertEqual(h22[0]["destino"], "Calatayud")
         self.assertEqual(h22[0]["fuente"], "Horario oficial")
-        # Sabado futuro 2026-12-12: no hay 22:00 (era solo LMXJV).
         d = self.client.get(
             f"/api/v2/paradas/{DELICIAS_T13}/horarios"
-            "?concesion=T13&fecha=2026-12-12").get_json()
+            f"?concesion=T13&fecha={SABADO_TRAS_MIERCOLES}").get_json()
         self.assertEqual(
             [h for h in d["horarios"] if h["hora"] == "22:00"], [])
 
     def test_dias_de_servicio_a_nivel_de_dominio(self):
-        # El viaje de las 22:00 que sirve el miercoles: activo el
-        # miercoles 2026-12-09 (LMXJV) e inactivo el sabado 2026-12-05.
+        # El viaje de las 22:00 que sirve el miércoles: activo el
+        # miércoles 2026-12-09 (LMXJV) e inactivo el sábado 2026-12-05.
+        # La llamada a la API usa el próximo miércoles (la fecha fija
+        # caduca: la API no devuelve salidas de días pasados).
         d = self.client.get(
             f"/api/v2/paradas/{DELICIAS_T13}/horarios"
-            "?concesion=T13&fecha=2026-12-09").get_json()
+            f"?concesion=T13&fecha={MIERCOLES}").get_json()
         trip_id = [h for h in d["horarios"] if h["hora"] == "22:00"][0]["trip_id"]
         dataset = state_mod.obtener_dataset_gtfs("T13")
         horario = dataset["schedule"]
@@ -336,22 +358,26 @@ class ApiV2HorariosSalidasTests(unittest.TestCase):
             service_id, date(2026, 12, 5), horario))
 
     def test_calatayud_zaragoza_2030_jueves_si_sabado_no(self):
+        # Jueves (próximo, LMXJV): la 20:30 Calatayud -> Zaragoza
+        # existe. Sábado siguiente: no hay 20:30.
         d = self.client.get(
             f"/api/v2/paradas/{CALATAYUD_EST}/horarios"
-            "?concesion=T13&fecha=2026-12-10").get_json()
+            f"?concesion=T13&fecha={JUEVES}").get_json()
         h = [x for x in d["horarios"] if x["hora"] == "20:30"]
         self.assertEqual(len(h), 1)
         self.assertEqual(h[0]["destino"], "Zaragoza")
         d = self.client.get(
             f"/api/v2/paradas/{CALATAYUD_EST}/horarios"
-            "?concesion=T13&fecha=2026-12-12").get_json()
+            f"?concesion=T13&fecha={SABADO_TRAS_JUEVES}").get_json()
         self.assertEqual(
             [x for x in d["horarios"] if x["hora"] == "20:30"], [])
 
     def test_horarios_t13_08_desde_calatayud_lleva_tramo(self):
+        # Jueves (próximo): la T13-08 desde Calatayud lleva su tramo
+        # a la demanda hacia Purujosa.
         d = self.client.get(
             f"/api/v2/paradas/{CALATAYUD_EST}/horarios"
-            "?concesion=T13&fecha=2026-12-10").get_json()
+            f"?concesion=T13&fecha={JUEVES}").get_json()
         salidas = [h for h in d["horarios"] if h["linea"] == "T13-08"]
         self.assertTrue(salidas)
         con_tramo = [h for h in salidas if h["tramo_a_demanda"]]
@@ -371,8 +397,8 @@ class ApiV2HorariosSalidasTests(unittest.TestCase):
     def test_salidas_unificadas_sin_tiempo_real_en_t13(self):
         d = self.client.get(
             f"/api/v2/paradas/{DELICIAS_T13}/salidas"
-            "?concesion=T13&fecha=2026-12-09").get_json()
-        self.assertEqual(d["fecha"], "2026-12-09")
+            f"?concesion=T13&fecha={MIERCOLES}").get_json()
+        self.assertEqual(d["fecha"], MIERCOLES)
         self.assertFalse(d["tiempo_real_disponible"])
         h22 = [s for s in d["salidas"] if s["hora"] == "22:00"]
         self.assertEqual(len(h22), 1)
@@ -402,12 +428,12 @@ class ApiV2HorariosSalidasTests(unittest.TestCase):
             self.assertEqual(salida["tramo_a_demanda"], [])
 
     def test_salidas_calatayud_t13_08_tramo_completo(self):
-        # Calatayud, jueves 2026-12-10 (vista Parada): la T13-08 desde
+        # Calatayud, jueves (próximo, vista Parada): la T13-08 desde
         # Calatayud no es a la demanda en origen, pero su tramo hacia
         # Purujosa enumera las cuatro paradas (no solo los extremos).
         d = self.client.get(
             f"/api/v2/paradas/{CALATAYUD_EST}/salidas"
-            "?concesion=T13&fecha=2026-12-10").get_json()
+            f"?concesion=T13&fecha={JUEVES}").get_json()
         salidas = [s for s in d["salidas"] if s["linea"] == "T13-08"]
         self.assertTrue(salidas)
         con_tramo = [s for s in salidas if s["tramo_a_demanda"]]
@@ -1023,9 +1049,10 @@ class ConcesionesNoRevisadasTests(unittest.TestCase):
         self.assertEqual(d["name"], "Zaragoza. Estación Intermodal")
         self.assertEqual(
             sorted(d["concesiones"]),
-            ["T01", "T05", "T12", "T13", "T14"])
+            ["T01", "T04", "T05", "T12", "T13", "T14"])
+        # La T04 también para en Delicias (Intermodal): su stop_id
+        # 870bbe81 forma parte del grupo fusionado.
         self.assertNotIn("T03", d["concesiones"])
-        self.assertNotIn("T04", d["concesiones"])
 
 
 class RecorridoServicioHoyTests(unittest.TestCase):

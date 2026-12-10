@@ -231,7 +231,7 @@ def create_app():
     def index():
         # Sin caché: tras cada publicación el móvil recibe la
         # versión nueva (ver shell_cliente).
-        return render_template("index.html"), 200, {
+        return render_template("index.html", shell_vista="inicio"), 200, {
             "Cache-Control": "no-cache, no-store, must-revalidate"}
 
     @app.route("/<path:ruta>")
@@ -247,6 +247,14 @@ def create_app():
         preparación» o Inicio con replaceState a / (parte del
         frontend); antes devolvía un JSON 404 crudo y el fallback a
         «En preparación» era inalcanzable.
+
+        La shell ya nace con la vista que toca (``shell_vista``): en
+        / la primera pintura es el menú de Inicio, no el mapa de la
+        T05 con «Conectando con el mapa en vivo de la T05» (el
+        arranque cargaba el mapa antes de resolver la ruta; diciembre
+        2026). Solo las vistas con mapa (mapa, parada, bus) nacen
+        con el mapa visible; la vista Línea es a pantalla completa
+        y las rutas desconocidas caen en Inicio.
         """
         primer = ruta.split("/", 1)[0]
         if primer in {"api", "static"}:
@@ -256,7 +264,14 @@ def create_app():
         # móvil debe recibir la versión nueva, no la vieja guardada
         # (el icono del autobús se veía mal por una versión antigua
         # en caché, 2026-12-10).
-        return render_template("index.html"), 200, {
+        if primer in {"mapa", "parada", "bus"}:
+            vista = "mapa"
+        elif primer in {"linea", "planificar", "favoritos", "buzon",
+                        "avanza"}:
+            vista = "otra"
+        else:
+            vista = "inicio"
+        return render_template("index.html", shell_vista=vista), 200, {
             "Cache-Control": "no-cache, no-store, must-revalidate"}
 
     return app

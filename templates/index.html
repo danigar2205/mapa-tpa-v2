@@ -261,16 +261,27 @@
     }
     .nota { font-size: 12.5px; color: var(--texto-sec); margin-top: 10px; }
 
-    /* Salidas de parada */
+    /* Salidas de parada: plantilla fija en rejilla (diciembre 2026).
+       Hora y línea con ancho fijo, destino flexible (puede ocupar dos
+       líneas) y, a la derecha, una columna fija con la insignia
+       («Horario oficial»/«Tiempo real», siempre del mismo tamaño),
+       el retraso y la cuenta atrás alineada a la derecha. Antes la
+       insignia iba dentro del destino y la cuenta atrás al final de
+       la fila flexible, así que con destinos largos (p. ej. T14-02 a
+       «Tarazona Avenida de Ciudad de Teruel») cada una caía en un
+       sitio distinto; ahora quedan siempre en la misma columna. */
     .salida {
-      display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; background: var(--tarjeta);
+      display: grid; grid-template-columns: 50px 54px minmax(0, 1fr) 118px; gap: 4px 10px; align-items: center;
+      background: var(--tarjeta);
       border: 1px solid var(--borde); border-radius: 14px; padding: 11px 12px; margin-bottom: 8px;
       box-shadow: var(--sombra-peq);
     }
     .salida .hora { font-size: 19px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; letter-spacing: -.3px; }
     .salida .linea { font-size: 12.5px; font-weight: 800; color: var(--coral-oscuro); white-space: nowrap; }
-    .salida .destino { flex: 1 1 auto; min-width: 0; font-size: 13.5px; }
-    .salida .en-min { font-size: 12px; font-weight: 700; color: var(--texto-sec); white-space: nowrap; }
+    .salida .destino { min-width: 0; font-size: 13.5px; }
+    .salida .salida-derecha { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; min-width: 0; }
+    .salida .salida-derecha .fuente { margin-left: 0; width: 112px; justify-content: center; }
+    .salida .en-min { font-size: 12px; font-weight: 700; color: var(--texto-sec); white-space: nowrap; text-align: right; }
 
     /* Selector de fecha (vista Parada y vista Línea) */
     .selector-fecha {
@@ -379,12 +390,16 @@
     .marcador-bus.siguiendo { outline: 3px solid var(--coral); outline-offset: 1px; }
     .marcador-bus svg { display: block; }
     .marcador-bus.atenuado { opacity: .45; }
+    /* Todos los puntos de parada son iguales en tamaño y color
+       (petición de Daniel, 2026-12-10): un solo estilo neutro, sin
+       el rojo de demanda ni el color de la línea en el punto. La
+       demanda se sigue indicando al pulsar la parada y en el
+       recorrido de la línea. */
     .marcador-parada {
       width: 14px; height: 14px; border-radius: 50%; background: #fff;
-      border: 3px solid var(--color-linea, #64748b); box-shadow: 0 1px 4px rgba(13, 19, 48, .35);
+      border: 3px solid #475569; box-shadow: 0 1px 4px rgba(13, 19, 48, .35);
       cursor: pointer;
     }
-    .marcador-parada.a-demanda { background: var(--coral); border-color: var(--coral); }
     .marcador-parada.seleccionada { outline: 3px solid var(--coral); outline-offset: 1px; }
 
     .leaflet-container { font-family: inherit; background: #e9e6dc; }
@@ -643,7 +658,7 @@
     }
   </style>
 </head>
-<body>
+<body{% if shell_vista != "mapa" %} class="sin-mapa"{% endif %}>
   <header>
     <h1><a href="/" id="titulo-inicio"><img class="logo-marca" src="/static/mapa-tpa-mark.svg" alt="" width="36" height="36">Mapa <b>TPA</b></a></h1>
     <span id="insignia-vivo" role="status"><span class="punto"></span>EN VIVO · Solo T05</span>
@@ -652,7 +667,7 @@
   <div id="barra-estado" role="status" aria-live="polite">
     <span id="estado-texto" class="estado">Cargando…</span>
     <span class="sep">·</span>
-    <span id="estado-detalle">Conectando con el mapa en vivo de la T05.</span>
+    <span id="estado-detalle">{% if shell_vista == "mapa" %}Conectando con el mapa en vivo de la T05.{% else %}Cargando Mapa TPA…{% endif %}</span>
     <span id="estado-actualizacion" class="actualizacion"></span>
   </div>
 
@@ -674,9 +689,13 @@
     <div id="chips-lineas" role="group" aria-label="Filtros de línea"></div>
   </div>
 
-  <main>
+  <main{% if shell_vista != "mapa" %} class="sin-mapa"{% endif %}>
     <div id="mapa" aria-label="Mapa en vivo"></div>
-    <section id="contenido" aria-live="polite"></section>
+    <!-- Primera pintura en /: el menú de Inicio (héroe con el
+      buscador) ya está en la shell, sin esperar a que carguen los
+      datos; renderInicioContenido lo sustituye al arrancar el JS.
+      En rutas con mapa la sección nace vacía, como antes. -->
+    <section id="contenido" aria-live="polite">{% if shell_vista == "inicio" %}<div class="hero-inicio"><h2>¿Adónde quieres ir?</h2><p class="sub">Busca una parada, una línea o un pueblo y te decimos qué autobús sale, a qué hora y si va en vivo.</p><div class="buscador"><i class="fa-solid fa-magnifying-glass icono-busqueda" aria-hidden="true"></i><input type="search" id="buscador-inicio" placeholder="Parada, línea o localidad" aria-label="Buscar parada, línea o localidad" autocomplete="off"><div class="resultados-busqueda" id="resultados-busqueda"></div></div><button class="btn primario" type="button" id="btn-ir-planificar" style="width:100%;"><i class="fa-solid fa-route"></i>Planificar un trayecto</button></div>{% endif %}</section>
   </main>
   <noscript><div class="vacio" style="margin:14px;"><p><strong>Esta app necesita JavaScript activado.</strong></p><p>Sin JavaScript no se pueden mostrar el mapa, los horarios ni el planificador.</p></div></noscript>
 
@@ -696,7 +715,7 @@
   // van a la vista «En preparación»): coincide con
   // /api/v2/estado → concesiones_revisadas y con `disponible` de
   // /api/concesiones; se usa si el catálogo aún no ha cargado.
-  var CONCESIONES_REVISADAS = ["T01", "T05", "T12", "T13", "T14"];
+  var CONCESIONES_REVISADAS = ["T01", "T04", "T05", "T12", "T13", "T14"];
   // Última búsqueda del planificador, para re-ejecutarla al abrir
   // /planificar/ruta/:i por enlace directo (sin estado en memoria).
   var CLAVE_ULTIMA_PLANIFICACION = "mapa-tpa-ultima-planificacion-v1";
@@ -972,7 +991,12 @@
         '<p>Comprueba la conexión e inténtalo de nuevo. Puedes seguir buscando paradas, horarios y rutas.</p></div>';
     }
   } else {
-    mapa = L.map("mapa", { zoomControl: false, attributionControl: true }).setView([41.60, -0.30], 9);
+    // Vista inicial: Zaragoza de cerca (de ahí sale la T05), no todo
+    // Aragón: antes arrancaba con zoom 9 sobre [41.60, -0.30] y al
+    // abrir la app se veía media Cataluña y Aragón con el «Cargando…»
+    // atascado. Al llegar las paradas o los buses, centrarEnBuses
+    // encuadra el corredor real.
+    mapa = L.map("mapa", { zoomControl: false, attributionControl: true }).setView([41.65, -0.88], 11);
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
       maxZoom: 19,
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
@@ -1164,10 +1188,16 @@
 
   function cargarMapaConcesion(renderizar) {
     $("contenido").innerHTML = '<p class="cargando">Cargando paradas y líneas de la ' + esc(estado.concesion) + '…</p>';
-    return fetch("/api/mapa/" + encodeURIComponent(estado.concesion)).then(function (r) {
+    // Sin límite, una carga colgada dejaba el «Cargando…» inicial para
+    // siempre: a los 30 s se aborta y se enseña el error con reintento.
+    var controladorCarga = new AbortController();
+    var temporizadorCarga = setTimeout(function () { controladorCarga.abort(); }, 30000);
+    return fetch("/api/mapa/" + encodeURIComponent(estado.concesion),
+                 { signal: controladorCarga.signal }).then(function (r) {
       if (!r.ok) throw new Error("HTTP " + r.status);
       return r.json();
     }).then(function (data) {
+      clearTimeout(temporizadorCarga);
       estado.rutas = data.routes || [];
       estado.paradas = data.stops || [];
       estado.tieneTiempoReal = !!(data.funciones && data.funciones.tiempo_real);
@@ -1178,6 +1208,7 @@
       if (renderizar !== false) renderContenido();
       actualizarBarraEstado();
     }).catch(function (err) {
+      clearTimeout(temporizadorCarga);
       limpiarEstadoMapaFallido();
       var cont = $("contenido");
       cont.innerHTML = vacioErrorHTML(
@@ -1254,13 +1285,11 @@
     marcadoresParadas.clear();
     estado.paradas.forEach(function (p) {
       if (p.lat == null || p.lon == null) return;
-      var color = "#64748b";
-      var lineas = p.lineas || [];
-      if (lineas.length) color = colorLinea(lineas[0]);
+      // Un solo estilo neutro para todas las paradas (ver CSS
+      // .marcador-parada): ni color de línea ni rojo de demanda.
       var icono = L.divIcon({
         className: "",
-        html: '<div class="marcador-parada-contenedor"><div class="marcador-parada' + (p.a_demanda_exclusiva ? " a-demanda" : "") + '"' +
-              ' style="--color-linea:' + esc(color) + '"></div></div>',
+        html: '<div class="marcador-parada-contenedor"><div class="marcador-parada"></div></div>',
         iconSize: [44, 44],
         iconAnchor: [22, 22]
       });
@@ -2180,14 +2209,15 @@
               '<span class="hora">' + esc(s.hora || "") + '</span>' +
               '<span class="linea">' + esc(s.linea || "") + '</span>' +
               '<span class="destino">→ ' + esc(s.destino || s.sentido || "") +
-              (s.a_demanda ? '<span class="etiqueta-demanda">a demanda</span>' : "") +
+              (s.a_demanda ? '<span class="etiqueta-demanda">a demanda</span>' : "") + '</span>' +
+              '<span class="salida-derecha">' +
               '<span class="fuente ' + (esTiempoReal ? "tiempo-real" : "horario-oficial") + '">' +
-              (esTiempoReal ? "Tiempo real" : "Horario oficial") + '</span></span>' +
+              (esTiempoReal ? "Tiempo real" : "Horario oficial") + '</span>' +
               (esTiempoReal && s.retraso_segundos != null
                 ? '<span class="retraso ' + (s.retraso_segundos === 0 ? "hora" : (s.retraso_segundos > 0 ? "tarde" : "temprano")) + '">' +
                   esc(retrasoCorto(s.retraso_segundos, null)) + '</span>'
                 : "") +
-              '<span class="en-min">' + esc(enMin) + '</span></button>';
+              '<span class="en-min">' + esc(enMin) + '</span></span></button>';
           });
           html += '</div>';
           html += demandaParadaHTML(salidas);
@@ -4482,15 +4512,51 @@
     });
   }
 
-  cargarConcesiones().then(function () {
-    return cargarMapaConcesion();
-  }).then(function () {
-    gestionarTimerRefresco();
-    // Resolver la ruta inicial (enlace profundo o /) sin añadir historial:
-    // abrir /parada/... o /linea/... carga esa vista directamente.
-    if (window.MapaTPARouter) {
-      onNavegar({ detail: MapaTPARouter.resolverRuta(window.location.pathname) });
+  // Arranque lento (la instancia gratuita tarda en despertar): si a
+  // los 8 s aún no han llegado las paradas, avisar en la barra de
+  // estado en vez de dejar el «Cargando…» inicial sin más. Al
+  // resolver la carga, actualizarBarraEstado sobreescribe el texto;
+  // si falla, el catch de cargarMapaConcesion pone el error.
+  var avisoArranqueLento = setTimeout(function () {
+    if (!estado.paradas.length) {
+      var textoArranque = $("estado-texto");
+      var detalleArranque = $("estado-detalle");
+      if (textoArranque) textoArranque.textContent = "Cargando…";
+      if (detalleArranque) detalleArranque.textContent =
+        "La primera carga puede tardar unos segundos (la instancia gratuita estaba dormida).";
     }
+  }, 8000);
+  // Resolver la ruta ANTES de cargar nada: en / (Inicio) no se
+  // carga el mapa de la T05. Antes se cargaba siempre primero y la
+  // primera pintura era el mapa con «Conectando con el mapa en vivo
+  // de la T05», y si esa carga fallaba se enseñaba su error aunque
+  // se hubiera pedido Inicio (diciembre 2026). Solo las vistas con
+  // mapa (mapa, parada, línea y bus) cargan la concesión; y en un
+  // enlace profundo se carga la concesión de la ruta, no la T05.
+  var rutaInicial = window.MapaTPARouter
+    ? MapaTPARouter.resolverRuta(window.location.pathname)
+    : { vista: "inicio", params: [] };
+  var vistaInicial = rutaInicial.vista || "inicio";
+  var usaMapaInicial = vistaInicial === "mapa" || vistaInicial === "parada" ||
+    vistaInicial === "linea" || vistaInicial === "bus";
+  if (usaMapaInicial && rutaInicial.params[0] &&
+      concesionRevisada(rutaInicial.params[0])) {
+    estado.concesion = String(rutaInicial.params[0]).toUpperCase();
+  }
+  function arrancarRutaInicial() {
+    clearTimeout(avisoArranqueLento);
+    gestionarTimerRefresco();
+    // Resolver la ruta inicial (enlace profundo o /) sin añadir
+    // historial: abrir /parada/... o /linea/... carga esa vista
+    // directamente.
+    onNavegar({ detail: rutaInicial });
+  }
+  cargarConcesiones().then(function () {
+    if (!usaMapaInicial) {
+      arrancarRutaInicial();
+      return;
+    }
+    return cargarMapaConcesion().then(arrancarRutaInicial);
   });
 
   // Avisos de favoritos (solo T05, con la app abierta): sondeo cada

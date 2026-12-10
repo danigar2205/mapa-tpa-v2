@@ -34,7 +34,7 @@ from zoneinfo import ZoneInfo
 
 V2_ROOT = Path(__file__).resolve().parent.parent
 V1_ROOT = Path("/home/hatch/workspace/mapa-tpa")
-CONCESIONES = ("T01", "T05", "T12", "T13", "T14")
+CONCESIONES = ("T01", "T04", "T05", "T12", "T13", "T14")
 # Vigencia del GTFS 2026-12-03 (misma que sirve /api/v2/estado).
 VIGENCIA_GTFS_HASTA = date(2027, 1, 3)
 

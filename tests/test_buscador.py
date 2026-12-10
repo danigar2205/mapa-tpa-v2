@@ -313,7 +313,7 @@ class BusquedaLineasPorRelevanciaTests(unittest.TestCase):
         self.assertEqual(len(d["lineas"]), 10)
         concesiones = {l["concesion"] for l in d["lineas"]}
         self.assertGreaterEqual(len(concesiones), 2)
-        for codigo in ("T01", "T05", "T12", "T13", "T14"):
+        for codigo in ("T01", "T04", "T05", "T12", "T13", "T14"):
             self.assertIn(codigo, concesiones)
 
     def test_buscar_zaragoza_sigue_ordenada_por_codigo_en_cada_concesion(self):

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "descripcion": "Horarios oficiales en PDF frente al GTFS 2026-12-03. En caso de discrepancia manda el PDF oficial. T13-25 y T13-59 no estan en el PDF oficial y se eliminan (eliminadas). En la T01 la demanda es por linea (a_demanda). En la T13 la demanda es por parada: solo son a la demanda las paradas con punto rojo en el esquema del PDF (a_demanda_paradas); ninguna linea T13 es a la demanda entera. En la T12 la demanda es por parada: solo Blesa en la T12-53 (punto rojo en la tabla Blesa - Muniesa; el resto de paradas y la vuelta son puntos amarillos). T12-04, T12-21, T12-22, T12-52, T12-54 y T12-55 no estan en el PDF oficial y se eliminan. La T12-53 exige reservar hasta las 13:00 h del miércoles anterior, no 24 h genéricas (notas_reserva, con sus dos teléfonos y el correo TAD del PDF). El nombre GTFS \"Vía Hispanidad, 80\" no existe como parada; el PDF oficial la llama \"Zaragoza. Vía Hispanidad (NII - CEIP Hispanidad)\" (renombres_paradas). En la T14 la demanda es por linea (a_demanda) en T14-50, T14-51, T14-58, T14-59 y T14-60; en la T14-53 solo es a la demanda la expedición de las 6:23 desde Añón de Moncayo (notas_reserva), y la T14-60 exige reservar los Domingos y Festivos antes del jueves a las 20:00 h (notas_reserva). La parada «Pradilla de Ebro. Marquesina C/Costa» no esta en los viajes GTFS de la T14 y se añade como parada nueva (paradas_nuevas).",
+  "descripcion": "Horarios oficiales en PDF frente al GTFS 2026-12-03. En caso de discrepancia manda el PDF oficial. T13-25 y T13-59 no estan en el PDF oficial y se eliminan (eliminadas). En la T01 la demanda es por linea (a_demanda). En la T13 la demanda es por parada: solo son a la demanda las paradas con punto rojo en el esquema del PDF (a_demanda_paradas); ninguna linea T13 es a la demanda entera. En la T12 la demanda es por parada: solo Blesa en la T12-53 (punto rojo en la tabla Blesa - Muniesa; el resto de paradas y la vuelta son puntos amarillos). T12-04, T12-21, T12-22, T12-52, T12-54 y T12-55 no estan en el PDF oficial y se eliminan. La T12-53 exige reservar hasta las 13:00 h del miércoles anterior, no 24 h genéricas (notas_reserva, con sus dos teléfonos y el correo TAD del PDF). El nombre GTFS \"Vía Hispanidad, 80\" no existe como parada; el PDF oficial la llama \"Zaragoza. Vía Hispanidad (NII - CEIP Hispanidad)\" (renombres_paradas). En la T14 la demanda es por linea (a_demanda) en T14-50, T14-51, T14-58, T14-59 y T14-60; en la T14-53 solo es a la demanda la expedición de las 6:23 desde Añón de Moncayo (notas_reserva), y la T14-60 exige reservar los Domingos y Festivos antes del jueves a las 20:00 h (notas_reserva). La parada «Pradilla de Ebro. Marquesina C/Costa» no esta en los viajes GTFS de la T14 y se añade como parada nueva (paradas_nuevas). En la T04 la demanda es por parada (a_demanda_paradas): solo son a la demanda las paradas con * en el PDF (Venta de Ballerías, Usón, Piracés, Cantalobos, Orillena, Senés de Alcubierre, Vicién, Lanaja, Novales, Buñales y Tabernas del Isuela); las líneas T04-51, T04-52 y T04-53 son a la demanda enteras (a_demanda). Lanaja solo se sirve en la expedición de las 17:00 de la T04-20. La T04 tiene variantes lectivas y no lectivas (lectivo por viaje): las no lectivas de T04-21, T04-25 y T04-26 no existen en el GTFS y se añaden; la T04-25 tiene además una segunda expedición de las 7:25 desde Orillena que tampoco está en el GTFS. La parada «Huesca. P. Bus / frente estación de autobuses» de la T04-25 no está en el GTFS y se añade como parada nueva (paradas_nuevas) con las coordenadas de la Estación de Autobuses de Huesca, pendientes de confirmar. Errata del PDF: en la T04-25 sentido Huesca-Orillena no lectiva, Vicién figura a las 15:36, la misma hora que Cantalobos, pero va entre Tabernas del Isuela (14:27) y Sangarrén (14:32); se conserva el valor impreso.",
   "fuentes": {
     "T01": {
       "pdf": "Horarios_T01_0_hour.pdf",
@@ -21,13 +21,19 @@
       "pdf": "horarios-t14.pdf",
       "titulo": "Horarios oficiales a 19 de octubre de 2026",
       "telefono_demanda": "976 909 147"
+    },
+    "T04": {
+      "pdf": "Horarios_T04__1.pdf",
+      "titulo": "Horarios oficiales a 16 de noviembre de 2026",
+      "telefono_demanda": "976225723"
     }
   },
   "telefonos_demanda": {
     "T01": "607.361.730",
     "T13": "976 21 93 20",
     "T12": "976 43 43 04",
-    "T14": "976 909 147"
+    "T14": "976 909 147",
+    "T04": "976 225 723"
   },
   "a_demanda": {
     "T01": [
@@ -66,6 +72,11 @@
       "T14-58",
       "T14-59",
       "T14-60"
+    ],
+    "T04": [
+      "T04-51",
+      "T04-52",
+      "T04-53"
     ]
   },
   "a_demanda_paradas": {
@@ -197,6 +208,41 @@
       "T12-53": [
         "7b38f4ef-3681-46bb-b54f-cfa6259869e2"
       ]
+    },
+    "T04": {
+      "T04-01": [
+        "5466181d-b574-4b10-b804-7be904e986dc"
+      ],
+      "T04-02": [
+        "132382bf-ae3e-49eb-b052-6af6ce1e3414",
+        "5466181d-b574-4b10-b804-7be904e986dc",
+        "cbc0e7df-c896-48f7-83ea-8492706c3714"
+      ],
+      "T04-05": [
+        "9029b8c1-bf9c-4c0c-bfe2-37ab5c0217fb"
+      ],
+      "T04-20": [
+        "da7abdc9-1bdd-405a-9a05-b09931d8e31f"
+      ],
+      "T04-21": [
+        "5466181d-b574-4b10-b804-7be904e986dc",
+        "cbc0e7df-c896-48f7-83ea-8492706c3714"
+      ],
+      "T04-22": [
+        "132382bf-ae3e-49eb-b052-6af6ce1e3414"
+      ],
+      "T04-23": [
+        "132382bf-ae3e-49eb-b052-6af6ce1e3414",
+        "9b517dec-f418-4cb4-a4ec-5c109ae8d793",
+        "bb3216e1-bcfe-46a6-aae0-357d9f0f9bfa",
+        "cc01adf1-4762-4860-9af2-dd79ed2c7b36"
+      ],
+      "T04-25": [
+        "1cfa69a5-0fb8-4c43-801e-b304a04a967a",
+        "41e40ce7-7f46-4600-9b2b-f4a915dc1413",
+        "76d7767f-1afd-4ffd-99dd-6ea2a6cb80cf",
+        "9029b8c1-bf9c-4c0c-bfe2-37ab5c0217fb"
+      ]
     }
   },
   "eliminadas": {
@@ -309,6 +355,12 @@
       "stop_name": "Pradilla de Ebro. Marquesina C/Costa",
       "stop_lat": 41.8616393,
       "stop_lon": -1.2631579
+    },
+    {
+      "stop_id": "corr-t04-huesca-p-bus",
+      "stop_name": "Huesca. P. Bus / frente estación de autobuses",
+      "stop_lat": 42.1337222,
+      "stop_lon": -0.4096834
     }
   ],
   "renombres_paradas": [
@@ -34244,6 +34296,4283 @@
                 "hora": "21:05",
                 "nombre_pdf": "Santa Cruz de Moncayo",
                 "stop_id": "9b2e589c-47b8-448d-bb0d-5f43c8ce81eb"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "T04": {
+      "T04-01": {
+        "viajes": [
+          {
+            "dias": [
+              "L",
+              "M",
+              "J",
+              "V"
+            ],
+            "direccion": 0,
+            "paradas": [
+              {
+                "hora": "08:00",
+                "nombre_pdf": "Fraga. Estación",
+                "stop_id": "8ff8b5a8-160a-4dc5-aec1-7d72048fed14"
+              },
+              {
+                "hora": "08:12",
+                "nombre_pdf": "Miralsot de Abajo. A-131 P.K. 4+900",
+                "stop_id": "1387f5ce-676a-4cd2-9a81-cd87f869924d"
+              },
+              {
+                "hora": "08:17",
+                "nombre_pdf": "Velilla de Cinca. C/ Extramuros Nº 2",
+                "stop_id": "c85962b6-9d7f-40bb-88fb-dc143662b8a7"
+              },
+              {
+                "hora": "08:26",
+                "nombre_pdf": "Ballobar",
+                "stop_id": "73e7d49e-cc92-42fe-90cb-f917d441b7fc"
+              },
+              {
+                "hora": "08:31",
+                "nombre_pdf": "Chalamera",
+                "stop_id": "5070b32a-ff71-4c4e-b64a-e1e9da2ae359"
+              },
+              {
+                "hora": "08:38",
+                "nombre_pdf": "Ontiñena",
+                "stop_id": "65f2e36e-42c0-4a1c-8101-6da6300702cf"
+              },
+              {
+                "hora": "08:53",
+                "nombre_pdf": "Villanueva de Sigena. C/ El Salvador",
+                "stop_id": "c5fc847f-7753-4231-a59d-d4cf7708e732"
+              },
+              {
+                "hora": "08:58",
+                "nombre_pdf": "Sena",
+                "stop_id": "83e16e98-2b9d-47f1-a66f-7039327b33f4"
+              },
+              {
+                "hora": "09:09",
+                "nombre_pdf": "Sariñena",
+                "stop_id": "b5683615-345a-4c25-a0ab-52659b40544e"
+              },
+              {
+                "hora": "09:17",
+                "nombre_pdf": "Sariñena. Estación FFCC",
+                "stop_id": "3233f05c-8986-4f2b-965e-030335491e21"
+              },
+              {
+                "hora": "09:21",
+                "nombre_pdf": "Capdesaso. Cruce",
+                "stop_id": "da27488f-ccdb-471b-b086-88fa16a1bf06"
+              },
+              {
+                "hora": "09:26",
+                "nombre_pdf": "Venta de Ballerías",
+                "stop_id": "5466181d-b574-4b10-b804-7be904e986dc"
+              },
+              {
+                "hora": "09:30",
+                "nombre_pdf": "Huerto. Carretera",
+                "stop_id": "3107a29c-a45c-4668-890a-2a0574d07701"
+              },
+              {
+                "hora": "09:40",
+                "nombre_pdf": "Sesa",
+                "stop_id": "a676a234-2c87-4699-a32d-8f33a4470dde"
+              },
+              {
+                "hora": "09:46",
+                "nombre_pdf": "Novales",
+                "stop_id": "cc01adf1-4762-4860-9af2-dd79ed2c7b36"
+              },
+              {
+                "hora": "09:50",
+                "nombre_pdf": "Albero Alto",
+                "stop_id": "6f3ce0bd-8b87-49cd-80cb-4c5ac1b8740c"
+              },
+              {
+                "hora": "09:55",
+                "nombre_pdf": "Monflorite. A-131 P.k. 95",
+                "stop_id": "4e0eab6c-fc91-4e46-9e3c-755fe4f4de3c"
+              },
+              {
+                "hora": "09:59",
+                "nombre_pdf": "Huesca. Esc. Capacit. Agraria",
+                "stop_id": "929e557a-ecda-4b29-b15a-7172db80b482"
+              },
+              {
+                "hora": "10:09",
+                "nombre_pdf": "Hospital San Jorge y Colegio Alcoraz",
+                "stop_id": "f834e0e6-2822-4f4c-b58a-223ba1af3c32"
+              },
+              {
+                "hora": "10:12",
+                "nombre_pdf": "Huesca. Estación de autobuses",
+                "stop_id": "daaf50c8-4c5c-4667-955d-9f0fe0e26ade"
+              }
+            ]
+          },
+          {
+            "dias": [
+              "L",
+              "M",
+              "J",
+              "V"
+            ],
+            "direccion": 1,
+            "paradas": [
+              {
+                "hora": "19:00",
+                "nombre_pdf": "Huesca. Estación de autobuses",
+                "stop_id": "daaf50c8-4c5c-4667-955d-9f0fe0e26ade"
+              },
+              {
+                "hora": "19:01",
+                "nombre_pdf": "Hospital San Jorge y Colegio Alcoraz",
+                "stop_id": "3dfaac40-0750-4c4f-ac1a-6eb19452fe9f"
+              },
+              {
+                "hora": "19:05",
+                "nombre_pdf": "Huesca. Esc. Capacit. Agraria",
+                "stop_id": "929e557a-ecda-4b29-b15a-7172db80b482"
+              },
+              {
+                "hora": "19:08",
+                "nombre_pdf": "Monflorite. A-131 P.k. 95",
+                "stop_id": "4e0eab6c-fc91-4e46-9e3c-755fe4f4de3c"
+              },
+              {
+                "hora": "19:13",
+                "nombre_pdf": "Albero Alto",
+                "stop_id": "6f3ce0bd-8b87-49cd-80cb-4c5ac1b8740c"
+              },
+              {
+                "hora": "19:18",
+                "nombre_pdf": "Novales",
+                "stop_id": "cc01adf1-4762-4860-9af2-dd79ed2c7b36"
+              },
+              {
+                "hora": "19:24",
+                "nombre_pdf": "Sesa A-131",
+                "stop_id": "7d6e973c-3ad1-4549-8322-8d7bbb018eb0"
+              },
+              {
+                "hora": "19:33",
+                "nombre_pdf": "Huerto. Carretera",
+                "stop_id": "3107a29c-a45c-4668-890a-2a0574d07701"
+              },
+              {
+                "hora": "19:37",
+                "nombre_pdf": "Venta de Ballerías",
+                "stop_id": "5466181d-b574-4b10-b804-7be904e986dc"
+              },
+              {
+                "hora": "19:46",
+                "nombre_pdf": "Capdesaso. Cruce",
+                "stop_id": "da27488f-ccdb-471b-b086-88fa16a1bf06"
+              },
+              {
+                "hora": "19:50",
+                "nombre_pdf": "Sariñena. Estación FFCC",
+                "stop_id": "3233f05c-8986-4f2b-965e-030335491e21"
+              },
+              {
+                "hora": "19:53",
+                "nombre_pdf": "Sariñena",
+                "stop_id": "b5683615-345a-4c25-a0ab-52659b40544e"
+              },
+              {
+                "hora": "20:07",
+                "nombre_pdf": "Sena",
+                "stop_id": "83e16e98-2b9d-47f1-a66f-7039327b33f4"
+              },
+              {
+                "hora": "20:10",
+                "nombre_pdf": "Villanueva de Sigena. C/ El Salvador",
+                "stop_id": "c5fc847f-7753-4231-a59d-d4cf7708e732"
+              },
+              {
+                "hora": "20:20",
+                "nombre_pdf": "Ontiñena",
+                "stop_id": "65f2e36e-42c0-4a1c-8101-6da6300702cf"
+              },
+              {
+                "hora": "20:27",
+                "nombre_pdf": "Chalamera",
+                "stop_id": "5070b32a-ff71-4c4e-b64a-e1e9da2ae359"
+              },
+              {
+                "hora": "20:32",
+                "nombre_pdf": "Ballobar",
+                "stop_id": "73e7d49e-cc92-42fe-90cb-f917d441b7fc"
+              },
+              {
+                "hora": "20:39",
+                "nombre_pdf": "Velilla de Cinca. C/ Extramuros Nº 2",
+                "stop_id": "c85962b6-9d7f-40bb-88fb-dc143662b8a7"
+              },
+              {
+                "hora": "20:45",
+                "nombre_pdf": "Miralsot de Abajo. A-131 P.K. 4+900",
+                "stop_id": "1387f5ce-676a-4cd2-9a81-cd87f869924d"
+              },
+              {
+                "hora": "20:51",
+                "nombre_pdf": "Fraga. Estación",
+                "stop_id": "8ff8b5a8-160a-4dc5-aec1-7d72048fed14"
+              }
+            ]
+          }
+        ]
+      },
+      "T04-02": {
+        "viajes": [
+          {
+            "dias": [
+              "X"
+            ],
+            "direccion": 0,
+            "paradas": [
+              {
+                "hora": "08:00",
+                "nombre_pdf": "Fraga. Estación",
+                "stop_id": "8ff8b5a8-160a-4dc5-aec1-7d72048fed14"
+              },
+              {
+                "hora": "08:12",
+                "nombre_pdf": "Miralsot de Abajo. A-131 P.K. 4+900",
+                "stop_id": "1387f5ce-676a-4cd2-9a81-cd87f869924d"
+              },
+              {
+                "hora": "08:17",
+                "nombre_pdf": "Velilla de Cinca. C/ Extramuros Nº 2",
+                "stop_id": "c85962b6-9d7f-40bb-88fb-dc143662b8a7"
+              },
+              {
+                "hora": "08:26",
+                "nombre_pdf": "Ballobar",
+                "stop_id": "73e7d49e-cc92-42fe-90cb-f917d441b7fc"
+              },
+              {
+                "hora": "08:31",
+                "nombre_pdf": "Chalamera",
+                "stop_id": "5070b32a-ff71-4c4e-b64a-e1e9da2ae359"
+              },
+              {
+                "hora": "08:38",
+                "nombre_pdf": "Ontiñena",
+                "stop_id": "65f2e36e-42c0-4a1c-8101-6da6300702cf"
+              },
+              {
+                "hora": "08:53",
+                "nombre_pdf": "Villanueva de Sigena. C/ El Salvador",
+                "stop_id": "c5fc847f-7753-4231-a59d-d4cf7708e732"
+              },
+              {
+                "hora": "08:58",
+                "nombre_pdf": "Sena.",
+                "stop_id": "83e16e98-2b9d-47f1-a66f-7039327b33f4"
+              },
+              {
+                "hora": "09:09",
+                "nombre_pdf": "Sariñena",
+                "stop_id": "b5683615-345a-4c25-a0ab-52659b40544e"
+              },
+              {
+                "hora": "09:17",
+                "nombre_pdf": "Sariñena. Estación FFCC",
+                "stop_id": "3233f05c-8986-4f2b-965e-030335491e21"
+              },
+              {
+                "hora": "09:21",
+                "nombre_pdf": "Capdesaso. Cruce",
+                "stop_id": "da27488f-ccdb-471b-b086-88fa16a1bf06"
+              },
+              {
+                "hora": "09:26",
+                "nombre_pdf": "Venta de Ballerías",
+                "stop_id": "5466181d-b574-4b10-b804-7be904e986dc"
+              },
+              {
+                "hora": "09:30",
+                "nombre_pdf": "Huerto. Carretera",
+                "stop_id": "3107a29c-a45c-4668-890a-2a0574d07701"
+              },
+              {
+                "hora": "09:35",
+                "nombre_pdf": "Usón. Cruce",
+                "stop_id": "cbc0e7df-c896-48f7-83ea-8492706c3714"
+              },
+              {
+                "hora": "09:39",
+                "nombre_pdf": "Sesa",
+                "stop_id": "a676a234-2c87-4699-a32d-8f33a4470dde"
+              },
+              {
+                "hora": "09:44",
+                "nombre_pdf": "Novales",
+                "stop_id": "cc01adf1-4762-4860-9af2-dd79ed2c7b36"
+              },
+              {
+                "hora": "09:52",
+                "nombre_pdf": "Piracés. Cruce",
+                "stop_id": "132382bf-ae3e-49eb-b052-6af6ce1e3414"
+              },
+              {
+                "hora": "10:00",
+                "nombre_pdf": "Albero Alto",
+                "stop_id": "6f3ce0bd-8b87-49cd-80cb-4c5ac1b8740c"
+              },
+              {
+                "hora": "10:04",
+                "nombre_pdf": "Monflorite. A-131 P.k. 95",
+                "stop_id": "4e0eab6c-fc91-4e46-9e3c-755fe4f4de3c"
+              },
+              {
+                "hora": "10:08",
+                "nombre_pdf": "Bellestar del Flumen",
+                "stop_id": "7a554c6f-c0ed-4847-b61b-08a71c1a7980"
+              },
+              {
+                "hora": "10:11",
+                "nombre_pdf": "Huesca. Esc. Capacit. Agraria",
+                "stop_id": "929e557a-ecda-4b29-b15a-7172db80b482"
+              },
+              {
+                "hora": "10:20",
+                "nombre_pdf": "Hospital San Jorge y Colegio Alcoraz",
+                "stop_id": "f834e0e6-2822-4f4c-b58a-223ba1af3c32"
+              },
+              {
+                "hora": "10:25",
+                "nombre_pdf": "Huesca. Estación de autobuses",
+                "stop_id": "daaf50c8-4c5c-4667-955d-9f0fe0e26ade"
+              }
+            ]
+          },
+          {
+            "dias": [
+              "X"
+            ],
+            "direccion": 1,
+            "paradas": [
+              {
+                "hora": "18:00",
+                "nombre_pdf": "Huesca. Estación de autobuses",
+                "stop_id": "daaf50c8-4c5c-4667-955d-9f0fe0e26ade"
+              },
+              {
+                "hora": "18:01",
+                "nombre_pdf": "Hospital San Jorge y Colegio Alcoraz",
+                "stop_id": "3dfaac40-0750-4c4f-ac1a-6eb19452fe9f"
+              },
+              {
+                "hora": "18:05",
+                "nombre_pdf": "Huesca. Esc. Capacit. Agraria",
+                "stop_id": "929e557a-ecda-4b29-b15a-7172db80b482"
+              },
+              {
+                "hora": "18:08",
+                "nombre_pdf": "Bellestar del Flumen",
+                "stop_id": "7a554c6f-c0ed-4847-b61b-08a71c1a7980"
+              },
+              {
+                "hora": "18:11",
+                "nombre_pdf": "Monflorite. A-131 P.k. 95",
+                "stop_id": "4e0eab6c-fc91-4e46-9e3c-755fe4f4de3c"
+              },
+              {
+                "hora": "18:16",
+                "nombre_pdf": "Albero Alto",
+                "stop_id": "6f3ce0bd-8b87-49cd-80cb-4c5ac1b8740c"
+              },
+              {
+                "hora": "18:23",
+                "nombre_pdf": "Piracés. Cruce",
+                "stop_id": "132382bf-ae3e-49eb-b052-6af6ce1e3414"
+              },
+              {
+                "hora": "18:31",
+                "nombre_pdf": "Novales",
+                "stop_id": "cc01adf1-4762-4860-9af2-dd79ed2c7b36"
+              },
+              {
+                "hora": "18:36",
+                "nombre_pdf": "Sesa A-131",
+                "stop_id": "7d6e973c-3ad1-4549-8322-8d7bbb018eb0"
+              },
+              {
+                "hora": "18:44",
+                "nombre_pdf": "Usón. Cruce",
+                "stop_id": "cbc0e7df-c896-48f7-83ea-8492706c3714"
+              },
+              {
+                "hora": "18:51",
+                "nombre_pdf": "Huerto. Carretera",
+                "stop_id": "3107a29c-a45c-4668-890a-2a0574d07701"
+              },
+              {
+                "hora": "18:54",
+                "nombre_pdf": "Venta de Ballerías",
+                "stop_id": "5466181d-b574-4b10-b804-7be904e986dc"
+              },
+              {
+                "hora": "19:04",
+                "nombre_pdf": "Capdesaso. Cruce",
+                "stop_id": "da27488f-ccdb-471b-b086-88fa16a1bf06"
+              },
+              {
+                "hora": "19:07",
+                "nombre_pdf": "Sariñena. Estación FFCC",
+                "stop_id": "3233f05c-8986-4f2b-965e-030335491e21"
+              },
+              {
+                "hora": "19:10",
+                "nombre_pdf": "Sariñena",
+                "stop_id": "b5683615-345a-4c25-a0ab-52659b40544e"
+              },
+              {
+                "hora": "19:23",
+                "nombre_pdf": "Sena.",
+                "stop_id": "83e16e98-2b9d-47f1-a66f-7039327b33f4"
+              },
+              {
+                "hora": "19:26",
+                "nombre_pdf": "Villanueva de Sigena. C/ El Salvador",
+                "stop_id": "c5fc847f-7753-4231-a59d-d4cf7708e732"
+              },
+              {
+                "hora": "19:36",
+                "nombre_pdf": "Ontiñena",
+                "stop_id": "65f2e36e-42c0-4a1c-8101-6da6300702cf"
+              },
+              {
+                "hora": "19:43",
+                "nombre_pdf": "Chalamera",
+                "stop_id": "5070b32a-ff71-4c4e-b64a-e1e9da2ae359"
+              },
+              {
+                "hora": "19:48",
+                "nombre_pdf": "Ballobar",
+                "stop_id": "73e7d49e-cc92-42fe-90cb-f917d441b7fc"
+              },
+              {
+                "hora": "19:55",
+                "nombre_pdf": "Velilla de Cinca. C/ Extramuros Nº 2",
+                "stop_id": "c85962b6-9d7f-40bb-88fb-dc143662b8a7"
+              },
+              {
+                "hora": "20:00",
+                "nombre_pdf": "Miralsot de Abajo. A-131 P.K. 4+900",
+                "stop_id": "1387f5ce-676a-4cd2-9a81-cd87f869924d"
+              },
+              {
+                "hora": "20:06",
+                "nombre_pdf": "Fraga. Estación",
+                "stop_id": "8ff8b5a8-160a-4dc5-aec1-7d72048fed14"
+              }
+            ]
+          }
+        ]
+      },
+      "T04-03": {
+        "viajes": [
+          {
+            "dias": [
+              "V"
+            ],
+            "direccion": 0,
+            "paradas": [
+              {
+                "hora": "19:00",
+                "nombre_pdf": "Sariñena",
+                "stop_id": "b5683615-345a-4c25-a0ab-52659b40544e"
+              },
+              {
+                "hora": "19:16",
+                "nombre_pdf": "Lanaja. C/ Del Sol",
+                "stop_id": "da7abdc9-1bdd-405a-9a05-b09931d8e31f"
+              },
+              {
+                "hora": "19:28",
+                "nombre_pdf": "Alcubierre. Marquesina Plaza Mayor nº 21",
+                "stop_id": "c2c40312-ff7b-4608-80c0-153aba2cbd82"
+              },
+              {
+                "hora": "19:43",
+                "nombre_pdf": "Leciñena. Avenida de Zaragoza, 43",
+                "stop_id": "da51e28f-4bb5-4af9-82bb-56292738d320"
+              },
+              {
+                "hora": "19:49",
+                "nombre_pdf": "Perdiguera. Calle del Paso, 3",
+                "stop_id": "2217b17c-9d10-4d4a-ab74-9d8d1a8ae3b4"
+              },
+              {
+                "hora": "20:03",
+                "nombre_pdf": "Villamayor",
+                "stop_id": "3fe981c3-4514-4751-99b1-31313a7e0483"
+              },
+              {
+                "hora": "20:07",
+                "nombre_pdf": "Villamayor. Cno Encuentro",
+                "stop_id": "c0316885-fdc6-4f5b-85a1-687a061d1cd6"
+              },
+              {
+                "hora": "20:15",
+                "nombre_pdf": "Zaragoza. Intercambiador Actur",
+                "stop_id": "352707d5-1115-4c1d-9454-064fd886df8c"
+              },
+              {
+                "hora": "20:17",
+                "nombre_pdf": "Zaragoza. Averly",
+                "stop_id": "981b4002-fda9-4f94-ac72-31fac13b0828"
+              },
+              {
+                "hora": "20:19",
+                "nombre_pdf": "Zaragoza. Estación Intermodal",
+                "stop_id": "870bbe81-0cd1-43e2-bb25-574ae29fde6c"
+              }
+            ]
+          },
+          {
+            "dias": [
+              "S"
+            ],
+            "direccion": 0,
+            "paradas": [
+              {
+                "hora": "08:00",
+                "nombre_pdf": "Sariñena",
+                "stop_id": "b5683615-345a-4c25-a0ab-52659b40544e"
+              },
+              {
+                "hora": "08:16",
+                "nombre_pdf": "Lanaja. C/ Del Sol",
+                "stop_id": "da7abdc9-1bdd-405a-9a05-b09931d8e31f"
+              },
+              {
+                "hora": "08:28",
+                "nombre_pdf": "Alcubierre. Marquesina Plaza Mayor nº 21",
+                "stop_id": "c2c40312-ff7b-4608-80c0-153aba2cbd82"
+              },
+              {
+                "hora": "08:43",
+                "nombre_pdf": "Leciñena. Avenida de Zaragoza, 43",
+                "stop_id": "da51e28f-4bb5-4af9-82bb-56292738d320"
+              },
+              {
+                "hora": "08:49",
+                "nombre_pdf": "Perdiguera. Calle del Paso, 3",
+                "stop_id": "2217b17c-9d10-4d4a-ab74-9d8d1a8ae3b4"
+              },
+              {
+                "hora": "09:03",
+                "nombre_pdf": "Villamayor",
+                "stop_id": "3fe981c3-4514-4751-99b1-31313a7e0483"
+              },
+              {
+                "hora": "09:07",
+                "nombre_pdf": "Villamayor. Cno Encuentro",
+                "stop_id": "c0316885-fdc6-4f5b-85a1-687a061d1cd6"
+              },
+              {
+                "hora": "09:15",
+                "nombre_pdf": "Zaragoza. Intercambiador Actur",
+                "stop_id": "352707d5-1115-4c1d-9454-064fd886df8c"
+              },
+              {
+                "hora": "09:17",
+                "nombre_pdf": "Zaragoza. Averly",
+                "stop_id": "981b4002-fda9-4f94-ac72-31fac13b0828"
+              },
+              {
+                "hora": "09:19",
+                "nombre_pdf": "Zaragoza. Estación Intermodal",
+                "stop_id": "870bbe81-0cd1-43e2-bb25-574ae29fde6c"
+              }
+            ]
+          },
+          {
+            "dias": [
+              "DF"
+            ],
+            "direccion": 0,
+            "paradas": [
+              {
+                "hora": "20:00",
+                "nombre_pdf": "Sariñena",
+                "stop_id": "b5683615-345a-4c25-a0ab-52659b40544e"
+              },
+              {
+                "hora": "20:16",
+                "nombre_pdf": "Lanaja. C/ Del Sol",
+                "stop_id": "da7abdc9-1bdd-405a-9a05-b09931d8e31f"
+              },
+              {
+                "hora": "20:28",
+                "nombre_pdf": "Alcubierre. Marquesina Plaza Mayor nº 21",
+                "stop_id": "c2c40312-ff7b-4608-80c0-153aba2cbd82"
+              },
+              {
+                "hora": "20:43",
+                "nombre_pdf": "Leciñena. Avenida de Zaragoza, 43",
+                "stop_id": "da51e28f-4bb5-4af9-82bb-56292738d320"
+              },
+              {
+                "hora": "20:49",
+                "nombre_pdf": "Perdiguera. Calle del Paso, 3",
+                "stop_id": "2217b17c-9d10-4d4a-ab74-9d8d1a8ae3b4"
+              },
+              {
+                "hora": "21:03",
+                "nombre_pdf": "Villamayor",
+                "stop_id": "3fe981c3-4514-4751-99b1-31313a7e0483"
+              },
+              {
+                "hora": "21:07",
+                "nombre_pdf": "Villamayor. Cno Encuentro",
+                "stop_id": "c0316885-fdc6-4f5b-85a1-687a061d1cd6"
+              },
+              {
+                "hora": "21:15",
+                "nombre_pdf": "Zaragoza. Intercambiador Actur",
+                "stop_id": "352707d5-1115-4c1d-9454-064fd886df8c"
+              },
+              {
+                "hora": "21:17",
+                "nombre_pdf": "Zaragoza. Averly",
+                "stop_id": "981b4002-fda9-4f94-ac72-31fac13b0828"
+              },
+              {
+                "hora": "21:19",
+                "nombre_pdf": "Zaragoza. Estación Intermodal",
+                "stop_id": "870bbe81-0cd1-43e2-bb25-574ae29fde6c"
+              }
+            ]
+          },
+          {
+            "dias": [
+              "V"
+            ],
+            "direccion": 1,
+            "paradas": [
+              {
+                "hora": "16:30",
+                "nombre_pdf": "Zaragoza. Estación Intermodal",
+                "stop_id": "870bbe81-0cd1-43e2-bb25-574ae29fde6c"
+              },
+              {
+                "hora": "16:31",
+                "nombre_pdf": "Zaragoza. Averly",
+                "stop_id": "981b4002-fda9-4f94-ac72-31fac13b0828"
+              },
+              {
+                "hora": "16:33",
+                "nombre_pdf": "Zaragoza. Intercambiador Actur",
+                "stop_id": "352707d5-1115-4c1d-9454-064fd886df8c"
+              },
+              {
+                "hora": "16:40",
+                "nombre_pdf": "Villamayor. Cno Encuentro",
+                "stop_id": "c0316885-fdc6-4f5b-85a1-687a061d1cd6"
+              },
+              {
+                "hora": "16:44",
+                "nombre_pdf": "Villamayor",
+                "stop_id": "3fe981c3-4514-4751-99b1-31313a7e0483"
+              },
+              {
+                "hora": "16:59",
+                "nombre_pdf": "Perdiguera. Calle del Paso, 3",
+                "stop_id": "2217b17c-9d10-4d4a-ab74-9d8d1a8ae3b4"
+              },
+              {
+                "hora": "17:04",
+                "nombre_pdf": "Leciñena. Avenida de Zaragoza, 43",
+                "stop_id": "da51e28f-4bb5-4af9-82bb-56292738d320"
+              },
+              {
+                "hora": "17:19",
+                "nombre_pdf": "Alcubierre. Marquesina Plaza Mayor nº 21",
+                "stop_id": "c2c40312-ff7b-4608-80c0-153aba2cbd82"
+              },
+              {
+                "hora": "17:31",
+                "nombre_pdf": "Lanaja. C/ Del Sol",
+                "stop_id": "da7abdc9-1bdd-405a-9a05-b09931d8e31f"
+              },
+              {
+                "hora": "17:49",
+                "nombre_pdf": "Sariñena",
+                "stop_id": "b5683615-345a-4c25-a0ab-52659b40544e"
+              }
+            ]
+          },
+          {
+            "dias": [
+              "S"
+            ],
+            "direccion": 1,
+            "paradas": [
+              {
+                "hora": "13:00",
+                "nombre_pdf": "Zaragoza. Estación Intermodal",
+                "stop_id": "870bbe81-0cd1-43e2-bb25-574ae29fde6c"
+              },
+              {
+                "hora": "13:01",
+                "nombre_pdf": "Zaragoza. Averly",
+                "stop_id": "981b4002-fda9-4f94-ac72-31fac13b0828"
+              },
+              {
+                "hora": "13:03",
+                "nombre_pdf": "Zaragoza. Intercambiador Actur",
+                "stop_id": "352707d5-1115-4c1d-9454-064fd886df8c"
+              },
+              {
+                "hora": "13:10",
+                "nombre_pdf": "Villamayor. Cno Encuentro",
+                "stop_id": "c0316885-fdc6-4f5b-85a1-687a061d1cd6"
+              },
+              {
+                "hora": "13:14",
+                "nombre_pdf": "Villamayor",
+                "stop_id": "3fe981c3-4514-4751-99b1-31313a7e0483"
+              },
+              {
+                "hora": "13:29",
+                "nombre_pdf": "Perdiguera. Calle del Paso, 3",
+                "stop_id": "2217b17c-9d10-4d4a-ab74-9d8d1a8ae3b4"
+              },
+              {
+                "hora": "13:34",
+                "nombre_pdf": "Leciñena. Avenida de Zaragoza, 43",
+                "stop_id": "da51e28f-4bb5-4af9-82bb-56292738d320"
+              },
+              {
+                "hora": "13:49",
+                "nombre_pdf": "Alcubierre. Marquesina Plaza Mayor nº 21",
+                "stop_id": "c2c40312-ff7b-4608-80c0-153aba2cbd82"
+              },
+              {
+                "hora": "14:01",
+                "nombre_pdf": "Lanaja. C/ Del Sol",
+                "stop_id": "da7abdc9-1bdd-405a-9a05-b09931d8e31f"
+              },
+              {
+                "hora": "14:19",
+                "nombre_pdf": "Sariñena",
+                "stop_id": "b5683615-345a-4c25-a0ab-52659b40544e"
+              }
+            ]
+          },
+          {
+            "dias": [
+              "DF"
+            ],
+            "direccion": 1,
+            "paradas": [
+              {
+                "hora": "18:00",
+                "nombre_pdf": "Zaragoza. Estación Intermodal",
+                "stop_id": "870bbe81-0cd1-43e2-bb25-574ae29fde6c"
+              },
+              {
+                "hora": "18:01",
+                "nombre_pdf": "Zaragoza. Averly",
+                "stop_id": "981b4002-fda9-4f94-ac72-31fac13b0828"
+              },
+              {
+                "hora": "18:03",
+                "nombre_pdf": "Zaragoza. Intercambiador Actur",
+                "stop_id": "352707d5-1115-4c1d-9454-064fd886df8c"
+              },
+              {
+                "hora": "18:10",
+                "nombre_pdf": "Villamayor. Cno Encuentro",
+                "stop_id": "c0316885-fdc6-4f5b-85a1-687a061d1cd6"
+              },
+              {
+                "hora": "18:14",
+                "nombre_pdf": "Villamayor",
+                "stop_id": "3fe981c3-4514-4751-99b1-31313a7e0483"
+              },
+              {
+                "hora": "18:29",
+                "nombre_pdf": "Perdiguera. Calle del Paso, 3",
+                "stop_id": "2217b17c-9d10-4d4a-ab74-9d8d1a8ae3b4"
+              },
+              {
+                "hora": "18:34",
+                "nombre_pdf": "Leciñena. Avenida de Zaragoza, 43",
+                "stop_id": "da51e28f-4bb5-4af9-82bb-56292738d320"
+              },
+              {
+                "hora": "18:49",
+                "nombre_pdf": "Alcubierre. Marquesina Plaza Mayor nº 21",
+                "stop_id": "c2c40312-ff7b-4608-80c0-153aba2cbd82"
+              },
+              {
+                "hora": "19:01",
+                "nombre_pdf": "Lanaja. C/ Del Sol",
+                "stop_id": "da7abdc9-1bdd-405a-9a05-b09931d8e31f"
+              },
+              {
+                "hora": "19:19",
+                "nombre_pdf": "Sariñena",
+                "stop_id": "b5683615-345a-4c25-a0ab-52659b40544e"
+              }
+            ]
+          }
+        ]
+      },
+      "T04-04": {
+        "viajes": [
+          {
+            "dias": [
+              "M",
+              "J"
+            ],
+            "direccion": 0,
+            "paradas": [
+              {
+                "hora": "06:30",
+                "nombre_pdf": "Sariñena",
+                "stop_id": "b5683615-345a-4c25-a0ab-52659b40544e"
+              },
+              {
+                "hora": "06:41",
+                "nombre_pdf": "San Juan de Flumen. Carretera",
+                "stop_id": "cec0c9cb-37af-4a89-9278-4ae4b63f9b77"
+              },
+              {
+                "hora": "06:48",
+                "nombre_pdf": "La Cartuja de Monegros. Parada Bus",
+                "stop_id": "24f4be14-12ac-4dc7-9797-3704c65d03e0"
+              },
+              {
+                "hora": "06:55",
+                "nombre_pdf": "Lanaja. C/ Del Sol",
+                "stop_id": "da7abdc9-1bdd-405a-9a05-b09931d8e31f"
+              },
+              {
+                "hora": "07:09",
+                "nombre_pdf": "Alcubierre. Marquesina Plaza Mayor nº 21",
+                "stop_id": "c2c40312-ff7b-4608-80c0-153aba2cbd82"
+              },
+              {
+                "hora": "07:26",
+                "nombre_pdf": "Leciñena. Avenida de Zaragoza, 43",
+                "stop_id": "da51e28f-4bb5-4af9-82bb-56292738d320"
+              },
+              {
+                "hora": "07:33",
+                "nombre_pdf": "Perdiguera. Calle del Paso, 3",
+                "stop_id": "2217b17c-9d10-4d4a-ab74-9d8d1a8ae3b4"
+              },
+              {
+                "hora": "07:50",
+                "nombre_pdf": "Villamayor",
+                "stop_id": "3fe981c3-4514-4751-99b1-31313a7e0483"
+              },
+              {
+                "hora": "07:54",
+                "nombre_pdf": "Villamayor. Cno Encuentro",
+                "stop_id": "c0316885-fdc6-4f5b-85a1-687a061d1cd6"
+              },
+              {
+                "hora": "08:03",
+                "nombre_pdf": "Zaragoza. Intercambiador Actur",
+                "stop_id": "352707d5-1115-4c1d-9454-064fd886df8c"
+              },
+              {
+                "hora": "08:05",
+                "nombre_pdf": "Zaragoza. Averly",
+                "stop_id": "981b4002-fda9-4f94-ac72-31fac13b0828"
+              },
+              {
+                "hora": "08:09",
+                "nombre_pdf": "Zaragoza. Estación Intermodal",
+                "stop_id": "870bbe81-0cd1-43e2-bb25-574ae29fde6c"
+              }
+            ]
+          },
+          {
+            "dias": [
+              "M",
+              "J"
+            ],
+            "direccion": 0,
+            "paradas": [
+              {
+                "hora": "15:00",
+                "nombre_pdf": "Sariñena",
+                "stop_id": "b5683615-345a-4c25-a0ab-52659b40544e"
+              },
+              {
+                "hora": "15:11",
+                "nombre_pdf": "San Juan de Flumen. Carretera",
+                "stop_id": "cec0c9cb-37af-4a89-9278-4ae4b63f9b77"
+              },
+              {
+                "hora": "15:18",
+                "nombre_pdf": "La Cartuja de Monegros. Parada Bus",
+                "stop_id": "24f4be14-12ac-4dc7-9797-3704c65d03e0"
+              },
+              {
+                "hora": "15:25",
+                "nombre_pdf": "Lanaja. C/ Del Sol",
+                "stop_id": "da7abdc9-1bdd-405a-9a05-b09931d8e31f"
+              },
+              {
+                "hora": "15:39",
+                "nombre_pdf": "Alcubierre. Marquesina Plaza Mayor nº 21",
+                "stop_id": "c2c40312-ff7b-4608-80c0-153aba2cbd82"
+              },
+              {
+                "hora": "15:56",
+                "nombre_pdf": "Leciñena. Avenida de Zaragoza, 43",
+                "stop_id": "da51e28f-4bb5-4af9-82bb-56292738d320"
+              },
+              {
+                "hora": "16:03",
+                "nombre_pdf": "Perdiguera. Calle del Paso, 3",
+                "stop_id": "2217b17c-9d10-4d4a-ab74-9d8d1a8ae3b4"
+              },
+              {
+                "hora": "16:20",
+                "nombre_pdf": "Villamayor",
+                "stop_id": "3fe981c3-4514-4751-99b1-31313a7e0483"
+              },
+              {
+                "hora": "16:24",
+                "nombre_pdf": "Villamayor. Cno Encuentro",
+                "stop_id": "c0316885-fdc6-4f5b-85a1-687a061d1cd6"
+              },
+              {
+                "hora": "16:33",
+                "nombre_pdf": "Zaragoza. Intercambiador Actur",
+                "stop_id": "352707d5-1115-4c1d-9454-064fd886df8c"
+              },
+              {
+                "hora": "16:35",
+                "nombre_pdf": "Zaragoza. Averly",
+                "stop_id": "981b4002-fda9-4f94-ac72-31fac13b0828"
+              },
+              {
+                "hora": "16:39",
+                "nombre_pdf": "Zaragoza. Estación Intermodal",
+                "stop_id": "870bbe81-0cd1-43e2-bb25-574ae29fde6c"
+              }
+            ]
+          },
+          {
+            "dias": [
+              "M",
+              "J"
+            ],
+            "direccion": 1,
+            "paradas": [
+              {
+                "hora": "13:00",
+                "nombre_pdf": "Zaragoza. Estación Intermodal",
+                "stop_id": "870bbe81-0cd1-43e2-bb25-574ae29fde6c"
+              },
+              {
+                "hora": "13:01",
+                "nombre_pdf": "Zaragoza. Averly",
+                "stop_id": "981b4002-fda9-4f94-ac72-31fac13b0828"
+              },
+              {
+                "hora": "13:03",
+                "nombre_pdf": "Zaragoza. Intercambiador Actur",
+                "stop_id": "352707d5-1115-4c1d-9454-064fd886df8c"
+              },
+              {
+                "hora": "13:12",
+                "nombre_pdf": "Villamayor. Cno Encuentro",
+                "stop_id": "c0316885-fdc6-4f5b-85a1-687a061d1cd6"
+              },
+              {
+                "hora": "13:17",
+                "nombre_pdf": "Villamayor",
+                "stop_id": "3fe981c3-4514-4751-99b1-31313a7e0483"
+              },
+              {
+                "hora": "13:33",
+                "nombre_pdf": "Perdiguera. Calle del Paso, 3",
+                "stop_id": "2217b17c-9d10-4d4a-ab74-9d8d1a8ae3b4"
+              },
+              {
+                "hora": "13:40",
+                "nombre_pdf": "Leciñena. Avenida de Zaragoza, 43",
+                "stop_id": "da51e28f-4bb5-4af9-82bb-56292738d320"
+              },
+              {
+                "hora": "13:57",
+                "nombre_pdf": "Alcubierre. Marquesina Plaza Mayor nº 21",
+                "stop_id": "c2c40312-ff7b-4608-80c0-153aba2cbd82"
+              },
+              {
+                "hora": "14:11",
+                "nombre_pdf": "Lanaja. C/ Del Sol",
+                "stop_id": "da7abdc9-1bdd-405a-9a05-b09931d8e31f"
+              },
+              {
+                "hora": "14:18",
+                "nombre_pdf": "La Cartuja de Monegros. Parada Bus",
+                "stop_id": "24f4be14-12ac-4dc7-9797-3704c65d03e0"
+              },
+              {
+                "hora": "14:26",
+                "nombre_pdf": "San Juan de Flumen. Carretera",
+                "stop_id": "cec0c9cb-37af-4a89-9278-4ae4b63f9b77"
+              },
+              {
+                "hora": "14:37",
+                "nombre_pdf": "Sariñena",
+                "stop_id": "b5683615-345a-4c25-a0ab-52659b40544e"
+              }
+            ]
+          },
+          {
+            "dias": [
+              "M",
+              "J"
+            ],
+            "direccion": 1,
+            "paradas": [
+              {
+                "hora": "20:00",
+                "nombre_pdf": "Zaragoza. Estación Intermodal",
+                "stop_id": "870bbe81-0cd1-43e2-bb25-574ae29fde6c"
+              },
+              {
+                "hora": "20:01",
+                "nombre_pdf": "Zaragoza. Averly",
+                "stop_id": "981b4002-fda9-4f94-ac72-31fac13b0828"
+              },
+              {
+                "hora": "20:03",
+                "nombre_pdf": "Zaragoza. Intercambiador Actur",
+                "stop_id": "352707d5-1115-4c1d-9454-064fd886df8c"
+              },
+              {
+                "hora": "20:12",
+                "nombre_pdf": "Villamayor. Cno Encuentro",
+                "stop_id": "c0316885-fdc6-4f5b-85a1-687a061d1cd6"
+              },
+              {
+                "hora": "20:17",
+                "nombre_pdf": "Villamayor",
+                "stop_id": "3fe981c3-4514-4751-99b1-31313a7e0483"
+              },
+              {
+                "hora": "20:33",
+                "nombre_pdf": "Perdiguera. Calle del Paso, 3",
+                "stop_id": "2217b17c-9d10-4d4a-ab74-9d8d1a8ae3b4"
+              },
+              {
+                "hora": "20:40",
+                "nombre_pdf": "Leciñena. Avenida de Zaragoza, 43",
+                "stop_id": "da51e28f-4bb5-4af9-82bb-56292738d320"
+              },
+              {
+                "hora": "20:57",
+                "nombre_pdf": "Alcubierre. Marquesina Plaza Mayor nº 21",
+                "stop_id": "c2c40312-ff7b-4608-80c0-153aba2cbd82"
+              },
+              {
+                "hora": "21:11",
+                "nombre_pdf": "Lanaja. C/ Del Sol",
+                "stop_id": "da7abdc9-1bdd-405a-9a05-b09931d8e31f"
+              },
+              {
+                "hora": "21:18",
+                "nombre_pdf": "La Cartuja de Monegros. Parada Bus",
+                "stop_id": "24f4be14-12ac-4dc7-9797-3704c65d03e0"
+              },
+              {
+                "hora": "21:26",
+                "nombre_pdf": "San Juan de Flumen. Carretera",
+                "stop_id": "cec0c9cb-37af-4a89-9278-4ae4b63f9b77"
+              },
+              {
+                "hora": "21:37",
+                "nombre_pdf": "Sariñena",
+                "stop_id": "b5683615-345a-4c25-a0ab-52659b40544e"
+              }
+            ]
+          }
+        ]
+      },
+      "T04-05": {
+        "viajes": [
+          {
+            "dias": [
+              "L",
+              "X",
+              "V"
+            ],
+            "direccion": 0,
+            "paradas": [
+              {
+                "hora": "07:00",
+                "nombre_pdf": "Sariñena",
+                "stop_id": "b5683615-345a-4c25-a0ab-52659b40544e"
+              },
+              {
+                "hora": "07:12",
+                "nombre_pdf": "Lalueza. Plaza",
+                "stop_id": "df666dc9-37a2-468e-b436-b20d650b0502"
+              },
+              {
+                "hora": "07:19",
+                "nombre_pdf": "Orillena. Marquesina",
+                "stop_id": "1cfa69a5-0fb8-4c43-801e-b304a04a967a"
+              },
+              {
+                "hora": "07:25",
+                "nombre_pdf": "Lanaja. C/ Del Sol",
+                "stop_id": "da7abdc9-1bdd-405a-9a05-b09931d8e31f"
+              },
+              {
+                "hora": "07:34",
+                "nombre_pdf": "Cantalobos. C/Mayor 22",
+                "stop_id": "9029b8c1-bf9c-4c0c-bfe2-37ab5c0217fb"
+              },
+              {
+                "hora": "07:44",
+                "nombre_pdf": "Alcubierre. Marquesina Plaza Mayor nº 21",
+                "stop_id": "c2c40312-ff7b-4608-80c0-153aba2cbd82"
+              },
+              {
+                "hora": "08:00",
+                "nombre_pdf": "Leciñena. Avenida de Zaragoza, 43",
+                "stop_id": "da51e28f-4bb5-4af9-82bb-56292738d320"
+              },
+              {
+                "hora": "08:06",
+                "nombre_pdf": "Perdiguera. Calle del Paso, 3",
+                "stop_id": "2217b17c-9d10-4d4a-ab74-9d8d1a8ae3b4"
+              },
+              {
+                "hora": "08:22",
+                "nombre_pdf": "Villamayor",
+                "stop_id": "3fe981c3-4514-4751-99b1-31313a7e0483"
+              },
+              {
+                "hora": "08:26",
+                "nombre_pdf": "Villamayor. Cno Encuentro",
+                "stop_id": "c0316885-fdc6-4f5b-85a1-687a061d1cd6"
+              },
+              {
+                "hora": "08:35",
+                "nombre_pdf": "Zaragoza. Intercambiador Actur",
+                "stop_id": "352707d5-1115-4c1d-9454-064fd886df8c"
+              },
+              {
+                "hora": "08:36",
+                "nombre_pdf": "Zaragoza. Averly",
+                "stop_id": "981b4002-fda9-4f94-ac72-31fac13b0828"
+              },
+              {
+                "hora": "08:40",
+                "nombre_pdf": "Zaragoza. Estación Intermodal",
+                "stop_id": "870bbe81-0cd1-43e2-bb25-574ae29fde6c"
+              }
+            ]
+          },
+          {
+            "dias": [
+              "L",
+              "X",
+              "V"
+            ],
+            "direccion": 0,
+            "paradas": [
+              {
+                "hora": "15:00",
+                "nombre_pdf": "Sariñena",
+                "stop_id": "b5683615-345a-4c25-a0ab-52659b40544e"
+              },
+              {
+                "hora": "15:12",
+                "nombre_pdf": "Lalueza. Plaza",
+                "stop_id": "df666dc9-37a2-468e-b436-b20d650b0502"
+              },
+              {
+                "hora": "15:19",
+                "nombre_pdf": "Orillena. Marquesina",
+                "stop_id": "1cfa69a5-0fb8-4c43-801e-b304a04a967a"
+              },
+              {
+                "hora": "15:25",
+                "nombre_pdf": "Lanaja. C/ Del Sol",
+                "stop_id": "da7abdc9-1bdd-405a-9a05-b09931d8e31f"
+              },
+              {
+                "hora": "15:34",
+                "nombre_pdf": "Cantalobos. C/Mayor 22",
+                "stop_id": "9029b8c1-bf9c-4c0c-bfe2-37ab5c0217fb"
+              },
+              {
+                "hora": "15:44",
+                "nombre_pdf": "Alcubierre. Marquesina Plaza Mayor nº 21",
+                "stop_id": "c2c40312-ff7b-4608-80c0-153aba2cbd82"
+              },
+              {
+                "hora": "16:00",
+                "nombre_pdf": "Leciñena. Avenida de Zaragoza, 43",
+                "stop_id": "da51e28f-4bb5-4af9-82bb-56292738d320"
+              },
+              {
+                "hora": "16:06",
+                "nombre_pdf": "Perdiguera. Calle del Paso, 3",
+                "stop_id": "2217b17c-9d10-4d4a-ab74-9d8d1a8ae3b4"
+              },
+              {
+                "hora": "16:22",
+                "nombre_pdf": "Villamayor",
+                "stop_id": "3fe981c3-4514-4751-99b1-31313a7e0483"
+              },
+              {
+                "hora": "16:26",
+                "nombre_pdf": "Villamayor. Cno Encuentro",
+                "stop_id": "c0316885-fdc6-4f5b-85a1-687a061d1cd6"
+              },
+              {
+                "hora": "16:35",
+                "nombre_pdf": "Zaragoza. Intercambiador Actur",
+                "stop_id": "352707d5-1115-4c1d-9454-064fd886df8c"
+              },
+              {
+                "hora": "16:36",
+                "nombre_pdf": "Zaragoza. Averly",
+                "stop_id": "981b4002-fda9-4f94-ac72-31fac13b0828"
+              },
+              {
+                "hora": "16:40",
+                "nombre_pdf": "Zaragoza. Estación Intermodal",
+                "stop_id": "870bbe81-0cd1-43e2-bb25-574ae29fde6c"
+              }
+            ]
+          },
+          {
+            "dias": [
+              "L",
+              "X",
+              "V"
+            ],
+            "direccion": 1,
+            "paradas": [
+              {
+                "hora": "13:00",
+                "nombre_pdf": "Zaragoza. Estación Intermodal",
+                "stop_id": "870bbe81-0cd1-43e2-bb25-574ae29fde6c"
+              },
+              {
+                "hora": "13:01",
+                "nombre_pdf": "Zaragoza. Averly",
+                "stop_id": "981b4002-fda9-4f94-ac72-31fac13b0828"
+              },
+              {
+                "hora": "13:03",
+                "nombre_pdf": "Zaragoza. Intercambiador Actur",
+                "stop_id": "352707d5-1115-4c1d-9454-064fd886df8c"
+              },
+              {
+                "hora": "13:11",
+                "nombre_pdf": "Villamayor. Cno Encuentro",
+                "stop_id": "c0316885-fdc6-4f5b-85a1-687a061d1cd6"
+              },
+              {
+                "hora": "13:15",
+                "nombre_pdf": "Villamayor",
+                "stop_id": "3fe981c3-4514-4751-99b1-31313a7e0483"
+              },
+              {
+                "hora": "13:30",
+                "nombre_pdf": "Perdiguera. Calle del Paso, 3",
+                "stop_id": "2217b17c-9d10-4d4a-ab74-9d8d1a8ae3b4"
+              },
+              {
+                "hora": "13:36",
+                "nombre_pdf": "Leciñena. Avenida de Zaragoza, 43",
+                "stop_id": "da51e28f-4bb5-4af9-82bb-56292738d320"
+              },
+              {
+                "hora": "13:52",
+                "nombre_pdf": "Alcubierre. Marquesina Plaza Mayor nº 21",
+                "stop_id": "c2c40312-ff7b-4608-80c0-153aba2cbd82"
+              },
+              {
+                "hora": "14:02",
+                "nombre_pdf": "Cantalobos. C/Mayor 22",
+                "stop_id": "9029b8c1-bf9c-4c0c-bfe2-37ab5c0217fb"
+              },
+              {
+                "hora": "14:10",
+                "nombre_pdf": "Lanaja. C/ Del Sol",
+                "stop_id": "da7abdc9-1bdd-405a-9a05-b09931d8e31f"
+              },
+              {
+                "hora": "14:16",
+                "nombre_pdf": "Orillena. Marquesina",
+                "stop_id": "1cfa69a5-0fb8-4c43-801e-b304a04a967a"
+              },
+              {
+                "hora": "14:22",
+                "nombre_pdf": "Lalueza. Plaza",
+                "stop_id": "df666dc9-37a2-468e-b436-b20d650b0502"
+              },
+              {
+                "hora": "14:34",
+                "nombre_pdf": "Sariñena",
+                "stop_id": "b5683615-345a-4c25-a0ab-52659b40544e"
+              }
+            ]
+          },
+          {
+            "dias": [
+              "L",
+              "X",
+              "V"
+            ],
+            "direccion": 1,
+            "paradas": [
+              {
+                "hora": "20:00",
+                "nombre_pdf": "Zaragoza. Estación Intermodal",
+                "stop_id": "870bbe81-0cd1-43e2-bb25-574ae29fde6c"
+              },
+              {
+                "hora": "20:01",
+                "nombre_pdf": "Zaragoza. Averly",
+                "stop_id": "981b4002-fda9-4f94-ac72-31fac13b0828"
+              },
+              {
+                "hora": "20:03",
+                "nombre_pdf": "Zaragoza. Intercambiador Actur",
+                "stop_id": "352707d5-1115-4c1d-9454-064fd886df8c"
+              },
+              {
+                "hora": "20:11",
+                "nombre_pdf": "Villamayor. Cno Encuentro",
+                "stop_id": "c0316885-fdc6-4f5b-85a1-687a061d1cd6"
+              },
+              {
+                "hora": "20:15",
+                "nombre_pdf": "Villamayor",
+                "stop_id": "3fe981c3-4514-4751-99b1-31313a7e0483"
+              },
+              {
+                "hora": "20:30",
+                "nombre_pdf": "Perdiguera. Calle del Paso, 3",
+                "stop_id": "2217b17c-9d10-4d4a-ab74-9d8d1a8ae3b4"
+              },
+              {
+                "hora": "20:36",
+                "nombre_pdf": "Leciñena. Avenida de Zaragoza, 43",
+                "stop_id": "da51e28f-4bb5-4af9-82bb-56292738d320"
+              },
+              {
+                "hora": "20:52",
+                "nombre_pdf": "Alcubierre. Marquesina Plaza Mayor nº 21",
+                "stop_id": "c2c40312-ff7b-4608-80c0-153aba2cbd82"
+              },
+              {
+                "hora": "21:02",
+                "nombre_pdf": "Cantalobos. C/Mayor 22",
+                "stop_id": "9029b8c1-bf9c-4c0c-bfe2-37ab5c0217fb"
+              },
+              {
+                "hora": "21:10",
+                "nombre_pdf": "Lanaja. C/ Del Sol",
+                "stop_id": "da7abdc9-1bdd-405a-9a05-b09931d8e31f"
+              },
+              {
+                "hora": "21:16",
+                "nombre_pdf": "Orillena. Marquesina",
+                "stop_id": "1cfa69a5-0fb8-4c43-801e-b304a04a967a"
+              },
+              {
+                "hora": "21:22",
+                "nombre_pdf": "Lalueza. Plaza",
+                "stop_id": "df666dc9-37a2-468e-b436-b20d650b0502"
+              },
+              {
+                "hora": "21:34",
+                "nombre_pdf": "Sariñena",
+                "stop_id": "b5683615-345a-4c25-a0ab-52659b40544e"
+              }
+            ]
+          }
+        ]
+      },
+      "T04-06": {
+        "viajes": [
+          {
+            "dias": [
+              "L",
+              "M",
+              "X",
+              "J",
+              "V"
+            ],
+            "direccion": 0,
+            "paradas": [
+              {
+                "hora": "06:30",
+                "nombre_pdf": "Sariñena. Estación FFCC",
+                "stop_id": "3233f05c-8986-4f2b-965e-030335491e21"
+              },
+              {
+                "hora": "06:35",
+                "nombre_pdf": "Sariñena",
+                "stop_id": "b5683615-345a-4c25-a0ab-52659b40544e"
+              },
+              {
+                "hora": "06:46",
+                "nombre_pdf": "Sena.",
+                "stop_id": "83e16e98-2b9d-47f1-a66f-7039327b33f4"
+              },
+              {
+                "hora": "06:51",
+                "nombre_pdf": "Villanueva de Sigena. C/ El Salvador",
+                "stop_id": "c5fc847f-7753-4231-a59d-d4cf7708e732"
+              },
+              {
+                "hora": "07:03",
+                "nombre_pdf": "Ontiñena",
+                "stop_id": "65f2e36e-42c0-4a1c-8101-6da6300702cf"
+              },
+              {
+                "hora": "07:15",
+                "nombre_pdf": "Chalamera",
+                "stop_id": "5070b32a-ff71-4c4e-b64a-e1e9da2ae359"
+              },
+              {
+                "hora": "07:21",
+                "nombre_pdf": "Ballobar",
+                "stop_id": "73e7d49e-cc92-42fe-90cb-f917d441b7fc"
+              },
+              {
+                "hora": "07:30",
+                "nombre_pdf": "Velilla de Cinca. C/ Extramuros Nº 2",
+                "stop_id": "c85962b6-9d7f-40bb-88fb-dc143662b8a7"
+              },
+              {
+                "hora": "07:35",
+                "nombre_pdf": "Miralsot de Abajo. A-131 P.K. 4+900",
+                "stop_id": "1387f5ce-676a-4cd2-9a81-cd87f869924d"
+              },
+              {
+                "hora": "07:45",
+                "nombre_pdf": "IES Bajo Cinca",
+                "stop_id": "e2d7e0c7-145e-4665-a235-b336ad53cd3d"
+              },
+              {
+                "hora": "07:49",
+                "nombre_pdf": "IES Ramón J Sebder",
+                "stop_id": "880224de-f69a-453f-ae75-249ac35540d1"
+              },
+              {
+                "hora": "07:49",
+                "nombre_pdf": "Fraga. Estación",
+                "stop_id": "8ff8b5a8-160a-4dc5-aec1-7d72048fed14"
+              }
+            ],
+            "lectivo": true
+          },
+          {
+            "dias": [
+              "L",
+              "M",
+              "X",
+              "J",
+              "V"
+            ],
+            "direccion": 0,
+            "paradas": [
+              {
+                "hora": "07:55",
+                "nombre_pdf": "Sariñena. Estación FFCC",
+                "stop_id": "3233f05c-8986-4f2b-965e-030335491e21"
+              },
+              {
+                "hora": "08:00",
+                "nombre_pdf": "Sariñena",
+                "stop_id": "b5683615-345a-4c25-a0ab-52659b40544e"
+              },
+              {
+                "hora": "08:11",
+                "nombre_pdf": "Sena.",
+                "stop_id": "83e16e98-2b9d-47f1-a66f-7039327b33f4"
+              },
+              {
+                "hora": "08:16",
+                "nombre_pdf": "Villanueva de Sigena. C/ El Salvador",
+                "stop_id": "c5fc847f-7753-4231-a59d-d4cf7708e732"
+              },
+              {
+                "hora": "08:27",
+                "nombre_pdf": "Ontiñena",
+                "stop_id": "65f2e36e-42c0-4a1c-8101-6da6300702cf"
+              },
+              {
+                "hora": "08:35",
+                "nombre_pdf": "Chalamera",
+                "stop_id": "5070b32a-ff71-4c4e-b64a-e1e9da2ae359"
+              },
+              {
+                "hora": "08:42",
+                "nombre_pdf": "Ballobar",
+                "stop_id": "73e7d49e-cc92-42fe-90cb-f917d441b7fc"
+              },
+              {
+                "hora": "08:48",
+                "nombre_pdf": "Velilla de Cinca. C/ Extramuros Nº 2",
+                "stop_id": "c85962b6-9d7f-40bb-88fb-dc143662b8a7"
+              },
+              {
+                "hora": "08:53",
+                "nombre_pdf": "Miralsot de Abajo. A-131 P.K. 4+900",
+                "stop_id": "1387f5ce-676a-4cd2-9a81-cd87f869924d"
+              },
+              {
+                "hora": "09:02",
+                "nombre_pdf": "Fraga. Estación",
+                "stop_id": "8ff8b5a8-160a-4dc5-aec1-7d72048fed14"
+              }
+            ],
+            "lectivo": false
+          },
+          {
+            "dias": [
+              "L",
+              "M",
+              "X",
+              "J",
+              "V"
+            ],
+            "direccion": 1,
+            "paradas": [
+              {
+                "hora": "15:00",
+                "nombre_pdf": "Fraga. Estación",
+                "stop_id": "8ff8b5a8-160a-4dc5-aec1-7d72048fed14"
+              },
+              {
+                "hora": "15:00",
+                "nombre_pdf": "IES Ramón J Sebder",
+                "stop_id": "880224de-f69a-453f-ae75-249ac35540d1"
+              },
+              {
+                "hora": "15:03",
+                "nombre_pdf": "IES Bajo Cinca",
+                "stop_id": "e2d7e0c7-145e-4665-a235-b336ad53cd3d"
+              },
+              {
+                "hora": "15:12",
+                "nombre_pdf": "Miralsot de Abajo. A-131 P.K. 4+900",
+                "stop_id": "1387f5ce-676a-4cd2-9a81-cd87f869924d"
+              },
+              {
+                "hora": "15:17",
+                "nombre_pdf": "Velilla de Cinca. C/ Extramuros Nº 2",
+                "stop_id": "c85962b6-9d7f-40bb-88fb-dc143662b8a7"
+              },
+              {
+                "hora": "15:26",
+                "nombre_pdf": "Ballobar",
+                "stop_id": "73e7d49e-cc92-42fe-90cb-f917d441b7fc"
+              },
+              {
+                "hora": "15:31",
+                "nombre_pdf": "Chalamera",
+                "stop_id": "5070b32a-ff71-4c4e-b64a-e1e9da2ae359"
+              },
+              {
+                "hora": "15:40",
+                "nombre_pdf": "Ontiñena",
+                "stop_id": "65f2e36e-42c0-4a1c-8101-6da6300702cf"
+              },
+              {
+                "hora": "15:54",
+                "nombre_pdf": "Villanueva de Sigena. C/ El Salvador",
+                "stop_id": "c5fc847f-7753-4231-a59d-d4cf7708e732"
+              },
+              {
+                "hora": "15:59",
+                "nombre_pdf": "Sena.",
+                "stop_id": "83e16e98-2b9d-47f1-a66f-7039327b33f4"
+              },
+              {
+                "hora": "16:11",
+                "nombre_pdf": "Sariñena",
+                "stop_id": "b5683615-345a-4c25-a0ab-52659b40544e"
+              },
+              {
+                "hora": "16:16",
+                "nombre_pdf": "Sariñena. Estación FFCC",
+                "stop_id": "3233f05c-8986-4f2b-965e-030335491e21"
+              }
+            ],
+            "lectivo": true
+          },
+          {
+            "dias": [
+              "L",
+              "M",
+              "X",
+              "J",
+              "V"
+            ],
+            "direccion": 1,
+            "paradas": [
+              {
+                "hora": "18:20",
+                "nombre_pdf": "Fraga. Estación",
+                "stop_id": "8ff8b5a8-160a-4dc5-aec1-7d72048fed14"
+              },
+              {
+                "hora": "18:27",
+                "nombre_pdf": "Miralsot de Abajo. A-131 P.K. 4+900",
+                "stop_id": "1387f5ce-676a-4cd2-9a81-cd87f869924d"
+              },
+              {
+                "hora": "18:32",
+                "nombre_pdf": "Velilla de Cinca. C/ Extramuros Nº 2",
+                "stop_id": "c85962b6-9d7f-40bb-88fb-dc143662b8a7"
+              },
+              {
+                "hora": "18:38",
+                "nombre_pdf": "Ballobar",
+                "stop_id": "73e7d49e-cc92-42fe-90cb-f917d441b7fc"
+              },
+              {
+                "hora": "18:45",
+                "nombre_pdf": "Chalamera",
+                "stop_id": "5070b32a-ff71-4c4e-b64a-e1e9da2ae359"
+              },
+              {
+                "hora": "18:53",
+                "nombre_pdf": "Ontiñena",
+                "stop_id": "65f2e36e-42c0-4a1c-8101-6da6300702cf"
+              },
+              {
+                "hora": "19:04",
+                "nombre_pdf": "Villanueva de Sigena. C/ El Salvador",
+                "stop_id": "c5fc847f-7753-4231-a59d-d4cf7708e732"
+              },
+              {
+                "hora": "19:09",
+                "nombre_pdf": "Sena.",
+                "stop_id": "83e16e98-2b9d-47f1-a66f-7039327b33f4"
+              },
+              {
+                "hora": "19:20",
+                "nombre_pdf": "Sariñena",
+                "stop_id": "b5683615-345a-4c25-a0ab-52659b40544e"
+              },
+              {
+                "hora": "19:25",
+                "nombre_pdf": "Sariñena. Estación FFCC",
+                "stop_id": "3233f05c-8986-4f2b-965e-030335491e21"
+              }
+            ],
+            "lectivo": false
+          }
+        ]
+      },
+      "T04-07": {
+        "viajes": [
+          {
+            "dias": [
+              "L",
+              "M",
+              "X",
+              "J",
+              "V"
+            ],
+            "direccion": 0,
+            "paradas": [
+              {
+                "hora": "07:00",
+                "nombre_pdf": "Sariñena",
+                "stop_id": "b5683615-345a-4c25-a0ab-52659b40544e"
+              },
+              {
+                "hora": "07:05",
+                "nombre_pdf": "Sariñena. Estación FFCC",
+                "stop_id": "3233f05c-8986-4f2b-965e-030335491e21"
+              },
+              {
+                "hora": "07:09",
+                "nombre_pdf": "Capdesaso. Cruce",
+                "stop_id": "da27488f-ccdb-471b-b086-88fa16a1bf06"
+              },
+              {
+                "hora": "07:18",
+                "nombre_pdf": "San Lorenzo del Flumen. Calle Mayor 11",
+                "stop_id": "665a15ac-c001-4b8f-9c28-65ec726291e5"
+              },
+              {
+                "hora": "07:29",
+                "nombre_pdf": "Venta de Ballerías",
+                "stop_id": "5466181d-b574-4b10-b804-7be904e986dc"
+              },
+              {
+                "hora": "07:34",
+                "nombre_pdf": "Huerto. Marquesina",
+                "stop_id": "3107a29c-a45c-4668-890a-2a0574d07701"
+              },
+              {
+                "hora": "07:40",
+                "nombre_pdf": "Uson. Cruce",
+                "stop_id": "cbc0e7df-c896-48f7-83ea-8492706c3714"
+              },
+              {
+                "hora": "07:45",
+                "nombre_pdf": "Sesa",
+                "stop_id": "a676a234-2c87-4699-a32d-8f33a4470dde"
+              },
+              {
+                "hora": "07:50",
+                "nombre_pdf": "Novales",
+                "stop_id": "cc01adf1-4762-4860-9af2-dd79ed2c7b36"
+              },
+              {
+                "hora": "07:53",
+                "nombre_pdf": "Albero Alto",
+                "stop_id": "6f3ce0bd-8b87-49cd-80cb-4c5ac1b8740c"
+              },
+              {
+                "hora": "07:57",
+                "nombre_pdf": "Monflorite. A-131 P.k. 95",
+                "stop_id": "4e0eab6c-fc91-4e46-9e3c-755fe4f4de3c"
+              },
+              {
+                "hora": "08:00",
+                "nombre_pdf": "Huesca. Esc. Capacit. Agraria",
+                "stop_id": "929e557a-ecda-4b29-b15a-7172db80b482"
+              },
+              {
+                "hora": "08:10",
+                "nombre_pdf": "Huesca. Estación de Autobuses",
+                "stop_id": "daaf50c8-4c5c-4667-955d-9f0fe0e26ade"
+              }
+            ]
+          },
+          {
+            "dias": [
+              "L",
+              "M",
+              "X",
+              "J",
+              "V"
+            ],
+            "direccion": 1,
+            "paradas": [
+              {
+                "hora": "15:00",
+                "nombre_pdf": "Huesca. Estación de Autobuses",
+                "stop_id": "daaf50c8-4c5c-4667-955d-9f0fe0e26ade"
+              },
+              {
+                "hora": "15:08",
+                "nombre_pdf": "Huesca. Esc. Capacit. Agraria",
+                "stop_id": "929e557a-ecda-4b29-b15a-7172db80b482"
+              },
+              {
+                "hora": "15:13",
+                "nombre_pdf": "Monflorite. A-131 P.k. 95",
+                "stop_id": "4e0eab6c-fc91-4e46-9e3c-755fe4f4de3c"
+              },
+              {
+                "hora": "15:19",
+                "nombre_pdf": "Albero Alto",
+                "stop_id": "6f3ce0bd-8b87-49cd-80cb-4c5ac1b8740c"
+              },
+              {
+                "hora": "15:22",
+                "nombre_pdf": "Novales",
+                "stop_id": "cc01adf1-4762-4860-9af2-dd79ed2c7b36"
+              },
+              {
+                "hora": "15:27",
+                "nombre_pdf": "Sesa",
+                "stop_id": "7d6e973c-3ad1-4549-8322-8d7bbb018eb0"
+              },
+              {
+                "hora": "15:32",
+                "nombre_pdf": "Uson. Cruce",
+                "stop_id": "cbc0e7df-c896-48f7-83ea-8492706c3714"
+              },
+              {
+                "hora": "15:36",
+                "nombre_pdf": "Huerto. Marquesina",
+                "stop_id": "3107a29c-a45c-4668-890a-2a0574d07701"
+              },
+              {
+                "hora": "15:42",
+                "nombre_pdf": "Venta de Ballerías",
+                "stop_id": "5466181d-b574-4b10-b804-7be904e986dc"
+              },
+              {
+                "hora": "15:50",
+                "nombre_pdf": "San Lorenzo del Flumen. Calle Mayor 11",
+                "stop_id": "665a15ac-c001-4b8f-9c28-65ec726291e5"
+              },
+              {
+                "hora": "16:00",
+                "nombre_pdf": "Capdesaso. Cruce",
+                "stop_id": "da27488f-ccdb-471b-b086-88fa16a1bf06"
+              },
+              {
+                "hora": "16:03",
+                "nombre_pdf": "Sariñena. Estación FFCC",
+                "stop_id": "3233f05c-8986-4f2b-965e-030335491e21"
+              }
+            ]
+          }
+        ]
+      },
+      "T04-20": {
+        "viajes": [
+          {
+            "dias": [
+              "L",
+              "M",
+              "X",
+              "J",
+              "V"
+            ],
+            "direccion": 0,
+            "paradas": [
+              {
+                "hora": "09:10",
+                "nombre_pdf": "Sariñena",
+                "stop_id": "b5683615-345a-4c25-a0ab-52659b40544e"
+              },
+              {
+                "hora": "09:30",
+                "nombre_pdf": "Lalueza. Plaza",
+                "stop_id": "df666dc9-37a2-468e-b436-b20d650b0502"
+              },
+              {
+                "hora": "09:37",
+                "nombre_pdf": "Poleñino. Marquesina",
+                "stop_id": "c205eecd-0811-4f28-9330-4bcad2f603c8"
+              },
+              {
+                "hora": "09:48",
+                "nombre_pdf": "Curbe. Marquesina",
+                "stop_id": "b81abe96-daaf-4e9b-b96a-150c862f2351"
+              },
+              {
+                "hora": "09:58",
+                "nombre_pdf": "Grañén. Marquesina Ramón y Cajal nº 5",
+                "stop_id": "2b0054a4-a544-41bf-b47a-e3425bed92df"
+              },
+              {
+                "hora": "10:10",
+                "nombre_pdf": "Callén. Marquesina",
+                "stop_id": "77eda92a-8945-46c5-aef5-c3386522934f"
+              },
+              {
+                "hora": "10:24",
+                "nombre_pdf": "Albero Bajo. Marquesina C/ Mayor nº 19",
+                "stop_id": "d2ba4921-0caa-4486-9db3-d8a529092935"
+              },
+              {
+                "hora": "10:32",
+                "nombre_pdf": "Lascasas. Marquesina A-1213",
+                "stop_id": "8e991ebc-4cb8-44b7-b50c-a2e5f1987de6"
+              },
+              {
+                "hora": "10:42",
+                "nombre_pdf": "Huesca. Esc. Capacit. Agraria",
+                "stop_id": "929e557a-ecda-4b29-b15a-7172db80b482"
+              },
+              {
+                "hora": "10:47",
+                "nombre_pdf": "Huesca. Estación de Autobuses",
+                "stop_id": "daaf50c8-4c5c-4667-955d-9f0fe0e26ade"
+              }
+            ]
+          },
+          {
+            "dias": [
+              "L",
+              "M",
+              "X",
+              "J",
+              "V"
+            ],
+            "direccion": 0,
+            "paradas": [
+              {
+                "hora": "16:00",
+                "nombre_pdf": "Sariñena",
+                "stop_id": "b5683615-345a-4c25-a0ab-52659b40544e"
+              },
+              {
+                "hora": "16:18",
+                "nombre_pdf": "Lalueza. Plaza",
+                "stop_id": "df666dc9-37a2-468e-b436-b20d650b0502"
+              },
+              {
+                "hora": "16:26",
+                "nombre_pdf": "Poleñino. Marquesina",
+                "stop_id": "c205eecd-0811-4f28-9330-4bcad2f603c8"
+              },
+              {
+                "hora": "16:34",
+                "nombre_pdf": "Curbe. Marquesina",
+                "stop_id": "b81abe96-daaf-4e9b-b96a-150c862f2351"
+              },
+              {
+                "hora": "16:42",
+                "nombre_pdf": "Grañén. Marquesina Ramón y Cajal nº 5",
+                "stop_id": "2b0054a4-a544-41bf-b47a-e3425bed92df"
+              },
+              {
+                "hora": "16:50",
+                "nombre_pdf": "Callén. Marquesina",
+                "stop_id": "77eda92a-8945-46c5-aef5-c3386522934f"
+              },
+              {
+                "hora": "16:56",
+                "nombre_pdf": "Albero Bajo. Marquesina C/ Mayor nº 19",
+                "stop_id": "d2ba4921-0caa-4486-9db3-d8a529092935"
+              },
+              {
+                "hora": "17:01",
+                "nombre_pdf": "Lascasas. Marquesina A-1213",
+                "stop_id": "8e991ebc-4cb8-44b7-b50c-a2e5f1987de6"
+              },
+              {
+                "hora": "17:06",
+                "nombre_pdf": "Huesca. Esc. Capacit. Agraria",
+                "stop_id": "929e557a-ecda-4b29-b15a-7172db80b482"
+              },
+              {
+                "hora": "17:18",
+                "nombre_pdf": "Huesca. Estación de Autobuses",
+                "stop_id": "daaf50c8-4c5c-4667-955d-9f0fe0e26ade"
+              }
+            ]
+          },
+          {
+            "dias": [
+              "L",
+              "M",
+              "X",
+              "J",
+              "V"
+            ],
+            "direccion": 1,
+            "paradas": [
+              {
+                "hora": "08:10",
+                "nombre_pdf": "Huesca. Estación de Autobuses",
+                "stop_id": "daaf50c8-4c5c-4667-955d-9f0fe0e26ade"
+              },
+              {
+                "hora": "08:22",
+                "nombre_pdf": "Huesca. Esc. Capacit. Agraria",
+                "stop_id": "929e557a-ecda-4b29-b15a-7172db80b482"
+              },
+              {
+                "hora": "08:27",
+                "nombre_pdf": "Lascasas. Marquesina A-1213",
+                "stop_id": "8e991ebc-4cb8-44b7-b50c-a2e5f1987de6"
+              },
+              {
+                "hora": "08:32",
+                "nombre_pdf": "Albero Bajo. Marquesina C/ Mayor nº 19",
+                "stop_id": "d2ba4921-0caa-4486-9db3-d8a529092935"
+              },
+              {
+                "hora": "08:36",
+                "nombre_pdf": "Callén. Marquesina",
+                "stop_id": "77eda92a-8945-46c5-aef5-c3386522934f"
+              },
+              {
+                "hora": "08:43",
+                "nombre_pdf": "Grañén. Marquesina Ramón y Cajal nº 5",
+                "stop_id": "2b0054a4-a544-41bf-b47a-e3425bed92df"
+              },
+              {
+                "hora": "08:52",
+                "nombre_pdf": "Curbe. Marquesina",
+                "stop_id": "b81abe96-daaf-4e9b-b96a-150c862f2351"
+              },
+              {
+                "hora": "08:59",
+                "nombre_pdf": "Poleñino. Marquesina",
+                "stop_id": "c205eecd-0811-4f28-9330-4bcad2f603c8"
+              },
+              {
+                "hora": "09:07",
+                "nombre_pdf": "Lalueza. Plaza",
+                "stop_id": "df666dc9-37a2-468e-b436-b20d650b0502"
+              },
+              {
+                "hora": "09:20",
+                "nombre_pdf": "Sariñena",
+                "stop_id": "b5683615-345a-4c25-a0ab-52659b40544e"
+              }
+            ]
+          },
+          {
+            "dias": [
+              "L",
+              "M",
+              "X",
+              "J",
+              "V"
+            ],
+            "direccion": 1,
+            "paradas": [
+              {
+                "hora": "17:00",
+                "nombre_pdf": "Huesca. Estación de Autobuses",
+                "stop_id": "daaf50c8-4c5c-4667-955d-9f0fe0e26ade"
+              },
+              {
+                "hora": "17:09",
+                "nombre_pdf": "Huesca. Esc. Capacit. Agraria",
+                "stop_id": "929e557a-ecda-4b29-b15a-7172db80b482"
+              },
+              {
+                "hora": "17:14",
+                "nombre_pdf": "Lascasas. Marquesina A-1213",
+                "stop_id": "8e991ebc-4cb8-44b7-b50c-a2e5f1987de6"
+              },
+              {
+                "hora": "17:19",
+                "nombre_pdf": "Albero Bajo. Marquesina C/ Mayor nº 19",
+                "stop_id": "d2ba4921-0caa-4486-9db3-d8a529092935"
+              },
+              {
+                "hora": "17:23",
+                "nombre_pdf": "Callén. Marquesina",
+                "stop_id": "77eda92a-8945-46c5-aef5-c3386522934f"
+              },
+              {
+                "hora": "17:30",
+                "nombre_pdf": "Grañén. Marquesina Ramón y Cajal nº 5",
+                "stop_id": "2b0054a4-a544-41bf-b47a-e3425bed92df"
+              },
+              {
+                "hora": "17:39",
+                "nombre_pdf": "Curbe. Marquesina",
+                "stop_id": "b81abe96-daaf-4e9b-b96a-150c862f2351"
+              },
+              {
+                "hora": "17:46",
+                "nombre_pdf": "Poleñino. Marquesina",
+                "stop_id": "c205eecd-0811-4f28-9330-4bcad2f603c8"
+              },
+              {
+                "hora": "17:54",
+                "nombre_pdf": "Lalueza. Plaza",
+                "stop_id": "df666dc9-37a2-468e-b436-b20d650b0502"
+              },
+              {
+                "hora": "18:07",
+                "nombre_pdf": "Sariñena",
+                "stop_id": "b5683615-345a-4c25-a0ab-52659b40544e"
+              },
+              {
+                "hora": "18:23",
+                "nombre_pdf": "Lanaja",
+                "stop_id": "da7abdc9-1bdd-405a-9a05-b09931d8e31f"
+              }
+            ]
+          }
+        ]
+      },
+      "T04-21": {
+        "viajes": [
+          {
+            "dias": [
+              "L",
+              "M",
+              "X",
+              "J",
+              "V"
+            ],
+            "direccion": 0,
+            "paradas": [
+              {
+                "hora": "06:50",
+                "nombre_pdf": "Usón. Cruce",
+                "stop_id": "cbc0e7df-c896-48f7-83ea-8492706c3714"
+              },
+              {
+                "hora": "06:56",
+                "nombre_pdf": "Huerto. Marquesina",
+                "stop_id": "3107a29c-a45c-4668-890a-2a0574d07701"
+              },
+              {
+                "hora": "06:58",
+                "nombre_pdf": "Venta de Ballerías",
+                "stop_id": "5466181d-b574-4b10-b804-7be904e986dc"
+              },
+              {
+                "hora": "07:08",
+                "nombre_pdf": "Alberuela del Tubo. Marquesina. C/ Sodeto.",
+                "stop_id": "ef04c662-5164-4c55-b2fc-ae4a9c714c8b"
+              },
+              {
+                "hora": "07:17",
+                "nombre_pdf": "Sodeto. Cruce carretera",
+                "stop_id": "c7ade77f-ce84-4b90-9287-9a7d90af58fd"
+              },
+              {
+                "hora": "07:27",
+                "nombre_pdf": "Marcén. Frente a las escuelas",
+                "stop_id": "bbb01c0a-2dc1-4df3-a91d-e9cc78ea023f"
+              },
+              {
+                "hora": "07:29",
+                "nombre_pdf": "Fraella. Carretera",
+                "stop_id": "c6b51088-b6d4-4adb-acc0-381c77ef2d6e"
+              },
+              {
+                "hora": "07:35",
+                "nombre_pdf": "Tramaced. C/ Miguel Servet",
+                "stop_id": "891d3406-2293-47b4-873c-9518149fd38b"
+              },
+              {
+                "hora": "07:43",
+                "nombre_pdf": "Grañén. Marquesina Ramón y Cajal nº 5",
+                "stop_id": "2b0054a4-a544-41bf-b47a-e3425bed92df"
+              },
+              {
+                "hora": "07:44",
+                "nombre_pdf": "Callén. Marquesina",
+                "stop_id": "77eda92a-8945-46c5-aef5-c3386522934f"
+              },
+              {
+                "hora": "07:50",
+                "nombre_pdf": "Albero Bajo. Marquesina C/ Mayor nº 19",
+                "stop_id": "d2ba4921-0caa-4486-9db3-d8a529092935"
+              },
+              {
+                "hora": "07:55",
+                "nombre_pdf": "Lascasas. Marquesina A-1213",
+                "stop_id": "8e991ebc-4cb8-44b7-b50c-a2e5f1987de6"
+              },
+              {
+                "hora": "08:00",
+                "nombre_pdf": "Huesca. Esc. Capacit. Agraria",
+                "stop_id": "929e557a-ecda-4b29-b15a-7172db80b482"
+              },
+              {
+                "hora": "08:12",
+                "nombre_pdf": "IES Sierra de Guara",
+                "stop_id": "e4b2765a-06b9-4774-87c0-14965b2e3f5c"
+              },
+              {
+                "hora": "08:27",
+                "nombre_pdf": "IES Pirámide",
+                "stop_id": "f8128091-f0a4-412f-8cd0-14dd9a3a9c90"
+              },
+              {
+                "hora": "08:35",
+                "nombre_pdf": "Huesca. Estación de Autobuses",
+                "stop_id": "daaf50c8-4c5c-4667-955d-9f0fe0e26ade"
+              }
+            ],
+            "lectivo": true
+          },
+          {
+            "dias": [
+              "L",
+              "M",
+              "X",
+              "J",
+              "V"
+            ],
+            "direccion": 0,
+            "paradas": [
+              {
+                "hora": "06:50",
+                "nombre_pdf": "Usón. Cruce",
+                "stop_id": "cbc0e7df-c896-48f7-83ea-8492706c3714"
+              },
+              {
+                "hora": "06:56",
+                "nombre_pdf": "Huerto. Marquesina",
+                "stop_id": "3107a29c-a45c-4668-890a-2a0574d07701"
+              },
+              {
+                "hora": "06:58",
+                "nombre_pdf": "Venta de Ballerías",
+                "stop_id": "5466181d-b574-4b10-b804-7be904e986dc"
+              },
+              {
+                "hora": "07:08",
+                "nombre_pdf": "Alberuela del Tubo. Marquesina. C/ Sodeto.",
+                "stop_id": "ef04c662-5164-4c55-b2fc-ae4a9c714c8b"
+              },
+              {
+                "hora": "07:17",
+                "nombre_pdf": "Sodeto. Cruce carretera",
+                "stop_id": "c7ade77f-ce84-4b90-9287-9a7d90af58fd"
+              },
+              {
+                "hora": "07:27",
+                "nombre_pdf": "Marcén. Frente a las escuelas",
+                "stop_id": "bbb01c0a-2dc1-4df3-a91d-e9cc78ea023f"
+              },
+              {
+                "hora": "07:29",
+                "nombre_pdf": "Fraella. Carretera",
+                "stop_id": "c6b51088-b6d4-4adb-acc0-381c77ef2d6e"
+              },
+              {
+                "hora": "07:35",
+                "nombre_pdf": "Tramaced. C/ Miguel Servet",
+                "stop_id": "891d3406-2293-47b4-873c-9518149fd38b"
+              },
+              {
+                "hora": "07:43",
+                "nombre_pdf": "Grañén. Marquesina Ramón y Cajal nº 5",
+                "stop_id": "2b0054a4-a544-41bf-b47a-e3425bed92df"
+              },
+              {
+                "hora": "07:44",
+                "nombre_pdf": "Callén. Marquesina",
+                "stop_id": "77eda92a-8945-46c5-aef5-c3386522934f"
+              },
+              {
+                "hora": "07:50",
+                "nombre_pdf": "Albero Bajo. Marquesina C/ Mayor nº 19",
+                "stop_id": "d2ba4921-0caa-4486-9db3-d8a529092935"
+              },
+              {
+                "hora": "07:55",
+                "nombre_pdf": "Lascasas. Marquesina A-1213",
+                "stop_id": "8e991ebc-4cb8-44b7-b50c-a2e5f1987de6"
+              },
+              {
+                "hora": "08:00",
+                "nombre_pdf": "Huesca. Esc. Capacit. Agraria",
+                "stop_id": "929e557a-ecda-4b29-b15a-7172db80b482"
+              },
+              {
+                "hora": "08:12",
+                "nombre_pdf": "Huesca. Estación de Autobuses",
+                "stop_id": "daaf50c8-4c5c-4667-955d-9f0fe0e26ade"
+              }
+            ],
+            "lectivo": false
+          },
+          {
+            "dias": [
+              "L",
+              "M",
+              "X",
+              "J",
+              "V"
+            ],
+            "direccion": 1,
+            "paradas": [
+              {
+                "hora": "14:30",
+                "nombre_pdf": "Huesca. Estación de Autobuses",
+                "stop_id": "daaf50c8-4c5c-4667-955d-9f0fe0e26ade"
+              },
+              {
+                "hora": "14:33",
+                "nombre_pdf": "IES Sierra de Guara",
+                "stop_id": "e4b2765a-06b9-4774-87c0-14965b2e3f5c"
+              },
+              {
+                "hora": "14:40",
+                "nombre_pdf": "IES Pirámide",
+                "stop_id": "f8128091-f0a4-412f-8cd0-14dd9a3a9c90"
+              },
+              {
+                "hora": "14:49",
+                "nombre_pdf": "Huesca. Esc. Capacit. Agraria",
+                "stop_id": "929e557a-ecda-4b29-b15a-7172db80b482"
+              },
+              {
+                "hora": "14:52",
+                "nombre_pdf": "Lascasas. Marquesina A-1213",
+                "stop_id": "8e991ebc-4cb8-44b7-b50c-a2e5f1987de6"
+              },
+              {
+                "hora": "14:58",
+                "nombre_pdf": "Albero Bajo. Marquesina C/ Mayor nº 19",
+                "stop_id": "d2ba4921-0caa-4486-9db3-d8a529092935"
+              },
+              {
+                "hora": "15:02",
+                "nombre_pdf": "Callén. Marquesina",
+                "stop_id": "77eda92a-8945-46c5-aef5-c3386522934f"
+              },
+              {
+                "hora": "15:10",
+                "nombre_pdf": "Grañén. Marquesina Ramón y Cajal nº 5",
+                "stop_id": "2b0054a4-a544-41bf-b47a-e3425bed92df"
+              },
+              {
+                "hora": "15:18",
+                "nombre_pdf": "Tramaced. C/ Miguel Servet",
+                "stop_id": "891d3406-2293-47b4-873c-9518149fd38b"
+              },
+              {
+                "hora": "15:22",
+                "nombre_pdf": "Fraella. Carretera",
+                "stop_id": "c6b51088-b6d4-4adb-acc0-381c77ef2d6e"
+              },
+              {
+                "hora": "15:24",
+                "nombre_pdf": "Marcén. Frente a las escuelas",
+                "stop_id": "bbb01c0a-2dc1-4df3-a91d-e9cc78ea023f"
+              },
+              {
+                "hora": "15:35",
+                "nombre_pdf": "Sodeto. Cruce carretera",
+                "stop_id": "c7ade77f-ce84-4b90-9287-9a7d90af58fd"
+              },
+              {
+                "hora": "15:40",
+                "nombre_pdf": "Alberuela del Tubo. Marquesina. C/ Sodeto.",
+                "stop_id": "ef04c662-5164-4c55-b2fc-ae4a9c714c8b"
+              },
+              {
+                "hora": "15:45",
+                "nombre_pdf": "Venta de Ballerías",
+                "stop_id": "5466181d-b574-4b10-b804-7be904e986dc"
+              },
+              {
+                "hora": "15:49",
+                "nombre_pdf": "Huerto. Marquesina",
+                "stop_id": "3107a29c-a45c-4668-890a-2a0574d07701"
+              },
+              {
+                "hora": "15:57",
+                "nombre_pdf": "Usón. Cruce",
+                "stop_id": "cbc0e7df-c896-48f7-83ea-8492706c3714"
+              }
+            ],
+            "lectivo": true
+          },
+          {
+            "dias": [
+              "L",
+              "M",
+              "X",
+              "J",
+              "V"
+            ],
+            "direccion": 1,
+            "paradas": [
+              {
+                "hora": "14:30",
+                "nombre_pdf": "Huesca. Estación de Autobuses",
+                "stop_id": "daaf50c8-4c5c-4667-955d-9f0fe0e26ade"
+              },
+              {
+                "hora": "14:49",
+                "nombre_pdf": "Huesca. Esc. Capacit. Agraria",
+                "stop_id": "929e557a-ecda-4b29-b15a-7172db80b482"
+              },
+              {
+                "hora": "14:52",
+                "nombre_pdf": "Lascasas. Marquesina A-1213",
+                "stop_id": "8e991ebc-4cb8-44b7-b50c-a2e5f1987de6"
+              },
+              {
+                "hora": "14:58",
+                "nombre_pdf": "Albero Bajo. Marquesina C/ Mayor nº 19",
+                "stop_id": "d2ba4921-0caa-4486-9db3-d8a529092935"
+              },
+              {
+                "hora": "15:02",
+                "nombre_pdf": "Callén. Marquesina",
+                "stop_id": "77eda92a-8945-46c5-aef5-c3386522934f"
+              },
+              {
+                "hora": "15:10",
+                "nombre_pdf": "Grañén. Marquesina Ramón y Cajal nº 5",
+                "stop_id": "2b0054a4-a544-41bf-b47a-e3425bed92df"
+              },
+              {
+                "hora": "15:18",
+                "nombre_pdf": "Tramaced. C/ Miguel Servet",
+                "stop_id": "891d3406-2293-47b4-873c-9518149fd38b"
+              },
+              {
+                "hora": "15:22",
+                "nombre_pdf": "Fraella. Carretera",
+                "stop_id": "c6b51088-b6d4-4adb-acc0-381c77ef2d6e"
+              },
+              {
+                "hora": "15:24",
+                "nombre_pdf": "Marcén. Frente a las escuelas",
+                "stop_id": "bbb01c0a-2dc1-4df3-a91d-e9cc78ea023f"
+              },
+              {
+                "hora": "15:35",
+                "nombre_pdf": "Sodeto. Cruce carretera",
+                "stop_id": "c7ade77f-ce84-4b90-9287-9a7d90af58fd"
+              },
+              {
+                "hora": "15:40",
+                "nombre_pdf": "Alberuela del Tubo. Marquesina. C/ Sodeto.",
+                "stop_id": "ef04c662-5164-4c55-b2fc-ae4a9c714c8b"
+              },
+              {
+                "hora": "15:45",
+                "nombre_pdf": "Venta de Ballerías",
+                "stop_id": "5466181d-b574-4b10-b804-7be904e986dc"
+              },
+              {
+                "hora": "15:49",
+                "nombre_pdf": "Huerto. Marquesina",
+                "stop_id": "3107a29c-a45c-4668-890a-2a0574d07701"
+              },
+              {
+                "hora": "15:57",
+                "nombre_pdf": "Usón. Cruce",
+                "stop_id": "cbc0e7df-c896-48f7-83ea-8492706c3714"
+              }
+            ],
+            "lectivo": false
+          }
+        ]
+      },
+      "T04-22": {
+        "viajes": [
+          {
+            "dias": [
+              "M",
+              "X"
+            ],
+            "direccion": 0,
+            "paradas": [
+              {
+                "hora": "08:00",
+                "nombre_pdf": "Salillas. Escuelas",
+                "stop_id": "36fa3075-5cd9-4e42-8cec-d7a3f53376e5"
+              },
+              {
+                "hora": "08:02",
+                "nombre_pdf": "Sesa. Marquesina",
+                "stop_id": "a676a234-2c87-4699-a32d-8f33a4470dde"
+              },
+              {
+                "hora": "08:11",
+                "nombre_pdf": "Piracés. Cruce",
+                "stop_id": "132382bf-ae3e-49eb-b052-6af6ce1e3414"
+              },
+              {
+                "hora": "08:16",
+                "nombre_pdf": "Tramaced. C/ Miguel Servet",
+                "stop_id": "891d3406-2293-47b4-873c-9518149fd38b"
+              },
+              {
+                "hora": "08:24",
+                "nombre_pdf": "Grañén. Marquesina Ramón y Cajal nº 5",
+                "stop_id": "2b0054a4-a544-41bf-b47a-e3425bed92df"
+              },
+              {
+                "hora": "08:31",
+                "nombre_pdf": "Callén. Marquesina",
+                "stop_id": "77eda92a-8945-46c5-aef5-c3386522934f"
+              },
+              {
+                "hora": "08:35",
+                "nombre_pdf": "Albero Bajo. Marquesina C/ Mayor nº 19",
+                "stop_id": "d2ba4921-0caa-4486-9db3-d8a529092935"
+              },
+              {
+                "hora": "08:41",
+                "nombre_pdf": "Lascasas. Marquesina A-1213",
+                "stop_id": "8e991ebc-4cb8-44b7-b50c-a2e5f1987de6"
+              },
+              {
+                "hora": "08:44",
+                "nombre_pdf": "Huesca. Esc. Capacit. Agraria",
+                "stop_id": "929e557a-ecda-4b29-b15a-7172db80b482"
+              },
+              {
+                "hora": "08:49",
+                "nombre_pdf": "Huesca. Estación de Autobuses",
+                "stop_id": "daaf50c8-4c5c-4667-955d-9f0fe0e26ade"
+              }
+            ]
+          },
+          {
+            "dias": [
+              "M",
+              "X"
+            ],
+            "direccion": 1,
+            "paradas": [
+              {
+                "hora": "14:00",
+                "nombre_pdf": "Huesca. Estación de Autobuses",
+                "stop_id": "daaf50c8-4c5c-4667-955d-9f0fe0e26ade"
+              },
+              {
+                "hora": "14:04",
+                "nombre_pdf": "Huesca. Esc. Capacit. Agraria",
+                "stop_id": "929e557a-ecda-4b29-b15a-7172db80b482"
+              },
+              {
+                "hora": "14:07",
+                "nombre_pdf": "Lascasas. Marquesina A-1213",
+                "stop_id": "8e991ebc-4cb8-44b7-b50c-a2e5f1987de6"
+              },
+              {
+                "hora": "14:14",
+                "nombre_pdf": "Albero Bajo. Marquesina C/ Mayor nº 19",
+                "stop_id": "d2ba4921-0caa-4486-9db3-d8a529092935"
+              },
+              {
+                "hora": "14:17",
+                "nombre_pdf": "Callén. Marquesina",
+                "stop_id": "77eda92a-8945-46c5-aef5-c3386522934f"
+              },
+              {
+                "hora": "14:24",
+                "nombre_pdf": "Grañén. Marquesina Ramón y Cajal nº 5",
+                "stop_id": "2b0054a4-a544-41bf-b47a-e3425bed92df"
+              },
+              {
+                "hora": "14:31",
+                "nombre_pdf": "Tramaced. C/ Miguel Servet",
+                "stop_id": "891d3406-2293-47b4-873c-9518149fd38b"
+              },
+              {
+                "hora": "14:36",
+                "nombre_pdf": "Piracés. Cruce",
+                "stop_id": "132382bf-ae3e-49eb-b052-6af6ce1e3414"
+              },
+              {
+                "hora": "14:45",
+                "nombre_pdf": "Sesa. Marquesina",
+                "stop_id": "a676a234-2c87-4699-a32d-8f33a4470dde"
+              },
+              {
+                "hora": "14:47",
+                "nombre_pdf": "Salillas. Escuelas",
+                "stop_id": "36fa3075-5cd9-4e42-8cec-d7a3f53376e5"
+              }
+            ]
+          }
+        ]
+      },
+      "T04-23": {
+        "viajes": [
+          {
+            "dias": [
+              "J"
+            ],
+            "direccion": 0,
+            "paradas": [
+              {
+                "hora": "07:30",
+                "nombre_pdf": "Salillas. Escuelas",
+                "stop_id": "36fa3075-5cd9-4e42-8cec-d7a3f53376e5"
+              },
+              {
+                "hora": "07:32",
+                "nombre_pdf": "Sesa",
+                "stop_id": "a676a234-2c87-4699-a32d-8f33a4470dde"
+              },
+              {
+                "hora": "07:38",
+                "nombre_pdf": "Novales",
+                "stop_id": "cc01adf1-4762-4860-9af2-dd79ed2c7b36"
+              },
+              {
+                "hora": "07:53",
+                "nombre_pdf": "Piracés. Cruce",
+                "stop_id": "132382bf-ae3e-49eb-b052-6af6ce1e3414"
+              },
+              {
+                "hora": "07:58",
+                "nombre_pdf": "Tramaced. C/ Miguel Servet",
+                "stop_id": "891d3406-2293-47b4-873c-9518149fd38b"
+              },
+              {
+                "hora": "08:06",
+                "nombre_pdf": "Grañén. Marquesina Ramón y Cajal nº 5",
+                "stop_id": "2b0054a4-a544-41bf-b47a-e3425bed92df"
+              },
+              {
+                "hora": "08:13",
+                "nombre_pdf": "Callén. Marquesina",
+                "stop_id": "77eda92a-8945-46c5-aef5-c3386522934f"
+              },
+              {
+                "hora": "08:17",
+                "nombre_pdf": "Albero Bajo. Marquesina C/ Mayor nº 19",
+                "stop_id": "d2ba4921-0caa-4486-9db3-d8a529092935"
+              },
+              {
+                "hora": "08:27",
+                "nombre_pdf": "Buñales",
+                "stop_id": "9b517dec-f418-4cb4-a4ec-5c109ae8d793"
+              },
+              {
+                "hora": "08:28",
+                "nombre_pdf": "Tabernas del Isuela",
+                "stop_id": "bb3216e1-bcfe-46a6-aae0-357d9f0f9bfa"
+              },
+              {
+                "hora": "08:40",
+                "nombre_pdf": "Lascasas. Marquesina A-1213",
+                "stop_id": "8e991ebc-4cb8-44b7-b50c-a2e5f1987de6"
+              },
+              {
+                "hora": "08:44",
+                "nombre_pdf": "Pompenillo",
+                "stop_id": "041df4d9-c379-4a2e-8b4b-7ec8321f3af5"
+              },
+              {
+                "hora": "08:46",
+                "nombre_pdf": "Huesca. Esc. Capacit. Agraria",
+                "stop_id": "929e557a-ecda-4b29-b15a-7172db80b482"
+              },
+              {
+                "hora": "08:51",
+                "nombre_pdf": "Huesca. Estación de Autobuses",
+                "stop_id": "daaf50c8-4c5c-4667-955d-9f0fe0e26ade"
+              }
+            ]
+          },
+          {
+            "dias": [
+              "J"
+            ],
+            "direccion": 1,
+            "paradas": [
+              {
+                "hora": "11:00",
+                "nombre_pdf": "Huesca. Estación de Autobuses",
+                "stop_id": "daaf50c8-4c5c-4667-955d-9f0fe0e26ade"
+              },
+              {
+                "hora": "11:04",
+                "nombre_pdf": "Huesca. Esc. Capacit. Agraria",
+                "stop_id": "929e557a-ecda-4b29-b15a-7172db80b482"
+              },
+              {
+                "hora": "11:07",
+                "nombre_pdf": "Pompenillo",
+                "stop_id": "041df4d9-c379-4a2e-8b4b-7ec8321f3af5"
+              },
+              {
+                "hora": "11:10",
+                "nombre_pdf": "Lascasas. Marquesina A-1213",
+                "stop_id": "8e991ebc-4cb8-44b7-b50c-a2e5f1987de6"
+              },
+              {
+                "hora": "11:22",
+                "nombre_pdf": "Tabernas del Isuela",
+                "stop_id": "bb3216e1-bcfe-46a6-aae0-357d9f0f9bfa"
+              },
+              {
+                "hora": "11:23",
+                "nombre_pdf": "Buñales",
+                "stop_id": "9b517dec-f418-4cb4-a4ec-5c109ae8d793"
+              },
+              {
+                "hora": "11:33",
+                "nombre_pdf": "Albero Bajo. Marquesina C/ Mayor nº 19",
+                "stop_id": "d2ba4921-0caa-4486-9db3-d8a529092935"
+              },
+              {
+                "hora": "11:37",
+                "nombre_pdf": "Callén. Marquesina",
+                "stop_id": "77eda92a-8945-46c5-aef5-c3386522934f"
+              },
+              {
+                "hora": "11:44",
+                "nombre_pdf": "Grañén. Marquesina Ramón y Cajal nº 5",
+                "stop_id": "2b0054a4-a544-41bf-b47a-e3425bed92df"
+              },
+              {
+                "hora": "11:52",
+                "nombre_pdf": "Tramaced. C/ Miguel Servet",
+                "stop_id": "891d3406-2293-47b4-873c-9518149fd38b"
+              },
+              {
+                "hora": "11:58",
+                "nombre_pdf": "Piracés. Cruce",
+                "stop_id": "132382bf-ae3e-49eb-b052-6af6ce1e3414"
+              },
+              {
+                "hora": "12:12",
+                "nombre_pdf": "Novales",
+                "stop_id": "cc01adf1-4762-4860-9af2-dd79ed2c7b36"
+              },
+              {
+                "hora": "12:18",
+                "nombre_pdf": "Sesa",
+                "stop_id": "a676a234-2c87-4699-a32d-8f33a4470dde"
+              },
+              {
+                "hora": "12:21",
+                "nombre_pdf": "Salillas. Escuelas",
+                "stop_id": "36fa3075-5cd9-4e42-8cec-d7a3f53376e5"
+              }
+            ]
+          }
+        ]
+      },
+      "T04-25": {
+        "viajes": [
+          {
+            "dias": [
+              "L",
+              "M",
+              "X",
+              "J",
+              "V"
+            ],
+            "direccion": 0,
+            "paradas": [
+              {
+                "hora": "06:25",
+                "nombre_pdf": "Orillena. Marquesina",
+                "stop_id": "1cfa69a5-0fb8-4c43-801e-b304a04a967a"
+              },
+              {
+                "hora": "06:30",
+                "nombre_pdf": "Lanaja. C/ Del Sol",
+                "stop_id": "da7abdc9-1bdd-405a-9a05-b09931d8e31f"
+              },
+              {
+                "hora": "06:38",
+                "nombre_pdf": "Cantalobos. C/Mayor 22",
+                "stop_id": "9029b8c1-bf9c-4c0c-bfe2-37ab5c0217fb"
+              },
+              {
+                "hora": "06:48",
+                "nombre_pdf": "Alcubierre. Marquesina Plaza Mayor nº 21",
+                "stop_id": "c2c40312-ff7b-4608-80c0-153aba2cbd82"
+              },
+              {
+                "hora": "06:55",
+                "nombre_pdf": "Robres. Marquesina Plaza España nº 1",
+                "stop_id": "0b2d1c8f-cbca-41c2-8934-dc7ccf814d40"
+              },
+              {
+                "hora": "07:00",
+                "nombre_pdf": "Senés de Alcubierre",
+                "stop_id": "76d7767f-1afd-4ffd-99dd-6ea2a6cb80cf"
+              },
+              {
+                "hora": "07:05",
+                "nombre_pdf": "Frula",
+                "stop_id": "753173c5-f2e5-476f-a1e0-98eb29afad8d"
+              },
+              {
+                "hora": "07:12",
+                "nombre_pdf": "Montesusín. Marquesina",
+                "stop_id": "c5a8420a-cded-4856-a843-842a4df926d7"
+              },
+              {
+                "hora": "07:22",
+                "nombre_pdf": "Grañén. Marquesina Ramón y Cajal nº 5",
+                "stop_id": "2b0054a4-a544-41bf-b47a-e3425bed92df"
+              },
+              {
+                "hora": "07:26",
+                "nombre_pdf": "Almuniente. Marquesina Ctra. Sangarren a Grañén.",
+                "stop_id": "b27c7f72-a598-4d79-a308-52beef7a3f3d"
+              },
+              {
+                "hora": "07:29",
+                "nombre_pdf": "Torres de Barbués. Marquesina Avenida Huesca",
+                "stop_id": "99dd2e92-8a70-46dc-83a6-7c34a1daed2d"
+              },
+              {
+                "hora": "07:33",
+                "nombre_pdf": "Barbués",
+                "stop_id": "7487f040-ef08-42b4-8bc8-e8f3799de2bc"
+              },
+              {
+                "hora": "07:38",
+                "nombre_pdf": "Sangarrén. Marquesina C/ Buenos aires",
+                "stop_id": "93c0b44f-b67d-4bfe-a8e1-b98e93454672"
+              },
+              {
+                "hora": "07:42",
+                "nombre_pdf": "Vicién",
+                "stop_id": "41e40ce7-7f46-4600-9b2b-f4a915dc1413"
+              },
+              {
+                "hora": "07:49",
+                "nombre_pdf": "Tabernas del Isuela",
+                "stop_id": "bb3216e1-bcfe-46a6-aae0-357d9f0f9bfa"
+              },
+              {
+                "hora": "07:54",
+                "nombre_pdf": "Huesca. P. Bus / frente estación de autobuses",
+                "stop_id": "corr-t04-huesca-p-bus"
+              },
+              {
+                "hora": "07:58",
+                "nombre_pdf": "Huesca. IES Sierra de Guara",
+                "stop_id": "e4b2765a-06b9-4774-87c0-14965b2e3f5c"
+              },
+              {
+                "hora": "08:03",
+                "nombre_pdf": "Huesca. IES Ramón y Cajal",
+                "stop_id": "9d4268b2-0869-44fe-bd25-10e4003bbdf9"
+              },
+              {
+                "hora": "08:05",
+                "nombre_pdf": "Huesca. Escuela de Arte",
+                "stop_id": "ae2b75fd-c94d-4247-98e5-64abe01b3eb3"
+              },
+              {
+                "hora": "08:14",
+                "nombre_pdf": "Huesca. IES Pirámide",
+                "stop_id": "f8128091-f0a4-412f-8cd0-14dd9a3a9c90"
+              },
+              {
+                "hora": "08:22",
+                "nombre_pdf": "Huesca. Estación de Autobuses",
+                "stop_id": "daaf50c8-4c5c-4667-955d-9f0fe0e26ade"
+              }
+            ]
+          },
+          {
+            "dias": [
+              "L",
+              "M",
+              "X",
+              "J",
+              "V"
+            ],
+            "direccion": 0,
+            "paradas": [
+              {
+                "hora": "07:25",
+                "nombre_pdf": "Orillena. Marquesina",
+                "stop_id": "1cfa69a5-0fb8-4c43-801e-b304a04a967a"
+              },
+              {
+                "hora": "07:30",
+                "nombre_pdf": "Lanaja. C/ Del Sol",
+                "stop_id": "da7abdc9-1bdd-405a-9a05-b09931d8e31f"
+              },
+              {
+                "hora": "07:38",
+                "nombre_pdf": "Cantalobos. C/Mayor 22",
+                "stop_id": "9029b8c1-bf9c-4c0c-bfe2-37ab5c0217fb"
+              },
+              {
+                "hora": "07:48",
+                "nombre_pdf": "Alcubierre. Marquesina Plaza Mayor nº 21",
+                "stop_id": "c2c40312-ff7b-4608-80c0-153aba2cbd82"
+              },
+              {
+                "hora": "07:55",
+                "nombre_pdf": "Robres. Marquesina Plaza España nº 1",
+                "stop_id": "0b2d1c8f-cbca-41c2-8934-dc7ccf814d40"
+              },
+              {
+                "hora": "08:00",
+                "nombre_pdf": "Senés de Alcubierre",
+                "stop_id": "76d7767f-1afd-4ffd-99dd-6ea2a6cb80cf"
+              },
+              {
+                "hora": "08:05",
+                "nombre_pdf": "Frula",
+                "stop_id": "753173c5-f2e5-476f-a1e0-98eb29afad8d"
+              },
+              {
+                "hora": "08:12",
+                "nombre_pdf": "Montesusín. Marquesina",
+                "stop_id": "c5a8420a-cded-4856-a843-842a4df926d7"
+              },
+              {
+                "hora": "08:22",
+                "nombre_pdf": "Grañén. Marquesina Ramón y Cajal nº 5",
+                "stop_id": "2b0054a4-a544-41bf-b47a-e3425bed92df"
+              },
+              {
+                "hora": "08:26",
+                "nombre_pdf": "Almuniente. Marquesina Ctra. Sangarren a Grañén.",
+                "stop_id": "b27c7f72-a598-4d79-a308-52beef7a3f3d"
+              },
+              {
+                "hora": "08:29",
+                "nombre_pdf": "Torres de Barbués. Marquesina Avenida Huesca",
+                "stop_id": "99dd2e92-8a70-46dc-83a6-7c34a1daed2d"
+              },
+              {
+                "hora": "08:33",
+                "nombre_pdf": "Barbués",
+                "stop_id": "7487f040-ef08-42b4-8bc8-e8f3799de2bc"
+              },
+              {
+                "hora": "08:38",
+                "nombre_pdf": "Sangarrén. Marquesina C/ Buenos aires",
+                "stop_id": "93c0b44f-b67d-4bfe-a8e1-b98e93454672"
+              },
+              {
+                "hora": "08:42",
+                "nombre_pdf": "Vicién",
+                "stop_id": "41e40ce7-7f46-4600-9b2b-f4a915dc1413"
+              },
+              {
+                "hora": "08:49",
+                "nombre_pdf": "Tabernas del Isuela",
+                "stop_id": "bb3216e1-bcfe-46a6-aae0-357d9f0f9bfa"
+              },
+              {
+                "hora": "09:10",
+                "nombre_pdf": "Huesca. Estación de Autobuses",
+                "stop_id": "daaf50c8-4c5c-4667-955d-9f0fe0e26ade"
+              }
+            ]
+          },
+          {
+            "dias": [
+              "L",
+              "M",
+              "X",
+              "J",
+              "V"
+            ],
+            "direccion": 1,
+            "paradas": [
+              {
+                "hora": "14:15",
+                "nombre_pdf": "Huesca. Estación de Autobuses",
+                "stop_id": "daaf50c8-4c5c-4667-955d-9f0fe0e26ade"
+              },
+              {
+                "hora": "14:20",
+                "nombre_pdf": "Huesca. IES Piramide",
+                "stop_id": "f8128091-f0a4-412f-8cd0-14dd9a3a9c90"
+              },
+              {
+                "hora": "14:26",
+                "nombre_pdf": "Huesca. Escuela de Arte",
+                "stop_id": "ae2b75fd-c94d-4247-98e5-64abe01b3eb3"
+              },
+              {
+                "hora": "14:28",
+                "nombre_pdf": "Huesca. I.E.S. Ramón y Cajal",
+                "stop_id": "9d4268b2-0869-44fe-bd25-10e4003bbdf9"
+              },
+              {
+                "hora": "14:33",
+                "nombre_pdf": "Huesca. IES Sierra de Guara",
+                "stop_id": "e4b2765a-06b9-4774-87c0-14965b2e3f5c"
+              },
+              {
+                "hora": "14:44",
+                "nombre_pdf": "Tabernas de Isuela. Marquesina",
+                "stop_id": "6b4b54fd-c8b0-4571-9d82-c1121d2e4395"
+              },
+              {
+                "hora": "14:51",
+                "nombre_pdf": "Vicién",
+                "stop_id": "41e40ce7-7f46-4600-9b2b-f4a915dc1413"
+              },
+              {
+                "hora": "14:55",
+                "nombre_pdf": "Sangarrén. Marquesina C/ Buenos aires",
+                "stop_id": "93c0b44f-b67d-4bfe-a8e1-b98e93454672"
+              },
+              {
+                "hora": "15:00",
+                "nombre_pdf": "Barbués",
+                "stop_id": "7487f040-ef08-42b4-8bc8-e8f3799de2bc"
+              },
+              {
+                "hora": "15:04",
+                "nombre_pdf": "Torres de Barbués. Marquesina Avenida Huesca",
+                "stop_id": "99dd2e92-8a70-46dc-83a6-7c34a1daed2d"
+              },
+              {
+                "hora": "15:07",
+                "nombre_pdf": "Almuniente. Marquesina Ctra. Sangarren Grañén.",
+                "stop_id": "b27c7f72-a598-4d79-a308-52beef7a3f3d"
+              },
+              {
+                "hora": "15:11",
+                "nombre_pdf": "Grañén. Marquesina Ramón y Cajal nº 5",
+                "stop_id": "2b0054a4-a544-41bf-b47a-e3425bed92df"
+              },
+              {
+                "hora": "15:21",
+                "nombre_pdf": "Montesusín. Marquesina",
+                "stop_id": "c5a8420a-cded-4856-a843-842a4df926d7"
+              },
+              {
+                "hora": "15:28",
+                "nombre_pdf": "Frula",
+                "stop_id": "753173c5-f2e5-476f-a1e0-98eb29afad8d"
+              },
+              {
+                "hora": "15:32",
+                "nombre_pdf": "Senés de Alcubierre",
+                "stop_id": "76d7767f-1afd-4ffd-99dd-6ea2a6cb80cf"
+              },
+              {
+                "hora": "15:42",
+                "nombre_pdf": "Robres. Marquesina Plaza España nº 1",
+                "stop_id": "0b2d1c8f-cbca-41c2-8934-dc7ccf814d40"
+              },
+              {
+                "hora": "15:49",
+                "nombre_pdf": "Alcubierre. Marquesina Plaza Mayor nº 21",
+                "stop_id": "c2c40312-ff7b-4608-80c0-153aba2cbd82"
+              },
+              {
+                "hora": "15:59",
+                "nombre_pdf": "Cantalobos. C/Mayor 22",
+                "stop_id": "9029b8c1-bf9c-4c0c-bfe2-37ab5c0217fb"
+              },
+              {
+                "hora": "16:07",
+                "nombre_pdf": "Lanaja. C/ Del Sol",
+                "stop_id": "da7abdc9-1bdd-405a-9a05-b09931d8e31f"
+              },
+              {
+                "hora": "16:12",
+                "nombre_pdf": "Orillena. Marquesina",
+                "stop_id": "1cfa69a5-0fb8-4c43-801e-b304a04a967a"
+              }
+            ],
+            "lectivo": true
+          },
+          {
+            "dias": [
+              "L",
+              "M",
+              "X",
+              "J",
+              "V"
+            ],
+            "direccion": 1,
+            "paradas": [
+              {
+                "hora": "14:15",
+                "nombre_pdf": "Huesca. Estación de Autobuses",
+                "stop_id": "daaf50c8-4c5c-4667-955d-9f0fe0e26ade"
+              },
+              {
+                "hora": "14:27",
+                "nombre_pdf": "Tabernas de Isuela. Marquesina",
+                "stop_id": "6b4b54fd-c8b0-4571-9d82-c1121d2e4395"
+              },
+              {
+                "hora": "15:36",
+                "nombre_pdf": "Vicién",
+                "stop_id": "41e40ce7-7f46-4600-9b2b-f4a915dc1413"
+              },
+              {
+                "hora": "14:32",
+                "nombre_pdf": "Sangarrén. Marquesina C/ Buenos aires",
+                "stop_id": "93c0b44f-b67d-4bfe-a8e1-b98e93454672"
+              },
+              {
+                "hora": "14:37",
+                "nombre_pdf": "Barbués",
+                "stop_id": "7487f040-ef08-42b4-8bc8-e8f3799de2bc"
+              },
+              {
+                "hora": "14:41",
+                "nombre_pdf": "Torres de Barbués. Marquesina Avenida Huesca",
+                "stop_id": "99dd2e92-8a70-46dc-83a6-7c34a1daed2d"
+              },
+              {
+                "hora": "14:44",
+                "nombre_pdf": "Almuniente. Marquesina Ctra. Sangarren Grañén.",
+                "stop_id": "b27c7f72-a598-4d79-a308-52beef7a3f3d"
+              },
+              {
+                "hora": "14:48",
+                "nombre_pdf": "Grañén. Marquesina Ramón y Cajal nº 5",
+                "stop_id": "2b0054a4-a544-41bf-b47a-e3425bed92df"
+              },
+              {
+                "hora": "14:58",
+                "nombre_pdf": "Montesusín. Marquesina",
+                "stop_id": "c5a8420a-cded-4856-a843-842a4df926d7"
+              },
+              {
+                "hora": "15:05",
+                "nombre_pdf": "Frula",
+                "stop_id": "753173c5-f2e5-476f-a1e0-98eb29afad8d"
+              },
+              {
+                "hora": "15:09",
+                "nombre_pdf": "Senés de Alcubierre",
+                "stop_id": "76d7767f-1afd-4ffd-99dd-6ea2a6cb80cf"
+              },
+              {
+                "hora": "15:19",
+                "nombre_pdf": "Robres. Marquesina Plaza España nº 1",
+                "stop_id": "0b2d1c8f-cbca-41c2-8934-dc7ccf814d40"
+              },
+              {
+                "hora": "15:26",
+                "nombre_pdf": "Alcubierre. Marquesina Plaza Mayor nº 21",
+                "stop_id": "c2c40312-ff7b-4608-80c0-153aba2cbd82"
+              },
+              {
+                "hora": "15:36",
+                "nombre_pdf": "Cantalobos. C/Mayor 22",
+                "stop_id": "9029b8c1-bf9c-4c0c-bfe2-37ab5c0217fb"
+              },
+              {
+                "hora": "15:44",
+                "nombre_pdf": "Lanaja. C/ Del Sol",
+                "stop_id": "da7abdc9-1bdd-405a-9a05-b09931d8e31f"
+              },
+              {
+                "hora": "15:49",
+                "nombre_pdf": "Orillena. Marquesina",
+                "stop_id": "1cfa69a5-0fb8-4c43-801e-b304a04a967a"
+              }
+            ],
+            "lectivo": false
+          }
+        ]
+      },
+      "T04-26": {
+        "viajes": [
+          {
+            "dias": [
+              "L",
+              "M",
+              "X",
+              "J",
+              "V"
+            ],
+            "direccion": 0,
+            "paradas": [
+              {
+                "hora": "07:10",
+                "nombre_pdf": "Robres. Marquesina Plaza España nº 1",
+                "stop_id": "0b2d1c8f-cbca-41c2-8934-dc7ccf814d40"
+              },
+              {
+                "hora": "07:16",
+                "nombre_pdf": "Senés de Alcubierre",
+                "stop_id": "76d7767f-1afd-4ffd-99dd-6ea2a6cb80cf"
+              },
+              {
+                "hora": "07:20",
+                "nombre_pdf": "Torralba de Aragón. C/ Joaquín Orús",
+                "stop_id": "bdfa40cb-ce71-4ad9-bb67-c910f70ad3b6"
+              },
+              {
+                "hora": "07:25",
+                "nombre_pdf": "Valfonda de Santa Ana",
+                "stop_id": "52c1aa7e-bde9-49f0-bdc8-bfaf4c9e524a"
+              },
+              {
+                "hora": "07:35",
+                "nombre_pdf": "Tardienta. Marquesina Avda. Mariano Gauin nº 25",
+                "stop_id": "a9f8ad1a-f29b-4d3e-9017-dba7e03aa11e"
+              },
+              {
+                "hora": "07:40",
+                "nombre_pdf": "Artasona. Marquesina",
+                "stop_id": "43cb6427-e617-4df8-a977-58ba239a7275"
+              },
+              {
+                "hora": "07:46",
+                "nombre_pdf": "Almudévar. Avda. de Huesca 2",
+                "stop_id": "75943ff5-8c74-4452-b1c4-bae72e7b344e"
+              },
+              {
+                "hora": "08:03",
+                "nombre_pdf": "Huesca. Walqa",
+                "stop_id": "1276430b-c657-490b-85cb-d9aee892508d"
+              },
+              {
+                "hora": "08:06",
+                "nombre_pdf": "Huesca. I.E.S. Pirámide",
+                "stop_id": "f8128091-f0a4-412f-8cd0-14dd9a3a9c90"
+              },
+              {
+                "hora": "08:12",
+                "nombre_pdf": "Huesca. IES Ramón y Cajal",
+                "stop_id": "9d4268b2-0869-44fe-bd25-10e4003bbdf9"
+              },
+              {
+                "hora": "08:14",
+                "nombre_pdf": "Huesca. IES Sierra de Guara",
+                "stop_id": "e4b2765a-06b9-4774-87c0-14965b2e3f5c"
+              },
+              {
+                "hora": "08:16",
+                "nombre_pdf": "Huesca. Estación de autobuses",
+                "stop_id": "daaf50c8-4c5c-4667-955d-9f0fe0e26ade"
+              }
+            ],
+            "lectivo": true
+          },
+          {
+            "dias": [
+              "L",
+              "M",
+              "X",
+              "J",
+              "V"
+            ],
+            "direccion": 0,
+            "paradas": [
+              {
+                "hora": "07:10",
+                "nombre_pdf": "Robres. Marquesina Plaza España nº 1",
+                "stop_id": "0b2d1c8f-cbca-41c2-8934-dc7ccf814d40"
+              },
+              {
+                "hora": "07:16",
+                "nombre_pdf": "Senés de Alcubierre",
+                "stop_id": "76d7767f-1afd-4ffd-99dd-6ea2a6cb80cf"
+              },
+              {
+                "hora": "07:20",
+                "nombre_pdf": "Torralba de Aragón. C/ Joaquín Orús",
+                "stop_id": "bdfa40cb-ce71-4ad9-bb67-c910f70ad3b6"
+              },
+              {
+                "hora": "07:25",
+                "nombre_pdf": "Valfonda de Santa Ana",
+                "stop_id": "52c1aa7e-bde9-49f0-bdc8-bfaf4c9e524a"
+              },
+              {
+                "hora": "07:35",
+                "nombre_pdf": "Tardienta. Marquesina Avda. Mariano Gauin nº 25",
+                "stop_id": "a9f8ad1a-f29b-4d3e-9017-dba7e03aa11e"
+              },
+              {
+                "hora": "07:40",
+                "nombre_pdf": "Artasona. Marquesina",
+                "stop_id": "43cb6427-e617-4df8-a977-58ba239a7275"
+              },
+              {
+                "hora": "07:46",
+                "nombre_pdf": "Almudévar. Avda. de Huesca 2",
+                "stop_id": "75943ff5-8c74-4452-b1c4-bae72e7b344e"
+              },
+              {
+                "hora": "08:03",
+                "nombre_pdf": "Huesca. Walqa",
+                "stop_id": "1276430b-c657-490b-85cb-d9aee892508d"
+              },
+              {
+                "hora": "08:13",
+                "nombre_pdf": "Huesca. Estación de autobuses",
+                "stop_id": "daaf50c8-4c5c-4667-955d-9f0fe0e26ade"
+              }
+            ],
+            "lectivo": false
+          },
+          {
+            "dias": [
+              "L",
+              "M",
+              "X",
+              "J",
+              "V"
+            ],
+            "direccion": 1,
+            "paradas": [
+              {
+                "hora": "14:28",
+                "nombre_pdf": "Huesca. Estación de autobuses",
+                "stop_id": "daaf50c8-4c5c-4667-955d-9f0fe0e26ade"
+              },
+              {
+                "hora": "14:30",
+                "nombre_pdf": "Huesca. IES Sierra de Guara",
+                "stop_id": "e4b2765a-06b9-4774-87c0-14965b2e3f5c"
+              },
+              {
+                "hora": "14:32",
+                "nombre_pdf": "Huesca. IES Ramón y Cajal",
+                "stop_id": "9d4268b2-0869-44fe-bd25-10e4003bbdf9"
+              },
+              {
+                "hora": "14:38",
+                "nombre_pdf": "Huesca. I.E.S. Pirámide (vuelta)",
+                "stop_id": "6a5949b5-e95a-490e-bf68-d15ac3187feb"
+              },
+              {
+                "hora": "14:41",
+                "nombre_pdf": "Huesca. Walqa",
+                "stop_id": "1276430b-c657-490b-85cb-d9aee892508d"
+              },
+              {
+                "hora": "14:58",
+                "nombre_pdf": "Almudévar. Avda. de Huesca",
+                "stop_id": "69871e43-86f1-40a9-811b-a1369526bd6e"
+              },
+              {
+                "hora": "15:04",
+                "nombre_pdf": "Artasona. Marquesina",
+                "stop_id": "43cb6427-e617-4df8-a977-58ba239a7275"
+              },
+              {
+                "hora": "15:10",
+                "nombre_pdf": "Tardienta. Marquesina Avda. Mariano Gauin nº 25",
+                "stop_id": "a9f8ad1a-f29b-4d3e-9017-dba7e03aa11e"
+              },
+              {
+                "hora": "15:19",
+                "nombre_pdf": "Valfonda de Santa Ana",
+                "stop_id": "52c1aa7e-bde9-49f0-bdc8-bfaf4c9e524a"
+              },
+              {
+                "hora": "15:24",
+                "nombre_pdf": "Torralba de Aragón. C/ Joaquín Orús",
+                "stop_id": "bdfa40cb-ce71-4ad9-bb67-c910f70ad3b6"
+              },
+              {
+                "hora": "15:28",
+                "nombre_pdf": "Senés de Alcubierre",
+                "stop_id": "76d7767f-1afd-4ffd-99dd-6ea2a6cb80cf"
+              },
+              {
+                "hora": "15:34",
+                "nombre_pdf": "Robres. Marquesina Plaza España nº 1",
+                "stop_id": "0b2d1c8f-cbca-41c2-8934-dc7ccf814d40"
+              }
+            ],
+            "lectivo": true
+          },
+          {
+            "dias": [
+              "L",
+              "M",
+              "X",
+              "J",
+              "V"
+            ],
+            "direccion": 1,
+            "paradas": [
+              {
+                "hora": "14:45",
+                "nombre_pdf": "Huesca. Estación de autobuses",
+                "stop_id": "daaf50c8-4c5c-4667-955d-9f0fe0e26ade"
+              },
+              {
+                "hora": "14:57",
+                "nombre_pdf": "Huesca. Walqa",
+                "stop_id": "1276430b-c657-490b-85cb-d9aee892508d"
+              },
+              {
+                "hora": "15:13",
+                "nombre_pdf": "Almudévar. Avda. de Huesca",
+                "stop_id": "69871e43-86f1-40a9-811b-a1369526bd6e"
+              },
+              {
+                "hora": "15:20",
+                "nombre_pdf": "Artasona. Marquesina",
+                "stop_id": "43cb6427-e617-4df8-a977-58ba239a7275"
+              },
+              {
+                "hora": "15:26",
+                "nombre_pdf": "Tardienta. Marquesina Avda. Mariano Gauin nº 25",
+                "stop_id": "a9f8ad1a-f29b-4d3e-9017-dba7e03aa11e"
+              },
+              {
+                "hora": "15:34",
+                "nombre_pdf": "Valfonda de Santa Ana",
+                "stop_id": "52c1aa7e-bde9-49f0-bdc8-bfaf4c9e524a"
+              },
+              {
+                "hora": "15:40",
+                "nombre_pdf": "Torralba de Aragón. C/ Joaquín Orús",
+                "stop_id": "bdfa40cb-ce71-4ad9-bb67-c910f70ad3b6"
+              },
+              {
+                "hora": "15:44",
+                "nombre_pdf": "Senés de Alcubierre",
+                "stop_id": "76d7767f-1afd-4ffd-99dd-6ea2a6cb80cf"
+              },
+              {
+                "hora": "15:51",
+                "nombre_pdf": "Robres. Marquesina Plaza España nº 1",
+                "stop_id": "0b2d1c8f-cbca-41c2-8934-dc7ccf814d40"
+              }
+            ],
+            "lectivo": false
+          }
+        ]
+      },
+      "T04-27": {
+        "viajes": [
+          {
+            "dias": [
+              "L",
+              "M",
+              "X",
+              "J",
+              "V"
+            ],
+            "direccion": 0,
+            "paradas": [
+              {
+                "hora": "13:00",
+                "nombre_pdf": "Tardienta. Marquesina Avda. Mariano Gauin nº 25",
+                "stop_id": "a9f8ad1a-f29b-4d3e-9017-dba7e03aa11e"
+              },
+              {
+                "hora": "13:05",
+                "nombre_pdf": "Artasona. Marquesina",
+                "stop_id": "43cb6427-e617-4df8-a977-58ba239a7275"
+              },
+              {
+                "hora": "13:11",
+                "nombre_pdf": "Almudévar. Avda. de Huesca 2",
+                "stop_id": "75943ff5-8c74-4452-b1c4-bae72e7b344e"
+              },
+              {
+                "hora": "13:32",
+                "nombre_pdf": "Huesca. Estación de Autobuses",
+                "stop_id": "daaf50c8-4c5c-4667-955d-9f0fe0e26ade"
+              }
+            ]
+          },
+          {
+            "dias": [
+              "L",
+              "M",
+              "X",
+              "J",
+              "V"
+            ],
+            "direccion": 1,
+            "paradas": [
+              {
+                "hora": "18:35",
+                "nombre_pdf": "Huesca. Estación de Autobuses",
+                "stop_id": "daaf50c8-4c5c-4667-955d-9f0fe0e26ade"
+              },
+              {
+                "hora": "18:59",
+                "nombre_pdf": "Almudévar. Avda. de Huesca 2",
+                "stop_id": "75943ff5-8c74-4452-b1c4-bae72e7b344e"
+              },
+              {
+                "hora": "19:05",
+                "nombre_pdf": "Artasona. Marquesina",
+                "stop_id": "43cb6427-e617-4df8-a977-58ba239a7275"
+              },
+              {
+                "hora": "19:11",
+                "nombre_pdf": "Tardienta. Marquesina Avda. Mariano Gauin nº 25",
+                "stop_id": "a9f8ad1a-f29b-4d3e-9017-dba7e03aa11e"
+              }
+            ]
+          }
+        ]
+      },
+      "T04-28": {
+        "viajes": [
+          {
+            "dias": [
+              "L",
+              "M",
+              "X",
+              "J",
+              "V"
+            ],
+            "direccion": 0,
+            "paradas": [
+              {
+                "hora": "09:00",
+                "nombre_pdf": "Grañén. Marquesina Ramón y Cajal nº 5",
+                "stop_id": "2b0054a4-a544-41bf-b47a-e3425bed92df"
+              },
+              {
+                "hora": "09:04",
+                "nombre_pdf": "Almuniente. Marquesina Ctra. Sangarren a Grañén.",
+                "stop_id": "b27c7f72-a598-4d79-a308-52beef7a3f3d"
+              },
+              {
+                "hora": "09:06",
+                "nombre_pdf": "Torres de Barbués",
+                "stop_id": "99dd2e92-8a70-46dc-83a6-7c34a1daed2d"
+              },
+              {
+                "hora": "09:10",
+                "nombre_pdf": "Barbués",
+                "stop_id": "7487f040-ef08-42b4-8bc8-e8f3799de2bc"
+              },
+              {
+                "hora": "09:16",
+                "nombre_pdf": "Sangarrén. Marquesina C/ Buenos aires",
+                "stop_id": "93c0b44f-b67d-4bfe-a8e1-b98e93454672"
+              },
+              {
+                "hora": "09:21",
+                "nombre_pdf": "Tabernas de Isuela. Marquesina",
+                "stop_id": "6b4b54fd-c8b0-4571-9d82-c1121d2e4395"
+              },
+              {
+                "hora": "09:30",
+                "nombre_pdf": "Huesca. Estación de Autobuses",
+                "stop_id": "daaf50c8-4c5c-4667-955d-9f0fe0e26ade"
+              }
+            ]
+          },
+          {
+            "dias": [
+              "L",
+              "M",
+              "X",
+              "J",
+              "V"
+            ],
+            "direccion": 0,
+            "paradas": [
+              {
+                "hora": "16:30",
+                "nombre_pdf": "Grañén. Marquesina Ramón y Cajal nº 5",
+                "stop_id": "2b0054a4-a544-41bf-b47a-e3425bed92df"
+              },
+              {
+                "hora": "16:34",
+                "nombre_pdf": "Almuniente. Marquesina Ctra. Sangarren a Grañén.",
+                "stop_id": "b27c7f72-a598-4d79-a308-52beef7a3f3d"
+              },
+              {
+                "hora": "16:36",
+                "nombre_pdf": "Torres de Barbués",
+                "stop_id": "99dd2e92-8a70-46dc-83a6-7c34a1daed2d"
+              },
+              {
+                "hora": "16:41",
+                "nombre_pdf": "Barbués",
+                "stop_id": "7487f040-ef08-42b4-8bc8-e8f3799de2bc"
+              },
+              {
+                "hora": "16:46",
+                "nombre_pdf": "Sangarrén. Marquesina C/ Buenos aires",
+                "stop_id": "93c0b44f-b67d-4bfe-a8e1-b98e93454672"
+              },
+              {
+                "hora": "16:51",
+                "nombre_pdf": "Tabernas de Isuela. Marquesina",
+                "stop_id": "6b4b54fd-c8b0-4571-9d82-c1121d2e4395"
+              },
+              {
+                "hora": "17:01",
+                "nombre_pdf": "Huesca. Estación de Autobuses",
+                "stop_id": "daaf50c8-4c5c-4667-955d-9f0fe0e26ade"
+              }
+            ]
+          },
+          {
+            "dias": [
+              "L",
+              "X",
+              "V"
+            ],
+            "direccion": 0,
+            "paradas": [
+              {
+                "hora": "13:30",
+                "nombre_pdf": "Grañén. Marquesina Ramón y Cajal nº 5",
+                "stop_id": "2b0054a4-a544-41bf-b47a-e3425bed92df"
+              },
+              {
+                "hora": "13:34",
+                "nombre_pdf": "Almuniente. Marquesina Ctra. Sangarren a Grañén.",
+                "stop_id": "b27c7f72-a598-4d79-a308-52beef7a3f3d"
+              },
+              {
+                "hora": "13:36",
+                "nombre_pdf": "Torres de Barbués",
+                "stop_id": "99dd2e92-8a70-46dc-83a6-7c34a1daed2d"
+              },
+              {
+                "hora": "13:41",
+                "nombre_pdf": "Barbués",
+                "stop_id": "7487f040-ef08-42b4-8bc8-e8f3799de2bc"
+              },
+              {
+                "hora": "13:46",
+                "nombre_pdf": "Sangarrén. Marquesina C/ Buenos aires",
+                "stop_id": "93c0b44f-b67d-4bfe-a8e1-b98e93454672"
+              },
+              {
+                "hora": "13:51",
+                "nombre_pdf": "Tabernas de Isuela. Marquesina",
+                "stop_id": "6b4b54fd-c8b0-4571-9d82-c1121d2e4395"
+              },
+              {
+                "hora": "14:01",
+                "nombre_pdf": "Huesca. Estación de Autobuses",
+                "stop_id": "daaf50c8-4c5c-4667-955d-9f0fe0e26ade"
+              }
+            ]
+          },
+          {
+            "dias": [
+              "L",
+              "M",
+              "X",
+              "J",
+              "V"
+            ],
+            "direccion": 1,
+            "paradas": [
+              {
+                "hora": "10:00",
+                "nombre_pdf": "Huesca. Estación de Autobuses",
+                "stop_id": "daaf50c8-4c5c-4667-955d-9f0fe0e26ade"
+              },
+              {
+                "hora": "10:09",
+                "nombre_pdf": "Tabernas de Isuela. Marquesina",
+                "stop_id": "6b4b54fd-c8b0-4571-9d82-c1121d2e4395"
+              },
+              {
+                "hora": "10:15",
+                "nombre_pdf": "Sangarrén. Marquesina C/ Buenos aires",
+                "stop_id": "93c0b44f-b67d-4bfe-a8e1-b98e93454672"
+              },
+              {
+                "hora": "10:20",
+                "nombre_pdf": "Barbués",
+                "stop_id": "7487f040-ef08-42b4-8bc8-e8f3799de2bc"
+              },
+              {
+                "hora": "10:22",
+                "nombre_pdf": "Torres de Barbués",
+                "stop_id": "99dd2e92-8a70-46dc-83a6-7c34a1daed2d"
+              },
+              {
+                "hora": "10:27",
+                "nombre_pdf": "Almuniente. Marquesina Ctra. Sangarren a Grañén.",
+                "stop_id": "b27c7f72-a598-4d79-a308-52beef7a3f3d"
+              },
+              {
+                "hora": "10:31",
+                "nombre_pdf": "Grañén. Marquesina Ramón y Cajal nº 5",
+                "stop_id": "2b0054a4-a544-41bf-b47a-e3425bed92df"
+              }
+            ]
+          },
+          {
+            "dias": [
+              "L",
+              "M",
+              "X",
+              "J",
+              "V"
+            ],
+            "direccion": 1,
+            "paradas": [
+              {
+                "hora": "18:30",
+                "nombre_pdf": "Huesca. Estación de Autobuses",
+                "stop_id": "daaf50c8-4c5c-4667-955d-9f0fe0e26ade"
+              },
+              {
+                "hora": "18:39",
+                "nombre_pdf": "Tabernas de Isuela. Marquesina",
+                "stop_id": "6b4b54fd-c8b0-4571-9d82-c1121d2e4395"
+              },
+              {
+                "hora": "18:45",
+                "nombre_pdf": "Sangarrén. Marquesina C/ Buenos aires",
+                "stop_id": "93c0b44f-b67d-4bfe-a8e1-b98e93454672"
+              },
+              {
+                "hora": "18:50",
+                "nombre_pdf": "Barbués",
+                "stop_id": "7487f040-ef08-42b4-8bc8-e8f3799de2bc"
+              },
+              {
+                "hora": "18:52",
+                "nombre_pdf": "Torres de Barbués",
+                "stop_id": "99dd2e92-8a70-46dc-83a6-7c34a1daed2d"
+              },
+              {
+                "hora": "18:57",
+                "nombre_pdf": "Almuniente. Marquesina Ctra. Sangarren a Grañén.",
+                "stop_id": "b27c7f72-a598-4d79-a308-52beef7a3f3d"
+              },
+              {
+                "hora": "19:01",
+                "nombre_pdf": "Grañén. Marquesina Ramón y Cajal nº 5",
+                "stop_id": "2b0054a4-a544-41bf-b47a-e3425bed92df"
+              }
+            ]
+          },
+          {
+            "dias": [
+              "L",
+              "X",
+              "V"
+            ],
+            "direccion": 1,
+            "paradas": [
+              {
+                "hora": "08:30",
+                "nombre_pdf": "Huesca. Estación de Autobuses",
+                "stop_id": "daaf50c8-4c5c-4667-955d-9f0fe0e26ade"
+              },
+              {
+                "hora": "08:39",
+                "nombre_pdf": "Tabernas de Isuela. Marquesina",
+                "stop_id": "6b4b54fd-c8b0-4571-9d82-c1121d2e4395"
+              },
+              {
+                "hora": "08:45",
+                "nombre_pdf": "Sangarrén. Marquesina C/ Buenos aires",
+                "stop_id": "93c0b44f-b67d-4bfe-a8e1-b98e93454672"
+              },
+              {
+                "hora": "08:50",
+                "nombre_pdf": "Barbués",
+                "stop_id": "7487f040-ef08-42b4-8bc8-e8f3799de2bc"
+              },
+              {
+                "hora": "08:52",
+                "nombre_pdf": "Torres de Barbués",
+                "stop_id": "99dd2e92-8a70-46dc-83a6-7c34a1daed2d"
+              },
+              {
+                "hora": "08:57",
+                "nombre_pdf": "Almuniente. Marquesina Ctra. Sangarren a Grañén.",
+                "stop_id": "b27c7f72-a598-4d79-a308-52beef7a3f3d"
+              },
+              {
+                "hora": "09:01",
+                "nombre_pdf": "Grañén. Marquesina Ramón y Cajal nº 5",
+                "stop_id": "2b0054a4-a544-41bf-b47a-e3425bed92df"
+              }
+            ]
+          }
+        ]
+      },
+      "T04-50": {
+        "viajes": [
+          {
+            "dias": [
+              "L",
+              "M",
+              "X",
+              "J",
+              "V"
+            ],
+            "direccion": 0,
+            "paradas": [
+              {
+                "hora": "07:30",
+                "nombre_pdf": "Monegrillo. Marquesina C/ San Roque 12",
+                "stop_id": "738a1d9c-0bda-42c8-a0e7-cad29fd3c720"
+              },
+              {
+                "hora": "07:39",
+                "nombre_pdf": "Farlete. Marquesina Avenida de Los Caidos 12",
+                "stop_id": "d39a392b-caeb-4a63-a933-cda9ee821ecd"
+              },
+              {
+                "hora": "08:05",
+                "nombre_pdf": "Villamayor de Gállego",
+                "stop_id": "3fe981c3-4514-4751-99b1-31313a7e0483"
+              },
+              {
+                "hora": "08:17",
+                "nombre_pdf": "Santa Isabel (entrada) Avda. Real Zaragoza, 63",
+                "stop_id": "1156c69f-0555-4572-b05c-561216a67277"
+              },
+              {
+                "hora": "08:22",
+                "nombre_pdf": "IES Río Gallego",
+                "stop_id": "d0e3e5a1-3144-4879-93cb-4501e93cb01f"
+              },
+              {
+                "hora": "08:27",
+                "nombre_pdf": "Avda. Cataluña – Grande Covián",
+                "stop_id": "c627e5ee-1ac3-4895-a33d-dd20fbfb9275"
+              },
+              {
+                "hora": "08:34",
+                "nombre_pdf": "Zaragoza. Intercambiador Actur",
+                "stop_id": "352707d5-1115-4c1d-9454-064fd886df8c"
+              },
+              {
+                "hora": "08:39",
+                "nombre_pdf": "Zaragoza. Averly",
+                "stop_id": "981b4002-fda9-4f94-ac72-31fac13b0828"
+              },
+              {
+                "hora": "08:44",
+                "nombre_pdf": "Zaragoza. Estación Intermodal",
+                "stop_id": "870bbe81-0cd1-43e2-bb25-574ae29fde6c"
+              }
+            ],
+            "lectivo": true
+          },
+          {
+            "dias": [
+              "L",
+              "M",
+              "X",
+              "J",
+              "V"
+            ],
+            "direccion": 0,
+            "paradas": [
+              {
+                "hora": "07:30",
+                "nombre_pdf": "Monegrillo. Marquesina C/ San Roque 12",
+                "stop_id": "738a1d9c-0bda-42c8-a0e7-cad29fd3c720"
+              },
+              {
+                "hora": "07:39",
+                "nombre_pdf": "Farlete. Marquesina Avenida de Los Caidos 12",
+                "stop_id": "d39a392b-caeb-4a63-a933-cda9ee821ecd"
+              },
+              {
+                "hora": "08:05",
+                "nombre_pdf": "Villamayor de Gállego",
+                "stop_id": "3fe981c3-4514-4751-99b1-31313a7e0483"
+              },
+              {
+                "hora": "08:17",
+                "nombre_pdf": "Santa Isabel (entrada) Avda. Real Zaragoza, 63",
+                "stop_id": "1156c69f-0555-4572-b05c-561216a67277"
+              },
+              {
+                "hora": "08:25",
+                "nombre_pdf": "Avda. Cataluña – Grande Covián",
+                "stop_id": "c627e5ee-1ac3-4895-a33d-dd20fbfb9275"
+              },
+              {
+                "hora": "08:32",
+                "nombre_pdf": "Zaragoza. Intercambiador Actur",
+                "stop_id": "352707d5-1115-4c1d-9454-064fd886df8c"
+              },
+              {
+                "hora": "08:37",
+                "nombre_pdf": "Zaragoza. Averly",
+                "stop_id": "981b4002-fda9-4f94-ac72-31fac13b0828"
+              },
+              {
+                "hora": "08:42",
+                "nombre_pdf": "Zaragoza. Estación Intermodal",
+                "stop_id": "870bbe81-0cd1-43e2-bb25-574ae29fde6c"
+              }
+            ],
+            "lectivo": false
+          },
+          {
+            "dias": [
+              "X",
+              "V"
+            ],
+            "direccion": 0,
+            "paradas": [
+              {
+                "hora": "15:30",
+                "nombre_pdf": "Monegrillo. Marquesina C/ San Roque 12",
+                "stop_id": "738a1d9c-0bda-42c8-a0e7-cad29fd3c720"
+              },
+              {
+                "hora": "15:39",
+                "nombre_pdf": "Farlete. Marquesina Avenida de Los Caidos 12",
+                "stop_id": "d39a392b-caeb-4a63-a933-cda9ee821ecd"
+              },
+              {
+                "hora": "16:05",
+                "nombre_pdf": "Villamayor de Gállego",
+                "stop_id": "3fe981c3-4514-4751-99b1-31313a7e0483"
+              },
+              {
+                "hora": "16:17",
+                "nombre_pdf": "Santa Isabel (entrada) Avda. Real Zaragoza, 63",
+                "stop_id": "1156c69f-0555-4572-b05c-561216a67277"
+              },
+              {
+                "hora": "16:25",
+                "nombre_pdf": "Avda. Cataluña – Grande Covián",
+                "stop_id": "c627e5ee-1ac3-4895-a33d-dd20fbfb9275"
+              },
+              {
+                "hora": "16:32",
+                "nombre_pdf": "Zaragoza. Intercambiador Actur",
+                "stop_id": "352707d5-1115-4c1d-9454-064fd886df8c"
+              },
+              {
+                "hora": "16:37",
+                "nombre_pdf": "Zaragoza. Averly",
+                "stop_id": "981b4002-fda9-4f94-ac72-31fac13b0828"
+              },
+              {
+                "hora": "16:42",
+                "nombre_pdf": "Zaragoza. Estación Intermodal",
+                "stop_id": "870bbe81-0cd1-43e2-bb25-574ae29fde6c"
+              }
+            ]
+          },
+          {
+            "dias": [
+              "L",
+              "M",
+              "X",
+              "J",
+              "V"
+            ],
+            "direccion": 1,
+            "paradas": [
+              {
+                "hora": "14:00",
+                "nombre_pdf": "Zaragoza. Estación Intermodal",
+                "stop_id": "870bbe81-0cd1-43e2-bb25-574ae29fde6c"
+              },
+              {
+                "hora": "14:08",
+                "nombre_pdf": "Zaragoza. Averly",
+                "stop_id": "981b4002-fda9-4f94-ac72-31fac13b0828"
+              },
+              {
+                "hora": "14:16",
+                "nombre_pdf": "Zaragoza. Intercambiador Actur",
+                "stop_id": "352707d5-1115-4c1d-9454-064fd886df8c"
+              },
+              {
+                "hora": "14:23",
+                "nombre_pdf": "Avda. Cataluña – Grande Covián",
+                "stop_id": "3ae1a90c-d84d-4d80-80eb-20d1f44899d3"
+              },
+              {
+                "hora": "14:30",
+                "nombre_pdf": "IES Río Gallego",
+                "stop_id": "592d2b0d-a130-45dd-8588-7354a818d26d"
+              },
+              {
+                "hora": "14:35",
+                "nombre_pdf": "Santa Isabel (entrada) Avda. Real Zaragoza, 63",
+                "stop_id": "1156c69f-0555-4572-b05c-561216a67277"
+              },
+              {
+                "hora": "14:47",
+                "nombre_pdf": "Villamayor de Gállego",
+                "stop_id": "3fe981c3-4514-4751-99b1-31313a7e0483"
+              },
+              {
+                "hora": "15:13",
+                "nombre_pdf": "Farlete. Marquesina Avenida de Los Caidos 12",
+                "stop_id": "d39a392b-caeb-4a63-a933-cda9ee821ecd"
+              },
+              {
+                "hora": "15:23",
+                "nombre_pdf": "Monegrillo. Marquesina C/ San Roque 12",
+                "stop_id": "738a1d9c-0bda-42c8-a0e7-cad29fd3c720"
+              }
+            ],
+            "lectivo": true
+          },
+          {
+            "dias": [
+              "L",
+              "M",
+              "X",
+              "J",
+              "V"
+            ],
+            "direccion": 1,
+            "paradas": [
+              {
+                "hora": "14:00",
+                "nombre_pdf": "Zaragoza. Estación Intermodal",
+                "stop_id": "870bbe81-0cd1-43e2-bb25-574ae29fde6c"
+              },
+              {
+                "hora": "14:08",
+                "nombre_pdf": "Zaragoza. Averly",
+                "stop_id": "981b4002-fda9-4f94-ac72-31fac13b0828"
+              },
+              {
+                "hora": "14:16",
+                "nombre_pdf": "Zaragoza. Intercambiador Actur",
+                "stop_id": "352707d5-1115-4c1d-9454-064fd886df8c"
+              },
+              {
+                "hora": "14:23",
+                "nombre_pdf": "Avda. Cataluña – Grande Covián",
+                "stop_id": "3ae1a90c-d84d-4d80-80eb-20d1f44899d3"
+              },
+              {
+                "hora": "14:32",
+                "nombre_pdf": "Santa Isabel (entrada) Avda. Real Zaragoza, 63",
+                "stop_id": "1156c69f-0555-4572-b05c-561216a67277"
+              },
+              {
+                "hora": "14:44",
+                "nombre_pdf": "Villamayor de Gállego",
+                "stop_id": "3fe981c3-4514-4751-99b1-31313a7e0483"
+              },
+              {
+                "hora": "15:10",
+                "nombre_pdf": "Farlete. Marquesina Avenida de Los Caidos 12",
+                "stop_id": "d39a392b-caeb-4a63-a933-cda9ee821ecd"
+              },
+              {
+                "hora": "15:20",
+                "nombre_pdf": "Monegrillo. Marquesina C/ San Roque 12",
+                "stop_id": "738a1d9c-0bda-42c8-a0e7-cad29fd3c720"
+              }
+            ],
+            "lectivo": false
+          },
+          {
+            "dias": [
+              "X",
+              "V"
+            ],
+            "direccion": 1,
+            "paradas": [
+              {
+                "hora": "18:30",
+                "nombre_pdf": "Zaragoza. Estación Intermodal",
+                "stop_id": "870bbe81-0cd1-43e2-bb25-574ae29fde6c"
+              },
+              {
+                "hora": "18:38",
+                "nombre_pdf": "Zaragoza. Averly",
+                "stop_id": "981b4002-fda9-4f94-ac72-31fac13b0828"
+              },
+              {
+                "hora": "18:46",
+                "nombre_pdf": "Zaragoza. Intercambiador Actur",
+                "stop_id": "352707d5-1115-4c1d-9454-064fd886df8c"
+              },
+              {
+                "hora": "18:53",
+                "nombre_pdf": "Avda. Cataluña – Grande Covián",
+                "stop_id": "3ae1a90c-d84d-4d80-80eb-20d1f44899d3"
+              },
+              {
+                "hora": "19:02",
+                "nombre_pdf": "Santa Isabel (entrada) Avda. Real Zaragoza, 63",
+                "stop_id": "1156c69f-0555-4572-b05c-561216a67277"
+              },
+              {
+                "hora": "19:14",
+                "nombre_pdf": "Villamayor de Gállego",
+                "stop_id": "3fe981c3-4514-4751-99b1-31313a7e0483"
+              },
+              {
+                "hora": "19:37",
+                "nombre_pdf": "Farlete. Marquesina Avenida de Los Caidos 12",
+                "stop_id": "d39a392b-caeb-4a63-a933-cda9ee821ecd"
+              },
+              {
+                "hora": "19:47",
+                "nombre_pdf": "Monegrillo. Marquesina C/ San Roque 12",
+                "stop_id": "738a1d9c-0bda-42c8-a0e7-cad29fd3c720"
+              }
+            ]
+          }
+        ]
+      },
+      "T04-51": {
+        "viajes": [
+          {
+            "dias": [
+              "L"
+            ],
+            "direccion": 0,
+            "paradas": [
+              {
+                "hora": "07:15",
+                "nombre_pdf": "Lalueza",
+                "stop_id": "df666dc9-37a2-468e-b436-b20d650b0502"
+              },
+              {
+                "hora": "07:22",
+                "nombre_pdf": "San Lorenzo del Flumen. Calle Mayor 11",
+                "stop_id": "665a15ac-c001-4b8f-9c28-65ec726291e5"
+              },
+              {
+                "hora": "07:32",
+                "nombre_pdf": "Capdesaso. Cruce",
+                "stop_id": "da27488f-ccdb-471b-b086-88fa16a1bf06"
+              },
+              {
+                "hora": "07:37",
+                "nombre_pdf": "Sariñena. Estación FFCC",
+                "stop_id": "3233f05c-8986-4f2b-965e-030335491e21"
+              },
+              {
+                "hora": "07:42",
+                "nombre_pdf": "Sariñena",
+                "stop_id": "b5683615-345a-4c25-a0ab-52659b40544e"
+              }
+            ]
+          },
+          {
+            "dias": [
+              "L"
+            ],
+            "direccion": 1,
+            "paradas": [
+              {
+                "hora": "13:30",
+                "nombre_pdf": "Sariñena",
+                "stop_id": "b5683615-345a-4c25-a0ab-52659b40544e"
+              },
+              {
+                "hora": "13:34",
+                "nombre_pdf": "Sariñena. Estación FFCC",
+                "stop_id": "3233f05c-8986-4f2b-965e-030335491e21"
+              },
+              {
+                "hora": "13:39",
+                "nombre_pdf": "Capdesaso. Cruce",
+                "stop_id": "da27488f-ccdb-471b-b086-88fa16a1bf06"
+              },
+              {
+                "hora": "13:52",
+                "nombre_pdf": "San Lorenzo del Flumen. Calle Mayor 11",
+                "stop_id": "665a15ac-c001-4b8f-9c28-65ec726291e5"
+              },
+              {
+                "hora": "13:59",
+                "nombre_pdf": "Lalueza",
+                "stop_id": "df666dc9-37a2-468e-b436-b20d650b0502"
+              }
+            ]
+          }
+        ]
+      },
+      "T04-52": {
+        "viajes": [
+          {
+            "dias": [
+              "V"
+            ],
+            "direccion": 0,
+            "paradas": [
+              {
+                "hora": "08:40",
+                "nombre_pdf": "Lastanosa",
+                "stop_id": "9151ce9a-d360-49dc-acb2-55ac115238d9"
+              },
+              {
+                "hora": "08:46",
+                "nombre_pdf": "Lamasadera",
+                "stop_id": "e864dc17-fe54-49fc-be7b-b5bb557944c3"
+              },
+              {
+                "hora": "08:52",
+                "nombre_pdf": "Castelflorite",
+                "stop_id": "11bdace8-d02b-4b45-a750-2df094763221"
+              },
+              {
+                "hora": "09:10",
+                "nombre_pdf": "Sariñena",
+                "stop_id": "b5683615-345a-4c25-a0ab-52659b40544e"
+              }
+            ]
+          },
+          {
+            "dias": [
+              "V"
+            ],
+            "direccion": 1,
+            "paradas": [
+              {
+                "hora": "15:00",
+                "nombre_pdf": "Sariñena",
+                "stop_id": "b5683615-345a-4c25-a0ab-52659b40544e"
+              },
+              {
+                "hora": "15:17",
+                "nombre_pdf": "Castelflorite",
+                "stop_id": "11bdace8-d02b-4b45-a750-2df094763221"
+              },
+              {
+                "hora": "15:23",
+                "nombre_pdf": "Lamasadera",
+                "stop_id": "e864dc17-fe54-49fc-be7b-b5bb557944c3"
+              },
+              {
+                "hora": "15:30",
+                "nombre_pdf": "Lastanosa",
+                "stop_id": "9151ce9a-d360-49dc-acb2-55ac115238d9"
+              }
+            ]
+          }
+        ]
+      },
+      "T04-53": {
+        "viajes": [
+          {
+            "dias": [
+              "V"
+            ],
+            "direccion": 0,
+            "paradas": [
+              {
+                "hora": "08:00",
+                "nombre_pdf": "Pallaruelo de Monegros",
+                "stop_id": "5d8f5797-c2fe-4a66-a8fb-9e4a005f13c1"
+              },
+              {
+                "hora": "08:08",
+                "nombre_pdf": "Albalatillo",
+                "stop_id": "612a7cf5-6b7d-47ee-81cb-2060b6562dab"
+              },
+              {
+                "hora": "08:18",
+                "nombre_pdf": "Sariñena",
+                "stop_id": "b5683615-345a-4c25-a0ab-52659b40544e"
+              }
+            ]
+          },
+          {
+            "dias": [
+              "V"
+            ],
+            "direccion": 1,
+            "paradas": [
+              {
+                "hora": "14:00",
+                "nombre_pdf": "Sariñena",
+                "stop_id": "b5683615-345a-4c25-a0ab-52659b40544e"
+              },
+              {
+                "hora": "14:09",
+                "nombre_pdf": "Albalatillo",
+                "stop_id": "612a7cf5-6b7d-47ee-81cb-2060b6562dab"
+              },
+              {
+                "hora": "14:18",
+                "nombre_pdf": "Pallaruelo de Monegros",
+                "stop_id": "5d8f5797-c2fe-4a66-a8fb-9e4a005f13c1"
               }
             ]
           }

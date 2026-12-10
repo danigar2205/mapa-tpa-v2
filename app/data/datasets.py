@@ -51,7 +51,7 @@ CONCESIONES_CON_TIEMPO_REAL = frozenset({"T05"})
 # como T05, la de tiempo real): solo estas se pueden seleccionar en el menú
 # de inicio. Las demás quedan bloqueadas («En preparación») hasta que se
 # revisen; al revisar una concesión nueva basta con añadirla aquí.
-CONCESIONES_REVISADAS = frozenset({"T01", "T05", "T12", "T13", "T14"})
+CONCESIONES_REVISADAS = frozenset({"T01", "T04", "T05", "T12", "T13", "T14"})
 
 def _cargar_correcciones_runtime() -> dict:
     """Lee correcciones_runtime.json (coordenadas y grupos fusionados)."""

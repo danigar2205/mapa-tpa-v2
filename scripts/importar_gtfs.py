@@ -104,19 +104,19 @@ def cargar_correcciones(data_dir: Path) -> dict[str, Any]:
     return datos if isinstance(datos, dict) else {}
 
 
-def etiquetas_de_servicio(
+def _fechas_por_servicio(
     calendario_csv: list[dict[str, str]], excepciones_csv: list[dict[str, str]]
-) -> dict[str, str]:
-    """Etiqueta de días (L/M/X/J/V/S/DF) de cada service_id del GTFS.
+) -> dict[str, list[date]]:
+    """Fechas de circulación de cada service_id del GTFS.
 
-    Cada servicio del feed cubre un único día de la semana (o DF:
-    domingos y festivos); las excepciones de tipo 1 añaden fechas.
+    El calendario cubre un único día de la semana por servicio (o DF:
+    domingos y festivos); las excepciones de tipo 1 añaden fechas y
+    las de tipo 2 las quitan.
     """
     dias_semana = (
         "monday", "tuesday", "wednesday", "thursday",
         "friday", "saturday", "sunday",
     )
-    etiquetas_dia = ("L", "M", "X", "J", "V", "S", "D")
     fechas_por_servicio: dict[str, list[date]] = {}
     for fila in calendario_csv:
         service_id = fila.get("service_id")
@@ -146,6 +146,39 @@ def etiquetas_de_servicio(
             fechas_por_servicio[service_id].append(fecha)
         elif fila.get("exception_type") == "2" and fecha in fechas_por_servicio[service_id]:
             fechas_por_servicio[service_id].remove(fecha)
+    return fechas_por_servicio
+
+
+# Último día lectivo del primer trimestre del curso 2026-2027 en
+# Aragón: a partir del 2026-12-23 empiezan las vacaciones de Navidad.
+# Un servicio de días laborables es «lectivo» si todas sus fechas son
+# anteriores o iguales a este día, «no lectivo» si todas son
+# posteriores, y «ambos» si abarca los dos periodos (sábados y DF,
+# que no dependen del calendario escolar).
+FIN_LECTIVO = date(2026, 12, 22)
+
+
+def clasificacion_lectivo_servicio(fechas: list[date]) -> str:
+    """Clasifica un servicio por periodo lectivo: lectivo, no_lectivo o ambos."""
+    if not fechas:
+        return "ambos"
+    if all(fecha <= FIN_LECTIVO for fecha in fechas):
+        return "lectivo"
+    if all(fecha > FIN_LECTIVO for fecha in fechas):
+        return "no_lectivo"
+    return "ambos"
+
+
+def etiquetas_de_servicio(
+    calendario_csv: list[dict[str, str]], excepciones_csv: list[dict[str, str]]
+) -> dict[str, str]:
+    """Etiqueta de días (L/M/X/J/V/S/DF) de cada service_id del GTFS.
+
+    Cada servicio del feed cubre un único día de la semana (o DF:
+    domingos y festivos); las excepciones de tipo 1 añaden fechas.
+    """
+    etiquetas_dia = ("L", "M", "X", "J", "V", "S", "D")
+    fechas_por_servicio = _fechas_por_servicio(calendario_csv, excepciones_csv)
     etiquetas: dict[str, str] = {}
     for service_id, fechas in fechas_por_servicio.items():
         if not fechas:
@@ -199,7 +232,10 @@ def aplicar_correcciones_gtfs(
     existen (p. ej. "Vía Hispanidad, 80", que el PDF oficial llama
     "Zaragoza. Vía Hispanidad (NII - CEIP Hispanidad)"): cambia el
     nombre y, si el renombre trae coordenadas, también la ubicación;
-    los horarios no se tocan.
+    los horarios no se tocan. Un viaje puede llevar ``lectivo``:
+    true/false para crearlo solo en los servicios del periodo lectivo
+    o solo en los no lectivos (T04: las variantes no lectivas de
+    T04-21, T04-25 y T04-26 no existen en el GTFS y se añaden así).
     Las rutas que no están en el PDF no se tocan, salvo las listadas en
     ``eliminadas``. Devuelve un resumen.
     """
@@ -337,6 +373,15 @@ def aplicar_correcciones_gtfs(
     for service_id, etiqueta in etiquetas.items():
         if service_id in servicios_concesion:
             servicios_por_etiqueta[etiqueta].append(service_id)
+    # Periodo lectivo de cada servicio (T04): un viaje con
+    # "lectivo": true solo se crea en los servicios lectivos (y en los
+    # de sábado y DF, que abarcan ambos periodos); con "lectivo": false
+    # solo en los no lectivos. Sin el campo, en todos (como hasta ahora).
+    fechas_por_servicio = _fechas_por_servicio(calendario_csv, excepciones_csv)
+    clase_por_servicio = {
+        service_id: clasificacion_lectivo_servicio(fechas)
+        for service_id, fechas in fechas_por_servicio.items()
+    }
 
     rutas_corregidas = 0
     viajes_corregidos = 0
@@ -354,6 +399,17 @@ def aplicar_correcciones_gtfs(
             servicios: list[str] = []
             for etiqueta in viaje.get("dias", []):
                 servicios.extend(servicios_por_etiqueta.get(etiqueta, []))
+            lectivo = viaje.get("lectivo")
+            if lectivo is True:
+                servicios = [
+                    s for s in servicios
+                    if clase_por_servicio.get(s) in ("lectivo", "ambos")
+                ]
+            elif lectivo is False:
+                servicios = [
+                    s for s in servicios
+                    if clase_por_servicio.get(s) in ("no_lectivo", "ambos")
+                ]
             if not servicios:
                 continue
             pasos: list[tuple[int, str, str]] = []
