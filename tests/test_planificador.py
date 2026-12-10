@@ -303,6 +303,40 @@ class PlanificadorSinRutaTests(unittest.TestCase):
         self.assertEqual(d["motivo"],
                          "El origen y el destino son la misma parada.")
 
+    def test_misma_parada_fusionada_huesca_sin_opciones(self):
+        # Huesca. Estación de autobuses está registrada en T01
+        # (42.1333632, -0.4102138, «autobuses» en minúscula) y en
+        # T04 (42.1337222, -0.4096834, «Autobuses» en mayúscula,
+        # nombre del PDF): 59 m y solo difiere la mayúscula, así
+        # que la clave física antigua (nombre exacto + coordenadas
+        # a 4 decimales, ~11 m) no las fusionaba y el planificador
+        # ofrecía «A pie · 59 m · 1 min» de un registro al otro.
+        # Con nombre normalizado y fusión a <=100 m, misma parada.
+        r = _planificar(
+            self.client,
+            {"stop_id": "b752ad5b-ef42-4fb4-a40a-06b750975e7c",
+             "concesion": "T01"},
+            {"stop_id": "daaf50c8-4c5c-4667-955d-9f0fe0e26ade",
+             "concesion": "T04"},
+            hora="07:00")
+        d = r.get_json()
+        self.assertEqual(d["opciones"], [])
+        self.assertEqual(d["motivo"],
+                         "El origen y el destino son la misma parada.")
+
+    def test_huesca_estacion_un_solo_nodo_y_pbus_separado(self):
+        # Ambos stop_id resuelven al mismo nodo; la parada nueva
+        # «Huesca. P. Bus / frente estación de autobuses» (mismas
+        # coordenadas que la T04, solo T04-25) tiene otro nombre y
+        # sigue siendo otro nodo.
+        nodos = planificador_mod.obtener_nodos()["id_a_nodo"]
+        self.assertEqual(
+            nodos["b752ad5b-ef42-4fb4-a40a-06b750975e7c"],
+            nodos["daaf50c8-4c5c-4667-955d-9f0fe0e26ade"])
+        self.assertNotEqual(
+            nodos["corr-t04-huesca-p-bus"],
+            nodos["b752ad5b-ef42-4fb4-a40a-06b750975e7c"])
+
 
 class PlanificadorCoordenadasTests(unittest.TestCase):
     def setUp(self):

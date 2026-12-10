@@ -10,7 +10,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
   <title>Mapa TPA · Transporte público de Aragón</title>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="stylesheet" href="/static/leaflet/leaflet.css">
   <style>
     /* ══════════════════════════════════════════════════════════════
        Mapa TPA — identidad visual «Ruta viva»
@@ -144,7 +144,7 @@
     .chip-linea.apagado .punto-linea { background: #94a3b8; }
 
     /* ── Zona principal: mapa + UNA zona de contenido (sin capas apiladas) ── */
-    main { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; }
+    main { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; position: relative; }
     #mapa { flex: 1 1 52%; min-height: 240px; background: #e9e6dc; z-index: 0; }
     #contenido {
       flex: 1 1 48%; min-height: 180px; overflow-y: auto; background: var(--papel);
@@ -418,10 +418,34 @@
     /* Vistas Parada, Línea y Detalle en móvil: el mapa es solo una
        tira (170 px) para que las salidas y el recorrido entero
        quepan en pantalla; antes el mapa ocupaba el 52 % y el
-       recorrido no se veía (visto el 2026-12-09). */
+       recorrido no se veía (visto el 2026-12-09). Lo mismo vale
+       para la vista Lista cuando el usuario baja en la lista
+       (main.mapa-encogido, ver onScrollContenido): al deslizar
+       hacia abajo el mapa se encoge a la misma tira y la lista
+       «Autobuses en circulación» tiene sitio; al volver arriba
+       del todo el mapa recupera su tamaño. */
     @media (max-width: 899px) {
       main.mapa-pequeno #mapa { flex: 0 0 170px; min-height: 170px; }
       main.mapa-pequeno #contenido { flex: 1 1 auto; }
+      main.mapa-encogido #mapa { flex: 0 0 170px; min-height: 170px; }
+      main.mapa-encogido #contenido { flex: 1 1 auto; }
+    }
+    /* Botón para recuperar el mapa completo cuando está encogido:
+       solo existe en móvil y solo se ve con la tira (vista Lista).
+       Está sobre la esquina superior derecha de la tira, donde no
+       hay controles de Leaflet (el zoom está a la izquierda y la
+       atribución abajo a la derecha). */
+    #btn-ampliar-mapa { display: none; }
+    @media (max-width: 899px) {
+      main.mapa-encogido #btn-ampliar-mapa {
+        display: inline-flex; align-items: center; gap: 6px;
+        position: absolute; top: 8px; right: 8px; z-index: 1000;
+        min-height: 44px; padding: 0 12px; border-radius: 999px;
+        border: 2px solid var(--tinta); background: #fff; color: var(--texto);
+        font: inherit; font-size: 13px; font-weight: 700; cursor: pointer;
+        box-shadow: 0 2px 8px rgba(13, 19, 48, .3);
+      }
+      main.mapa-encogido #btn-ampliar-mapa:active { transform: scale(.96); }
     }
     header h1 a {
       color: inherit; text-decoration: none; display: flex; align-items: center; gap: 9px;
@@ -691,6 +715,9 @@
 
   <main{% if shell_vista != "mapa" %} class="sin-mapa"{% endif %}>
     <div id="mapa" aria-label="Mapa en vivo"></div>
+    <button id="btn-ampliar-mapa" class="btn" type="button" title="Volver arriba y ver el mapa completo">
+      <i class="fa-solid fa-expand" aria-hidden="true"></i>Ampliar mapa
+    </button>
     <!-- Primera pintura en /: el menú de Inicio (héroe con el
       buscador) ya está en la shell, sin esperar a que carguen los
       datos; renderInicioContenido lo sustituye al arrancar el JS.
@@ -699,7 +726,7 @@
   </main>
   <noscript><div class="vacio" style="margin:14px;"><p><strong>Esta app necesita JavaScript activado.</strong></p><p>Sin JavaScript no se pueden mostrar el mapa, los horarios ni el planificador.</p></div></noscript>
 
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="/static/leaflet/leaflet.js"></script>
   <script src="/static/js/router.js"></script>
   <script>
   "use strict";
@@ -745,6 +772,7 @@
     localidadFiltro: null, // localidad seleccionada en resultados (P1)
     hayHistorialInterno: false, // ya se navegó dentro de la app (Volver usa el historial)
     mapaSinLeaflet: false, // el CDN de Leaflet falló: hay app sin mapa
+    mapaEncogido: false, // vista Lista en móvil: el mapa está encogido a tira al bajar en la lista
     planRutaReintentada: null, // índice de ruta ya re-buscado por enlace directo
     planForm: null,       // último formulario del planificador
     planOpciones: null,   // opciones devueltas por POST /rutas/planificar
@@ -1702,9 +1730,48 @@
       estado.vista === "parada" || estado.vista === "detalle");
     document.querySelector("main").classList.toggle("mapa-pequeno",
       estado.vista === "parada" || estado.vista === "detalle");
+    // Vista Lista en móvil: si el usuario bajó en la lista, el mapa
+    // se queda encogido a una tira (ver onScrollContenido). Fuera
+    // de la vista Lista el encogido no tiene sentido y se resetea,
+    // para que al volver a la lista el mapa nazca completo.
+    if (estado.vista !== "lista") estado.mapaEncogido = false;
+    document.querySelector("main").classList.toggle("mapa-encogido",
+      estado.vista === "lista" && !!estado.mapaEncogido);
     if (!sinMapa && mapa) {
       try { mapa.invalidateSize(); } catch (e) { /* mapa aún no listo */ }
     }
+  }
+
+  /* ---------- Vista Lista en móvil: encoger el mapa al bajar ---------- */
+  // En móvil la vista Lista reparte la pantalla entre mapa (52 %) y
+  // lista (48 % con su propio scroll): al bajar hasta «Autobuses en
+  // circulación» la lista quedaba en un fragmento pequeño y el mapa
+  // no se movía (visto el 2026-12-10). Ahora, al deslizar hacia
+  // abajo más de 60 px dentro de #contenido, el mapa se encoge a
+  // una tira de 170 px (los mismos valores de `mapa-pequeno`) y la
+  // lista gana sitio; al volver arriba del todo recupera su tamaño.
+  // Solo móvil (<900 px): en escritorio el layout es en fila y el
+  // mapa no se encoge nunca. Las vistas Parada/Detalle ya usan
+  // `mapa-pequeno` y no pasan por aquí (onScrollContenido solo
+  // actúa en vista Lista).
+  function esVistaMovil() {
+    return window.matchMedia("(max-width: 899px)").matches;
+  }
+  function cambiarMapaEncogido(encoger) {
+    if (estado.vista !== "lista") encoger = false;
+    if (!esVistaMovil()) encoger = false;
+    if (estado.mapaEncogido === encoger) return;
+    estado.mapaEncogido = encoger;
+    document.querySelector("main").classList.toggle("mapa-encogido", encoger);
+    if (mapa) {
+      try { mapa.invalidateSize(); } catch (e) { /* mapa aún no listo */ }
+    }
+  }
+  function onScrollContenido() {
+    var cont = $("contenido");
+    if (!cont || estado.vista !== "lista") return;
+    if (cont.scrollTop > 60) cambiarMapaEncogido(true);
+    else if (cont.scrollTop <= 0) cambiarMapaEncogido(false);
   }
 
   function renderContenido() {
@@ -4509,6 +4576,23 @@
     enlaceInicio.addEventListener("click", function (evento) {
       evento.preventDefault();
       if (window.MapaTPARouter) MapaTPARouter.navegar("/");
+    });
+  }
+  // Encoger el mapa al bajar en la lista (solo móvil, vista Lista):
+  // el scroll de #contenido es propio (la lista tiene overflow-y
+  // auto), así que se escucha ahí, no en window. El botón
+  // «Ampliar mapa» vuelve arriba del todo sin tener que subir a
+  // mano: el propio scroll expande el mapa (ver onScrollContenido).
+  var zonaContenido = $("contenido");
+  if (zonaContenido) {
+    zonaContenido.addEventListener("scroll", onScrollContenido, { passive: true });
+  }
+  var btnAmpliarMapa = $("btn-ampliar-mapa");
+  if (btnAmpliarMapa) {
+    btnAmpliarMapa.addEventListener("click", function () {
+      var cont = $("contenido");
+      if (cont) cont.scrollTop = 0;
+      cambiarMapaEncogido(false); // por si el evento no llega (p. ej. ya estaba en 0)
     });
   }
 

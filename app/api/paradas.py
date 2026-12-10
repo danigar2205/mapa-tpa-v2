@@ -138,32 +138,71 @@ def _parada_en_mapa(dataset, codigo, stop_id):
 
 
 
-def _clave_fisica(nombre, lat, lon):
-    """Clave de parada fisica: mismo nombre y coordenadas redondeadas.
-
-    Dos concesiones pueden registrar la misma marquesina con
-    coordenadas que difieren unos metros (p. ej. Alagón: 7 m); sin
-    redondear, el buscador la ensenaba duplicada. 4 decimales son
-    ~11 m. Sin nombre o sin coordenadas no hay clave fisica.
+def _normalizar_nombre_fisico(nombre):
+    """Nombre para comparar paradas fisicas: minusculas y espacios
+    colapsados. El GTFS y los PDF escriben la misma marquesina con
+    distinta capitalización (Huesca: «Estación de autobuses» en el
+    GTFS de la T01 y «Estación de Autobuses» en el PDF de la T04).
+    La misma que en app/dominio/planificador.py.
     """
     if not nombre:
         return None
+    normalizado = " ".join(str(nombre).split()).casefold()
+    return normalizado or None
+
+
+# Misma parada fisica: mismo nombre normalizado a esta distancia o
+# menos en linea recta. Cubre marquesinas registradas con coordenadas
+# que difieren decenas de metros (Huesca T01/T04, 59 m) y no solo
+# unos metros (Alagón T13/T14, 7 m). La misma que en
+# app/dominio/planificador.py (UMBRAL_FUSION_FISICA_M).
+UMBRAL_FUSION_FISICA_M = 100
+
+
+def _misma_parada_fisica(nombre1, lat1, lon1, nombre2, lat2, lon2):
+    """Dos registros son la misma parada fisica: mismo nombre
+    normalizado y a UMBRAL_FUSION_FISICA_M o menos en linea recta.
+    Nombres distintos nunca fusionan, aunque compartan coordenadas
+    (p. ej. «Huesca. P. Bus / frente estación de autobuses», en el
+    mismo punto que la Estación de Autobuses, es otra parada).
+    """
+    n1 = _normalizar_nombre_fisico(nombre1)
+    n2 = _normalizar_nombre_fisico(nombre2)
+    if not n1 or n1 != n2:
+        return False
     try:
-        return (str(nombre), round(float(lat), 4), round(float(lon), 4))
+        return (_distancia_m(float(lat1), float(lon1),
+                             float(lat2), float(lon2))
+                <= UMBRAL_FUSION_FISICA_M)
     except (TypeError, ValueError):
-        return None
+        return False
+
+
+def _clave_fisica(nombre, lat, lon):
+    """Clave de parada fisica: el nombre normalizado.
+
+    La misma que en app/dominio/planificador.py
+    (``_clave_fisica_nodo``). La clave ya no lleva coordenadas: dos
+    concesiones pueden registrar la misma marquesina con coordenadas
+    que difieren decenas de metros (Huesca T01/T04, 59 m; Alagón
+    T13/T14, 7 m); la cercanía se comprueba aparte con
+    ``_misma_parada_fisica`` (<=100 m). Sin nombre no hay clave
+    fisica. lat/lon se aceptan por compatibilidad con las llamadas
+    existentes y no forman parte de la clave.
+    """
+    return _normalizar_nombre_fisico(nombre)
 
 
 def _grupo_fisico_parada(nombre, lat, lon, codigos=None):
     """Miembros de la misma parada fisica en cada concesion revisada.
 
     Devuelve [{concesion, stop_id, stop_ids, lineas,
-    a_demanda_exclusiva, lat, lon}] con el mismo nombre y la misma
-    clave fisica. Nunca inventa paradas: solo agrupa las que ya
-    existen con el mismo nombre en la misma ubicacion aproximada.
+    a_demanda_exclusiva, lat, lon}] con el mismo nombre normalizado
+    y a 100 m o menos en linea recta. Nunca inventa paradas: solo
+    agrupa las que ya existen con el mismo nombre en la misma
+    ubicacion aproximada.
     """
-    clave = _clave_fisica(nombre, lat, lon)
-    if clave is None:
+    if _normalizar_nombre_fisico(nombre) is None:
         return []
     codigos = codigos or sorted(datasets.CONCESIONES_REVISADAS)
     grupo = []
@@ -171,8 +210,9 @@ def _grupo_fisico_parada(nombre, lat, lon, codigos=None):
         dataset = state.obtener_dataset_gtfs(codigo)
         _, paradas = _construir_mapa(dataset, codigo)
         for parada in paradas:
-            if _clave_fisica(parada.get("name"), parada.get("lat"),
-                             parada.get("lon")) != clave:
+            if not _misma_parada_fisica(
+                    nombre, lat, lon, parada.get("name"),
+                    parada.get("lat"), parada.get("lon")):
                 continue
             grupo.append({
                 "concesion": codigo,
@@ -186,6 +226,48 @@ def _grupo_fisico_parada(nombre, lat, lon, codigos=None):
                 "lon": parada.get("lon"),
             })
     return grupo
+
+
+def _claves_cluster_busqueda(resultados):
+    """Id de cluster por fila de búsqueda: mismo nombre normalizado
+    y a UMBRAL_FUSION_FISICA_M o menos en linea recta (union-find
+    dentro de cada nombre). Las filas sin nombre devuelven None (no
+    se agrupan). El id es el índice del primer miembro del cluster,
+    estable dentro de la llamada.
+    """
+    claves = [None] * len(resultados)
+    por_nombre = {}
+    for indice, item in enumerate(resultados):
+        clave = _clave_fisica(item.get("name"), item.get("lat"),
+                              item.get("lon"))
+        if clave is None:
+            continue
+        por_nombre.setdefault(clave, []).append(indice)
+    for indices in por_nombre.values():
+        padre = {i: i for i in indices}
+
+        def raiz(x):
+            while padre[x] != x:
+                padre[x] = padre[padre[x]]
+                x = padre[x]
+            return x
+
+        for pos, i in enumerate(indices):
+            for j in indices[pos + 1:]:
+                try:
+                    cerca = (_distancia_m(
+                        float(resultados[i].get("lat")),
+                        float(resultados[i].get("lon")),
+                        float(resultados[j].get("lat")),
+                        float(resultados[j].get("lon")))
+                        <= UMBRAL_FUSION_FISICA_M)
+                except (TypeError, ValueError):
+                    cerca = False
+                if cerca and raiz(i) != raiz(j):
+                    padre[raiz(j)] = raiz(i)
+        for i in indices:
+            claves[i] = raiz(i)
+    return claves
 
 
 @bp_paradas.route("/paradas", methods=["GET"])
@@ -291,13 +373,13 @@ def buscar_paradas():
             resultados.append(item)
     # Misma parada fisica en varias concesiones: una sola fila, con
     # las lineas y los ids de todas (p. ej. Alagón Marquesina en T13
-    # y T14, con coordenadas que difieren 7 m). El limite se aplica
+    # y T14, con coordenadas que difieren 7 m; Huesca Estación en
+    # T01 y T04, 59 m y distinta capitalización). El limite se aplica
     # a las filas ya fusionadas, no a los duplicados.
+    claves_cluster = _claves_cluster_busqueda(resultados)
     grupos = {}
     orden_grupos = []
-    for item in resultados:
-        clave = _clave_fisica(item.get("name"), item.get("lat"),
-                              item.get("lon"))
+    for item, clave in zip(resultados, claves_cluster):
         if clave is None:
             orden_grupos.append(item)
             item["concesiones"] = [item["concesion"]]

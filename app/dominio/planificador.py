@@ -53,6 +53,11 @@ MAX_OPCIONES = 3
 # este tope de seguridad para no eternizar la búsqueda.
 MAX_OPCIONES_DIA = 40
 TIEMPO_MIN_TRANSBORDO_S = 60  # entre bajar de un bus y subir al siguiente
+# Misma parada fisica: mismo nombre normalizado a esta distancia o
+# menos en linea recta. Cubre marquesinas registradas con coordenadas
+# que difieren decenas de metros (Huesca T01/T04, 59 m) y no solo
+# unos metros (Alagón T13/T14, 7 m).
+UMBRAL_FUSION_FISICA_M = 100
 CONCESIONES = sorted(datasets.CONCESIONES_REVISADAS)
 
 
@@ -101,20 +106,87 @@ _INDICE_NODOS = None          # {"nodos": {...}, "id_a_nodo": {...}}
 _INDICE_VIAJES_POR_FECHA = {}  # fecha ISO -> indice de viajes
 
 
-def _clave_fisica_nodo(nombre, lat, lon):
-    """Clave de parada fisica: mismo nombre y coordenadas redondeadas.
-
-    La misma que en app/api/paradas.py (``_clave_fisica``): dos
-    concesiones pueden registrar la misma marquesina con coordenadas
-    que difieren unos metros (p. ej. Alagón T13/T14, 7 m); 4 decimales
-    son ~11 m. Sin nombre o sin coordenadas no hay clave fisica.
+def _normalizar_nombre_fisico(nombre):
+    """Nombre para comparar paradas fisicas: minusculas y espacios
+    colapsados. El GTFS y los PDF escriben la misma marquesina con
+    distinta capitalización (Huesca: «Estación de autobuses» en el
+    GTFS de la T01 y «Estación de Autobuses» en el PDF de la T04).
     """
     if not nombre:
         return None
+    normalizado = " ".join(str(nombre).split()).casefold()
+    return normalizado or None
+
+
+def _misma_parada_fisica(nombre1, lat1, lon1, nombre2, lat2, lon2):
+    """Dos registros son la misma parada fisica: mismo nombre
+    normalizado y a UMBRAL_FUSION_FISICA_M o menos en linea recta.
+    Nombres distintos nunca fusionan, aunque compartan coordenadas
+    (p. ej. «Huesca. P. Bus / frente estación de autobuses», en el
+    mismo punto que la Estación de Autobuses, es otra parada).
+    """
+    n1 = _normalizar_nombre_fisico(nombre1)
+    n2 = _normalizar_nombre_fisico(nombre2)
+    if not n1 or n1 != n2:
+        return False
     try:
-        return (str(nombre), round(float(lat), 4), round(float(lon), 4))
+        return (_distancia_m(float(lat1), float(lon1),
+                             float(lat2), float(lon2))
+                <= UMBRAL_FUSION_FISICA_M)
     except (TypeError, ValueError):
-        return None
+        return False
+
+
+def _clusters_paradas_fisicas(por_nombre):
+    """Agrupa registros por cercania dentro de cada nombre.
+
+    por_nombre: {nombre_normalizado: [(clave, lat, lon), ...]}.
+    Devuelve listas de claves: cada lista es un grupo de registros
+    de la misma parada fisica (union-find: se unen los pares a
+    UMBRAL_FUSION_FISICA_M o menos; la cadena puede encadenar, como
+    en una marquesina larga).
+    """
+    grupos = []
+    for puntos in por_nombre.values():
+        padre = {clave: clave for clave, _, _ in puntos}
+
+        def raiz(x):
+            while padre[x] != x:
+                padre[x] = padre[padre[x]]
+                x = padre[x]
+            return x
+
+        for i, (c1, lat1, lon1) in enumerate(puntos):
+            for c2, lat2, lon2 in puntos[i + 1:]:
+                # Mismo nombre normalizado (ya agrupado por clave):
+                # solo falta la cercanía.
+                try:
+                    cerca = (_distancia_m(float(lat1), float(lon1),
+                                          float(lat2), float(lon2))
+                             <= UMBRAL_FUSION_FISICA_M)
+                except (TypeError, ValueError):
+                    cerca = False
+                if cerca and raiz(c1) != raiz(c2):
+                    padre[raiz(c2)] = raiz(c1)
+        por_raiz = {}
+        for clave, _, _ in puntos:
+            por_raiz.setdefault(raiz(clave), []).append(clave)
+        grupos.extend(por_raiz.values())
+    return grupos
+
+
+def _clave_fisica_nodo(nombre, lat, lon):
+    """Clave de parada fisica: el nombre normalizado.
+
+    La misma que en app/api/paradas.py (``_clave_fisica``). La clave
+    ya no lleva coordenadas: dos concesiones pueden registrar la
+    misma marquesina con coordenadas que difieren decenas de metros
+    (Huesca T01/T04, 59 m; Alagón T13/T14, 7 m); la cercanía se
+    comprueba aparte con ``_misma_parada_fisica`` (<=100 m). Sin
+    nombre no hay clave fisica. lat/lon se aceptan por compatibilidad
+    con las llamadas existentes y no forman parte de la clave.
+    """
+    return _normalizar_nombre_fisico(nombre)
 
 
 def _construir_nodos():
@@ -153,17 +225,21 @@ def _construir_nodos():
                 if not nodo["name"]:
                     nodo["name"] = str(nombres.get(sid, ""))
     # Fusion fisica: dos registros de la misma marquesina en
-    # concesiones distintas (Alagon T13/T14, 7 m) son un solo nodo.
-    # Sin fusionarlos, el planificador los trata como paradas
-    # distintas y planea andar de un registro al otro.
-    por_fisica = {}
+    # concesiones distintas son un solo nodo. Mismo nombre
+    # normalizado (sin distinguir mayúsculas) y a <=100 m: Alagón
+    # T13/T14, 7 m; Huesca T01/T04, 59 m y con la «A» de Autobuses
+    # en mayúscula en el PDF de la T04. Sin fusionarlos, el
+    # planificador los trata como paradas distintas y planea andar
+    # de un registro al otro.
+    por_nombre = {}
     for clave, nodo in nodos.items():
         fisica = _clave_fisica_nodo(
             nodo.get("name"), nodo.get("lat"), nodo.get("lon"))
         if fisica is None:
             continue
-        por_fisica.setdefault(fisica, []).append(clave)
-    for claves in por_fisica.values():
+        por_nombre.setdefault(fisica, []).append(
+            (clave, nodo.get("lat"), nodo.get("lon")))
+    for claves in _clusters_paradas_fisicas(por_nombre):
         if len(claves) < 2:
             continue
         destino = sorted(claves)[0]

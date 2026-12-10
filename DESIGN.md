@@ -812,7 +812,7 @@ hecho.
 | D-5 | **¿Se mantiene el selector de plataforma TPA/CTAZ como nota al pie o se elimina del todo?** | Propuesto: una línea al pie de Inicio (§2.1); si el Consorcio publica datos, CTAZ se convierte en concesión más |
 | D-6 | **Tema por defecto.** ¿Claro, oscuro o según el sistema? | Propuesto: según el sistema, con toggle persistente (como hoy) |
 | D-7 | **Frontend: ¿vanilla ES modules (propuesto) o framework?** | Propuesto vanilla sin build en F0–F3; reevaluar solo si una vista lo exige por escrito |
-| D-8 | **Leaflet: CDN o copia local.** Hoy CDN unpkg (si no hay conexión, el loader no oculta el error). | Propuesto: copia local en `static/` con el CSS/JS versionados (la app debe funcionar sin depender de unpkg) |
+| D-8 | **Leaflet: CDN o copia local.** Hoy CDN unpkg (si no hay conexión, el loader no oculta el error). | Hecho el 2026-12-10: copia local en `static/leaflet/` (JS/CSS 1.9.4 + `images/`); un fallo del CDN dejaba el mapa atascado en «Cargando…» en algunos móviles |
 | D-9 | **Trazados de línea (shapes).** ¿Se intentan reconstruir desde el GTFS (`shapes.txt` del ZIP original, si existe) o se deja sin trazado? | Propuesto: si el ZIP trae `shapes.txt`, el importador lo incorpora en una fase posterior; mientras tanto, sin trazado y sin líneas rectas inventadas |
 | D-10 | **Recarga de datos sin reinicio.** ¿Se necesita recargar datasets sin redeploy? | Propuesto: no en Fase 1; redeploy al reimportar |
 | D-11 | **Parada de Enlaces (Zaragoza).** Falta en la plataforma; pendiente de que Daniel diga ubicación y líneas. | Bloqueado hasta que Daniel lo indique; la v2 no la inventa |

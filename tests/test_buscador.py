@@ -245,6 +245,44 @@ class ParadasFusionadasTests(unittest.TestCase):
         self.assertEqual(len(filas), 1)
         self.assertEqual(sorted(filas[0]["concesiones"]), ["T13", "T14"])
 
+    def test_busqueda_huesca_estacion_una_sola_fila(self):
+        # Huesca. Estación de autobuses: T01 («autobuses» en
+        # minúscula, 42.1333632, -0.4102138) y T04 («Autobuses» en
+        # mayúscula, nombre del PDF, 42.1337222, -0.4096834) están
+        # a 59 m; con nombre normalizado y fusión a <=100 m es una
+        # sola fila con los dos stop_id. La parada «Huesca. P. Bus
+        # / frente estación de autobuses» (mismas coordenadas que
+        # la T04, otro nombre) sigue en su propia fila.
+        d = self.client.get(
+            "/api/v2/paradas?q=Huesca%20Estación&limite=20").get_json()
+        filas = [p for p in d["paradas"]
+                 if p["name"].casefold().startswith(
+                     "huesca. estación de autobuses")]
+        self.assertEqual(len(filas), 1)
+        fila = filas[0]
+        self.assertEqual(sorted(fila["concesiones"]), ["T01", "T04"])
+        self.assertIn("b752ad5b-ef42-4fb4-a40a-06b750975e7c",
+                      fila["stop_ids"])
+        self.assertIn("daaf50c8-4c5c-4667-955d-9f0fe0e26ade",
+                      fila["stop_ids"])
+        pbus = [p for p in d["paradas"]
+                if p["name"]
+                == "Huesca. P. Bus / frente estación de autobuses"]
+        self.assertEqual(len(pbus), 1)
+        self.assertEqual(pbus[0]["concesiones"], ["T04"])
+
+    def test_detalle_huesca_estacion_devuelve_el_grupo(self):
+        # El detalle de la parada usa el mismo grupo físico: T01
+        # y T04 son la misma estación; el P. Bus no forma parte.
+        d = self.client.get(
+            "/api/v2/paradas/b752ad5b-ef42-4fb4-a40a-06b750975e7c"
+            "?concesion=T01").get_json()
+        self.assertEqual(sorted(d["concesiones"]), ["T01", "T04"])
+        self.assertEqual(len(d["paradas_fisicas"]), 2)
+        ids = {p["stop_id"] for p in d["paradas_fisicas"]}
+        self.assertIn("b752ad5b-ef42-4fb4-a40a-06b750975e7c", ids)
+        self.assertIn("daaf50c8-4c5c-4667-955d-9f0fe0e26ade", ids)
+
     def test_nombres_distintos_no_se_fusionan(self):
         d = self.client.get("/api/v2/paradas?q=Alagón&limite=20").get_json()
         nombres = {p["name"] for p in d["paradas"]}

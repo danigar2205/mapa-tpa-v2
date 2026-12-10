@@ -34,6 +34,16 @@ Maria Agustin 07:00 antes que Intermodal 07:05); se verifica que
 ambos ordenes sean el de algun viaje real de ese sentido, con las
 mismas paradas y el mismo destino.
 
+La T04 solo existe en la v2 (decisión de Daniel, 2026-12-10): la v1
+no se tocó. Las comparaciones v1↔v2 la excluyen (CONCESIONES_SOLO_V2)
+y sus datos se verifican solo en la v2 con los casos nombrados (PDF
+oficial). Además, el árbol local de la v1 está en PR #63, anterior a
+la restricción del menú a concesiones revisadas (PR #65): su catálogo
+sirve las 15 como disponibles, así que el menú de la v1 no se lee de
+su catálogo local (se usa REVISADAS_V1_EN_VIVO, el menú en vivo
+verificado 2026-12-10) y el catálogo solo se compara en las
+concesiones revisadas compartidas.
+
 Uso::
 
     python scripts/auditar_paridad.py [--informe AUDIT.md]
@@ -49,16 +59,35 @@ import argparse
 import base64
 import gzip
 import json
+import re
 import subprocess
 import sys
 from datetime import date
 from pathlib import Path
+
+# La constante vive en volcar_canonico.py (el volcado la usa para la
+# v1); este script se ejecuta desde scripts/, así que la importación
+# directa funciona.
+from volcar_canonico import REVISADAS_V1_EN_VIVO
 
 V2_ROOT = Path(__file__).resolve().parent.parent
 V1_ROOT = Path("/home/hatch/workspace/mapa-tpa")
 VENV_PYTHON = Path("/home/hatch/workspace/mapa-tpa-venv/bin/python")
 TMP_DIR = Path("/tmp/auditoria-fase6")
 CONCESIONES = ("T01", "T04", "T05", "T12", "T13", "T14")
+# T04 solo en la v2 (decisión de Daniel, 2026-12-10): las
+# comparaciones v1↔v2 la excluyen; sus datos se verifican solo en
+# la v2 con los casos nombrados (PDF oficial).
+CONCESIONES_SOLO_V2 = ("T04",)
+# Ficheros de data/ que solo difieren por la T04 (sus tres datasets
+# reconstruidos desde el PDF solo en la v2 + las correcciones).
+# Misma lista que en tests/test_auditoria.py::FicherosDeDatosTests.
+FICHEROS_SOLO_T04 = {
+    "correcciones_gtfs.json",
+    "gtfs_t04_lookup.json.gz.b64",
+    "gtfs_t04_map.json.gz.b64",
+    "gtfs_t04_timetable.json.gz.b64",
+}
 ELIMINADAS = {"T13": ("T13-25", "T13-59"),
               "T12": ("T12-04", "T12-21", "T12-22", "T12-52", "T12-54", "T12-55")}
 DELICIAS_T01 = "77159a86-d1bd-4527-9c6b-272795da770b"
@@ -158,6 +187,20 @@ class Auditoria:
 def _comparar_expediciones(aud: Auditoria, v1: dict, v2: dict) -> None:
     for codigo in CONCESIONES:
         c1, c2 = v1["concesiones"][codigo], v2["concesiones"][codigo]
+        if codigo in CONCESIONES_SOLO_V2:
+            # T04 solo en la v2: no se compara con la v1; sus datos
+            # se verifican solo en la v2 con los casos nombrados.
+            # Los totales se registran desde la v2 para el informe.
+            viajes2 = c2["viajes"]
+            aud.totales[codigo] = {
+                "rutas": len(c2["rutas"]),
+                "expediciones": len(viajes2),
+                "filas_horario": sum(len(v["paradas"])
+                                   for v in viajes2.values()),
+                "servicios": len(c2["servicios"]),
+                "excepciones": len(c2["excepciones"]),
+            }
+            continue
         viajes1, viajes2 = c1["viajes"], c2["viajes"]
         filas1 = sum(len(v["paradas"]) for v in viajes1.values())
         filas2 = sum(len(v["paradas"]) for v in viajes2.values())
@@ -253,6 +296,9 @@ def _comparar_paradas_mapa(aud: Auditoria, v1: dict, v2: dict) -> None:
     """
     grupos = _grupos_fusion_runtime()
     for codigo in CONCESIONES:
+        if codigo in CONCESIONES_SOLO_V2:
+            # T04 solo en la v2: no se compara con la v1.
+            continue
         m1 = v1["concesiones"][codigo]["paradas_mapa"]
         m2 = v2["concesiones"][codigo]["paradas_mapa"]
         if m1 == m2:
@@ -435,6 +481,9 @@ def _recorrido_orden_corregido(aud: Auditoria, v1: dict, v2: dict,
 def _comparar_http_y_menu(aud: Auditoria, v1: dict, v2: dict) -> None:
     if v1["recorridos_http"] != v2["recorridos_http"]:
         for codigo in CONCESIONES:
+            if codigo in CONCESIONES_SOLO_V2:
+                # T04 solo en la v2: no se compara con la v1.
+                continue
             for linea in sorted(set(v1["recorridos_http"][codigo])
                                 | set(v2["recorridos_http"][codigo])):
                 r1 = v1["recorridos_http"][codigo].get(linea)
@@ -447,14 +496,26 @@ def _comparar_http_y_menu(aud: Auditoria, v1: dict, v2: dict) -> None:
                               f"v1={r1} v2={r2}")
     if v1["catalogo"] != v2["catalogo"]:
         for codigo in sorted(set(v1["catalogo"]) | set(v2["catalogo"])):
+            if codigo in CONCESIONES_SOLO_V2:
+                # T04 solo en la v2: no se compara con la v1.
+                continue
+            if codigo not in CONCESIONES:
+                # El árbol local de la v1 está en PR #63 y sirve las
+                # 15 concesiones como disponibles; la v1 en vivo
+                # (PR #65, verificado 2026-12-10) las bloquea como
+                # la v2, así que su catálogo local no se compara.
+                continue
             if v1["catalogo"].get(codigo) != v2["catalogo"].get(codigo):
                 aud.fallo(f"Catalogo (menu) {codigo} distinto "
                           f"v1={v1['catalogo'].get(codigo)} "
                           f"v2={v2['catalogo'].get(codigo)}")
-    revisadas = {"T01", "T04", "T05", "T12", "T13", "T14"}
-    if set(v1["revisadas"]) != revisadas or set(v2["revisadas"]) != revisadas:
+    revisadas_v2 = set(CONCESIONES)
+    if (set(v1["revisadas"]) != set(REVISADAS_V1_EN_VIVO)
+            or set(v2["revisadas"]) != revisadas_v2):
         aud.fallo(f"Concesiones revisadas: v1={v1['revisadas']} "
-                  f"v2={v2['revisadas']} (esperado {sorted(revisadas)})")
+                  f"(esperado {sorted(REVISADAS_V1_EN_VIVO)}) "
+                  f"v2={v2['revisadas']} "
+                  f"(esperado {sorted(revisadas_v2)})")
     if v1["tiempo_real"] != ["T05"] or v2["tiempo_real"] != ["T05"]:
         aud.fallo(f"Tiempo real: v1={v1['tiempo_real']} "
                   f"v2={v2['tiempo_real']} (esperado ['T05'])")
@@ -464,8 +525,10 @@ def _comparar_http_y_menu(aud: Auditoria, v1: dict, v2: dict) -> None:
     if v2.get("estado_tiempo_real") != ["T05"]:
         aud.fallo(f"/api/v2/estado tiempo_real_concesiones: "
                   f"{v2.get('estado_tiempo_real')}")
-    if v1["correcciones"] != v2["correcciones"]:
-        aud.fallo("Resumen de correcciones_gtfs.json distinto entre v1 y v2")
+    if (_resumen_correcciones_sin_t04(v1["correcciones"])
+            != _resumen_correcciones_sin_t04(v2["correcciones"])):
+        aud.fallo("Resumen de correcciones_gtfs.json distinto entre v1 y v2 "
+                  "(sin contar la T04, solo en la v2)")
     for codigo, lineas in ELIMINADAS.items():
         for linea in lineas:
             if linea in v1["concesiones"][codigo]["rutas"]:
@@ -594,9 +657,14 @@ def _casos_nombrados(aud: Auditoria, v1: dict, v2: dict) -> None:
     # Demanda: conteos y telefonos servidos coinciden con correcciones.
     corr = v2["correcciones"]
     for codigo, esperado in (("T01", 28), ("T04", 3), ("T14", 5)):
-        n1 = sum(1 for r in v1["concesiones"][codigo]["rutas"].values()
-                 if r["a_demanda"])
         n2 = sum(1 for r in v2["concesiones"][codigo]["rutas"].values()
+                 if r["a_demanda"])
+        if codigo in CONCESIONES_SOLO_V2:
+            # T04 solo en la v2: no hay v1 con la que comparar.
+            aud.caso(f"Demanda por linea {codigo}: {esperado} lineas",
+                     n2 == esperado, f"v2={n2}")
+            continue
+        n1 = sum(1 for r in v1["concesiones"][codigo]["rutas"].values()
                  if r["a_demanda"])
         aud.caso(f"Demanda por linea {codigo}: {esperado} lineas",
                  n1 == n2 == esperado, f"v1={n1} v2={n2}")
@@ -643,8 +711,9 @@ def _casos_nombrados(aud: Auditoria, v1: dict, v2: dict) -> None:
     # llega 08:12), segunda expedicion T04-25 07:25 desde Orillena (no
     # esta en el GTFS original) y la errata del PDF en la T04-25 no
     # lectiva (Vicien 15:36, entre Tabernas 14:27 y Sangarren 14:32;
-    # se conserva el valor impreso).
-    for etiqueta, datos in (("v1", v1), ("v2", v2)):
+    # se conserva el valor impreso). Solo se comprueba en la v2: la
+    # T04 no existe en la v1.
+    for etiqueta, datos in (("v2", v2),):
         c = datos["concesiones"]["T04"]
         rid21 = c["rutas"]["T04-21"]["route_id"]
         variantes_0650 = []
@@ -683,12 +752,13 @@ def _casos_nombrados(aud: Auditoria, v1: dict, v2: dict) -> None:
                             vicien = paso[2]
         aud.caso(f"T04-25 Vicien 15:36 no lectiva ({etiqueta})",
                  vicien == "15:36:00", f"Vicien: {vicien}")
-    # Menu y tiempo real.
-    disp1 = sorted(c for c, e in v1["catalogo"].items() if e["disponible"])
+    # Menu y tiempo real. El menú de la v1 no se lee de su catálogo
+    # local (árbol en PR #63: sirve las 15 como disponibles); se
+    # comprueba en «Concesiones revisadas» con el menú en vivo.
     disp2 = sorted(c for c, e in v2["catalogo"].items() if e["disponible"])
     aud.caso("Menu: solo T01/T04/T05/T12/T13/T14 seleccionables",
-             disp1 == disp2 == ["T01", "T04", "T05", "T12", "T13", "T14"],
-             f"v1={disp1} v2={disp2}")
+             disp2 == ["T01", "T04", "T05", "T12", "T13", "T14"],
+             f"v2={disp2}")
     resto = sorted(c for c, e in v2["catalogo"].items() if not e["disponible"])
     aud.caso("Menu: resto bloqueado «En preparación»",
              all(v2["catalogo"][c]["estado"] == "En preparación"
@@ -700,11 +770,82 @@ def _casos_nombrados(aud: Auditoria, v1: dict, v2: dict) -> None:
              f"v1={v1['tiempo_real']} v2={v2['tiempo_real']}")
 
 
+def _correcciones_sin_t04(datos):
+    """Copia de correcciones_gtfs.json sin nada de la T04.
+
+    Quita la clave «T04» de los diccionarios por concesión y las
+    paradas nuevas con stop_id «corr-t04-*». La «descripcion» se
+    deja como está: se comprueba aparte en
+    ``_correcciones_solo_difieren_en_t04``. Misma regla que
+    ``_correcciones_sin_t04`` en tests/test_auditoria.py.
+    """
+    copia = json.loads(json.dumps(datos, ensure_ascii=False))
+    for clave in ("fuentes", "telefonos_demanda", "a_demanda",
+                  "a_demanda_paradas", "horarios", "notas_reserva",
+                  "eliminadas"):
+        if isinstance(copia.get(clave), dict):
+            copia[clave].pop("T04", None)
+    copia["paradas_nuevas"] = [
+        p for p in (copia.get("paradas_nuevas") or [])
+        if not str(p.get("stop_id") or "").startswith("corr-t04-")
+    ]
+    return copia
+
+
+def _correcciones_solo_difieren_en_t04(c1, c2):
+    """True si dos correcciones_gtfs.json solo difieren por la T04:
+    claves «T04» en los diccionarios por concesión, paradas nuevas
+    «corr-t04-*», y la descripción de la v2 es la de la v1 más texto
+    que solo menciona la T04. Misma regla estrecha que el test de
+    ficheros (tests/test_auditoria.py::FicherosDeDatosTests).
+    """
+    desc1, desc2 = c1.get("descripcion", ""), c2.get("descripcion", "")
+    resto = desc2[len(desc1):] if desc2.startswith(desc1) else None
+    if resto is None or set(re.findall(r"T\d{2}", resto)) - {"T04"}:
+        return False
+    d1 = dict(c1)
+    d2 = _correcciones_sin_t04(c2)
+    d1["descripcion"] = d2["descripcion"] = ""
+    return d1 == d2
+
+
+def _resumen_correcciones_sin_t04(resumen):
+    """Resumen de correcciones (ver ``_resumen_correcciones`` en
+    volcar_canonico.py) sin nada de la T04: quita la clave «T04» de
+    los diccionarios por concesión y las paradas nuevas «corr-t04-*».
+    El resumen no trae «descripcion» ni «fuentes»; esas se comprueban
+    en los ficheros brutos.
+    """
+    copia = json.loads(json.dumps(resumen, ensure_ascii=False))
+    for clave in ("horarios", "eliminadas", "a_demanda",
+                  "a_demanda_paradas", "telefonos_demanda",
+                  "notas_reserva"):
+        if isinstance(copia.get(clave), dict):
+            copia[clave].pop("T04", None)
+    copia["paradas_nuevas"] = [
+        p for p in (copia.get("paradas_nuevas") or [])
+        if not str(p.get("stop_id") or "").startswith("corr-t04-")
+    ]
+    return copia
+
+
 def _comparar_datos_brutos(aud: Auditoria) -> dict:
     brutos1 = _decodificar_datos(V1_ROOT / "data")
     brutos2 = _decodificar_datos(V2_ROOT / "data")
-    distintos = [k for k in sorted(set(brutos1) | set(brutos2))
-                 if brutos1.get(k) != brutos2.get(k)]
+    distintos = []
+    for nombre in sorted(set(brutos1) | set(brutos2)):
+        if brutos1.get(nombre) == brutos2.get(nombre):
+            continue
+        if nombre == "correcciones_gtfs.json":
+            # La única diferencia permitida es la T04.
+            if _correcciones_solo_difieren_en_t04(
+                    brutos1[nombre], brutos2[nombre]):
+                continue
+        elif nombre in FICHEROS_SOLO_T04:
+            # Datasets propios de la T04, reconstruidos desde el PDF
+            # solo en la v2: la diferencia es T04 por definición.
+            continue
+        distintos.append(nombre)
     for nombre in distintos:
         aud.fallo(f"Fichero de datos distinto: {nombre}")
     return {"ficheros": len(brutos1), "distintos": distintos}
@@ -729,6 +870,10 @@ def _escribir_informe(ruta: Path, aud: Auditoria, brutos: dict,
                       "mismos horarios, días, paradas, demanda, notas, "
                       "renombres y menú que la v1 en las concesiones "
                       "auditadas.")
+        lineas.append("")
+        lineas.append("La T04 solo existe en la v2 (decisión 2026-12-10): "
+                      "no se compara con la v1 y se verifica solo en la "
+                      "v2 con los casos nombrados (PDF oficial).")
     else:
         lineas.append(f"**{len(aud.discrepancias)} discrepancias:**")
         for texto in aud.discrepancias:

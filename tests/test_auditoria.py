@@ -17,8 +17,11 @@ menu y tiempo real solo en T05. Ningun horario ni dia cambia.
 
 Estilo unittest (lo ejecutan tanto `pytest` como `unittest discover`).
 """
+import base64
+import gzip
 import hashlib
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -98,16 +101,86 @@ def _dias_activos(horario, service_ids, inicio, fin):
     return dias
 
 
+FICHEROS_SOLO_T04 = {
+    # La T04 solo existe en la v2 (decisión de Daniel, 2026-12-10):
+    # sus tres datasets se reconstruyeron desde el PDF oficial solo
+    # en la v2, y las correcciones T04 solo están en la v2. Son los
+    # únicos ficheros de data/ que pueden diferir de la v1.
+    "correcciones_gtfs.json",
+    "gtfs_t04_lookup.json.gz.b64",
+    "gtfs_t04_map.json.gz.b64",
+    "gtfs_t04_timetable.json.gz.b64",
+}
+
+# Claves de correcciones_gtfs.json que son diccionarios por concesión.
+_CORRECCIONES_POR_CONCESION = (
+    "fuentes", "telefonos_demanda", "a_demanda", "a_demanda_paradas",
+    "horarios", "notas_reserva", "eliminadas",
+)
+
+
+def _correcciones_sin_t04(datos):
+    """Copia de correcciones_gtfs.json sin nada de la T04.
+
+    Quita la clave «T04» de los diccionarios por concesión y las
+    paradas nuevas con stop_id «corr-t04-*». La «descripcion» se
+    deja como está: se comprueba aparte (la v2 es la v1 más frases
+    solo de T04). La misma regla vive en scripts/auditar_paridad.py
+    (``_resumen_correcciones_sin_t04``) para el resumen.
+    """
+    copia = json.loads(json.dumps(datos, ensure_ascii=False))
+    for clave in _CORRECCIONES_POR_CONCESION:
+        if isinstance(copia.get(clave), dict):
+            copia[clave].pop("T04", None)
+    copia["paradas_nuevas"] = [
+        p for p in (copia.get("paradas_nuevas") or [])
+        if not str(p.get("stop_id") or "").startswith("corr-t04-")
+    ]
+    return copia
+
+
 class FicherosDeDatosTests(unittest.TestCase):
-    def test_ficheros_de_datos_byte_identicos_a_la_v1(self):
-        """Los datasets y correcciones de la v2 son los mismos de la v1."""
+    def test_ficheros_de_datos_identicos_a_la_v1_salvo_t04(self):
+        """Los datasets y correcciones de la v2 son los mismos de
+        la v1, salvo la T04 (solo en la v2 por decisión de Daniel,
+        2026-12-10): sus tres datasets reconstruidos desde el PDF
+        y sus correcciones. Cualquier otra diferencia es un fallo.
+        """
         v1 = sorted((V1_ROOT / "data").glob("*"))
         v2 = sorted((RAIZ / "data").glob("*"))
         self.assertEqual([p.name for p in v1], [p.name for p in v2])
         for p1, p2 in zip(v1, v2):
+            if p1.name in FICHEROS_SOLO_T04:
+                continue
             h1 = hashlib.sha256(p1.read_bytes()).hexdigest()
             h2 = hashlib.sha256(p2.read_bytes()).hexdigest()
             self.assertEqual(h1, h2, f"data/{p1.name} distinto de la v1")
+        # correcciones_gtfs.json: la ÚNICA diferencia es la T04.
+        c1 = json.loads((V1_ROOT / "data" / "correcciones_gtfs.json")
+                        .read_text(encoding="utf-8"))
+        c2 = json.loads((RAIZ / "data" / "correcciones_gtfs.json")
+                        .read_text(encoding="utf-8"))
+        desc1, desc2 = c1["descripcion"], c2["descripcion"]
+        self.assertTrue(
+            desc2.startswith(desc1),
+            "descripcion v2 no es la v1 más frases de T04")
+        resto = desc2[len(desc1):]
+        self.assertTrue(resto.strip(), "descripcion v2 sin añadido T04")
+        self.assertEqual(
+            set(re.findall(r"T\d{2}", resto)), {"T04"},
+            f"descripcion v2 menciona otras concesiones: {resto[:200]!r}")
+        c1["descripcion"] = c2["descripcion"] = ""
+        self.assertEqual(_correcciones_sin_t04(c2), c1,
+                         "correcciones distintas en algo que no es T04")
+        # Los datasets T04 de la v2 son la reconstrucción desde el
+        # PDF: 19 rutas, 303 viajes y la parada nueva del P. Bus.
+        mapa_t04 = json.loads(gzip.decompress(base64.b64decode(
+            (RAIZ / "data" / "gtfs_t04_map.json.gz.b64")
+            .read_text(encoding="utf-8"))))
+        self.assertEqual(len(mapa_t04["routes"]), 19)
+        self.assertTrue(any(
+            p.get("id") == "corr-t04-huesca-p-bus"
+            for paradas in mapa_t04["stops"].values() for p in paradas))
 
 
 class DiasDeCirculacionTests(unittest.TestCase):
@@ -397,7 +470,11 @@ class AuditoriaCompletaTests(unittest.TestCase):
                 cwd=str(RAIZ))
             self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
             self.assertIn("Discrepancias: 0", proc.stdout)
-            self.assertIn("Casos nombrados: 45/45", proc.stdout)
+            # 45 casos antes; 41 ahora: los 4 casos (v1) de la T04
+            # (T04-21 lectiva/no lectiva, T04-25 07:25 y Vicién) ya
+            # no se comparan con la v1 — la T04 solo existe en la
+            # v2 y se verifica solo allí.
+            self.assertIn("Casos nombrados: 41/41", proc.stdout)
             # La correccion del orden de los recorridos queda
             # registrada como mejora deliberada, no como discrepancia.
             informe_texto = Path(informe).read_text(encoding="utf-8")

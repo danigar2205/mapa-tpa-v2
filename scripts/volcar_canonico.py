@@ -3,7 +3,7 @@
 
 Auditoria de paridad (fase 6): extrae de CADA app, con su propio codigo de
 carga y sus propios endpoints, todo lo que sirve sobre las concesiones
-revisadas (T01, T05, T12, T13, T14):
+revisadas (T01, T04, T05, T12, T13, T14; la T04 solo en la v2):
 
 - rutas (mapa y horario), servicios y excepciones (dias de circulacion),
 - expediciones completas (viajes: ruta, sentido, servicio, paradas en
@@ -35,6 +35,11 @@ from zoneinfo import ZoneInfo
 V2_ROOT = Path(__file__).resolve().parent.parent
 V1_ROOT = Path("/home/hatch/workspace/mapa-tpa")
 CONCESIONES = ("T01", "T04", "T05", "T12", "T13", "T14")
+# Menú de la v1 EN VIVO (PR #65; verificado en vivo 2026-12-10). El
+# árbol local de la v1 está en PR #63 y su catálogo sirve las 15
+# concesiones como disponibles, así que no refleja el menú real: las
+# revisadas de la v1 no se derivan de su catálogo local.
+REVISADAS_V1_EN_VIVO = ["T01", "T05", "T12", "T13", "T14"]
 # Vigencia del GTFS 2026-12-03 (misma que sirve /api/v2/estado).
 VIGENCIA_GTFS_HASTA = date(2027, 1, 3)
 
@@ -243,7 +248,11 @@ def volcar_v1() -> dict:
                 "estado": c.get("estado"),
                 "funciones": c.get("funciones") or {},
             } for c in (catalogo.get("concesiones") or [])},
-        "revisadas": sorted(str(c) for c in gtfs_v1.CONCESIONES_REVISADAS),
+        # Revisadas de la v1 EN VIVO (ver REVISADAS_V1_EN_VIVO): el
+        # árbol local no define CONCESIONES_REVISADAS en
+        # gtfs_datasets.py (HEAD, PR #63) y su catálogo sirve las 15
+        # como disponibles, así que no se deriva de él.
+        "revisadas": list(REVISADAS_V1_EN_VIVO),
         "tiempo_real": sorted(str(c) for c in gtfs_v1.CONCESIONES_CON_TIEMPO_REAL),
         "fuentes_rt": sorted(v1.FUENTES_GTFSRT_POR_CONCESION.keys()),
         "correcciones": _resumen_correcciones(V1_ROOT / "data"),

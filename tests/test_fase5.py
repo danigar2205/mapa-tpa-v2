@@ -22,7 +22,9 @@ manual de la fase (ver PROGRESS.md). Estilo unittest.
 """
 import math
 import unittest
+from datetime import datetime, timedelta
 from unittest.mock import patch
+from zoneinfo import ZoneInfo
 
 from app import app
 
@@ -525,9 +527,18 @@ class DemandaRepasoTests(unittest.TestCase):
         self.assertEqual(d["nota_reserva"], NOTA_T14_60)
 
     def test_t01_entera_a_la_demanda_en_salidas(self):
+        # Fecha = mañana (Europe/Madrid, como la app), no hoy: el
+        # endpoint filtra las salidas ya pasadas solo cuando
+        # fecha==hoy, así que con la fecha fija 2026-12-10 el test
+        # fallaba a partir de las 15:35 (última T01-12 desde
+        # Tiermas entre semana). Todos los días de la semana tienen
+        # salidas T01-12 desde Tiermas (07:20/15:35 entre semana,
+        # 09:50/15:00 sáb/dom), así que mañana siempre funciona.
+        manana = (datetime.now(ZoneInfo("Europe/Madrid")).date()
+                  + timedelta(days=1)).isoformat()
         d = self.client.get(
             f"/api/v2/paradas/{TIERMAS}/salidas"
-            "?concesion=T01&fecha=2026-12-10").get_json()
+            f"?concesion=T01&fecha={manana}").get_json()
         t12 = [s for s in d["salidas"] if s["linea"] == "T01-12"]
         self.assertTrue(t12)
         for salida in t12:
@@ -1004,6 +1015,81 @@ class DetalleViajeHoraRealPlantillaTests(unittest.TestCase):
 
     def test_css_hora_real_en_el_recorrido(self):
         self.assertIn(".recorrido .hora-est.hora-real", self.html)
+
+
+class MapaCargandoYColapsoTests(unittest.TestCase):
+    """2026-12-10: (1) Leaflet autoalojado: el mapa de la T05 se
+    quedaba atascado en «Cargando…» en un móvil porque Leaflet
+    1.9.4 se cargaba desde unpkg y ese CDN fallaba en su red.
+    Ahora JS/CSS/imágenes viven en /static/leaflet/ y no queda
+    ninguna referencia a unpkg en el HTML ni en la CSP.
+    (2) Vista Lista en móvil: al bajar en la lista el mapa se
+    encoge a una tira de 170 px para que «Autobuses en
+    circulación» quepa; arriba del todo vuelve a su tamaño, y el
+    botón «Ampliar mapa» lo recupera con un toque."""
+
+    def setUp(self):
+        self.client = app.test_client()
+        self.html = _shell(self.client, "/")
+        self.html_mapa = _shell(self.client, "/mapa/T05")
+
+    def test_leaflet_autoalojado_sin_unpkg(self):
+        for html in (self.html, self.html_mapa):
+            self.assertIn("/static/leaflet/leaflet.js", html)
+            self.assertIn("/static/leaflet/leaflet.css", html)
+            self.assertNotIn("unpkg", html)
+        r = self.client.get("/")
+        self.assertNotIn("unpkg",
+                         r.headers.get("Content-Security-Policy", ""))
+
+    def test_ficheros_leaflet_locales_sirven_200(self):
+        js = self.client.get("/static/leaflet/leaflet.js")
+        self.assertEqual(js.status_code, 200)
+        self.assertIn("1.9.4", js.get_data(as_text=True))
+        css = self.client.get("/static/leaflet/leaflet.css")
+        self.assertEqual(css.status_code, 200)
+        self.assertIn(".leaflet-container", css.get_data(as_text=True))
+        for img in ("marker-icon.png", "marker-icon-2x.png",
+                    "marker-shadow.png", "layers.png", "layers-2x.png"):
+            r = self.client.get("/static/leaflet/images/" + img)
+            self.assertEqual(r.status_code, 200, img)
+            self.assertTrue(r.data.startswith(b"\x89PNG"), img)
+
+    def test_colapso_mapa_solo_lista_y_solo_movil(self):
+        # Botón de recuperación en el shell.
+        self.assertIn('id="btn-ampliar-mapa"', self.html)
+        self.assertIn("Ampliar mapa", self.html)
+        # La tira usa los mismos valores que mapa-pequeno, solo
+        # bajo 900 px.
+        self.assertIn(
+            "main.mapa-encogido #mapa { flex: 0 0 170px; min-height: 170px; }",
+            self.html)
+        self.assertIn("main.mapa-encogido #btn-ampliar-mapa", self.html)
+        # La clase solo se aplica en vista Lista y en móvil.
+        self.assertIn(
+            'estado.vista === "lista" && !!estado.mapaEncogido',
+            self.html)
+        self.assertIn('matchMedia("(max-width: 899px)")', self.html)
+        # Umbrales: encoger al bajar más de 60 px, expandir al
+        # volver arriba del todo.
+        self.assertIn("cont.scrollTop > 60", self.html)
+        self.assertIn("cont.scrollTop <= 0", self.html)
+        # Parada/Detalle siguen con mapa-pequeno, sin tocar.
+        self.assertIn(
+            'estado.vista === "parada" || estado.vista === "detalle"',
+            self.html)
+
+    def test_colapso_llama_a_invalidate_size(self):
+        import re
+        m = re.search(r"function cambiarMapaEncogido\(encoger\) \{(.*?)\n  \}",
+                      self.html, re.S)
+        self.assertIsNotNone(m, "falta cambiarMapaEncogido")
+        self.assertIn("mapa.invalidateSize()", m.group(1))
+        m2 = re.search(r"function onScrollContenido\(\) \{(.*?)\n  \}",
+                       self.html, re.S)
+        self.assertIsNotNone(m2, "falta onScrollContenido")
+        self.assertIn("cambiarMapaEncogido(true)", m2.group(1))
+        self.assertIn("cambiarMapaEncogido(false)", m2.group(1))
 
 
 if __name__ == "__main__":
