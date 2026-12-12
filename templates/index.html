@@ -304,7 +304,14 @@
     }
     .salida .hora { font-size: 19px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; letter-spacing: -.3px; }
     .salida .linea { font-size: 12.5px; font-weight: 800; color: var(--coral-oscuro); white-space: nowrap; }
-    .salida .destino { min-width: 0; font-size: 13.5px; }
+    /* Destino en columna: nombre arriba y pastilla de demanda debajo,
+       en su propia línea. Antes la pastilla iba en línea tras el
+       destino con nowrap y, si la columna flexible quedaba estrecha,
+       se desbordaba bajo la insignia de la derecha y quedaba tapada
+       (captura 2026-12-12: T01-65 a Sabiñánigo/Laguarta). */
+    .salida .destino { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; min-width: 0; font-size: 13.5px; }
+    .salida .destino-nombre { min-width: 0; overflow-wrap: break-word; }
+    .salida .destino .etiqueta-demanda { margin-left: 0; max-width: 100%; white-space: normal; }
     .salida .salida-derecha { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; min-width: 0; }
     .salida .salida-derecha .fuente { margin-left: 0; width: 112px; justify-content: center; }
     .salida .en-min { font-size: 12px; font-weight: 700; color: var(--texto-sec); white-space: nowrap; text-align: right; }
@@ -2692,7 +2699,7 @@
               '" data-enlace-salida="' + esc(enlace) + '">' +
               '<span class="hora">' + esc(s.hora || "") + '</span>' +
               '<span class="linea">' + esc(s.linea || "") + '</span>' +
-              '<span class="destino">→ ' + esc(s.destino || s.sentido || "") +
+              '<span class="destino"><span class="destino-nombre">→ ' + esc(s.destino || s.sentido || "") + '</span>' +
               (s.a_demanda ? '<span class="etiqueta-demanda">a demanda · hay que reservar</span>' : "") + '</span>' +
               '<span class="salida-derecha">' +
               '<span class="fuente ' + (esTiempoReal ? "tiempo-real" : "horario-oficial") + '">' +

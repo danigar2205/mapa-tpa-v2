@@ -250,5 +250,44 @@ class SelectorLineasPlegableTests(unittest.TestCase):
         self.assertFalse(any("btn-zoom" in l for l in ocultos))
 
 
+class TarjetaSalidaSinSolapeTests(unittest.TestCase):
+    """Captura de Daniel 2026-12-12 22:54: la insignia «Horario
+    oficial» tapaba la pastilla «a demanda · hay que reservar»
+    (08:54 T01-65 → Sabiñánigo). La pastilla va ahora en su propia
+    línea bajo el destino, sin desbordar la columna flexible."""
+
+    def setUp(self):
+        self.client = app.test_client()
+        self.html = _shell(self.client)
+
+    def test_destino_en_columna_y_pastilla_propia_linea(self):
+        self.assertIn(
+            ".salida .destino { display: flex; flex-direction: column; "
+            "align-items: flex-start; gap: 3px;", self.html)
+        self.assertIn(
+            ".salida .destino .etiqueta-demanda { margin-left: 0; "
+            "max-width: 100%; white-space: normal; }", self.html)
+        self.assertIn(".salida .destino-nombre {", self.html)
+        # Estructura: nombre y pastilla son hijos separados del destino.
+        self.assertIn(
+            '\'<span class="destino"><span class="destino-nombre">→ \'',
+            self.html)
+        self.assertIn(
+            '\'<span class="etiqueta-demanda">a demanda · hay que '
+            'reservar</span>\'', self.html)
+
+    def test_plantilla_fija_insignia_y_cuenta_atras(self):
+        # Columnas fijas y columna derecha de 118px: insignia y
+        # cuenta atrás alineadas entre tarjetas (petición de Daniel).
+        self.assertIn(
+            "grid-template-columns: 50px 54px minmax(0, 1fr) 118px",
+            self.html)
+        self.assertIn(
+            ".salida .salida-derecha .fuente { margin-left: 0; "
+            "width: 112px; justify-content: center; }", self.html)
+        self.assertIn('class="salida-derecha"', self.html)
+        self.assertIn('class="en-min"', self.html)
+
+
 if __name__ == "__main__":
     unittest.main()
