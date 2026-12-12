@@ -427,6 +427,15 @@ def _construir_viajes(fecha):
                 str(v) for v in (info_ruta.get("a_demanda_paradas") or [])
                 if v
             }
+            # Demanda solo en un sentido (T02-22 Parzán: roja en la
+            # ida, amarilla en la vuelta): el detalle por sentido
+            # manda sobre la unión.
+            viaje["paradas_a_demanda_sentido"] = {
+                str(sid): {int(d) for d in direcciones}
+                for sid, direcciones in (
+                    info_ruta.get("a_demanda_paradas_sentido")
+                    or {}).items()
+            }
             viajes[trip_id] = viaje
             for idx, parada in enumerate(viaje["paradas"]):
                 if parada["salida_s"] is None:
@@ -1273,12 +1282,34 @@ def _buscar_una_opcion(origen_clave, origen_nodo, destino_clave,
     return opciones
 
 
+def _parada_es_a_demanda(viaje, stop_id):
+    """Demanda de una parada en este viaje (línea, parada y sentido)."""
+    if viaje.get("a_demanda"):
+        return True
+    if str(stop_id) not in (viaje.get("paradas_a_demanda") or set()):
+        return False
+    sentidos = (viaje.get("paradas_a_demanda_sentido") or {}).get(
+        str(stop_id))
+    if sentidos is None:
+        return True
+    return viaje.get("direction_id") in sentidos
+
+
 def _tramo_es_a_demanda(viaje, paradas_tramo):
-    """Demanda si la linea es entera o alguna parada del tramo lo es."""
+    """Demanda si la línea/expedición es entera o si se sube o se
+    baja en una parada a la demanda.
+
+    Pasar de largo por una parada a la demanda intermedia (Concud en
+    la T11-01 Teruel–Zaragoza) no exige reserva: marcar todo el
+    tramo a la demanda engañaba y «evitar a demanda» quitaba
+    opciones que no necesitan reserva.
+    """
     if viaje["a_demanda"]:
         return True
-    ids = {p["stop_id"] for p in paradas_tramo}
-    return bool(ids & viaje["paradas_a_demanda"])
+    if not paradas_tramo:
+        return False
+    return (_parada_es_a_demanda(viaje, paradas_tramo[0]["stop_id"])
+            or _parada_es_a_demanda(viaje, paradas_tramo[-1]["stop_id"]))
 
 
 def _fecha_de_segundos(fecha, segundos):
@@ -1329,9 +1360,8 @@ def _paradas_detalle(viaje, paradas_tramo, nodos, fecha):
             "es_origen": indice == 0,
             "es_destino": indice == ultimo,
             "es_intermedia": 0 < indice < ultimo,
-            "a_demanda": bool(viaje.get("a_demanda")) or (
-                parada.get("stop_id")
-                in (viaje.get("paradas_a_demanda") or set())),
+            "a_demanda": _parada_es_a_demanda(
+                viaje, parada.get("stop_id")),
         })
     return detalle
 

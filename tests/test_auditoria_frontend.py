@@ -291,3 +291,101 @@ class TarjetaSalidaSinSolapeTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AuditoriaQuinceConcesionesTests(unittest.TestCase):
+    """Caza de errores tras publicar T06-T11/T15 (2026-12-12 noche).
+
+    Regresiones de superficie: leyenda de zoom, shell de mapa,
+    demanda parcial/exclusiva visible, teléfono sin salidas ese día,
+    bloque de demanda del planificador y título de expedición.
+    """
+
+    def setUp(self):
+        self.client = app.test_client()
+        self.html = _shell(self.client)
+
+    def test_leyenda_zoom_normal_sin_ctrl(self):
+        # El zoom ya es rueda/botones/pellizcar: la leyenda no puede
+        # seguir diciendo que hace falta Ctrl (mapa de concesión).
+        self.assertNotIn("Rueda con Ctrl", self.html)
+        self.assertIn("Rueda, botones +/− o pellizcar para acercar el mapa",
+                      self.html)
+
+    def test_shell_mapa_no_promete_t05_en_vivo(self):
+        # Primera pintura de /mapa/T06, /mapa/T15 o /parada/T15/...
+        for ruta in ("/mapa/T06", "/mapa/T15", "/parada/T15/x"):
+            html = _shell(self.client, ruta)
+            self.assertNotIn("Conectando con el mapa en vivo de la T05",
+                             html, ruta)
+            self.assertIn("Cargando paradas y líneas…", html, ruta)
+        self.assertNotIn('aria-label="Mapa en vivo"', self.html)
+
+    def test_demanda_parcial_visible_en_chips_y_buscador(self):
+        self.assertIn("function etiquetaDemandaLineaHTML(", self.html)
+        self.assertIn("paradas a demanda · hay que reservar", self.html)
+        self.assertIn("etiquetaDemandaLineaHTML(rutaAislada, true)", self.html)
+        self.assertIn("etiquetaDemandaLineaHTML(r, true)", self.html)
+        # Buscador: línea parcial y parada solo a la demanda.
+        self.assertIn("(l.paradas_a_demanda || []).length", self.html)
+        self.assertIn("a_demanda_exclusiva: !!p.a_demanda_exclusiva",
+                      self.html)
+        self.assertIn("solo a la demanda · hay que reservar", self.html)
+        # Chip de línea en parada exclusiva (Miraflores/Concud/Alera).
+        self.assertIn("if (p && p.a_demanda_exclusiva) return true;",
+                      self.html)
+
+    def test_parada_sin_salidas_ensena_telefono_reserva(self):
+        # Alera un lunes / Salcedillo: sin salidas, con teléfono y
+        # nota (48 h en la T15) desde rutas y demanda_por_linea.
+        self.assertIn("function demandaParadaHTML(salidas, parada)",
+                      self.html)
+        self.assertIn("html += demandaParadaHTML([], p);", self.html)
+        self.assertIn("sin-salidas|", self.html)
+        self.assertIn("parada.demanda_por_linea", self.html)
+        # El detalle se fusiona aunque no haya grupo de concesiones.
+        self.assertIn("var esGrupo = d.paradas_fisicas", self.html)
+        self.assertNotIn("if (!d.paradas_fisicas || "
+                         "d.paradas_fisicas.length < 2) return;", self.html)
+
+    def test_linea_no_anuncia_reserva_si_no_para(self):
+        # Monterde (T10-01) / Olba (T09-01 12:00): ni tramo ni
+        # pastilla de demanda en una expedición que no para ahí, y
+        # el título lleva el destino de la expedición mostrada.
+        self.assertIn('pp.motivo_sin_hora !== "no_para_en_esta_expedicion"',
+                      self.html)
+        self.assertIn('p.motivo_sin_hora !== "no_para_en_esta_expedicion"',
+                      self.html)
+        self.assertIn("var destinoTitulo = (mostrada && mostrada.destino",
+                      self.html)
+
+    def test_planificador_demanda_solo_paradas_demanda(self):
+        # Teruel→Zaragoza por Concud: el bloque lista solo Concud,
+        # no las 37 paradas, y la pastilla no manda reservar a quien
+        # viaja entre los extremos.
+        self.assertIn(".filter(function (pd) { return pd.a_demanda; })",
+                      self.html)
+        self.assertNotIn("nombresDemanda = (tramo.paradas || [])",
+                         self.html)
+        self.assertIn("function textoDemandaPlan(", self.html)
+        self.assertIn("paradas a demanda en el recorrido", self.html)
+        self.assertIn("Solo hay que reservar para subir o bajar en "
+                      "esas paradas.", self.html)
+
+    def test_inicio_quince_sin_disponible_repetido(self):
+        self.assertNotIn('c.disponible ? "Disponible"', self.html)
+        self.assertIn('(enVivo ? "En vivo" : "")', self.html)
+        self.assertIn("operador-concesion", self.html)
+        # La bloqueada sigue etiquetada con candado si la hubiera.
+        self.assertIn("En preparación · aún sin horarios oficiales "
+                      "revisados", self.html)
+
+    def test_mapa_linea_aislada_lleva_a_horarios(self):
+        self.assertIn("function botonLineaAisladaHTML()", self.html)
+        self.assertIn("Ver horarios de la ", self.html)
+        self.assertIn("conectarBotonLineaAislada(cont);", self.html)
+
+    def test_buzon_gracias_sirve_para_queja(self):
+        self.assertIn("Mensaje enviado. Gracias por tu mensaje.",
+                      self.html)
+        self.assertNotIn("Gracias por tu sugerencia", self.html)

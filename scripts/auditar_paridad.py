@@ -584,10 +584,23 @@ def _recorrido_orden_corregido(aud: Auditoria, v1: dict, v2: dict,
     for direccion in sentidos1:
         if direccion not in sentidos2:
             return False
-        orden1 = [p.get("id")
-                  for p in sentidos1[direccion].get("paradas") or []]
-        orden2 = [p.get("id")
-                  for p in sentidos2[direccion].get("paradas") or []]
+        paradas1 = sentidos1[direccion].get("paradas") or []
+        paradas2 = sentidos2[direccion].get("paradas") or []
+        # Dos paradas del PDF mapeadas al mismo stop_id seguidas
+        # (Almonacid de la Cuba y su cruce en la T12-51): la v1 las
+        # sirve dos veces seguidas y la v2 una sola, que es la
+        # parada física del timeline. Mejora deliberada si el resto
+        # del recorrido es idéntico.
+        dedup1 = [p for i, p in enumerate(paradas1)
+                  if i == 0 or p.get("id") != paradas1[i - 1].get("id")]
+        if paradas1 != paradas2 and dedup1 == paradas2:
+            if (sentidos1[direccion].get("destino")
+                    != sentidos2[direccion].get("destino")):
+                return False
+            hay_diferencia = True
+            continue
+        orden1 = [p.get("id") for p in paradas1]
+        orden2 = [p.get("id") for p in paradas2]
         if (set(orden1) != set(orden2)
                 or sentidos1[direccion].get("destino")
                 != sentidos2[direccion].get("destino")):
@@ -611,10 +624,11 @@ def _recorrido_orden_corregido(aud: Auditoria, v1: dict, v2: dict,
     aud.mejoras.append(
         f"Recorrido {codigo} {linea}: la v1 lo servia en el orden de la "
         f"linea (viaje mas largo; {destinos_v1}) y la v2 en el orden de "
-        f"la proxima expedicion ({destinos}). Mismas paradas, mismo "
-        f"destino, mismos horarios y dias: solo cambia el orden, que es "
-        f"el de una variante real de la linea, verificado contra el "
-        f"volcado canonico.")
+        f"la proxima expedicion ({destinos}), sin repetir seguidas dos "
+        f"paradas del PDF mapeadas al mismo stop_id. Mismas paradas, "
+        f"mismo destino, mismos horarios y dias: solo cambia el orden "
+        f"(el de una variante real de la linea) o el duplicado "
+        f"consecutivo, verificado contra el volcado canonico.")
     return True
 
 
@@ -1038,7 +1052,8 @@ def _correcciones_sin_solo_v2(datos):
                 copia[clave].pop(codigo, None)
     copia["paradas_nuevas"] = [
         p for p in (copia.get("paradas_nuevas") or [])
-        if not str(p.get("stop_id") or "").startswith(
+        if p.get("concesion") not in CONCESIONES_SOLO_V2
+        and not str(p.get("stop_id") or "").startswith(
             tuple(f"corr-{c.lower()}-" for c in CONCESIONES_SOLO_V2))
     ]
     for parada in copia["paradas_nuevas"]:
@@ -1098,7 +1113,8 @@ def _resumen_correcciones_sin_solo_v2(resumen):
                 copia[clave].pop(codigo, None)
     copia["paradas_nuevas"] = [
         p for p in (copia.get("paradas_nuevas") or [])
-        if not str(p.get("stop_id") or "").startswith(
+        if p.get("concesion") not in CONCESIONES_SOLO_V2
+        and not str(p.get("stop_id") or "").startswith(
             tuple(f"corr-{c.lower()}-" for c in CONCESIONES_SOLO_V2))
     ]
     for parada in copia["paradas_nuevas"]:

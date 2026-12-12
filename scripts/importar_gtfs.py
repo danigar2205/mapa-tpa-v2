@@ -329,12 +329,18 @@ def aplicar_correcciones_gtfs(
         return vacio
 
     # Paradas nuevas (no existen en el GTFS): se añaden con sus coordenadas.
-    # Solo las de esta concesión (los ids son corr-t01-... / corr-t13-...).
+    # Solo las de esta concesión (los ids son corr-t01-... / corr-t13-...,
+    # o la entrada trae "concesion" explícita: paradas del GTFS original
+    # recuperadas con su stop_id real, p. ej. Alhambras/Olmos en la T09,
+    # que se perdieron al regenerar desde el dataset porque su único
+    # paso es a la demanda sin hora impresa).
     nuevas = 0
     prefijo_parada = f"corr-{codigo.lower()}-"
     for parada in correcciones.get("paradas_nuevas", []):
         stop_id = parada.get("stop_id")
-        if not stop_id or not stop_id.startswith(prefijo_parada):
+        if not stop_id or not (
+                stop_id.startswith(prefijo_parada)
+                or parada.get("concesion") == codigo):
             continue
         if stop_id in paradas:
             continue
@@ -554,11 +560,17 @@ def aplicar_correcciones_gtfs(
                 continue
             pasos: list[tuple[int, str, str]] = []
             for secuencia, paso in enumerate(viaje.get("paradas", []), start=1):
-                hora = _hora_gtfs(paso.get("hora"))
-                if not hora or not paso.get("stop_id"):
+                if not paso.get("stop_id"):
                     continue
+                # Parada a la demanda sin hora impresa en el PDF
+                # (hora null: Alhambras/Olmos en la T09-22,
+                # Valdelinares en la T09-03): el paso se conserva
+                # con la hora vacía, sin inventar ninguna. Antes se
+                # descartaba y la parada desaparecía del recorrido,
+                # del mapa y del buscador, y su demanda con ella.
+                hora = _hora_gtfs(paso.get("hora")) or ""
                 pasos.append((secuencia, str(paso["stop_id"]), hora))
-            if not pasos:
+            if not any(hora for _, _, hora in pasos):
                 continue
             nombre_largo = rutas[route_id]["long_name"]
             for servicio in sorted(set(servicios)):

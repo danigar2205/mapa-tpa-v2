@@ -84,54 +84,69 @@ def sentidos_recorrido_linea(dataset, route_id, info_ruta):
         viajes.setdefault(trip_id, (direccion, []))[1].append(
             (indice, secuencia, stop_id))
 
+    def _posicion_ocurrencia(orden, sid, ocurrencia):
+        """Índice de la n-ésima aparición de sid en orden, o None."""
+        vistas = 0
+        for posicion, valor in enumerate(orden):
+            if valor == sid:
+                vistas += 1
+                if vistas == ocurrencia:
+                    return posicion
+        return None
+
     sentidos = []
     for direccion in (0, 1):
         listas = []
         for trip_id, (dir_viaje, pasos) in viajes.items():
             if dir_viaje != direccion:
                 continue
-            seq_por_parada = horarios.secuencia_lookup_viaje(
-                dataset, trip_id)
-            if seq_por_parada:
-                # La secuencia del lookup manda; lo que no este en el
-                # lookup queda al final, en orden de fichero.
-                pasos_ordenados = [
-                    sid for _, _, sid in sorted(
-                        pasos,
-                        key=lambda p: (
-                            seq_por_parada.get(p[2], 10 ** 9 + p[0]), p[0]),
-                    )
-                ]
-            else:
-                # Sin lookup: orden estable solo por secuencia (nunca por
-                # stop_id) = orden de fichero de stop_times.
-                pasos_ordenados = [
-                    sid for _, _, sid in sorted(
-                        pasos, key=lambda p: (p[1], p[0]))
-                ]
-            if pasos_ordenados:
-                listas.append(pasos_ordenados)
+            # Orden por ocurrencia: una parada repetida en el viaje
+            # (circular T15-50/T11-58, Mora en la T09-02) queda en
+            # cada uno de sus sitios, no duplicada al principio.
+            pasos_ordenados = [
+                sid for _, _, sid in horarios.ordenar_pasos_viaje(
+                    dataset, trip_id, pasos)
+            ]
+            # Dos pasos seguidos con el mismo stop_id son dos paradas
+            # del PDF mapeadas al mismo id (p. ej. Almonacid de la
+            # Cuba y su cruce): en el recorrido es una sola parada.
+            sin_consecutivas = []
+            for sid in pasos_ordenados:
+                if not sin_consecutivas or sin_consecutivas[-1] != sid:
+                    sin_consecutivas.append(sid)
+            if sin_consecutivas:
+                listas.append(sin_consecutivas)
         if not listas:
             continue
         listas.sort(key=len, reverse=True)
         orden = list(listas[0])
         for lista in listas[1:]:
-            for sid in lista:
-                if sid in orden:
+            for indice, sid in enumerate(lista):
+                ocurrencia = lista[:indice + 1].count(sid)
+                if orden.count(sid) >= ocurrencia:
                     continue
-                # Insertar entre sus vecinas de este viaje.
-                indice = lista.index(sid)
+                # Insertar esta ocurrencia entre sus vecinas de este
+                # viaje (anclando en la ocurrencia vecina, no en la
+                # primera aparición de la vecina).
                 insertado = False
-                for siguiente in lista[indice + 1:]:
-                    if siguiente in orden:
-                        orden.insert(orden.index(siguiente), sid)
+                for siguiente_indice in range(indice + 1, len(lista)):
+                    siguiente = lista[siguiente_indice]
+                    posicion = _posicion_ocurrencia(
+                        orden, siguiente,
+                        lista[:siguiente_indice + 1].count(siguiente))
+                    if posicion is not None:
+                        orden.insert(posicion, sid)
                         insertado = True
                         break
                 if insertado:
                     continue
-                for anterior in reversed(lista[:indice]):
-                    if anterior in orden:
-                        orden.insert(orden.index(anterior) + 1, sid)
+                for anterior_indice in range(indice - 1, -1, -1):
+                    anterior = lista[anterior_indice]
+                    posicion = _posicion_ocurrencia(
+                        orden, anterior,
+                        lista[:anterior_indice + 1].count(anterior))
+                    if posicion is not None:
+                        orden.insert(posicion + 1, sid)
                         insertado = True
                         break
                 if not insertado:

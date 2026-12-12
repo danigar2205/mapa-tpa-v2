@@ -572,6 +572,50 @@ def secuencia_lookup_viaje(dataset, trip_id):
     return seq_por_parada
 
 
+def ordenar_pasos_viaje(dataset, trip_id, pasos):
+    """Pasos de un viaje en orden de recorrido, por ocurrencia.
+
+    ``pasos`` es una lista de tuplas cuyo primer elemento es el índice
+    de fichero, el segundo la stop_sequence del registro (0 o vacía si
+    no la trae, como la T05) y el tercero el stop_id; el resto de la
+    tupla se conserva tal cual. Devuelve la lista ordenada.
+
+    Una misma parada puede aparecer varias veces en un viaje (la
+    circular T15-50 empieza y termina en Ejea; la T09-02 pasa dos
+    veces por Mora de Rubielos): cada ocurrencia tiene su secuencia y
+    debe quedar en su sitio. Ordenar por un dict {stop_id: secuencia}
+    colapsaba todas las ocurrencias en la primera: la circular salía
+    con el origen duplicado al principio y sin parada final, y Mora
+    salía dos veces seguidas con la primera hora. Aquí la secuencia
+    del registro manda si la trae; si no, se asignan las secuencias
+    del lookup por ocurrencia en orden de fichero; lo que no esté en
+    el lookup queda al final, en orden de fichero.
+    """
+    por_parada = {}
+    for secuencia, stop_id in _secuencias_viaje_gtfs(
+            dataset, trip_id).items():
+        por_parada.setdefault(stop_id, []).append(secuencia)
+    for secuencias in por_parada.values():
+        secuencias.sort()
+    consumidas = {}
+    claves = []
+    for paso in pasos:
+        indice, secuencia, stop_id = paso[0], paso[1], str(paso[2])
+        try:
+            secuencia = int(secuencia or 0)
+        except (TypeError, ValueError):
+            secuencia = 0
+        if secuencia <= 0:
+            candidatas = por_parada.get(stop_id) or []
+            posicion = consumidas.get(stop_id, 0)
+            consumidas[stop_id] = posicion + 1
+            secuencia = (candidatas[posicion]
+                         if posicion < len(candidatas)
+                         else 10 ** 9 + indice)
+        claves.append((secuencia, indice))
+    return [paso for _, paso in sorted(zip(claves, pasos))]
+
+
 def _secuencias_viaje_gtfs(dataset, trip_id):
     """{secuencia:int -> stop_id} del lookup, o {} si no hay lookup."""
     secuencias = dataset.get("lookup", {}).get("trips", {}).get(

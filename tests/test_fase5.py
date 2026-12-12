@@ -760,7 +760,7 @@ class CorreccionInterfazTests(unittest.TestCase):
         mapa = self.client.get("/mapa/T05").get_data(as_text=True)
         self.assertNotIn('<body class="sin-mapa">', mapa)
         self.assertNotIn('<main class="sin-mapa">', mapa)
-        self.assertIn("Conectando con el mapa en vivo de la T05", mapa)
+        self.assertIn("Cargando paradas y líneas…", mapa)
         self.assertNotIn(
             '<section id="contenido" aria-live="polite"><div class="hero-inicio">', mapa)
         mapa_t12 = self.client.get("/mapa/T12").get_data(as_text=True)

@@ -291,7 +291,8 @@ def _correcciones_sin_solo_v2(datos):
                 copia[clave].pop(codigo, None)
     copia["paradas_nuevas"] = [
         p for p in (copia.get("paradas_nuevas") or [])
-        if not str(p.get("stop_id") or "").startswith(
+        if p.get("concesion") not in CONCESIONES_SOLO_V2
+        and not str(p.get("stop_id") or "").startswith(
             tuple(f"corr-{c.lower()}-" for c in CONCESIONES_SOLO_V2))
     ]
     for parada in copia["paradas_nuevas"]:

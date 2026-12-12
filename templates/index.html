@@ -153,7 +153,8 @@
       #chips-lineas { max-height: 42vh; }
     }
     .chip-linea { max-width: 100%; }
-    .chip-linea .destino-chip { font-weight: 600; color: var(--texto-sec); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .chip-linea .destino-chip { font-weight: 600; color: var(--texto-sec); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+    .chip-linea .punto-linea, .chip-linea .etiqueta-demanda { flex: 0 0 auto; }
     .chip-linea.aislada { background: var(--tinta); color: #fff; }
     .chip-linea.aislada .destino-chip { color: #c6cbdf; }
     .chip-linea {
@@ -589,6 +590,7 @@
     .concesion:active { background: #fbf9f3; transform: scale(.99); }
     .concesion .codigo { font-size: 17px; font-weight: 700; color: var(--coral); white-space: nowrap; letter-spacing: -.2px; }
     .concesion .descripcion { flex: 1 1 auto; min-width: 0; font-size: 13px; }
+    .concesion .operador-concesion { color: var(--texto-sec); }
     .concesion .estado-concesion { font-size: 12px; font-weight: 700; color: #0b7a3e; white-space: nowrap; }
     .concesion.bloqueada { cursor: default; background: #f1efe7; box-shadow: none; }
     .concesion.bloqueada .estado-concesion { color: #7c4a03; background: var(--ambar-suave); border-radius: 6px; padding: 2px 7px; }
@@ -792,7 +794,7 @@
   <div id="barra-estado" role="status" aria-live="polite">
     <span id="estado-texto" class="estado">Cargando…</span>
     <span class="sep">·</span>
-    <span id="estado-detalle">{% if shell_vista == "mapa" %}Conectando con el mapa en vivo de la T05.{% else %}Cargando Mapa TPA…{% endif %}</span>
+    <span id="estado-detalle">{% if shell_vista == "mapa" %}Cargando paradas y líneas…{% else %}Cargando Mapa TPA…{% endif %}</span>
     <span id="estado-actualizacion" class="actualizacion"></span>
   </div>
 
@@ -823,7 +825,7 @@
   </div>
 
   <main{% if shell_vista != "mapa" %} class="sin-mapa"{% endif %}>
-    <div id="mapa" aria-label="Mapa en vivo"></div>
+    <div id="mapa" aria-label="Mapa de paradas"></div>
     <button id="btn-ampliar-mapa" class="btn" type="button" title="Volver arriba y ver el mapa completo">
       <i class="fa-solid fa-expand" aria-hidden="true"></i>Ampliar mapa
     </button>
@@ -1483,6 +1485,27 @@
     });
   }
 
+  // Pastilla de demanda de una línea: entera («a demanda») o solo
+  // algunas paradas («paradas a demanda», p. ej. T11-01 por Concud).
+  // Antes las parciales no llevaban pastilla en chips ni buscador y
+  // la demanda solo se descubría al abrir la parada.
+  function etiquetaDemandaLineaHTML(r, corta) {
+    if (!r) return "";
+    // En chips y en la fila compacta la pastilla va corta para no
+    // desbordar en el móvil; la leyenda y la línea/parada explican
+    // «hay que reservar» con teléfono.
+    if (r.a_demanda) {
+      return ' <span class="etiqueta-demanda">' +
+        (corta ? "a demanda" : "a demanda · hay que reservar") + "</span>";
+    }
+    if ((r.paradas_a_demanda || []).length) {
+      return ' <span class="etiqueta-demanda">' +
+        (corta ? "paradas a demanda"
+               : "paradas a demanda · hay que reservar") + "</span>";
+    }
+    return "";
+  }
+
   // Fila compacta del selector de líneas: línea aislada (o «Todas
   // las líneas»), contador en el botón y panel plegado/desplegado.
   // Plegado por defecto para que el mapa se vea primero aunque la
@@ -1501,7 +1524,7 @@
           (rutaAislada.long_name
             ? ' <span class="destino-chip">' + esc(rutaAislada.long_name) + "</span>"
             : "") +
-          (rutaAislada.a_demanda ? ' <span class="etiqueta-demanda">a demanda</span>' : "")
+          etiquetaDemandaLineaHTML(rutaAislada, true)
         : "Todas las líneas";
     }
     var contador = $("contador-lineas");
@@ -1549,7 +1572,7 @@
       else if (aislada) chip.classList.add("apagado");
       chip.innerHTML = '<span class="punto-linea"></span>' + esc(r.short_name) +
         (r.long_name ? ' <span class="destino-chip">' + esc(r.long_name) + "</span>" : "") +
-        (r.a_demanda ? ' <span class="etiqueta-demanda">a demanda</span>' : "");
+        etiquetaDemandaLineaHTML(r, true);
       chip.addEventListener("click", function () {
         estado.lineasVisibles = (aislada === r.short_name)
           ? null : new Set([r.short_name]);
@@ -1971,7 +1994,11 @@
       .then(function (d) {
         var p = estado.paradaSeleccionada;
         if (!p || estado.vista !== "parada" || String(p.id) !== String(stopId)) return;
-        if (!d.paradas_fisicas || d.paradas_fisicas.length < 2) return;
+        // Aunque no haya grupo, el detalle trae demanda_por_linea y
+        // localidad que el payload del mapa no trae: sin esto, una
+        // parada de una sola concesión nunca enseñaba el teléfono
+        // de reserva cuando ese día no tenía salidas.
+        var esGrupo = d.paradas_fisicas && d.paradas_fisicas.length >= 2;
         p.lineas = d.lineas || p.lineas;
         p.linea_concesion = d.linea_concesion || null;
         p.concesiones = d.concesiones || null;
@@ -1982,7 +2009,12 @@
         if (d.lon != null) p.lon = d.lon;
         p.demanda_por_linea = d.demanda_por_linea || null;
         p.a_demanda_exclusiva = !!d.a_demanda_exclusiva;
-        renderParadaContenido();
+        var hayReserva = (p.demanda_por_linea || []).some(function (e) {
+          return e.telefono || e.nota;
+        });
+        if (esGrupo || p.a_demanda_exclusiva || hayReserva) {
+          renderParadaContenido();
+        }
       })
       .catch(function () { /* sin grupo: se queda la vista de una concesión */ });
   }
@@ -2129,8 +2161,31 @@
       '<span class="item"><span class="punto-parada" aria-hidden="true"></span>Parada: pulsa un punto para ver sus salidas (todos los puntos son iguales)</span>' +
       '<span class="item"><i class="fa-solid fa-clock" aria-hidden="true"></i>Horario oficial: hora de salida según el horario</span>' +
       '<span class="item"><span class="etiqueta-demanda">A DEMANDA</span>Solo se sirve si reservas antes: hay que reservar</span>' +
-      '<span class="item"><i class="fa-solid fa-computer-mouse" aria-hidden="true"></i>Rueda con Ctrl para acercar el mapa; sin Ctrl desplaza la lista</span>' +
+      '<span class="item"><i class="fa-solid fa-magnifying-glass-plus" aria-hidden="true"></i>Rueda, botones +/− o pellizcar para acercar el mapa</span>' +
       '</div>';
+  }
+
+  // Línea aislada en el mapa: acceso directo a sus horarios. Sin
+  // esto, aislar una línea (T11-01) no llevaba a su vista: solo se
+  // llegaba pulsando una parada o desde el buscador.
+  function botonLineaAisladaHTML() {
+    var aislada = estado.lineasVisibles && estado.lineasVisibles.size === 1
+      ? Array.from(estado.lineasVisibles)[0] : null;
+    if (!aislada) return "";
+    return '<p style="margin-bottom:12px;"><button class="btn primario" type="button" ' +
+      'data-accion="ver-linea-aislada" data-linea-aislada="' + esc(aislada) + '">' +
+      '<i class="fa-solid fa-clock" aria-hidden="true"></i>Ver horarios de la ' +
+      esc(aislada) + '</button></p>';
+  }
+  function conectarBotonLineaAislada(cont) {
+    var btn = cont.querySelector('[data-accion="ver-linea-aislada"]');
+    if (!btn) return;
+    btn.addEventListener("click", function () {
+      if (window.MapaTPARouter) {
+        MapaTPARouter.navegar("/linea/" + encodeURIComponent(estado.concesion) +
+          "/" + encodeURIComponent(btn.getAttribute("data-linea-aislada")));
+      }
+    });
   }
 
   function renderListaContenido() {
@@ -2149,15 +2204,18 @@
     if (!estado.tieneTiempoReal) {
       cont.innerHTML =
         '<div class="cabecera-contenido"><h2>Paradas y horarios programados</h2></div>' +
+        botonLineaAisladaHTML() +
         leyendaHTML() +
         '<div class="vacio"><i class="fa-solid fa-clock"></i>' +
         '<p>La ' + esc(estado.concesion) + ' no tiene seguimiento en vivo.</p>' +
         '<p>Pulsa una parada en el mapa para ver sus próximas salidas programadas.</p></div>';
+      conectarBotonLineaAislada(cont);
       return;
     }
 
     var html = '<div class="cabecera-contenido"><h2>Autobuses en circulación</h2>' +
       '<span class="contador">' + buses.length + '</span></div>' +
+      botonLineaAisladaHTML() +
       leyendaHTML();
 
     if (!buses.length) {
@@ -2165,6 +2223,7 @@
         '<p><strong>Sin autobuses en circulación</strong></p>' +
         '<p>No hay vehículos en vivo ahora mismo. La lista se actualiza sola cada 5 segundos.</p></div>';
       cont.innerHTML = html;
+      conectarBotonLineaAislada(cont);
       return;
     }
 
@@ -2199,6 +2258,7 @@
       html += '</div>';
     });
     cont.innerHTML = html;
+    conectarBotonLineaAislada(cont);
     cont.querySelectorAll("[data-bus]").forEach(function (el) {
       el.addEventListener("click", function () { seleccionarBus(el.getAttribute("data-bus"), true); });
     });
@@ -2364,6 +2424,10 @@
   // una parada fusionada, el detalle trae la demanda por línea de
   // todas sus concesiones; si no, la de la concesión cargada.
   function lineaEsADemandaEnParada(p, nombreLinea) {
+    // Parada solo a la demanda (Miraflores, Concud, Alera): en ESTA
+    // parada todas sus líneas son a la demanda, aunque la línea no
+    // sea entera a la demanda (demanda_por_linea dice false).
+    if (p && p.a_demanda_exclusiva) return true;
     if (p && p.demanda_por_linea) {
       for (var i = 0; i < p.demanda_por_linea.length; i++) {
         if (p.demanda_por_linea[i].linea === nombreLinea) {
@@ -2385,7 +2449,9 @@
     var html = '<div class="demanda-bloque"><div class="titulo">' + esc(datos.titulo) + '</div>';
     if (tramo) {
       html += '<div>Tramo a la demanda: ' + esc(textoTramoDemanda(tramo)) +
-        '. Hay que reservar antes de viajar.</div>';
+        '. ' + esc(datos.texto || "Hay que reservar antes de viajar.") + '</div>';
+    } else if (datos.texto) {
+      html += '<div>' + esc(datos.texto) + '</div>';
     } else {
       html += '<div>Hay que reservar antes de viajar.</div>';
     }
@@ -2403,7 +2469,7 @@
   // Secciones de demanda de una parada, desde sus salidas: tramos por
   // sentido (aunque la parada pulsada no sea a la demanda) y líneas
   // enteras a la demanda que paran aquí.
-  function demandaParadaHTML(salidas) {
+  function demandaParadaHTML(salidas, parada) {
     var bloques = [];
     var vistos = {};
     salidas.forEach(function (s) {
@@ -2450,6 +2516,47 @@
         nota: s.nota_reserva
       }));
     });
+    // Sin salidas en la fecha (Alera un lunes, Salcedillo, Monterde):
+    // la parada sigue siendo a la demanda y el próximo servicio hay
+    // que reservarlo (en la T15, hasta 48 h antes): el teléfono y la
+    // nota deben verse también ese día, no solo cuando hay salidas.
+    // Salen de las rutas cargadas (línea entera o con esta parada en
+    // paradas_a_demanda) y de demanda_por_linea del detalle.
+    if (!salidas.length && parada) {
+      var idsParada = [parada.id].concat(parada.stop_ids || []).map(String);
+      (estado.rutas || []).forEach(function (r) {
+        var enParada = (parada.lineas || []).indexOf(r.short_name) !== -1;
+        var paradaDemanda = (r.paradas_a_demanda || []).some(function (id) {
+          return idsParada.indexOf(String(id)) !== -1;
+        });
+        if (!enParada || (!r.a_demanda && !paradaDemanda)) return;
+        var claveRuta = "sin-salidas|" + r.short_name;
+        if (vistos[claveRuta]) return;
+        vistos[claveRuta] = true;
+        bloques.push(bloqueDemandaHTML({
+          titulo: r.a_demanda
+            ? "Línea " + r.short_name + " a la demanda"
+            : "Reserva · " + r.short_name + " en esta parada",
+          tramo: null,
+          telefono: r.telefono_reserva,
+          nota: r.nota_reserva
+        }));
+      });
+      (parada.demanda_por_linea || []).forEach(function (e) {
+        if (!e.telefono && !e.nota) return;
+        var claveDetalle = "sin-salidas|" + e.linea;
+        if (vistos[claveDetalle]) return;
+        vistos[claveDetalle] = true;
+        bloques.push(bloqueDemandaHTML({
+          titulo: e.a_demanda
+            ? "Línea " + e.linea + " a la demanda"
+            : "Reserva · " + e.linea + " en esta parada",
+          tramo: null,
+          telefono: e.telefono,
+          nota: e.nota
+        }));
+      });
+    }
     if (!bloques.length) return "";
     return '<div class="seccion-vista"><h3>Servicio a la demanda</h3>' + bloques.join("") + '</div>';
   }
@@ -2647,7 +2754,9 @@
               datosHorario.motivo_sin_salidas.texto) ||
             datosHorario.mensaje ||
             "No hay salidas en esta parada para la fecha seleccionada.");
-          var tituloEstado = datosHorario.estado_servicio === "terminado_hoy" ||
+          var tituloEstado = datosHorario.estado_servicio === "sin_hora_publicada"
+            ? "A la demanda, sin hora publicada"
+            : datosHorario.estado_servicio === "terminado_hoy" ||
               datosHorario.terminado_hoy
             ? "El servicio de hoy ya ha terminado"
             : "Sin servicio en esta fecha";
@@ -2682,6 +2791,7 @@
               '</button>';
           }
           html += '</div>';
+          html += demandaParadaHTML([], p);
         } else {
           salidas.forEach(function (s) {
             var min = s.minutos != null ? s.minutos : (esHoy ? minutosHasta(s.timestamp) : null);
@@ -2711,7 +2821,7 @@
               '<span class="en-min">' + esc(enMin) + '</span></span></button>';
           });
           html += '</div>';
-          html += demandaParadaHTML(salidas);
+          html += demandaParadaHTML(salidas, p);
         }
         zona.innerHTML = html;
         // Con salidas cerca (≤ 5 min), las cuentas atrás se refrescan
@@ -2997,8 +3107,14 @@
           var mostrada = sentido.expedicion_mostrada || null;
           var sinServicio = !expediciones.length;
           if (sinServicio) algunSinServicio = true;
+          // El destino del título es el de la expedición mostrada:
+          // hay sentidos cuyo destino de línea no es el de esa
+          // expedición (T09-01 hacia Olba termina en Rubielos de
+          // Mora a las 12:00) y el título prometía llegar a Olba.
+          var destinoTitulo = (mostrada && mostrada.destino && mostrada.destino.name) ||
+            sentido.destino || "";
           html += '<div class="sentido-recorrido"><h3>' + esc(datos.linea || linea) +
-            ' → <span class="destino">' + esc(sentido.destino || "") + '</span></h3>';
+            ' → <span class="destino">' + esc(destinoTitulo) + '</span></h3>';
           html += '<p class="cabecera-expedicion"><b>' + esc(fechaLarga(fecha)) + '</b>' +
             (mostrada ? ' · ' + esc(rotuloExpedicionMostrada(sentido)) : "") +
             (mostrada && mostrada.dias_circulacion && mostrada.dias_circulacion.texto
@@ -3028,7 +3144,20 @@
             });
             html += '</div>';
           }
-          (sentido.tramos_a_demanda || []).forEach(function (tramo) {
+          (sentido.tramos_a_demanda || []).filter(function (tramo) {
+            // Tramo cuyas paradas no se sirven en la expedición
+            // mostrada (Monterde en la T10-01, Olba en la T09-01 de
+            // las 12:00): no se anuncia reserva para un autobús que
+            // no para ahí en esta expedición.
+            var nombresTramo = tramo.paradas || [];
+            if (!nombresTramo.length || !mostrada) return true;
+            return nombresTramo.some(function (nombre) {
+              return (sentido.paradas || []).some(function (pp) {
+                return pp.name === nombre &&
+                  pp.motivo_sin_hora !== "no_para_en_esta_expedicion";
+              });
+            });
+          }).forEach(function (tramo) {
             html += '<div class="recorrido-marca-demanda">' +
               '<div class="titulo">Tramo a la demanda</div>' +
               '<div>Tramo a la demanda: ' + esc(textoTramoDemanda(tramo)) +
@@ -3073,8 +3202,11 @@
           }
           html += '<ul class="recorrido">';
           (sentido.paradas || []).forEach(function (p) {
-            var paradaADemanda = p.a_demanda_en_expedicion || p.a_demanda ||
-              p.a_demanda_expedicion;
+            // «No para en esta expedición» manda sobre la pastilla:
+            // las dos cosas a la vez se contradicen en la misma fila.
+            var paradaADemanda = (p.a_demanda_en_expedicion || p.a_demanda ||
+              p.a_demanda_expedicion) &&
+              p.motivo_sin_hora !== "no_para_en_esta_expedicion";
             var horaPaso = p.hora_paso || p.hora_proxima;
             var claseLi = "boton" +
               (paradaADemanda ? " recorrido-parada-demanda" : "") +
@@ -3268,7 +3400,7 @@
             return r.json().then(function (d) { return { ok: r.ok, data: d }; });
           }).then(function (res) {
             if (res.ok) {
-              resultado.textContent = "Mensaje enviado. Gracias por tu sugerencia.";
+              resultado.textContent = "Mensaje enviado. Gracias por tu mensaje.";
               resultado.className = "resultado-formulario ok";
               $("form-buzon").reset();
               $("buzon-contador").textContent = "0 / 5000";
@@ -3919,7 +4051,8 @@
                 var px = d.proxima_salida;
                 zona.textContent = "Próxima: " + etiquetaFecha(px.fecha) +
                   " · " + (px.hora || "") + " · " + (px.linea || "") +
-                  " → " + (px.destino || "");
+                  " → " + (px.destino || "") +
+                  (px.a_demanda ? " · a demanda · hay que reservar" : "");
               } else {
                 zona.textContent = sinJerga(d.mensaje || "Sin más salidas hoy.");
               }
@@ -4381,14 +4514,24 @@
     }
     var html = "";
     lista.forEach(function (c) {
-      var etiqueta = c.disponible ? "Disponible"
-        : "En preparación · aún sin horarios oficiales revisados";
+      // Con las 15 disponibles, repetir «Disponible» en cada fila
+      // estrechaba la descripción y alargaba la pared de concesiones
+      // en el móvil: solo se etiqueta lo que distingue (en vivo en
+      // la T05, en preparación si alguna no está revisada).
+      var enVivo = c.disponible && c.funciones && c.funciones.tiempo_real;
+      var etiqueta = !c.disponible
+        ? "En preparación · aún sin horarios oficiales revisados"
+        : (enVivo ? "En vivo" : "");
       html += '<button class="concesion' + (c.disponible ? "" : " bloqueada") +
         '" type="button" data-concesion="' + esc(c.codigo) + '"' +
         (c.disponible ? "" : " disabled") + '>' +
         '<span class="codigo">' + esc(c.codigo) + '</span>' +
-        '<span class="descripcion">' + esc(c.descripcion || "") + '</span>' +
-        '<span class="estado-concesion">' + (c.disponible ? "" : '<i class="fa-solid fa-lock" aria-hidden="true"></i> ') + esc(etiqueta) + '</span></button>';
+        '<span class="descripcion">' + esc(c.descripcion || "") +
+        (c.operador ? ' <span class="operador-concesion">· ' + esc(c.operador) + '</span>' : "") +
+        '</span>' +
+        (etiqueta
+          ? '<span class="estado-concesion">' + (c.disponible ? "" : '<i class="fa-solid fa-lock" aria-hidden="true"></i> ') + esc(etiqueta) + '</span>'
+          : "") + '</button>';
     });
     cont.innerHTML = html;
     cont.querySelectorAll("[data-concesion]").forEach(function (el) {
@@ -4461,6 +4604,7 @@
           stop_id: p.stop_id, stop_ids: [], name: p.name,
           localidad: p.localidad, lat: p.lat, lon: p.lon,
           concesion: p.concesion, concesiones: [], lineas: [],
+          a_demanda_exclusiva: !!p.a_demanda_exclusiva,
           distancia_m: (p.distancia_m != null ? p.distancia_m : null)
         };
         orden.push(porClave[clave]);
@@ -4476,6 +4620,7 @@
       concs.forEach(function (c) {
         if (c && f.concesiones.indexOf(c) === -1) f.concesiones.push(c);
       });
+      if (p.a_demanda_exclusiva) f.a_demanda_exclusiva = true;
       if (p.distancia_m != null && (f.distancia_m == null || p.distancia_m < f.distancia_m)) {
         f.distancia_m = p.distancia_m;
       }
@@ -4521,7 +4666,10 @@
         html += '<button class="resultado" type="button" data-parada="' + esc(p.stop_id) +
           '" data-concesion="' + esc(p.concesion || "") + '">' +
           '<span class="tipo parada">Parada</span>' +
-          '<span class="nombre">' + esc(p.name || "") + '</span>' +
+          '<span class="nombre">' + esc(p.name || "") +
+          (p.a_demanda_exclusiva
+            ? ' <span class="etiqueta-demanda">solo a la demanda · hay que reservar</span>' : "") +
+          '</span>' +
           '<span class="detalle">' + esc(p.localidad || "") +
           (p.lineas && p.lineas.length ? ' · ' + esc(p.lineas.join(", ")) : "") + '</span></button>';
       });
@@ -4535,7 +4683,10 @@
           '<span class="tipo linea">Línea</span>' +
           '<span class="nombre">' + esc(l.short_name) + ' · ' + esc(l.long_name || "") + '</span>' +
           '<span class="detalle">' + esc(l.concesion || "") +
-          (l.a_demanda ? ' · a demanda' : "") + '</span></button>';
+          (l.a_demanda ? ' · a demanda · hay que reservar'
+            : ((l.paradas_a_demanda || []).length
+              ? ' · paradas a demanda · hay que reservar' : "")) +
+          '</span></button>';
       });
       html += '</div>';
     }
@@ -4614,7 +4765,10 @@
             html += '<button class="resultado" type="button" data-parada="' + esc(p.stop_id) +
               '" data-concesion="' + esc(p.concesion || "") + '">' +
               '<span class="tipo parada">Parada</span>' +
-              '<span class="nombre">' + esc(p.name || "") + '</span>' +
+              '<span class="nombre">' + esc(p.name || "") +
+              (p.a_demanda_exclusiva
+                ? ' <span class="etiqueta-demanda">solo a la demanda · hay que reservar</span>' : "") +
+              '</span>' +
               '<span class="distancia">' + esc(p.distancia_m != null ? Math.round(p.distancia_m) + " m" : "") + '</span></button>';
           });
           z.innerHTML = html;
@@ -4931,6 +5085,23 @@
     return esc(hora) + (diaSiguiente ? ' <span class="dia-siguiente">+1 día</span>' : "");
   }
 
+  // Texto de demanda de una opción/tramo del planificador: si la
+  // demanda es solo de paradas intermedias (Concud en un
+  // Teruel→Zaragoza), quien viaja entre los extremos no tiene que
+  // reservar y la pastilla no debe decir que sí.
+  function textoDemandaPlan(tramos) {
+    var afecta = (tramos || []).some(function (t) {
+      return (t.paradas_detalle || []).some(function (pd) {
+        return pd.a_demanda && (pd.es_origen || pd.es_destino);
+      });
+    });
+    var hayDetalle = (tramos || []).some(function (t) {
+      return (t.paradas_detalle || []).length > 0;
+    });
+    if (afecta || !hayDetalle) return "a demanda · hay que reservar";
+    return "paradas a demanda en el recorrido";
+  }
+
   // Opciones en el orden cronológico que devuelve el servidor (no se
   // reordenan aquí): la mejor va marcada con su motivo.
   function pintarOpcionesRuta(opciones, motivo, desplazar) {
@@ -4979,7 +5150,7 @@
         '<span>' + (op.transbordos === 0 ? "Sin transbordo" : esc(String(op.transbordos)) +
           (op.transbordos === 1 ? " transbordo" : " transbordos")) + '</span>' +
         (op.espera_total_min ? '<span>espera total ' + esc(formatoMinutos(op.espera_total_min)) + '</span>' : "") +
-        (op.a_demanda ? '<span class="etiqueta-demanda">a demanda · hay que reservar</span>' : "") +
+        (op.a_demanda ? '<span class="etiqueta-demanda">' + esc(textoDemandaPlan(op.tramos)) + '</span>' : "") +
         (op.tiempo_real ? '<span class="fuente tiempo-real">Tiempo real</span>' : "") +
         '</span>' +
         '<span class="lineas-opcion">' +
@@ -5206,7 +5377,7 @@
         '" data-fecha-tramo="' + esc(tramo.fecha_salida || fechaRuta || "") +
         '" data-trip-tramo="' + esc(tramo.trip_id || "") +
         '" style="--color-linea:' + esc(colorLinea(tramo.linea)) + '">' + esc(tramo.linea || "") + '</button>' +
-        (tramo.a_demanda ? '<span class="etiqueta-demanda">a demanda · hay que reservar</span>' : "") +
+        (tramo.a_demanda ? '<span class="etiqueta-demanda">' + esc(textoDemandaPlan([tramo])) + '</span>' : "") +
         (tramo.tiempo_real ? '<span class="fuente tiempo-real">Tiempo real</span>' : "") +
         '</div>' +
         (tramo.fecha_salida
@@ -5215,17 +5386,21 @@
               ? " → " + esc(fechaLarga(tramo.fecha_llegada)) : "") + '</p>'
           : "");
       if (tramo.a_demanda) {
-        var nombresDemanda = (tramo.paradas_detalle || []).map(function (pd) {
-          return String(pd.name || "").split(".")[0].trim();
-        }).filter(Boolean);
-        if (!nombresDemanda.length) {
-          nombresDemanda = (tramo.paradas || []).map(function (n) {
-            return String(n).split(".")[0].trim();
-          });
-        }
+        // Solo las paradas a la demanda del tramo: antes se listaba
+        // el recorrido entero (Teruel→Zaragoza con Concud salía como
+        // tramo a la demanda de las 37 paradas).
+        var nombresDemanda = (tramo.paradas_detalle || [])
+          .filter(function (pd) { return pd.a_demanda; })
+          .map(function (pd) {
+            return String(pd.name || "").split(".")[0].trim();
+          }).filter(Boolean);
         html += bloqueDemandaHTML({
           titulo: "Tramo a la demanda",
-          tramo: { paradas_cortas: nombresDemanda },
+          texto: textoDemandaPlan([tramo]) === "paradas a demanda en el recorrido"
+            ? "Solo hay que reservar para subir o bajar en esas paradas."
+            : null,
+          tramo: nombresDemanda.length
+            ? { paradas_cortas: nombresDemanda } : null,
           telefono: tramo.telefono || tramo.telefono_reserva,
           nota: tramo.nota || tramo.nota_reserva
         });

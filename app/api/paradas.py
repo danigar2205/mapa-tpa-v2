@@ -794,11 +794,16 @@ def get_salidas_parada(stop_id):
     if fecha is None:
         return jsonify({"error": "Parada no encontrada",
                         "salidas": []}), 404
+    # Sin duplicados exactos entre miembros del grupo, pero la
+    # segunda pasada real de una expedición por la misma parada a
+    # otra hora (Mora de Rubielos 06:55 y 07:19 en la T09-02) es
+    # otra salida: la clave lleva la hora, no solo el trip_id.
     vistos = set()
     unicas = []
     for salida in salidas:
         trip = salida.get("trip_id")
-        clave = (salida.get("concesion"), trip)
+        clave = (salida.get("concesion"), trip,
+                 salida.get("timestamp"), salida.get("destino"))
         if trip and clave in vistos:
             continue
         if trip:
@@ -833,10 +838,27 @@ def get_salidas_parada(stop_id):
                           key=lambda x: (x.get("fecha") or "",
                                          x.get("hora") or ""))
                       if proximas_salidas else None)
+    sin_hora_publicada = [
+        entrada for pl in payloads
+        for entrada in (pl.get("sin_hora_publicada") or [])]
     if salidas:
         estado_servicio = "con_salidas"
         mensaje = None
         motivo = None
+    elif sin_hora_publicada:
+        # Hay servicio a la demanda sin hora publicada en la fecha
+        # (Alhambras/Olmos en la T09-22): no es «sin servicio».
+        estado_servicio = "sin_hora_publicada"
+        motivo = next(
+            (pl.get("motivo_sin_salidas") for pl in payloads
+             if pl.get("estado_servicio") == "sin_hora_publicada"
+             and pl.get("motivo_sin_salidas")), None)
+        mensaje = (motivo or {}).get("texto") or next(
+            (pl.get("mensaje") for pl in payloads
+             if pl.get("estado_servicio") == "sin_hora_publicada"),
+            None)
+        proxima = None
+        proxima_salida = None
     elif any(pl.get("estado_servicio") == "terminado_hoy"
              or pl.get("terminado_hoy") for pl in payloads):
         estado_servicio = "terminado_hoy"
@@ -877,6 +899,7 @@ def get_salidas_parada(stop_id):
         "terminado_hoy": estado_servicio == "terminado_hoy",
         "motivo_sin_salidas": motivo,
         "mensaje": mensaje,
+        "sin_hora_publicada": sin_hora_publicada,
         "salidas": salidas,
         "concesiones": [m["concesion"] for m in miembros],
     })
