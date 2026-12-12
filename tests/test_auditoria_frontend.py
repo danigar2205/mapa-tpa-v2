@@ -102,9 +102,9 @@ class AuditoriaFrontendTests(unittest.TestCase):
 
     # D10: mapa.
     def test_d10_mapa_gestos_zoom_chips_leyenda(self):
-        for texto in ("scrollWheelZoom: false", "evento.ctrlKey",
+        for texto in ("scrollWheelZoom: true", "touchZoom: true",
+                      "dragging: true",
                       "minZoom: 7", "maxBounds",
-                      "mapa.dragging.disable()",
                       "Todas las líneas", "destino-chip",
                       "new Set([r.short_name])",
                       "todos los puntos son iguales",
@@ -112,6 +112,11 @@ class AuditoriaFrontendTests(unittest.TestCase):
                       "dibujarRecorridosMapa", "estado.formasMapa",
                       "btnCentrar.hidden", "markerZoomAnimation: false"):
             self.assertIn(texto, self.html)
+        # Zoom normal (Daniel, 2026-12-12): ni rueda con Ctrl ni
+        # arrastre táctil desactivado.
+        self.assertNotIn("scrollWheelZoom: false", self.html)
+        self.assertNotIn("evento.ctrlKey", self.html)
+        self.assertNotIn("mapa.dragging.disable()", self.html)
         # Puntos de parada neutros e iguales (decisión de Daniel).
         self.assertIn("border: 3px solid #475569", self.html)
 
@@ -160,6 +165,89 @@ class AuditoriaFrontendTests(unittest.TestCase):
         # «Directo» no promete que no para: se dice sin transbordo y
         # el detalle muestra las paradas.
         self.assertIn("Sin transbordo", self.html)
+
+
+class SelectorLineasPlegableTests(unittest.TestCase):
+    """Captura de Daniel (2026-12-12): en la T01 los chips de línea
+    envuelven ocupando toda la pantalla y no se ve el mapa. El
+    selector viene plegado por defecto, con fila compacta y panel
+    de altura acotada; al elegir una línea se aísla y se pliega."""
+
+    def setUp(self):
+        self.client = app.test_client()
+        self.html = _shell(self.client, "/mapa/T01")
+
+    def test_panel_plegado_por_defecto_y_mapa_primero(self):
+        # Shell: panel oculto y botón sin expandir, fila compacta con
+        # la selección y contador «Líneas (N)».
+        self.assertIn('id="selector-lineas"', self.html)
+        self.assertIn('id="linea-seleccionada">Todas las líneas<', self.html)
+        self.assertIn('id="btn-lineas"', self.html)
+        self.assertIn('aria-expanded="false"', self.html)
+        self.assertIn('aria-controls="chips-lineas"', self.html)
+        self.assertIn('id="contador-lineas"', self.html)
+        self.assertIn('id="chips-lineas" role="group" '
+                      'aria-label="Filtros de línea" hidden', self.html)
+        # Estado inicial plegado y reinicio al cambiar de concesión.
+        self.assertIn("chipsLineasAbierto: false", self.html)
+        self.assertIn("estado.chipsLineasAbierto = false;", self.html)
+        # Panel acotado con desplazamiento interno (escritorio y móvil).
+        self.assertIn("max-height: min(38vh, 320px)", self.html)
+        self.assertIn("#chips-lineas { max-height: 42vh; }", self.html)
+        self.assertIn("#chips-lineas[hidden] { display: none; }", self.html)
+        # En vistas sin barras se oculta el selector entero.
+        self.assertIn("body.sin-barras #barra-herramientas #selector-lineas",
+                      self.html)
+
+    def test_elegir_linea_aisla_y_pliega(self):
+        # Desplegar/plegar con el botón y aria-expanded al día.
+        self.assertIn('$("btn-lineas").addEventListener("click"', self.html)
+        self.assertIn("estado.chipsLineasAbierto = !estado.chipsLineasAbierto;",
+                      self.html)
+        self.assertIn('btn.setAttribute("aria-expanded"', self.html)
+        self.assertIn("panel.hidden = !estado.chipsLineasAbierto", self.html)
+        # Elegir chip aísla (como antes) y pliega el panel; «Todas»
+        # restaura y también pliega. Chips con destino y demanda.
+        self.assertIn("new Set([r.short_name])", self.html)
+        self.assertGreaterEqual(
+            self.html.count("estado.chipsLineasAbierto = false;"), 3)
+        self.assertIn("destino-chip", self.html)
+        self.assertIn("etiqueta-demanda", self.html)
+        # La fila compacta refleja la línea aislada o «Todas».
+        self.assertIn("function actualizarSelectorLineas()", self.html)
+        self.assertIn('"Todas las líneas"', self.html)
+        self.assertIn('contador.textContent = rutas.length', self.html)
+
+    def test_zoom_rueda_botones_y_gestos(self):
+        # Rueda sin Ctrl, pellizcar y arrastrar con un dedo: mapa
+        # normal de Leaflet, sin interceptores de gestos.
+        self.assertIn("scrollWheelZoom: true", self.html)
+        self.assertIn("touchZoom: true", self.html)
+        self.assertIn("dragging: true", self.html)
+        self.assertNotIn("scrollWheelZoom.disable", self.html)
+        self.assertNotIn("mapa.dragging.disable()", self.html)
+        # Botones +/− llaman al único mapa activo (concesión y
+        # parada/detalle comparten instancia; línea no lleva mapa).
+        self.assertIn('$("btn-zoom-mas").addEventListener("click", '
+                      'function () { if (mapa) mapa.zoomIn(); });', self.html)
+        self.assertIn('$("btn-zoom-menos").addEventListener("click", '
+                      'function () { if (mapa) mapa.zoomOut(); });', self.html)
+        self.assertEqual(self.html.count('L.map("mapa"'), 1)
+        # Los botones van en la barra, antes del selector de líneas
+        # (el panel plegable no puede taparlos) y la barra va sobre
+        # el mapa en el orden de pintado.
+        self.assertLess(self.html.index('id="btn-zoom-mas"'),
+                        self.html.index('id="selector-lineas"'))
+        self.assertLess(self.html.index('id="btn-zoom-menos"'),
+                        self.html.index('id="selector-lineas"'))
+        self.assertIn("#barra-herramientas {\n      flex: 0 0 auto; "
+                      "display: flex; align-items: center; gap: 8px;\n"
+                      "      position: relative; z-index: 2;", self.html)
+        # En parada/detalle (sin-barras) el zoom sigue visible: no
+        # está en la lista de botones ocultos.
+        ocultos = [l for l in self.html.splitlines()
+                   if "body.sin-barras #barra-herramientas #" in l]
+        self.assertFalse(any("btn-zoom" in l for l in ocultos))
 
 
 if __name__ == "__main__":

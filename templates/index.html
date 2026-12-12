@@ -108,6 +108,7 @@
     /* ── Barra de herramientas (en flujo, sobre el mapa en el documento) ── */
     #barra-herramientas {
       flex: 0 0 auto; display: flex; align-items: center; gap: 8px;
+      position: relative; z-index: 2;
       background: var(--tarjeta); border-bottom: 1px solid var(--borde); padding: 10px 14px; flex-wrap: wrap;
     }
     .btn {
@@ -127,9 +128,29 @@
     .btn.primario:active { background: var(--coral-oscuro); }
     .btn.peligro { background: #fef2f2; border-color: #fecaca; color: #b91c1c; }
     .btn.icono { padding: 0; width: 44px; }
+    /* Selector de líneas plegable: la fila compacta deja ver el mapa
+       primero (la T01 tiene ~55 líneas y los chips ocupaban toda la
+       pantalla); el panel despliega con altura acotada y scroll propio. */
+    #selector-lineas { flex: 1 1 100%; min-width: 0; }
+    #selector-lineas-fila {
+      display: flex; align-items: center; gap: 10px; min-width: 0;
+    }
+    #linea-seleccionada {
+      flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+      white-space: nowrap; font-size: 13.5px; font-weight: 700; color: var(--texto);
+    }
+    #linea-seleccionada .destino-chip { font-weight: 600; color: var(--texto-sec); font-size: 12px; }
+    #btn-lineas { flex: 0 0 auto; }
+    #btn-lineas .flecha-lineas { display: inline-block; transition: transform .15s ease; }
+    #btn-lineas[aria-expanded="true"] .flecha-lineas { transform: rotate(180deg); }
     #chips-lineas {
-      display: flex; gap: 6px; flex-wrap: wrap; flex: 1 1 100%;
-      padding-bottom: 2px;
+      display: flex; gap: 6px; flex-wrap: wrap;
+      max-height: min(38vh, 320px); overflow-y: auto;
+      padding: 8px 2px 2px; -webkit-overflow-scrolling: touch;
+    }
+    #chips-lineas[hidden] { display: none; }
+    @media (max-width: 899px) {
+      #chips-lineas { max-height: 42vh; }
     }
     .chip-linea { max-width: 100%; }
     .chip-linea .destino-chip { font-weight: 600; color: var(--texto-sec); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -712,7 +733,7 @@
     body.sin-barras #barra-herramientas #btn-seguir,
     body.sin-barras #barra-herramientas #btn-abrir-buzon,
     body.sin-barras #barra-herramientas #btn-planificar,
-    body.sin-barras #barra-herramientas #chips-lineas { display: none; }
+    body.sin-barras #barra-herramientas #selector-lineas { display: none; }
 
     /* ── Avanza (P8): lista de urbanos, vista propia ── */
     .avanza-estado { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
@@ -783,7 +804,15 @@
     <button id="btn-planificar" class="btn" type="button" title="Planificar un trayecto">
       <i class="fa-solid fa-route"></i>Planificar
     </button>
-    <div id="chips-lineas" role="group" aria-label="Filtros de línea"></div>
+    <div id="selector-lineas">
+      <div id="selector-lineas-fila">
+        <span id="linea-seleccionada">Todas las líneas</span>
+        <button id="btn-lineas" class="btn" type="button" aria-expanded="false" aria-controls="chips-lineas" title="Elegir una línea para ver solo esa">
+          Líneas <span id="contador-lineas"></span><span class="flecha-lineas" aria-hidden="true">▾</span>
+        </button>
+      </div>
+      <div id="chips-lineas" role="group" aria-label="Filtros de línea" hidden></div>
+    </div>
   </div>
 
   <main{% if shell_vista != "mapa" %} class="sin-mapa"{% endif %}>
@@ -829,6 +858,7 @@
     paradas: [],          // stops de /api/mapa
     tieneTiempoReal: false,
     lineasVisibles: null, // Set de short_name visibles; null = todas
+    chipsLineasAbierto: false, // panel de chips de línea desplegado (plegado por defecto: el mapa primero)
     buses: new Map(),     // id -> registro de autobús con animación
     vista: "lista",       // "lista" | "detalle" | "parada" | "linea" | "buzon" | "preparacion" | "favoritos" | "avanza"
     busSeleccionado: null,
@@ -1181,44 +1211,18 @@
     // del bus se veía enorme y aclarado/borroso al hacer zoom
     // (Daniel, 2026-12-10). Sin escalar, el marcador mantiene su
     // tamaño y nitidez; solo se recoloca.
-    // La rueda no secuestra el desplazamiento: solo hace zoom con
-    // Ctrl; sin Ctrl desplaza la lista. Zoom mínimo y límites de
-    // Aragón: no se puede alejar hasta ver el mundo.
+    // Zoom como espera cualquiera (Daniel, 2026-12-12): rueda del
+    // ratón sobre el mapa amplía/reduce sin Ctrl, botones +/−,
+    // pellizcar en móvil y arrastrar con un dedo mueve el mapa. La
+    // lista se desplaza desde fuera del mapa, que tiene altura
+    // acotada y no es una trampa. Zoom mínimo y límites de Aragón:
+    // no se puede alejar hasta ver el mundo.
     mapa = L.map("mapa", {
       zoomControl: false, attributionControl: true, markerZoomAnimation: false,
-      scrollWheelZoom: false, minZoom: 7,
+      scrollWheelZoom: true, touchZoom: true, dragging: true, minZoom: 7,
       maxBounds: [[39.7, -2.5], [43.1, 1.0]], maxBoundsViscosity: 0.8
     }).setView([41.65, -0.88], 11);
     capaRecorridos = L.layerGroup().addTo(mapa);
-    (function gestosMapa() {
-      var el = mapa.getContainer();
-      el.addEventListener("wheel", function (evento) {
-        if (evento.ctrlKey || evento.metaKey) {
-          mapa.scrollWheelZoom.enable();
-          return;
-        }
-        mapa.scrollWheelZoom.disable();
-        var cont = $("contenido");
-        if (cont) cont.scrollTop += evento.deltaY;
-      }, { passive: true });
-      // Móvil: un dedo sobre el mapa desplaza la lista (y encoge el
-      // mapa al bajar, como siempre); pellizcar sigue acercando.
-      if (window.matchMedia("(pointer: coarse)").matches) {
-        mapa.dragging.disable();
-        var ultimoY = null;
-        el.addEventListener("touchstart", function (evento) {
-          ultimoY = evento.touches.length === 1 ? evento.touches[0].clientY : null;
-        }, { passive: true });
-        el.addEventListener("touchmove", function (evento) {
-          if (evento.touches.length !== 1 || ultimoY == null) return;
-          var y = evento.touches[0].clientY;
-          var cont = $("contenido");
-          if (cont) cont.scrollTop += (ultimoY - y);
-          ultimoY = y;
-        }, { passive: true });
-        el.addEventListener("touchend", function () { ultimoY = null; }, { passive: true });
-      }
-    })();
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
       maxZoom: 19,
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
@@ -1232,6 +1236,10 @@
   $("btn-zoom-mas").addEventListener("click", function () { if (mapa) mapa.zoomIn(); });
   $("btn-zoom-menos").addEventListener("click", function () { if (mapa) mapa.zoomOut(); });
   $("btn-centrar").addEventListener("click", centrarEnBuses);
+  $("btn-lineas").addEventListener("click", function () {
+    estado.chipsLineasAbierto = !estado.chipsLineasAbierto;
+    actualizarSelectorLineas();
+  });
   $("btn-seguir").addEventListener("click", function () { dejarDeSeguir(true); });
 
   function centrarEnBuses() {
@@ -1355,6 +1363,7 @@
     estado.lineaExpedicion = null;
     estado.detalleRecorridoHTML = null;
     estado.lineasVisibles = null;
+    estado.chipsLineasAbierto = false;
     estado.ultimoDato = null;
     estado.feedError = false;
     estado.feedErrorMsg = "";
@@ -1467,6 +1476,37 @@
     });
   }
 
+  // Fila compacta del selector de líneas: línea aislada (o «Todas
+  // las líneas»), contador en el botón y panel plegado/desplegado.
+  // Plegado por defecto para que el mapa se vea primero aunque la
+  // concesión tenga decenas de líneas (T01: ~55).
+  function actualizarSelectorLineas() {
+    var rutas = estado.rutas || [];
+    var aislada = estado.lineasVisibles && estado.lineasVisibles.size === 1
+      ? Array.from(estado.lineasVisibles)[0] : null;
+    var rutaAislada = aislada
+      ? rutas.filter(function (r) { return r.short_name === aislada; })[0]
+      : null;
+    var etiqueta = $("linea-seleccionada");
+    if (etiqueta) {
+      etiqueta.innerHTML = rutaAislada
+        ? esc(rutaAislada.short_name) +
+          (rutaAislada.long_name
+            ? ' <span class="destino-chip">' + esc(rutaAislada.long_name) + "</span>"
+            : "") +
+          (rutaAislada.a_demanda ? ' <span class="etiqueta-demanda">a demanda</span>' : "")
+        : "Todas las líneas";
+    }
+    var contador = $("contador-lineas");
+    if (contador) contador.textContent = rutas.length ? "(" + rutas.length + ")" : "";
+    var btn = $("btn-lineas");
+    if (btn) btn.setAttribute("aria-expanded", estado.chipsLineasAbierto ? "true" : "false");
+    var panel = $("chips-lineas");
+    if (panel) panel.hidden = !estado.chipsLineasAbierto;
+    var selector = $("selector-lineas");
+    if (selector) selector.style.display = rutas.length ? "" : "none";
+  }
+
   function dibujarChipsLineas() {
     var cont = $("chips-lineas");
     cont.innerHTML = "";
@@ -1484,6 +1524,7 @@
       chipTodas.innerHTML = "Todas las líneas";
       chipTodas.addEventListener("click", function () {
         estado.lineasVisibles = null;
+        estado.chipsLineasAbierto = false;
         aplicarFiltrosLineas();
       });
       cont.appendChild(chipTodas);
@@ -1505,10 +1546,13 @@
       chip.addEventListener("click", function () {
         estado.lineasVisibles = (aislada === r.short_name)
           ? null : new Set([r.short_name]);
+        // Al elegir, el panel se pliega y el mapa vuelve a verse.
+        estado.chipsLineasAbierto = false;
         aplicarFiltrosLineas();
       });
       cont.appendChild(chip);
     });
+    actualizarSelectorLineas();
   }
 
   function aplicarFiltrosLineas() {
