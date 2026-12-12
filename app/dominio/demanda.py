@@ -39,17 +39,30 @@ except ImportError:  # pragma: no cover - Redis es opcional en local
 from .. import config as config
 
 
-def parada_a_la_demanda(info_ruta: dict, stop_id) -> bool:
+def parada_a_la_demanda(info_ruta: dict, stop_id, direccion=None) -> bool:
     """Indica si una parada es a la demanda para una línea.
 
     La demanda puede ser de línea entera (T01: ``a_demanda``) o solo de
     algunas paradas (T13: ``a_demanda_paradas`` con los stop_id que tienen
-    el punto rojo en el esquema del PDF oficial).
+    el punto rojo en el esquema del PDF oficial). Si el PDF marca una
+    parada a la demanda solo en un sentido (T02-22 Parzán: roja en la
+    ida, amarilla en la vuelta), ``a_demanda_paradas_sentido`` guarda
+    los sentidos por stop_id y, cuando el llamador conoce el sentido,
+    manda ese detalle; sin sentido se usa la unión (conservador).
     """
     if bool(info_ruta.get("a_demanda")):
         return True
     paradas = info_ruta.get("a_demanda_paradas") or []
-    return str(stop_id) in {str(valor) for valor in paradas}
+    if str(stop_id) not in {str(valor) for valor in paradas}:
+        return False
+    por_sentido = info_ruta.get("a_demanda_paradas_sentido") or {}
+    sentidos = por_sentido.get(str(stop_id))
+    if sentidos is None or direccion is None:
+        return True
+    try:
+        return int(direccion) in {int(valor) for valor in sentidos}
+    except (TypeError, ValueError):
+        return True
 
 
 def expedicion_a_la_demanda(info_ruta: dict, direccion, hora_salida):

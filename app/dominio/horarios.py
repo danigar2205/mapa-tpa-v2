@@ -245,6 +245,283 @@ def obtener_proxima_fecha_servicio_gtfs(horario, service_ids, fecha_inicio, fech
     return None
 
 
+_NOMBRES_DIA = (
+    "lunes", "martes", "miércoles", "jueves", "viernes",
+    "sábado", "domingo",
+)
+_NOMBRES_DIA_PLURAL = (
+    "lunes", "martes", "miércoles", "jueves", "viernes",
+    "sábados", "domingos",
+)
+_NOMBRES_MES = (
+    "enero", "febrero", "marzo", "abril", "mayo", "junio", "julio",
+    "agosto", "septiembre", "octubre", "noviembre", "diciembre",
+)
+
+
+def fecha_larga(fecha):
+    """«14 de diciembre de 2026» (para textos al usuario, sin jerga)."""
+    if fecha is None:
+        return ""
+    return "%d de %s de %d" % (
+        fecha.day, _NOMBRES_MES[fecha.month - 1], fecha.year)
+
+
+def _fecha_corta(fecha):
+    return "%d de %s" % (fecha.day, _NOMBRES_MES[fecha.month - 1])
+
+
+def _lista_fechas_cortas(fechas):
+    """«7, 8 y 25 de diciembre y 1 de enero» a partir de fechas reales."""
+    grupos = []
+    for fecha in fechas:
+        if grupos and grupos[-1][0] == (fecha.month, fecha.year):
+            grupos[-1][1].append(fecha.day)
+        else:
+            grupos.append(((fecha.month, fecha.year), [fecha.day]))
+    partes = []
+    for (mes, _ano), dias in grupos:
+        if len(dias) == 1:
+            texto_dias = str(dias[0])
+        else:
+            texto_dias = ", ".join(str(d) for d in dias[:-1])
+            texto_dias += " y " + str(dias[-1])
+        partes.append(texto_dias + " de " + _NOMBRES_MES[mes - 1])
+    if len(partes) == 1:
+        return partes[0]
+    return ", ".join(partes[:-1]) + " y " + partes[-1]
+
+
+def ventana_vigencia(horario):
+    """(primera, última) fecha cubierta por los horarios oficiales.
+
+    La primera es el mínimo entre los inicios de calendario y las
+    excepciones; la última, ``obtener_vigencia_gtfs``. (None, None)
+    si no hay calendarios.
+    """
+    fechas = []
+    for servicio in horario.get("services", {}).values():
+        try:
+            fechas.append(datetime.strptime(
+                str(servicio.get("start_date", "")), "%Y%m%d"
+            ).date())
+        except (TypeError, ValueError):
+            pass
+    for excepcion in horario.get("exceptions", []):
+        try:
+            fechas.append(datetime.strptime(
+                str(excepcion.get("date", "")), "%Y%m%d"
+            ).date())
+        except (TypeError, ValueError):
+            pass
+    hasta = obtener_vigencia_gtfs(horario)
+    if not fechas or hasta is None:
+        return None, hasta
+    return min(fechas), hasta
+
+
+def fechas_activas_servicios(horario, service_ids):
+    """Fechas reales en las que circula alguno de estos servicios.
+
+    Ojo: en estos datos cada service_id es una fecha concreta (los
+    siete días de la semana a «1» con inicio=fin y excepciones que
+    añaden fechas), así que los días de circulación NO se pueden leer
+    de los campos monday..sunday: hay que aplicar el calendario fecha
+    a fecha dentro de la vigencia. Eso es lo que hace esta función, y
+    es la única fuente veraz para decir «laborables», «sábados», etc.
+    """
+    ids = [str(s) for s in (service_ids or []) if s]
+    desde, hasta = ventana_vigencia(horario)
+    if not ids or desde is None or hasta is None:
+        return []
+    activas = []
+    fecha = desde
+    while fecha <= hasta:
+        if any(servicio_activo_gtfs(sid, fecha, horario) for sid in ids):
+            activas.append(fecha)
+        fecha += timedelta(days=1)
+    return activas
+
+
+def resumen_dias_circulacion(horario, service_ids):
+    """Resumen veraz de los días de circulación de unos servicios.
+
+    Se deriva de las fechas reales activas dentro de la vigencia (ver
+    ``fechas_activas_servicios``), nunca de los campos de día de la
+    semana del calendario. Devuelve texto listo para el usuario y los
+    datos estructurados detrás del texto:
+
+    - ``texto``: p. ej. «De lunes a viernes laborables (sin servicio
+      el 7, 8 y 25 de diciembre y el 1 de enero)», «Sábados, domingos
+      y festivos», «Solo los jueves», «Todos los días».
+    - ``categorias``: subconjunto de «todos_los_dias», «laborables»,
+      «sabados», «domingos», «domingos_y_festivos», «dias_concretos».
+    - ``dias_semana``: días (0=lunes) con alguna fecha activa.
+    - ``fechas_activas`` / ``numero_fechas``: las fechas concretas.
+    - ``excepciones_sin_servicio``: fechas de un día habitual sin
+      servicio (los festivos dentro de un patrón laborable, etc.).
+    - ``lectivo``: siempre None. El dato lectivo/no lectivo de los PDF
+      no llega al dataset en tiempo de ejecución (solo está en el
+      registro de correcciones), así que no se afirma: cuando una
+      expedición lectiva deja de circular al acabar el trimestre, el
+      texto lo dice con fechas («hasta el 22 de diciembre de 2026»),
+      que es lo que los datos sí prueban.
+    """
+    desde, hasta = ventana_vigencia(horario)
+    activas = fechas_activas_servicios(horario, service_ids)
+    base = {
+        "texto": "Sin fechas de circulación en los horarios "
+                 "oficiales disponibles",
+        "categorias": [],
+        "dias_semana": [],
+        "circula_laborables": False,
+        "circula_sabados": False,
+        "circula_domingos": False,
+        "domingos_y_festivos": False,
+        "fechas_activas": [f.isoformat() for f in activas],
+        "numero_fechas": len(activas),
+        "excepciones_sin_servicio": [],
+        "lectivo": None,
+        "lectivo_conocido": False,
+        "vigencia_desde": desde.isoformat() if desde else None,
+        "vigencia_hasta": hasta.isoformat() if hasta else None,
+    }
+    if not activas or desde is None or hasta is None:
+        return base
+
+    conjunto = set(activas)
+    dias = sorted({f.weekday() for f in activas})
+    base["dias_semana"] = dias
+    base["circula_sabados"] = 5 in dias
+    base["circula_domingos"] = 6 in dias
+
+    # Ventana efectiva: una expedición que solo circula en un tramo de
+    # la vigencia (lectiva hasta el 22-12, no lectiva desde el 23-12)
+    # se describe con ese tramo, no como si faltara medio calendario.
+    inicio_efectivo, fin_efectivo = desde, hasta
+    notas_tramo = []
+    if (activas[0] - desde).days > 10:
+        inicio_efectivo = activas[0]
+        notas_tramo.append("desde el " + fecha_larga(activas[0]))
+    if (hasta - activas[-1]).days > 10:
+        fin_efectivo = activas[-1]
+        notas_tramo.append("hasta el " + fecha_larga(activas[-1]))
+
+    ventana = []
+    fecha = inicio_efectivo
+    while fecha <= fin_efectivo:
+        ventana.append(fecha)
+        fecha += timedelta(days=1)
+    # Días habituales: los que aparecen en la ventana efectiva. Las
+    # fechas de esos días sin servicio son las excepciones (festivos).
+    excepciones = [f for f in ventana
+                   if f.weekday() in dias and f not in conjunto]
+    base["excepciones_sin_servicio"] = [f.isoformat() for f in excepciones]
+
+    def _con_excepciones(texto):
+        if notas_tramo:
+            texto += " " + " y ".join(notas_tramo)
+        if excepciones:
+            if len(excepciones) <= 8:
+                texto += (" (sin servicio: "
+                          + _lista_fechas_cortas(excepciones) + ")")
+            else:
+                texto += " (con fechas concretas sin servicio)"
+        return texto
+
+    if conjunto == set(ventana) and not notas_tramo:
+        base.update({
+            "texto": "Todos los días",
+            "categorias": ["todos_los_dias"],
+            "circula_laborables": True,
+            "excepciones_sin_servicio": [],
+        })
+        return base
+
+    laborables = [d for d in dias if d < 5]
+    # Patrón domingos y festivos (código DF de los PDF): circulan los
+    # domingos y algunas fechas concretas entre semana, pero ningún
+    # día laborable circula de forma regular (cada día de lunes a
+    # viernes falta en la mayoría de sus fechas de la ventana).
+    es_df = False
+    if 6 in dias and laborables:
+        regulares = []
+        for dia in laborables:
+            fechas_dia = [f for f in ventana if f.weekday() == dia]
+            activas_dia = [f for f in fechas_dia if f in conjunto]
+            if fechas_dia and len(activas_dia) * 2 >= len(fechas_dia):
+                regulares.append(dia)
+        es_df = not regulares
+    base["domingos_y_festivos"] = es_df
+    base["circula_laborables"] = bool(laborables) and not es_df
+
+    if es_df:
+        fechas_festivo = [f for f in activas if f.weekday() < 5]
+        partes = []
+        categorias = []
+        if 5 in dias:
+            partes.append("Sábados")
+            categorias.append("sabados")
+        partes.append("domingos y festivos" if partes
+                      else "Domingos y festivos")
+        categorias.append("domingos_y_festivos")
+        texto = ", ".join(partes)
+        if notas_tramo:
+            texto += " " + " y ".join(notas_tramo)
+        if fechas_festivo:
+            texto += (" (también: "
+                      + _lista_fechas_cortas(fechas_festivo) + ")")
+        base.update({"texto": texto, "categorias": categorias})
+        return base
+
+    if dias == [5]:
+        base.update({"texto": _con_excepciones("Solo los sábados"),
+                     "categorias": ["sabados"]})
+        return base
+    if dias == [6]:
+        base.update({"texto": _con_excepciones("Solo los domingos"),
+                     "categorias": ["domingos"]})
+        return base
+    if dias == [5, 6]:
+        base.update({"texto": _con_excepciones("Sábados y domingos"),
+                     "categorias": ["sabados", "domingos"]})
+        return base
+    if len(dias) == 1:
+        base.update({
+            "texto": _con_excepciones(
+                "Solo los " + _NOMBRES_DIA_PLURAL[dias[0]]),
+            "categorias": ["dias_concretos"],
+        })
+        return base
+    if laborables and 5 not in dias and 6 not in dias:
+        if laborables == [0, 1, 2, 3, 4]:
+            texto = "De lunes a viernes laborables"
+        else:
+            nombres = [_NOMBRES_DIA[d] for d in laborables]
+            texto = (", ".join(nombres[:-1]) + " y " + nombres[-1]
+                     + " laborables")
+            texto = texto[0].upper() + texto[1:]
+        base.update({"texto": _con_excepciones(texto),
+                     "categorias": ["laborables"]})
+        return base
+
+    # Patrón mixto no reducible a las categorías anteriores: se dicen
+    # los días reales, sin inventar una etiqueta.
+    nombres = [_NOMBRES_DIA_PLURAL[d] for d in dias]
+    texto = ", ".join(nombres[:-1]) + " y " + nombres[-1]
+    texto = texto[0].upper() + texto[1:]
+    categorias = ["dias_concretos"]
+    if laborables:
+        categorias.append("laborables")
+    if 5 in dias:
+        categorias.append("sabados")
+    if 6 in dias:
+        categorias.append("domingos")
+    base.update({"texto": _con_excepciones(texto),
+                 "categorias": categorias})
+    return base
+
+
 def normalizar_nombre_parada_gtfs(valor):
     """Normaliza nombres para comparar destinos aunque GTFS añada puntuación."""
     texto = unicodedata.normalize("NFKD", str(valor or "").casefold())

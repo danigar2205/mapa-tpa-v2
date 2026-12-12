@@ -71,9 +71,9 @@ T05_20_IDA_NOMBRES = [
     "Alfajarín. Avenida Europa 127",
     "La Puebla Alfindén",
     "Lugarico de Cerdán",
-    "Av. De Cataluña N.º 159",
-    "Av. Salvador Allende N.º 107",
-    "Plaza Europa",
+    "Zaragoza. Av. De Cataluña N.º 159",
+    "Zaragoza. Av. Salvador Allende N.º 107",
+    "Zaragoza. Plaza Europa",
     "Zaragoza.  Estación Intermodal",
 ]
 T05_20_IDA_HORAS = [
@@ -83,9 +83,9 @@ T05_20_IDA_HORAS = [
 ]
 T05_20_VUELTA_NOMBRES = [
     "Zaragoza.  Estación Intermodal",
-    "Av. Pablo Gargallo / Plaza Europa",
-    "Av. Salvador Allende / San Juan De La Peña",
-    "Av. De Cataluña N.º 188",
+    "Zaragoza. Av. Pablo Gargallo / Plaza Europa",
+    "Zaragoza. Av. Salvador Allende / San Juan De La Peña",
+    "Zaragoza. Av. De Cataluña N.º 188",
     "Lugarico de Cerdán",
     "La Puebla Alfindén",
     "Alfajarín. Avenida Europa 127",

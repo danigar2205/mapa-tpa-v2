@@ -29,9 +29,30 @@ Tiempo real (solo T05): ``aplicar_tiempo_real`` desplaza las horas de
 los tramos T05 con el retraso de TripUpdates; si el ajuste hace perder
 un transbordo, la opcion se descarta. Sin estimacion, el tramo queda
 programado (nunca se inventa un retraso).
+
+Presentacion de opciones (auditoria 2026-12-12, grupos 7 y 14):
+sin hora (todo el dia, el modo acordado) la lista va en orden
+cronologico estricto por hora de salida; con hora en la peticion se
+preserva el comportamiento anterior (las 3 de llegada mas temprana,
+ordenadas por llegada). Los duplicados exactos (misma salida, llegada,
+paradas y horas de transbordo y misma demanda, aunque cambie la
+linea) se fusionan en una opcion y la otra linea queda anotada en
+``lineas_alternativas``. La mejor opcion entre las devueltas va
+marcada con ``es_mejor`` (llegada mas temprana; desempate: menor
+duracion, menos transbordos y, por ultimo, lineas en orden
+alfabetico) sin reordenar la lista. Cada transbordo lleva su espera
+en ``transbordos_detalle`` con aviso si es corta (<10 min de espera
+tras el posible tramo a pie) o larga (>=60 min). El detalle lleva la
+fecha del viaje y, por tramo en bus, ``paradas_detalle`` con la hora
+de paso de cada parada segun el dataset (sin hora = ``hora: None`` y
+``sin_hora: True``; nunca se interpola: el dataset no trae marca
+``timepoint``, asi que no se puede saber si una hora GTFS viene
+interpolada y ``hora_estimada`` queda ``None`` en las horas del
+dataset; solo es ``True`` cuando el tiempo real T05 desplaza la hora).
 """
 from __future__ import annotations
 
+import copy
 import heapq
 import math
 from datetime import date as _date
@@ -53,6 +74,14 @@ MAX_OPCIONES = 3
 # este tope de seguridad para no eternizar la búsqueda.
 MAX_OPCIONES_DIA = 40
 TIEMPO_MIN_TRANSBORDO_S = 60  # entre bajar de un bus y subir al siguiente
+# Aviso de transbordo corto: menos de estos minutos de espera entre
+# llegar (y andar, si hay tramo a pie) y que salga el siguiente bus.
+UMBRAL_TRANSBORDO_CORTO_MIN = 10
+# Espera larga en un transbordo: a partir de estos minutos de espera.
+UMBRAL_ESPERA_LARGA_MIN = 60
+CRITERIO_MEJOR_OPCION = (
+    "Mejor opción entre las devueltas: llegada más temprana; "
+    "en caso de empate, menor duración y menos transbordos.")
 # Misma parada fisica: mismo nombre normalizado a esta distancia o
 # menos en linea recta. Cubre marquesinas registradas con coordenadas
 # que difieren decenas de metros (Huesca T01/T04, 59 m) y no solo
@@ -336,8 +365,17 @@ def _construir_viajes(fecha):
             segundos_llegada = horarios.segundos_horario_gtfs(
                 registro.get("arrival_time")
                 or registro.get("departure_time"))
-            if segundos_salida is None or segundos_llegada is None:
-                continue
+            # Una parada sin ninguna hora en esta expedicion se
+            # conserva en el recorrido para poder ensenarla como
+            # «sin hora» en el detalle; nunca se le interpola una
+            # hora ni se puede subir/bajar en ella (sin hora no hay
+            # salida que ofrecer: ver salidas_por_nodo y _dijkstra).
+            if segundos_salida is None and segundos_llegada is None:
+                segundos_salida = segundos_llegada = None
+            elif segundos_salida is None:
+                segundos_salida = segundos_llegada
+            elif segundos_llegada is None:
+                segundos_llegada = segundos_salida
             nodo = id_a_nodo.get(str(registro.get("stop_id") or ""))
             if nodo is None:
                 continue
@@ -369,9 +407,12 @@ def _construir_viajes(fecha):
             # expedición y la nota la de la línea (solo se enseña si el
             # viaje es a la demanda).
             expedicion_demanda = None
-            if info_ruta.get("a_demanda_expediciones") and viaje["paradas"]:
+            primera_con_hora = next(
+                (p for p in viaje["paradas"] if p["salida_s"] is not None),
+                None)
+            if info_ruta.get("a_demanda_expediciones") and primera_con_hora:
                 hora_origen = _segundos_a_hhmm(
-                    viaje["paradas"][0]["salida_s"])
+                    primera_con_hora["salida_s"])
                 expedicion_demanda = demanda.expedicion_a_la_demanda(
                     info_ruta, viaje.get("direction_id"), hora_origen)
             viaje["a_demanda"] = (
@@ -388,6 +429,8 @@ def _construir_viajes(fecha):
             }
             viajes[trip_id] = viaje
             for idx, parada in enumerate(viaje["paradas"]):
+                if parada["salida_s"] is None:
+                    continue  # Sin hora no se puede subir en ella.
                 salidas_por_nodo.setdefault(parada["nodo"], []).append(
                     (trip_id, idx, parada["salida_s"]))
     for salidas in salidas_por_nodo.values():
@@ -553,6 +596,315 @@ def _primera_salida_bus(opcion):
     return opcion["salida"]
 
 
+def _salida_abs(opcion):
+    """Salida en segundos absolutos desde las 00:00 de la fecha.
+
+    Se deriva de la llegada absoluta menos la duracion (las horas
+    publicas son HH:MM y una salida pasada la medianoche saldria
+    como 00:xx); la precision es de minuto, como las horas GTFS.
+    """
+    return _llegada_abs(opcion) - int(opcion.get("duracion_min") or 0) * 60
+
+
+def _lineas_opcion(opcion):
+    return tuple(str(t.get("linea") or "")
+                 for t in opcion.get("tramos", []) if t.get("tipo") == "bus")
+
+
+def _clave_orden_cronologico(opcion):
+    """Orden todo-el-dia: salida ascendente; desempate determinista
+    por llegada, duracion, transbordos, lineas y viajes."""
+    return (_salida_abs(opcion), _llegada_abs(opcion),
+            int(opcion.get("duracion_min") or 0),
+            int(opcion.get("transbordos") or 0),
+            _lineas_opcion(opcion),
+            tuple(str(t.get("trip_id") or "")
+                  for t in opcion.get("tramos", [])))
+
+
+def _clave_mejor_opcion(opcion):
+    """Criterio de mejor opcion: llegada mas temprana; desempate
+    menor duracion, menos transbordos, salida mas temprana y lineas
+    en orden alfabetico (determinista)."""
+    return (_llegada_abs(opcion), int(opcion.get("duracion_min") or 0),
+            int(opcion.get("transbordos") or 0), _salida_abs(opcion),
+            _lineas_opcion(opcion),
+            tuple(str(t.get("trip_id") or "")
+                  for t in opcion.get("tramos", [])))
+
+
+def _clave_duplicado(opcion):
+    """Identidad de un viaje de cara al viajero: salida, llegada,
+    paradas y horas de cada tramo (incluidos los transbordos) y
+    demanda (con telefono y nota). La linea, la concesion, el viaje
+    concreto y las paradas intermedias NO forman parte: dos lineas
+    que hacen el mismo viaje a la misma hora (p. ej. T13-01 y T13-02
+    Zaragoza->Calatayud 16:45->17:52) son un duplicado exacto y la
+    otra linea se anota en ``lineas_alternativas``. Distinta hora,
+    distinto transbordo o distinta demanda = opcion distinta."""
+    tramos = []
+    for tramo in opcion.get("tramos", []):
+        desde = tramo.get("desde") or {}
+        hasta = tramo.get("hasta") or {}
+        tramos.append((
+            tramo.get("tipo"),
+            desde.get("stop_id") or desde.get("name"),
+            desde.get("hora"), desde.get("fecha"),
+            hasta.get("stop_id") or hasta.get("name"),
+            hasta.get("hora"), hasta.get("fecha"),
+            bool(tramo.get("a_demanda")),
+            tramo.get("telefono") or "",
+            tramo.get("nota") or "",
+            tramo.get("distancia_m") if tramo.get("tipo") == "a_pie" else None,
+        ))
+    return (opcion.get("salida"), opcion.get("llegada"),
+            bool(opcion.get("llegada_dia_siguiente")),
+            int(opcion.get("duracion_min") or 0),
+            int(opcion.get("transbordos") or 0),
+            bool(opcion.get("a_demanda")), tuple(tramos))
+
+
+def _alternativas_de(opcion, representante):
+    """Lineas de ``opcion`` que difieren de la representante, por
+    tramo en bus, con sus paradas para no perder el detalle (las
+    intermedias pueden diferir entre lineas duplicadas)."""
+    alternativas = []
+    tramos_rep = representante.get("tramos", [])
+    for indice, tramo in enumerate(opcion.get("tramos", [])):
+        if tramo.get("tipo") != "bus":
+            continue
+        rep = tramos_rep[indice] if indice < len(tramos_rep) else {}
+        if (tramo.get("linea") == rep.get("linea")
+                and tramo.get("trip_id") == rep.get("trip_id")):
+            continue
+        alternativas.append({
+            "tramo_indice": indice,
+            "linea": tramo.get("linea"),
+            "concesion": tramo.get("concesion"),
+            "trip_id": tramo.get("trip_id"),
+            "paradas": list(tramo.get("paradas") or []),
+            "paradas_detalle": copy.deepcopy(
+                tramo.get("paradas_detalle") or []),
+        })
+    return alternativas
+
+
+def _fusionar_duplicadas(opciones):
+    """Fusiona duplicados exactos (ver ``_clave_duplicado``).
+
+    La representante es determinista: la de lineas en orden
+    alfabetico (T13-01 antes que T13-02), luego concesion y viaje.
+    Las demas lineas quedan en ``lineas_alternativas`` de la
+    representante (sin repetir), incluidas las que ya trajera.
+    """
+    grupos = {}
+    orden = []
+    for opcion in opciones:
+        clave = _clave_duplicado(opcion)
+        if clave not in grupos:
+            grupos[clave] = []
+            orden.append(clave)
+        grupos[clave].append(opcion)
+    fusionadas = []
+    for clave in orden:
+        grupo = grupos[clave]
+        representante = copy.deepcopy(min(
+            grupo,
+            key=lambda o: (_lineas_opcion(o),
+                           tuple(str(t.get("concesion") or "")
+                                 for t in o.get("tramos", [])),
+                           tuple(str(t.get("trip_id") or "")
+                                 for t in o.get("tramos", [])))))
+        alternativas = []
+        vistas = set()
+        candidatas = list(representante.get("lineas_alternativas") or [])
+        for opcion in grupo:
+            candidatas.extend(opcion.get("lineas_alternativas") or [])
+            if opcion is not representante:
+                candidatas.extend(_alternativas_de(opcion, representante))
+        for alternativa in candidatas:
+            clave_alt = (alternativa.get("tramo_indice"),
+                         alternativa.get("linea"),
+                         alternativa.get("concesion"),
+                         alternativa.get("trip_id"))
+            # La propia linea representante no es alternativa.
+            indice = alternativa.get("tramo_indice")
+            tramos_rep = representante.get("tramos", [])
+            if isinstance(indice, int) and 0 <= indice < len(tramos_rep):
+                rep = tramos_rep[indice]
+                if (alternativa.get("linea") == rep.get("linea")
+                        and alternativa.get("trip_id") == rep.get("trip_id")):
+                    continue
+            if clave_alt in vistas:
+                continue
+            vistas.add(clave_alt)
+            alternativas.append(copy.deepcopy(alternativa))
+        alternativas.sort(key=lambda a: (a.get("tramo_indice") or 0,
+                                         str(a.get("linea") or ""),
+                                         str(a.get("trip_id") or "")))
+        representante["lineas_alternativas"] = alternativas
+        fusionadas.append(representante)
+    return fusionadas
+
+
+def _hora_abs_en_secuencia(hora, cursor_s):
+    """HH:MM a segundos absolutos sin retroceder respecto a cursor."""
+    segundos = _hhmm_a_segundos(hora)
+    if segundos is None:
+        return None
+    while cursor_s is not None and segundos < cursor_s - 43200:
+        segundos += 86400
+    return segundos
+
+
+def _anotar_transbordos(opcion):
+    """Calcula ``transbordos_detalle`` y avisos de una opcion.
+
+    Por cada cambio de bus: ``tiempo_conexion_min`` es de bajar a
+    subir; ``espera_min`` descuenta el posible tramo a pie entre
+    paradas (la espera real en la parada de salida). Aviso de
+    transbordo corto si ``espera_min`` < UMBRAL_TRANSBORDO_CORTO_MIN
+    (10); espera larga si >= UMBRAL_ESPERA_LARGA_MIN (60). Tambien
+    deja ``espera_previa_min``/``transbordo_corto_previo``/
+    ``aviso_transbordo_previo`` en cada tramo en bus (None/False en
+    el primero) para pintar el aviso entre tramos.
+    """
+    detalle = []
+    avisos = []
+    cursor_s = None
+    bus_anterior = None       # (tramo, llegada_abs_s)
+    a_pie_entre_min = 0
+    a_pie_entre_m = 0
+    for tramo in opcion.get("tramos", []):
+        desde_s = _hora_abs_en_secuencia(
+            (tramo.get("desde") or {}).get("hora"), cursor_s)
+        hasta_s = _hora_abs_en_secuencia(
+            (tramo.get("hasta") or {}).get("hora"), desde_s)
+        if tramo.get("tipo") == "a_pie":
+            if bus_anterior is not None:
+                a_pie_entre_min += int(tramo.get("duracion_min") or 0)
+                a_pie_entre_m += int(tramo.get("distancia_m") or 0)
+        elif tramo.get("tipo") == "bus":
+            tramo["espera_previa_min"] = None
+            tramo["transbordo_corto_previo"] = False
+            tramo["aviso_transbordo_previo"] = None
+            if bus_anterior is not None and desde_s is not None:
+                tramo_ant, llegada_ant_s = bus_anterior
+                conexion_min = max(0, round((desde_s - llegada_ant_s) / 60))
+                espera_min = max(0, conexion_min - a_pie_entre_min)
+                corto = espera_min < UMBRAL_TRANSBORDO_CORTO_MIN
+                larga = espera_min >= UMBRAL_ESPERA_LARGA_MIN
+                aviso = None
+                if corto:
+                    aviso = (f"Transbordo corto: solo {espera_min} min "
+                             f"de espera en "
+                             f"{(tramo.get('desde') or {}).get('name')}.")
+                elif larga:
+                    aviso = (f"Espera larga: {espera_min} min en "
+                             f"{(tramo.get('desde') or {}).get('name')}.")
+                if aviso:
+                    avisos.append(aviso)
+                tramo["espera_previa_min"] = espera_min
+                tramo["transbordo_corto_previo"] = corto
+                tramo["aviso_transbordo_previo"] = aviso
+                detalle.append({
+                    "indice": len(detalle) + 1,
+                    "parada": copy.deepcopy(tramo.get("desde") or {}),
+                    "parada_llegada": copy.deepcopy(
+                        tramo_ant.get("hasta") or {}),
+                    "parada_salida": copy.deepcopy(tramo.get("desde") or {}),
+                    "llega": (tramo_ant.get("hasta") or {}).get("hora"),
+                    "sale": (tramo.get("desde") or {}).get("hora"),
+                    "linea_llegada": tramo_ant.get("linea"),
+                    "linea_salida": tramo.get("linea"),
+                    "tiempo_conexion_min": conexion_min,
+                    "a_pie_min": a_pie_entre_min,
+                    "a_pie_m": a_pie_entre_m,
+                    "espera_min": espera_min,
+                    "transbordo_corto": corto,
+                    "espera_larga": larga,
+                    "tipo_espera": ("corta" if corto else
+                                    "larga" if larga else "normal"),
+                    "aviso": aviso,
+                })
+            bus_anterior = (tramo, hasta_s)
+            a_pie_entre_min = 0
+            a_pie_entre_m = 0
+        if hasta_s is not None:
+            cursor_s = hasta_s
+    opcion["transbordos_detalle"] = detalle
+    opcion["avisos"] = avisos
+    opcion["tiene_transbordo_corto"] = any(
+        d["transbordo_corto"] for d in detalle)
+    opcion["espera_total_min"] = sum(d["espera_min"] for d in detalle)
+    return opcion
+
+
+def finalizar_opciones(opciones, fecha=None, todo_el_dia=True):
+    """Deja las opciones listas para la respuesta (idempotente).
+
+    Fusiona duplicados exactos, anota fecha y transbordos, ordena
+    (todo el dia: cronologico por salida; con hora: por llegada,
+    como antes) y marca la mejor con ``es_mejor``/``motivo_mejor``
+    sin reordenar por ella. Se aplica en el dominio y otra vez en
+    la API tras el ajuste de tiempo real T05, porque un retraso
+    puede desordenar la lista, crear duplicados o cambiar la mejor.
+    """
+    opciones = _fusionar_duplicadas(list(opciones or []))
+    for opcion in opciones:
+        fecha_opcion = fecha or opcion.get("fecha")
+        if isinstance(fecha_opcion, _date):
+            fecha_texto = fecha_opcion.isoformat()
+            fecha_obj = fecha_opcion
+        else:
+            fecha_texto = fecha_opcion
+            try:
+                fecha_obj = _datetime.strptime(
+                    str(fecha_texto), "%Y-%m-%d").date()
+            except (TypeError, ValueError):
+                fecha_obj = None
+        if fecha_texto:
+            opcion["fecha"] = fecha_texto
+            if fecha_obj is not None:
+                llegada_fecha = fecha_obj
+                if opcion.get("llegada_dia_siguiente"):
+                    llegada_fecha = fecha_obj + _timedelta(days=1)
+                opcion["fecha_llegada"] = llegada_fecha.isoformat()
+        opcion.setdefault("lineas_alternativas", [])
+        _anotar_transbordos(opcion)
+        opcion["es_mejor"] = False
+        opcion["motivo_mejor"] = None
+    if todo_el_dia:
+        opciones.sort(key=_clave_orden_cronologico)
+    else:
+        opciones.sort(key=lambda o: (_llegada_abs(o),
+                                     int(o.get("duracion_min") or 0),
+                                     int(o.get("transbordos") or 0),
+                                     _lineas_opcion(o)))
+    if opciones:
+        mejor = min(opciones, key=_clave_mejor_opcion)
+        mejor["es_mejor"] = True
+        empatadas = [o for o in opciones
+                     if _llegada_abs(o) == _llegada_abs(mejor)]
+        if len(empatadas) > 1:
+            mejor["motivo_mejor"] = (
+                f"Llegada más temprana ({mejor['llegada']}); entre las "
+                f"{len(empatadas)} opciones que llegan a esa hora, la "
+                f"de menor duración ({mejor['duracion_min']} min) y "
+                f"menos transbordos.")
+        else:
+            mejor["motivo_mejor"] = (
+                f"Llegada más temprana ({mejor['llegada']}).")
+    return opciones
+
+
+def _indice_mejor(opciones):
+    for indice, opcion in enumerate(opciones):
+        if opcion.get("es_mejor"):
+            return indice
+    return None
+
+
 def _filtrar_dominadas(opciones):
     """Quita opciones con transbordo dominadas en todo por otra:
     salir mas tarde (o a la vez), llegar antes (o a la vez) y con
@@ -615,28 +967,26 @@ def _seleccionar_con_hora(opciones):
 
 
 def _ordenar_opciones(opciones, todo_el_dia):
-    """Orden final (M10): con hora, por llegada (desempate: menos
-    duracion); todo el dia, por salida, y entre llegadas iguales
-    por duracion ascendente."""
+    """Orden final: todo el dia, cronologico estricto por salida
+    (desempate determinista, ver ``_clave_orden_cronologico``);
+    con hora se preserva el orden anterior por llegada (M10:
+    desempate por menor duracion). Antes todo-el-dia agrupaba por
+    llegada y la lista salia desordenada (auditoria 2026-12-12:
+    Calatayud->Fraga 08:30, 06:30, 13:35, 10:45...)."""
     if not todo_el_dia:
         opciones.sort(key=lambda o: (_llegada_abs(o), o["duracion_min"]))
         return opciones
-    grupos = {}
-    for opcion in opciones:
-        grupos.setdefault(_llegada_abs(opcion), []).append(opcion)
-    ordenadas = []
-    for grupo in grupos.values():
-        grupo.sort(key=lambda o: o["duracion_min"])
-        ordenadas.extend(grupo)
-    return ordenadas
+    opciones.sort(key=_clave_orden_cronologico)
+    return opciones
 
 
-def _agregar_opciones(opciones, vistos, fronteras, estimaciones_rt):
+def _agregar_opciones(opciones, vistos, fronteras, estimaciones_rt,
+                      fecha=None):
     """Convierte fronteras (listas de tramos) en opciones publicas."""
     for tramos in fronteras:
         if not tramos:
             continue
-        opcion = _tramos_a_opcion(tramos)
+        opcion = _tramos_a_opcion(tramos, fecha=fecha)
         if opcion is None:
             continue
         clave_opcion = (opcion["salida"], opcion["llegada"],
@@ -836,6 +1186,8 @@ def _dijkstra(origen_clave, origen_nodo, destino_clave, destino_nodo,
                         viaje, viaje["paradas"][idx:j + 1]):
                     continue
                 arr = parada_fin["llegada_s"]
+                if arr is None:
+                    continue  # Sin hora no se puede bajar en ella.
                 # Un viaje no puede llegar antes de salir del origen.
                 if arr < dep_s:
                     continue
@@ -914,7 +1266,8 @@ def _buscar_una_opcion(origen_clave, origen_nodo, destino_clave,
                         primer_boarding=primer_boarding)
     opciones = []
     for _k, _lleg, aristas in cadenas:
-        tramos = _aristas_a_tramos(aristas, nodos, viajes, salida_min_s)
+        tramos = _aristas_a_tramos(aristas, nodos, viajes, salida_min_s,
+                                   fecha=fecha)
         if tramos:
             opciones.append(tramos)
     return opciones
@@ -928,7 +1281,62 @@ def _tramo_es_a_demanda(viaje, paradas_tramo):
     return bool(ids & viaje["paradas_a_demanda"])
 
 
-def _aristas_a_tramos(aristas, nodos, viajes, salida_min_s):
+def _fecha_de_segundos(fecha, segundos):
+    """Fecha ISO de un instante en segundos desde las 00:00 de
+    ``fecha`` (las horas GTFS 24:xx caen al dia siguiente)."""
+    if fecha is None or segundos is None:
+        return None
+    if isinstance(fecha, str):
+        try:
+            fecha = _datetime.strptime(fecha, "%Y-%m-%d").date()
+        except ValueError:
+            return None
+    return (fecha + _timedelta(days=int(segundos) // 86400)).isoformat()
+
+
+def _paradas_detalle(viaje, paradas_tramo, nodos, fecha):
+    """Detalle de paradas de un tramo en bus, en orden de recorrido.
+
+    ``hora`` es la de salida en origen e intermedias y la de llegada
+    en destino; ``hora_llegada``/``hora_salida`` van aparte. Solo
+    horas del dataset: una parada sin hora en esta expedicion lleva
+    ``hora: None`` y ``sin_hora: True`` (nunca se interpola). El
+    dataset no trae marca ``timepoint``, asi que no se puede saber
+    si una hora viene interpolada del GTFS: ``hora_estimada`` es
+    ``None`` (desconocido) en las horas del dataset y solo pasa a
+    ``True`` si el tiempo real T05 desplaza la hora.
+    """
+    detalle = []
+    ultimo = len(paradas_tramo) - 1
+    for indice, parada in enumerate(paradas_tramo):
+        llegada_s = parada.get("llegada_s")
+        salida_s = parada.get("salida_s")
+        hora_s = llegada_s if indice == ultimo else salida_s
+        if hora_s is None:
+            hora_s = salida_s if indice == ultimo else llegada_s
+        sin_hora = hora_s is None
+        detalle.append({
+            "stop_id": parada.get("stop_id"),
+            "name": nodos[parada["nodo"]].get("name") or "",
+            "hora": None if sin_hora else _segundos_a_hhmm(hora_s),
+            "hora_llegada": (None if llegada_s is None
+                             else _segundos_a_hhmm(llegada_s)),
+            "hora_salida": (None if salida_s is None
+                            else _segundos_a_hhmm(salida_s)),
+            "fecha": _fecha_de_segundos(fecha, hora_s),
+            "sin_hora": sin_hora,
+            "hora_estimada": False if sin_hora else None,
+            "es_origen": indice == 0,
+            "es_destino": indice == ultimo,
+            "es_intermedia": 0 < indice < ultimo,
+            "a_demanda": bool(viaje.get("a_demanda")) or (
+                parada.get("stop_id")
+                in (viaje.get("paradas_a_demanda") or set())),
+        })
+    return detalle
+
+
+def _aristas_a_tramos(aristas, nodos, viajes, salida_min_s, fecha=None):
     """Convierte la cadena de aristas en tramos publicos (bus/a_pie)."""
     tramos = []
     for anterior, clave, arista in aristas:
@@ -942,10 +1350,16 @@ def _aristas_a_tramos(aristas, nodos, viajes, salida_min_s):
                 "tipo": "a_pie",
                 "desde": {"stop_id": nodo_desde.get("stop_id"),
                           "name": nodo_desde.get("name"),
-                          "hora": _segundos_a_hhmm(hora_desde)},
+                          "hora": _segundos_a_hhmm(hora_desde),
+                          "fecha": _fecha_de_segundos(fecha, hora_desde)},
                 "hasta": {"stop_id": nodo_hasta.get("stop_id"),
                           "name": nodo_hasta.get("name"),
-                          "hora": _segundos_a_hhmm(hora_desde + duracion_s)},
+                          "hora": _segundos_a_hhmm(hora_desde + duracion_s),
+                          "fecha": _fecha_de_segundos(
+                              fecha, hora_desde + duracion_s)},
+                "fecha_salida": _fecha_de_segundos(fecha, hora_desde),
+                "fecha_llegada": _fecha_de_segundos(
+                    fecha, hora_desde + duracion_s),
                 "duracion_min": max(0, round(duracion_s / 60)),
                 "distancia_m": dist,
                 "a_demanda": False,
@@ -967,13 +1381,19 @@ def _aristas_a_tramos(aristas, nodos, viajes, salida_min_s):
             "trip_id": viaje["trip_id"],
             "desde": {"stop_id": nodo_desde.get("stop_id"),
                       "name": nodo_desde.get("name"),
-                      "hora": _segundos_a_hhmm(dep_s)},
+                      "hora": _segundos_a_hhmm(dep_s),
+                      "fecha": _fecha_de_segundos(fecha, dep_s)},
             "hasta": {"stop_id": nodo_hasta.get("stop_id"),
                       "name": nodo_hasta.get("name"),
-                      "hora": _segundos_a_hhmm(arr_s)},
+                      "hora": _segundos_a_hhmm(arr_s),
+                      "fecha": _fecha_de_segundos(fecha, arr_s)},
+            "fecha_salida": _fecha_de_segundos(fecha, dep_s),
+            "fecha_llegada": _fecha_de_segundos(fecha, arr_s),
             "duracion_min": max(0, round((arr_s - dep_s) / 60)),
             "paradas": [nodos[p["nodo"]].get("name") or ""
                         for p in paradas_tramo],
+            "paradas_detalle": _paradas_detalle(
+                viaje, paradas_tramo, nodos, fecha),
             "a_demanda": a_demanda,
             "telefono": viaje["telefono_reserva"] if a_demanda else "",
             "nota": viaje["nota_reserva"] if a_demanda else "",
@@ -999,11 +1419,17 @@ def _aristas_a_tramos(aristas, nodos, viajes, salida_min_s):
                             previo["_desde_s"])
                         previo["hasta"]["hora"] = _segundos_a_hhmm(
                             previo["_hasta_s"])
+                        previo["desde"]["fecha"] = _fecha_de_segundos(
+                            fecha, previo["_desde_s"])
+                        previo["hasta"]["fecha"] = _fecha_de_segundos(
+                            fecha, previo["_hasta_s"])
+                        previo["fecha_salida"] = previo["desde"]["fecha"]
+                        previo["fecha_llegada"] = previo["hasta"]["fecha"]
             break
     return tramos
 
 
-def _tramos_a_opcion(tramos):
+def _tramos_a_opcion(tramos, fecha=None):
     """Resumen publico de una lista de tramos (sin campos internos)."""
     if not tramos:
         return None
@@ -1025,17 +1451,31 @@ def _tramos_a_opcion(tramos):
     for tramo in tramos:
         publico = {k: v for k, v in tramo.items() if not k.startswith("_")}
         publicos.append(publico)
+    llegada_dia_siguiente = llegada_s >= 86400 or llegada_s < salida_s
     return {
         "salida": salida,
         "llegada": llegada,
+        # Fecha del viaje (detalle) y de la llegada si cae al dia
+        # siguiente; la de nivel superior ya iba en la respuesta.
+        "fecha": (fecha.isoformat() if isinstance(fecha, _date)
+                  else fecha),
+        "fecha_llegada": _fecha_de_segundos(fecha, llegada_s),
         # La llegada cae al dia siguiente (M9): el GTFS codifica las
         # horas pasada la medianoche como 24:xx, asi que la llegada
         # absoluta supera las 24 h (o es menor que la salida).
-        "llegada_dia_siguiente": llegada_s >= 86400 or llegada_s < salida_s,
+        "llegada_dia_siguiente": llegada_dia_siguiente,
         "duracion_min": duracion,
         "transbordos": max(0, sum(1 for t in tramos if t["tipo"] == "bus") - 1),
         "tiempo_real": any(t.get("tiempo_real") for t in tramos),
         "a_demanda": any(t.get("a_demanda") for t in tramos),
+        # Campos de presentacion que rellena finalizar_opciones.
+        "es_mejor": False,
+        "motivo_mejor": None,
+        "lineas_alternativas": [],
+        "transbordos_detalle": [],
+        "avisos": [],
+        "tiene_transbordo_corto": False,
+        "espera_total_min": 0,
         "tramos": publicos,
     }
 
@@ -1050,7 +1490,7 @@ def aplicar_tiempo_real_a_tramo(tramo, estimaciones):
     ``estimaciones``: {trip_id: retraso_segundos}. Sin estimacion, el
     tramo queda programado (tiempo_real False). Devuelve una copia.
     """
-    copia = dict(tramo)
+    copia = copy.deepcopy(tramo)
     retraso = None
     if tramo.get("concesion") == "T05" and tramo.get("trip_id"):
         retraso = (estimaciones or {}).get(tramo["trip_id"])
@@ -1064,19 +1504,54 @@ def aplicar_tiempo_real_a_tramo(tramo, estimaciones):
         copia["tiempo_real"] = False
         copia["retraso_segundos"] = None
         return copia
+
+    def desplazar(punto, campo="hora", ajustar_fecha=True):
+        segundos = _hhmm_a_segundos(punto.get(campo))
+        if segundos is None:
+            return
+        punto[campo] = _segundos_a_hhmm(segundos + retraso)
+        if ajustar_fecha and punto.get("fecha"):
+            dias = (segundos + retraso) // 86400
+            if dias:
+                try:
+                    base = _datetime.strptime(
+                        punto["fecha"], "%Y-%m-%d").date()
+                    punto["fecha"] = (
+                        base + _timedelta(days=dias)).isoformat()
+                except (TypeError, ValueError):
+                    pass
+
     for extremo in ("desde", "hasta"):
         punto = dict(copia.get(extremo) or {})
-        segundos = _hhmm_a_segundos(punto.get("hora"))
-        if segundos is not None:
-            punto["hora"] = _segundos_a_hhmm(segundos + retraso)
+        desplazar(punto)
         copia[extremo] = punto
+    copia["fecha_salida"] = (copia.get("desde") or {}).get(
+        "fecha", copia.get("fecha_salida"))
+    copia["fecha_llegada"] = (copia.get("hasta") or {}).get(
+        "fecha", copia.get("fecha_llegada"))
+    # Las horas intermedias se desplazan con el mismo retraso del
+    # viaje y quedan marcadas como estimadas (tiempo real).
+    for parada in copia.get("paradas_detalle") or []:
+        if parada.get("sin_hora"):
+            continue
+        for campo in ("hora", "hora_llegada", "hora_salida"):
+            desplazar(parada, campo, ajustar_fecha=(campo == "hora"))
+        parada["hora_estimada"] = True
     copia["tiempo_real"] = True
     copia["retraso_segundos"] = retraso
     return copia
 
 
 def aplicar_tiempo_real_a_opcion(opcion, estimaciones):
-    """Ajusta una opcion con RT; None si el ajuste rompe un transbordo."""
+    """Ajusta una opcion con RT; None si el ajuste rompe un transbordo.
+
+    Conserva los campos de la opcion (fecha, detalle, alternativas)
+    y recalcula transbordos/avisos; la marca de mejor se limpia
+    porque puede cambiar con el retraso (la repone
+    ``finalizar_opciones`` sobre la lista completa). Las lineas
+    alternativas de un tramo desplazado se retiran si su viaje no
+    lleva el mismo retraso: ya no consta que salgan a la misma hora.
+    """
     if not estimaciones:
         return opcion
     tramos = []
@@ -1084,49 +1559,81 @@ def aplicar_tiempo_real_a_opcion(opcion, estimaciones):
     primera_salida_s = None
     for tramo in opcion["tramos"]:
         ajustado = aplicar_tiempo_real_a_tramo(tramo, estimaciones)
+        desde_s = _hora_abs_en_secuencia(
+            ajustado["desde"]["hora"], hora_anterior_s)
+        hasta_s = _hora_abs_en_secuencia(
+            ajustado["hasta"]["hora"], desde_s)
+        if desde_s is None or hasta_s is None:
+            return None
         if ajustado["tipo"] == "a_pie":
             # El tramo a pie empieza cuando se baja del bus anterior:
             # un retraso lo desplaza, no lo rompe.
-            desde_s = _hhmm_a_segundos(ajustado["desde"]["hora"])
-            hasta_s = _hhmm_a_segundos(ajustado["hasta"]["hora"])
-            if desde_s is None or hasta_s is None:
-                return None
             if hora_anterior_s is not None:
                 duracion = max(0, hasta_s - desde_s)
                 desde_s = hora_anterior_s
                 hasta_s = desde_s + duracion
                 ajustado["desde"]["hora"] = _segundos_a_hhmm(desde_s)
                 ajustado["hasta"]["hora"] = _segundos_a_hhmm(hasta_s)
-        else:
-            desde_s = _hhmm_a_segundos(ajustado["desde"]["hora"])
-            hasta_s = _hhmm_a_segundos(ajustado["hasta"]["hora"])
-            if desde_s is None or hasta_s is None:
+                if opcion.get("fecha"):
+                    ajustado["desde"]["fecha"] = _fecha_de_segundos(
+                        opcion["fecha"], desde_s)
+                    ajustado["hasta"]["fecha"] = _fecha_de_segundos(
+                        opcion["fecha"], hasta_s)
+                    ajustado["fecha_salida"] = ajustado["desde"]["fecha"]
+                    ajustado["fecha_llegada"] = ajustado["hasta"]["fecha"]
+        elif hora_anterior_s is not None:
+            # Transbordo perdido por el retraso: la opcion no vale.
+            if desde_s < hora_anterior_s + TIEMPO_MIN_TRANSBORDO_S:
                 return None
-            if hora_anterior_s is not None:
-                # Transbordo perdido por el retraso: la opcion no vale.
-                if desde_s < hora_anterior_s + TIEMPO_MIN_TRANSBORDO_S:
-                    return None
         if primera_salida_s is None:
             primera_salida_s = desde_s
         tramos.append(ajustado)
         hora_anterior_s = hasta_s
     if not tramos:
         return None
-    salida = tramos[0]["desde"]["hora"]
-    llegada = tramos[-1]["hasta"]["hora"]
-    duracion = max(0, round((hora_anterior_s - primera_salida_s) / 60))
-    return {
-        "salida": salida,
-        "llegada": llegada,
+    ajustada = copy.deepcopy(opcion)
+    ajustada.update({
+        "salida": tramos[0]["desde"]["hora"],
+        "llegada": tramos[-1]["hasta"]["hora"],
         # Las horas RT son HH:MM del dia: la llegada es del dia
-        # siguiente cuando su hora es anterior a la de salida.
-        "llegada_dia_siguiente": hora_anterior_s < primera_salida_s,
-        "duracion_min": duracion,
+        # siguiente cuando su hora absoluta supera la medianoche o
+        # es anterior a la de salida.
+        "llegada_dia_siguiente": (
+            bool(opcion.get("llegada_dia_siguiente"))
+            or hora_anterior_s >= 86400
+            or hora_anterior_s < primera_salida_s),
+        "duracion_min": max(
+            0, round((hora_anterior_s - primera_salida_s) / 60)),
         "transbordos": opcion["transbordos"],
         "tiempo_real": any(t.get("tiempo_real") for t in tramos),
         "a_demanda": opcion.get("a_demanda", False),
         "tramos": tramos,
-    }
+        "es_mejor": False,
+        "motivo_mejor": None,
+    })
+    if ajustada.get("fecha"):
+        try:
+            fecha_obj = _datetime.strptime(
+                ajustada["fecha"], "%Y-%m-%d").date()
+            if ajustada["llegada_dia_siguiente"]:
+                fecha_obj += _timedelta(days=1)
+            ajustada["fecha_llegada"] = fecha_obj.isoformat()
+        except (TypeError, ValueError):
+            pass
+    alternativas = []
+    for alternativa in ajustada.get("lineas_alternativas") or []:
+        indice = alternativa.get("tramo_indice")
+        tramo = (tramos[indice]
+                 if isinstance(indice, int) and 0 <= indice < len(tramos)
+                 else None)
+        if tramo is not None and tramo.get("tiempo_real"):
+            retraso_alt = (estimaciones or {}).get(
+                alternativa.get("trip_id"))
+            if retraso_alt != tramo.get("retraso_segundos"):
+                continue
+        alternativas.append(alternativa)
+    ajustada["lineas_alternativas"] = alternativas
+    return _anotar_transbordos(ajustada)
 
 
 # ---------------------------------------------------------------------------
@@ -1189,6 +1696,10 @@ def planificar(origen, destino, fecha, hora=None, criterios=None,
         "fecha": fecha.isoformat(),
         "hora": hora_texto,
         "todo_el_dia": bool(todo_el_dia),
+        # Indice en ``opciones`` de la marcada ``es_mejor`` (None si
+        # no hay opciones) y el criterio con el que se marca.
+        "mejor_opcion_indice": None,
+        "criterio_mejor_opcion": CRITERIO_MEJOR_OPCION,
     }
 
     if origen_clave == destino_clave:
@@ -1242,7 +1753,8 @@ def planificar(origen, destino, fecha, hora=None, criterios=None,
             origen_clave, origen_nodo, destino_clave, destino_nodo, fecha,
             salida_min_s, max_transbordos, radio_a_pie_m,
             evitar_a_demanda, primer_boarding=(trip_id, idx))
-        _agregar_opciones(opciones, vistos, fronteras, estimaciones_rt)
+        _agregar_opciones(opciones, vistos, fronteras, estimaciones_rt,
+                          fecha=fecha)
         if not todo_el_dia and len(opciones) >= MAX_OPCIONES:
             # Con hora basta con las 3 de llegada mas temprana entre
             # salidas distintas: una salida posterior no puede llegar
@@ -1275,7 +1787,8 @@ def planificar(origen, destino, fecha, hora=None, criterios=None,
         fronteras = _buscar_una_opcion(
             origen_clave, origen_nodo, destino_clave, destino_nodo, fecha,
             salida_min_s, max_transbordos, radio_a_pie_m, evitar_a_demanda)
-        _agregar_opciones(opciones, vistos, fronteras, estimaciones_rt)
+        _agregar_opciones(opciones, vistos, fronteras, estimaciones_rt,
+                          fecha=fecha)
 
     if not opciones:
         # Motivos que distinguen la causa (M1): ya no quedan salidas
@@ -1321,12 +1834,20 @@ def planificar(origen, destino, fecha, hora=None, criterios=None,
                 "proxima_fecha_disponible":
                     proxima.isoformat() if proxima else None}
 
+    # Duplicados exactos fuera antes de filtrar/seleccionar, para
+    # que no ocupen sitio en el tope del dia ni en las 3 con hora
+    # (la otra linea queda en lineas_alternativas).
+    opciones = _fusionar_duplicadas(opciones)
     opciones = _filtrar_dominadas(opciones)
     if todo_el_dia:
         opciones = _ordenar_opciones(opciones, True)[:limite_opciones]
     else:
         opciones = _seleccionar_con_hora(opciones)
+    # Orden final, fecha, espera de transbordos y mejor marcada.
+    opciones = finalizar_opciones(opciones, fecha=fecha,
+                                  todo_el_dia=todo_el_dia)
     # Origen geo: el primer tramo a pie ya viene del Dijkstra (el nodo
     # virtual es el origen de la busqueda); no hay que anteponer nada.
-    return {**base, "opciones": opciones, "motivo": None,
-            "sugerencia": None}
+    return {**base, "opciones": opciones,
+            "mejor_opcion_indice": _indice_mejor(opciones),
+            "motivo": None, "sugerencia": None}

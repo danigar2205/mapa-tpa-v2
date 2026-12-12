@@ -3,7 +3,8 @@
 
 Compara, expediente por expediente, lo que sirve la app actual (v1,
 ~/workspace/mapa-tpa, solo lectura) con lo que sirve la app nueva (v2),
-para las concesiones reconstruidas desde PDF (T01, T04, T12, T13, T14) y la
+para las concesiones reconstruidas desde PDF (T01, T02, T03, T04,
+T12, T13, T14) y la
 T05 de tiempo real:
 
 1. Ficheros de datos brutos (los 45 datasets + correcciones_gtfs.json).
@@ -34,10 +35,11 @@ Maria Agustin 07:00 antes que Intermodal 07:05); se verifica que
 ambos ordenes sean el de algun viaje real de ese sentido, con las
 mismas paradas y el mismo destino.
 
-La T04 solo existe en la v2 (decisión de Daniel, 2026-12-10): la v1
-no se tocó. Las comparaciones v1↔v2 la excluyen (CONCESIONES_SOLO_V2)
-y sus datos se verifican solo en la v2 con los casos nombrados (PDF
-oficial). Además, el árbol local de la v1 está en PR #63, anterior a
+La T02, la T03 y la T04 solo existen reconstruidas en la v2
+(decisión de Daniel, 2026-12-10 para la T04 y 2026-12-12 para la
+T02/T03): la v1 no se tocó. Las comparaciones v1↔v2 las excluyen
+(CONCESIONES_SOLO_V2) y sus datos se verifican solo en la v2 con los
+casos nombrados (PDF oficial). Además, el árbol local de la v1 está en PR #63, anterior a
 la restricción del menú a concesiones revisadas (PR #65): su catálogo
 sirve las 15 como disponibles, así que el menú de la v1 no se lee de
 su catálogo local (se usa REVISADAS_V1_EN_VIVO, el menú en vivo
@@ -74,22 +76,128 @@ V2_ROOT = Path(__file__).resolve().parent.parent
 V1_ROOT = Path("/home/hatch/workspace/mapa-tpa")
 VENV_PYTHON = Path("/home/hatch/workspace/mapa-tpa-venv/bin/python")
 TMP_DIR = Path("/tmp/auditoria-fase6")
-CONCESIONES = ("T01", "T04", "T05", "T12", "T13", "T14")
-# T04 solo en la v2 (decisión de Daniel, 2026-12-10): las
-# comparaciones v1↔v2 la excluyen; sus datos se verifican solo en
-# la v2 con los casos nombrados (PDF oficial).
-CONCESIONES_SOLO_V2 = ("T04",)
-# Ficheros de data/ que solo difieren por la T04 (sus tres datasets
-# reconstruidos desde el PDF solo en la v2 + las correcciones).
-# Misma lista que en tests/test_auditoria.py::FicherosDeDatosTests.
-FICHEROS_SOLO_T04 = {
+CONCESIONES = ("T01", "T02", "T03", "T04", "T05", "T12", "T13", "T14")
+# T02, T03 y T04 solo en la v2 (decisión de Daniel, 2026-12-10 y
+# 2026-12-12): las comparaciones v1↔v2 las excluyen; sus datos se
+# verifican solo en la v2 con los casos nombrados (PDF oficial).
+CONCESIONES_SOLO_V2 = ("T02", "T03", "T04")
+# Ficheros de data/ que solo difieren por la T02/T03/T04 (sus
+# datasets reconstruidos desde el PDF solo en la v2 + las
+# correcciones). Misma lista que en
+# tests/test_auditoria.py::FicherosDeDatosTests.
+FICHEROS_SOLO_V2 = {
     "correcciones_gtfs.json",
+    "gtfs_t02_lookup.json.gz.b64",
+    "gtfs_t02_map.json.gz.b64",
+    "gtfs_t02_timetable.json.gz.b64",
+    "gtfs_t03_lookup.json.gz.b64",
+    "gtfs_t03_map.json.gz.b64",
+    "gtfs_t03_timetable.json.gz.b64",
     "gtfs_t04_lookup.json.gz.b64",
     "gtfs_t04_map.json.gz.b64",
     "gtfs_t04_timetable.json.gz.b64",
 }
 ELIMINADAS = {"T13": ("T13-25", "T13-59"),
-              "T12": ("T12-04", "T12-21", "T12-22", "T12-52", "T12-54", "T12-55")}
+              "T12": ("T12-04", "T12-21", "T12-22", "T12-52", "T12-54", "T12-55"),
+              # T03-11 no está en el PDF oficial T03; la v1 aún la
+              # sirve (la T03 reconstruida solo existe en la v2).
+              "T03": ("T03-11",)}
+
+# Renombres de paradas solo en la v2 (orden de Daniel, 2026-12-12):
+# paradas nombradas en el GTFS solo con la calle, sin pueblo delante
+# (como el Consorcio/CTAZ), que el buscador no encontraba y cuya
+# localidad salía vacía — en la v2 llevan la localidad delante —,
+# más las erratas de nombre corregidas en la auditoría del
+# 2026-12-12 (Loarre/Linás de Broto «(vuelta)», Villanúa N-330 y
+# Sabiñánigo con tilde; esta última es una parada nueva
+# «corr-t01-*», así que el nombre corregido vive en
+# paradas_nuevas.stop_name, no en renombres_paradas). La v1 no se
+# toca. stop_id -> (nombre en la v1, nombre en la v2). Misma lista
+# que en tests/test_auditoria.py. Las comparaciones revierten estos
+# nombres en el volcado v2 y un caso nombrado verifica que la v2
+# los sirve renombrados: es la única diferencia de nombres
+# permitida.
+RENOMBRES_SOLO_V2 = {
+    "aa9131d5-20a5-4d5c-b8bc-cea1f04ec1e6": ("Av. Zaragoza, 20", "Zuera. Av. Zaragoza, 20"),
+    "bf5751b8-24cc-462a-a1ce-42933450ea45": ("Av. Zaragoza, 21", "Zuera. Av. Zaragoza, 21"),
+    "5b2e82ff-8b06-4c08-b993-ab2f65b571dd": ("Avda. Pirineos, 13", "Zuera. Avda. Pirineos, 13"),
+    "6e4dbb75-8d4d-41a2-8da1-c91acd202a93": ("Avda. Pirineos, 13 (vuelta)", "Zuera. Avda. Pirineos, 13 (vuelta)"),
+    "b1eef845-bd05-4f61-b38f-33984e2d1bd8": ("Rotonda Maz", "Zaragoza. Rotonda Maz"),
+    "39ca94fc-91d2-4ce3-b42e-ca8d6ac50b1d": ("Rotonda Maz Ida", "Zaragoza. Rotonda Maz Ida"),
+    "171d3d84-ca56-4d96-b41b-bab074c5feb8": ("Av. De Cataluña N.º 159", "Zaragoza. Av. De Cataluña N.º 159"),
+    "56f91658-acde-4025-bb67-301ed703bb1e": ("Av. De Cataluña N.º 188", "Zaragoza. Av. De Cataluña N.º 188"),
+    "726cdf5a-713a-4a3e-b424-2149314de398": ("Av. Pablo Gargallo / Plaza Europa", "Zaragoza. Av. Pablo Gargallo / Plaza Europa"),
+    "8de52d34-0019-463a-8f05-d808799b5289": ("Av. Salvador Allende / San Juan De La Peña", "Zaragoza. Av. Salvador Allende / San Juan De La Peña"),
+    "a2026306-12f1-4f88-8a5e-a22b331a975f": ("Av. Salvador Allende N.º 107", "Zaragoza. Av. Salvador Allende N.º 107"),
+    "9051a889-28f9-46d3-bd9d-34f2e8dc3fc0": ("Plaza Europa", "Zaragoza. Plaza Europa"),
+    "40f4f9d0-1519-4e23-8ea1-2e827e0e1f1c": ("Av. Cesáreo Alierta, 15", "Zaragoza. Av. Cesáreo Alierta, 15"),
+    "e3165e6d-b3c7-4d1a-abf5-01840d56e079": ("Av. Cesáreo Alierta, 36", "Zaragoza. Av. Cesáreo Alierta, 36"),
+    "1b24105e-a12e-47d8-8241-c120392f23cb": ("Av. Cesáreo Alierta, 72", "Zaragoza. Av. Cesáreo Alierta, 72"),
+    "85af9e0c-62d0-4acb-a425-d1d0e5874449": ("Av. Cesáreo Alierta, 95", "Zaragoza. Av. Cesáreo Alierta, 95"),
+    "cafa38b2-d843-44e3-b072-b9dd835736de": ("Pso. Isabel la Católica, 2", "Zaragoza. Pso. Isabel la Católica, 2"),
+    "bc435794-168d-41c7-8499-77774804f112": ("Gomez Laguna,15", "Zaragoza. Gomez Laguna,15"),
+    "de7f6af5-57cb-4574-a6cf-ace68237c31c": ("Gomez Laguna,15", "Zaragoza. Gomez Laguna,15"),
+    "b3dae25e-287f-43ed-a52b-62bb3c9bad79": ("Avda Jurançon", "Borja. Avda Jurançon"),
+    "acdbd811-a73d-412e-87cd-43f67cf92f5d": ("Loarre (vuelt)", "Loarre (vuelta)"),
+    "051ef616-2718-4848-8adc-c0c4b8a8719b": ("Linás de Broto. Marquesina N-260 (vulelta)", "Linás de Broto. Marquesina N-260 (vuelta)"),
+    "7d734e80-55e2-410a-8b76-2e3d0168cfd3": ("Villanúa. Marquesina Ctra. Nacional N-33 (vuelta)", "Villanúa. Marquesina Ctra. Nacional N-330 (vuelta)"),
+    "corr-t01-av-ejercito": ("Sabiñanigo. Avenida del Ejército, 35", "Sabiñánigo. Avenida del Ejército, 35"),
+}
+
+# Coordenadas corregidas solo en la v2 (auditoría 2026-12-12,
+# paradas duplicadas entre concesiones): la misma parada física
+# tenía coordenadas distintas en dos concesiones y se alinean con
+# las correctas para que la fusión de parada física las trate como
+# una. El nombre no cambia; la corrección vive en
+# renombres_paradas (stop_lat/stop_lon) de correcciones_gtfs.json.
+# stop_id -> (nombre, (lat, lon) en la v1, (lat, lon) en la v2).
+# Misma lista que en tests/test_auditoria.py. Las comparaciones
+# revierten estas coordenadas en el volcado v2 solo si el valor
+# servido es exactamente el declarado.
+COORDENADAS_SOLO_V2 = {
+    # Opel (T13-09): alineada con la Opel de la T14-03, sobre la
+    # A-122 en Figueruelas.
+    "66a0e392-37d9-480a-928c-fca90cd6f7a5": (
+        "Opel", (41.7496951, -1.1691562), (41.7508198, -1.1691193)),
+    # Asín de Broto (T02-01): alineada con la de la T01-76, en el
+    # pueblo. La T02 es solo-v2 y no se compara con la v1; se
+    # declara para las correcciones y el caso nombrado.
+    "1afad254-21fd-4168-a597-61b5374ea04d": (
+        "Asín de Broto. Parada Bus",
+        (42.5331451, -0.13259), (42.5339375, -0.1299276)),
+}
+_NOMBRES_REVERTIDOS = {nuevo: viejo
+                       for viejo, nuevo in RENOMBRES_SOLO_V2.values()}
+
+
+def _revertir_renombres_solo_v2(obj, clave=None):
+    """Copia con los nombres renombrados solo en la v2 revertidos a
+    su nombre de la v1 (sustitución exacta de cadena) y las
+    coordenadas corregidas solo en la v2 revertidas a las de la
+    v1, para comparar el resto expediente por expediente. Las
+    coordenadas solo se revierten en el registro de la parada
+    declarada (id/stop_id propio o clave del diccionario, como en
+    paradas_mapa) y si el valor servido es exactamente el
+    declarado en COORDENADAS_SOLO_V2."""
+    if isinstance(obj, dict):
+        copia = {k: _revertir_renombres_solo_v2(v, k)
+                 for k, v in obj.items()}
+        sid = copia.get("id") or copia.get("stop_id") or clave
+        coordenadas = COORDENADAS_SOLO_V2.get(sid) \
+            if isinstance(sid, str) else None
+        if coordenadas:
+            _, coords_v1, coords_v2 = coordenadas
+            if (copia.get("lat"), copia.get("lon")) == coords_v2:
+                copia["lat"], copia["lon"] = coords_v1
+            if (copia.get("stop_lat"), copia.get("stop_lon")) == \
+                    coords_v2:
+                copia["stop_lat"], copia["stop_lon"] = coords_v1
+        return copia
+    if isinstance(obj, list):
+        return [_revertir_renombres_solo_v2(v) for v in obj]
+    if isinstance(obj, str):
+        return _NOMBRES_REVERTIDOS.get(obj, obj)
+    return obj
 DELICIAS_T01 = "77159a86-d1bd-4527-9c6b-272795da770b"
 DELICIAS_T13 = "0b291231-f435-4bf6-8cf5-1ba10cab0e78"
 HISPANIDAD = "e57975a6-1f9f-429c-a6b0-e998dc9608da"
@@ -188,7 +296,7 @@ def _comparar_expediciones(aud: Auditoria, v1: dict, v2: dict) -> None:
     for codigo in CONCESIONES:
         c1, c2 = v1["concesiones"][codigo], v2["concesiones"][codigo]
         if codigo in CONCESIONES_SOLO_V2:
-            # T04 solo en la v2: no se compara con la v1; sus datos
+            # Solo en la v2: no se compara con la v1; sus datos
             # se verifican solo en la v2 con los casos nombrados.
             # Los totales se registran desde la v2 para el informe.
             viajes2 = c2["viajes"]
@@ -297,7 +405,7 @@ def _comparar_paradas_mapa(aud: Auditoria, v1: dict, v2: dict) -> None:
     grupos = _grupos_fusion_runtime()
     for codigo in CONCESIONES:
         if codigo in CONCESIONES_SOLO_V2:
-            # T04 solo en la v2: no se compara con la v1.
+            # Solo en la v2: no se compara con la v1.
             continue
         m1 = v1["concesiones"][codigo]["paradas_mapa"]
         m2 = v2["concesiones"][codigo]["paradas_mapa"]
@@ -482,7 +590,7 @@ def _comparar_http_y_menu(aud: Auditoria, v1: dict, v2: dict) -> None:
     if v1["recorridos_http"] != v2["recorridos_http"]:
         for codigo in CONCESIONES:
             if codigo in CONCESIONES_SOLO_V2:
-                # T04 solo en la v2: no se compara con la v1.
+                # Solo en la v2: no se compara con la v1.
                 continue
             for linea in sorted(set(v1["recorridos_http"][codigo])
                                 | set(v2["recorridos_http"][codigo])):
@@ -497,7 +605,7 @@ def _comparar_http_y_menu(aud: Auditoria, v1: dict, v2: dict) -> None:
     if v1["catalogo"] != v2["catalogo"]:
         for codigo in sorted(set(v1["catalogo"]) | set(v2["catalogo"])):
             if codigo in CONCESIONES_SOLO_V2:
-                # T04 solo en la v2: no se compara con la v1.
+                # Solo en la v2: no se compara con la v1.
                 continue
             if codigo not in CONCESIONES:
                 # El árbol local de la v1 está en PR #63 y sirve las
@@ -525,19 +633,22 @@ def _comparar_http_y_menu(aud: Auditoria, v1: dict, v2: dict) -> None:
     if v2.get("estado_tiempo_real") != ["T05"]:
         aud.fallo(f"/api/v2/estado tiempo_real_concesiones: "
                   f"{v2.get('estado_tiempo_real')}")
-    if (_resumen_correcciones_sin_t04(v1["correcciones"])
-            != _resumen_correcciones_sin_t04(v2["correcciones"])):
+    if (_resumen_correcciones_sin_solo_v2(v1["correcciones"])
+            != _resumen_correcciones_sin_solo_v2(v2["correcciones"])):
         aud.fallo("Resumen de correcciones_gtfs.json distinto entre v1 y v2 "
-                  "(sin contar la T04, solo en la v2)")
+                  "(sin contar la T02/T03/T04, solo en la v2)")
     for codigo, lineas in ELIMINADAS.items():
         for linea in lineas:
-            if linea in v1["concesiones"][codigo]["rutas"]:
-                aud.fallo(f"Ruta eliminada {linea} presente en v1")
+            # En las concesiones solo-v2 la v1 aún sirve la ruta
+            # eliminada (no se tocó): solo se exige su ausencia en v2.
+            if codigo not in CONCESIONES_SOLO_V2:
+                if linea in v1["concesiones"][codigo]["rutas"]:
+                    aud.fallo(f"Ruta eliminada {linea} presente en v1")
+                if v1["eliminadas_http"][codigo][linea] != 404:
+                    aud.fallo(f"Recorrido v1 de la eliminada {linea}: HTTP "
+                              f"{v1['eliminadas_http'][codigo][linea]} (no 404)")
             if linea in v2["concesiones"][codigo]["rutas"]:
                 aud.fallo(f"Ruta eliminada {linea} presente en v2")
-            if v1["eliminadas_http"][codigo][linea] != 404:
-                aud.fallo(f"Recorrido v1 de la eliminada {linea}: HTTP "
-                          f"{v1['eliminadas_http'][codigo][linea]} (no 404)")
             if v2["eliminadas_http"][codigo][linea] != 404:
                 aud.fallo(f"Recorrido v2 de la eliminada {linea}: HTTP "
                           f"{v2['eliminadas_http'][codigo][linea]} (no 404)")
@@ -656,11 +767,12 @@ def _casos_nombrados(aud: Auditoria, v1: dict, v2: dict) -> None:
                  f"nombre={nombre!r} coords={coords}")
     # Demanda: conteos y telefonos servidos coinciden con correcciones.
     corr = v2["correcciones"]
-    for codigo, esperado in (("T01", 28), ("T04", 3), ("T14", 5)):
+    for codigo, esperado in (("T01", 28), ("T02", 32), ("T03", 2),
+                             ("T04", 3), ("T14", 5)):
         n2 = sum(1 for r in v2["concesiones"][codigo]["rutas"].values()
                  if r["a_demanda"])
         if codigo in CONCESIONES_SOLO_V2:
-            # T04 solo en la v2: no hay v1 con la que comparar.
+            # Solo en la v2: no hay v1 con la que comparar.
             aud.caso(f"Demanda por linea {codigo}: {esperado} lineas",
                      n2 == esperado, f"v2={n2}")
             continue
@@ -688,9 +800,20 @@ def _casos_nombrados(aud: Auditoria, v1: dict, v2: dict) -> None:
     aud.caso("Demanda por parada T04: 8 lineas, 17 pares",
              pares_t04 == 17 and lineas_t04 == 8,
              f"v2={pares_t04} pares/{lineas_t04} lineas")
+    # T02/T03 (solo v2): demanda por parada con punto rojo en el PDF.
+    for codigo, lineas_esp, pares_esp in (("T02", 8, 16), ("T03", 7, 10)):
+        pares = sum(len(r["a_demanda_paradas"]) for r in
+                    v2["concesiones"][codigo]["rutas"].values())
+        lineas = sum(1 for r in v2["concesiones"][codigo]["rutas"].values()
+                     if r["a_demanda_paradas"])
+        aud.caso(f"Demanda por parada {codigo}: {lineas_esp} lineas, "
+                 f"{pares_esp} pares",
+                 pares == pares_esp and lineas == lineas_esp,
+                 f"v2={pares} pares/{lineas} lineas")
     telefonos = {"T01": "607.361.730", "T13": "976 21 93 20",
                  "T12": "976 43 43 04", "T14": "976 909 147",
-                 "T04": "976 225 723"}
+                 "T04": "976 225 723", "T02": "619 35 85 17",
+                 "T03": "607.361.730"}
     for codigo, tel in telefonos.items():
         servidos = {r["telefono_reserva"] for r in
                     v2["concesiones"][codigo]["rutas"].values()
@@ -700,7 +823,8 @@ def _casos_nombrados(aud: Auditoria, v1: dict, v2: dict) -> None:
     for linea, nota in (("T12-53",
                          "Reserva hasta las 13:00 h del miércoles anterior"),
                         ("T14-53", "Añón de Moncayo"),
-                        ("T14-60", "jueves")):
+                        ("T14-60", "jueves"),
+                        ("T02-51", "reservas@autocaresbergua.com")):
         codigo = linea.split("-")[0]
         texto = (v2["concesiones"][codigo]["rutas"][linea]["nota_reserva"]
                  or v2["recorridos_http"][codigo][linea]["nota_reserva"])
@@ -752,12 +876,62 @@ def _casos_nombrados(aud: Auditoria, v1: dict, v2: dict) -> None:
                             vicien = paso[2]
         aud.caso(f"T04-25 Vicien 15:36 no lectiva ({etiqueta})",
                  vicien == "15:36:00", f"Vicien: {vicien}")
+    # T02/T03 (solo v2, PDF oficiales 2026-05-18 y 2026-11-04):
+    # Parzán solo a la demanda en la ida de la T02-22 (roja en la
+    # ida, amarilla en la vuelta); la T02-83 no está en el GTFS y se
+    # añade entera a la demanda; las columnas «Julio y Agosto» no
+    # circulan en invierno (sin sábados en la T02-20 con el GTFS de
+    # diciembre); la T03-66 es solo lectiva y la T03-59 solo no
+    # lectiva; la T03-11 no está en el PDF y no existe en la v2.
+    rec22 = v2["recorridos_http"]["T02"]["T02-22"]
+    sentidos22 = {s_["direccion"]: s_ for s_ in rec22["sentidos"]}
+    parzan = {}
+    for direccion, sentido in sentidos22.items():
+        for parada in sentido.get("paradas") or []:
+            if parada.get("name") == "Parzán":
+                parzan[direccion] = bool(parada.get("a_demanda"))
+    aud.caso("T02-22 Parzan a la demanda solo en la ida (v2)",
+             parzan.get(0) is True and parzan.get(1) is False,
+             f"a_demanda por sentido: {parzan}")
+    ruta83 = v2["concesiones"]["T02"]["rutas"].get("T02-83") or {}
+    aud.caso("T02-83 nueva desde el PDF, entera a la demanda (v2)",
+             bool(ruta83.get("a_demanda"))
+             and ruta83.get("telefono_reserva") == "619 35 85 17",
+             f"ruta={ruta83.get('long_name')!r} "
+             f"a_demanda={ruta83.get('a_demanda')}")
+    c02 = v2["concesiones"]["T02"]
+    rid20 = c02["rutas"]["T02-20"]["route_id"]
+    dias20 = set()
+    for viaje in c02["viajes"].values():
+        if viaje["route_id"] == rid20:
+            dias20 |= _dias_semana(_fechas_servicio(c02, viaje["service_id"]))
+    aud.caso("T02-20 sin sabados en invierno (Julio y Agosto) (v2)",
+             5 not in dias20 and 6 in dias20,
+             f"dias de semana con servicio: {sorted(dias20)}")
+    c03 = v2["concesiones"]["T03"]
+    for linea, lectiva in (("T03-66", True), ("T03-59", False)):
+        rid = c03["rutas"][linea]["route_id"]
+        fechas = set()
+        for viaje in c03["viajes"].values():
+            if viaje["route_id"] == rid:
+                fechas |= _fechas_servicio(c03, viaje["service_id"])
+        ok = bool(fechas) and all(
+            (f <= "20261222") == lectiva for f in fechas)
+        aud.caso(f"{linea} solo {'lectiva' if lectiva else 'no lectiva'} (v2)",
+                 ok, f"{len(fechas)} fechas, "
+                     f"{min(fechas) if fechas else '-'}.."
+                     f"{max(fechas) if fechas else '-'}")
+    aud.caso("T03-11 eliminada en la v2 (no esta en el PDF)",
+             "T03-11" not in c03["rutas"]
+             and v2["eliminadas_http"]["T03"]["T03-11"] == 404,
+             f"rutas T03 v2: {len(c03['rutas'])}")
     # Menu y tiempo real. El menú de la v1 no se lee de su catálogo
     # local (árbol en PR #63: sirve las 15 como disponibles); se
     # comprueba en «Concesiones revisadas» con el menú en vivo.
     disp2 = sorted(c for c, e in v2["catalogo"].items() if e["disponible"])
-    aud.caso("Menu: solo T01/T04/T05/T12/T13/T14 seleccionables",
-             disp2 == ["T01", "T04", "T05", "T12", "T13", "T14"],
+    aud.caso("Menu: solo T01/T02/T03/T04/T05/T12/T13/T14 seleccionables",
+             disp2 == ["T01", "T02", "T03", "T04", "T05", "T12", "T13",
+                       "T14"],
              f"v2={disp2}")
     resto = sorted(c for c, e in v2["catalogo"].items() if not e["disponible"])
     aud.caso("Menu: resto bloqueado «En preparación»",
@@ -768,63 +942,135 @@ def _casos_nombrados(aud: Auditoria, v1: dict, v2: dict) -> None:
              v1["tiempo_real"] == v2["tiempo_real"] == ["T05"]
              and v1["fuentes_rt"] == v2["fuentes_rt"] == ["T05"],
              f"v1={v1['tiempo_real']} v2={v2['tiempo_real']}")
+    # Renombres y coordenadas solo en la v2 (2026-12-12): la v2
+    # sirve los 24 nombres corregidos (localidad delante y erratas)
+    # y las 2 coordenadas alineadas; la v1, los valores GTFS
+    # originales. Es la única diferencia de nombres/coordenadas
+    # permitida.
+    renombres_ok = []
+    for stop_id, (viejo, nuevo) in RENOMBRES_SOLO_V2.items():
+        en_v2 = any(
+            c["paradas_lookup"].get(stop_id) == nuevo
+            for c in v2["concesiones"].values())
+        en_v1 = any(
+            c["paradas_lookup"].get(stop_id) == viejo
+            for c in v1["concesiones"].values())
+        renombres_ok.append(en_v2 and en_v1)
+    coordenadas_ok = []
+    for stop_id, (_, coords_v1, coords_v2) in \
+            COORDENADAS_SOLO_V2.items():
+        en_v2 = any(
+            (c["paradas_mapa"].get(stop_id) or {}).get("lat") ==
+            coords_v2[0]
+            and (c["paradas_mapa"].get(stop_id) or {}).get("lon") ==
+            coords_v2[1]
+            for c in v2["concesiones"].values())
+        en_v1 = any(
+            (c["paradas_mapa"].get(stop_id) or {}).get("lat") ==
+            coords_v1[0]
+            and (c["paradas_mapa"].get(stop_id) or {}).get("lon") ==
+            coords_v1[1]
+            for c in v1["concesiones"].values())
+        coordenadas_ok.append(en_v2 and en_v1)
+    aud.caso("Renombres y coordenadas solo-v2 (24 nombres, "
+             "2 coordenadas)",
+             all(renombres_ok) and all(coordenadas_ok),
+             f"{sum(renombres_ok)}/{len(RENOMBRES_SOLO_V2)} paradas "
+             f"renombradas en v2 y originales en v1; "
+             f"{sum(coordenadas_ok)}/{len(COORDENADAS_SOLO_V2)} "
+             f"coordenadas corregidas en v2 y originales en v1")
 
 
-def _correcciones_sin_t04(datos):
-    """Copia de correcciones_gtfs.json sin nada de la T04.
+def _correcciones_sin_solo_v2(datos):
+    """Copia de correcciones_gtfs.json sin nada de la T02/T03/T04 ni
+    de los renombres solo-v2.
 
-    Quita la clave «T04» de los diccionarios por concesión y las
-    paradas nuevas con stop_id «corr-t04-*». La «descripcion» se
-    deja como está: se comprueba aparte en
-    ``_correcciones_solo_difieren_en_t04``. Misma regla que
-    ``_correcciones_sin_t04`` en tests/test_auditoria.py.
+    Quita las claves «T02»/«T03»/«T04» de los diccionarios por
+    concesión, las paradas nuevas con stop_id
+    «corr-t02-*»/«corr-t03-*»/«corr-t04-*» y los renombres de
+    RENOMBRES_SOLO_V2 y COORDENADAS_SOLO_V2; el nombre corregido
+    de una parada nueva declarada en RENOMBRES_SOLO_V2
+    (corr-t01-av-ejercito) se revierte al de la v1. La
+    «descripcion» se deja como está: se
+    comprueba aparte en ``_correcciones_solo_difieren_en_solo_v2``.
+    Misma regla que ``_correcciones_sin_solo_v2`` en
+    tests/test_auditoria.py.
     """
     copia = json.loads(json.dumps(datos, ensure_ascii=False))
     for clave in ("fuentes", "telefonos_demanda", "a_demanda",
                   "a_demanda_paradas", "horarios", "notas_reserva",
                   "eliminadas"):
         if isinstance(copia.get(clave), dict):
-            copia[clave].pop("T04", None)
+            for codigo in CONCESIONES_SOLO_V2:
+                copia[clave].pop(codigo, None)
     copia["paradas_nuevas"] = [
         p for p in (copia.get("paradas_nuevas") or [])
-        if not str(p.get("stop_id") or "").startswith("corr-t04-")
+        if not str(p.get("stop_id") or "").startswith(
+            ("corr-t02-", "corr-t03-", "corr-t04-"))
+    ]
+    for parada in copia["paradas_nuevas"]:
+        renombre = RENOMBRES_SOLO_V2.get(parada.get("stop_id"))
+        if renombre and parada.get("stop_name") == renombre[1]:
+            parada["stop_name"] = renombre[0]
+    copia["renombres_paradas"] = [
+        r for r in (copia.get("renombres_paradas") or [])
+        if r.get("stop_id") not in RENOMBRES_SOLO_V2
+        and r.get("stop_id") not in COORDENADAS_SOLO_V2
     ]
     return copia
 
 
-def _correcciones_solo_difieren_en_t04(c1, c2):
-    """True si dos correcciones_gtfs.json solo difieren por la T04:
-    claves «T04» en los diccionarios por concesión, paradas nuevas
-    «corr-t04-*», y la descripción de la v2 es la de la v1 más texto
-    que solo menciona la T04. Misma regla estrecha que el test de
-    ficheros (tests/test_auditoria.py::FicherosDeDatosTests).
+def _correcciones_solo_difieren_en_solo_v2(c1, c2):
+    """True si dos correcciones_gtfs.json solo difieren por la
+    T02/T03/T04: claves de esas concesiones en los diccionarios por
+    concesión, paradas nuevas «corr-t02-*»/«corr-t03-*»/«corr-t04-*»,
+    y la descripción de la v2 es la de la v1 más texto que solo
+    menciona la T02, la T03 o la T04. Misma regla estrecha que el
+    test de ficheros (tests/test_auditoria.py::FicherosDeDatosTests).
     """
     desc1, desc2 = c1.get("descripcion", ""), c2.get("descripcion", "")
     resto = desc2[len(desc1):] if desc2.startswith(desc1) else None
-    if resto is None or set(re.findall(r"T\d{2}", resto)) - {"T04"}:
+    if resto is None or set(re.findall(r"T\d{2}", resto)) - set(
+            CONCESIONES_SOLO_V2):
         return False
     d1 = dict(c1)
-    d2 = _correcciones_sin_t04(c2)
+    d2 = _correcciones_sin_solo_v2(c2)
     d1["descripcion"] = d2["descripcion"] = ""
     return d1 == d2
 
 
-def _resumen_correcciones_sin_t04(resumen):
+def _resumen_correcciones_sin_solo_v2(resumen):
     """Resumen de correcciones (ver ``_resumen_correcciones`` en
-    volcar_canonico.py) sin nada de la T04: quita la clave «T04» de
-    los diccionarios por concesión y las paradas nuevas «corr-t04-*».
-    El resumen no trae «descripcion» ni «fuentes»; esas se comprueban
-    en los ficheros brutos.
+    volcar_canonico.py) sin nada de la T02/T03/T04 ni de los
+    renombres solo-v2: quita las claves de esas concesiones de los
+    diccionarios por concesión, las paradas nuevas
+    «corr-t02-*»/«corr-t03-*»/«corr-t04-*» y los renombres de
+    RENOMBRES_SOLO_V2 y COORDENADAS_SOLO_V2; el nombre corregido
+    de una parada nueva declarada en RENOMBRES_SOLO_V2
+    (corr-t01-av-ejercito) se revierte al de la v1. El resumen no
+    trae «descripcion» ni «fuentes»;
+    esas se comprueban en los ficheros brutos.
     """
     copia = json.loads(json.dumps(resumen, ensure_ascii=False))
     for clave in ("horarios", "eliminadas", "a_demanda",
                   "a_demanda_paradas", "telefonos_demanda",
                   "notas_reserva"):
         if isinstance(copia.get(clave), dict):
-            copia[clave].pop("T04", None)
+            for codigo in CONCESIONES_SOLO_V2:
+                copia[clave].pop(codigo, None)
     copia["paradas_nuevas"] = [
         p for p in (copia.get("paradas_nuevas") or [])
-        if not str(p.get("stop_id") or "").startswith("corr-t04-")
+        if not str(p.get("stop_id") or "").startswith(
+            ("corr-t02-", "corr-t03-", "corr-t04-"))
+    ]
+    for parada in copia["paradas_nuevas"]:
+        renombre = RENOMBRES_SOLO_V2.get(parada.get("stop_id"))
+        if renombre and parada.get("stop_name") == renombre[1]:
+            parada["stop_name"] = renombre[0]
+    copia["renombres_paradas"] = [
+        r for r in (copia.get("renombres_paradas") or [])
+        if r.get("stop_id") not in RENOMBRES_SOLO_V2
+        and r.get("stop_id") not in COORDENADAS_SOLO_V2
     ]
     return copia
 
@@ -837,13 +1083,18 @@ def _comparar_datos_brutos(aud: Auditoria) -> dict:
         if brutos1.get(nombre) == brutos2.get(nombre):
             continue
         if nombre == "correcciones_gtfs.json":
-            # La única diferencia permitida es la T04.
-            if _correcciones_solo_difieren_en_t04(
+            # Las únicas diferencias permitidas son la T02/T03/T04 y
+            # los renombres/coordenadas solo-v2.
+            if _correcciones_solo_difieren_en_solo_v2(
                     brutos1[nombre], brutos2[nombre]):
                 continue
-        elif nombre in FICHEROS_SOLO_T04:
-            # Datasets propios de la T04, reconstruidos desde el PDF
-            # solo en la v2: la diferencia es T04 por definición.
+        elif nombre in FICHEROS_SOLO_V2:
+            # Datasets propios de la T02/T03/T04, reconstruidos
+            # desde el PDF solo en la v2.
+            continue
+        elif _revertir_renombres_solo_v2(brutos2.get(nombre)) == \
+                brutos1.get(nombre):
+            # Dataset que difiere solo por los renombres solo-v2.
             continue
         distintos.append(nombre)
     for nombre in distintos:
@@ -871,9 +1122,11 @@ def _escribir_informe(ruta: Path, aud: Auditoria, brutos: dict,
                       "renombres y menú que la v1 en las concesiones "
                       "auditadas.")
         lineas.append("")
-        lineas.append("La T04 solo existe en la v2 (decisión 2026-12-10): "
-                      "no se compara con la v1 y se verifica solo en la "
-                      "v2 con los casos nombrados (PDF oficial).")
+        lineas.append("La T02, la T03 y la T04 solo existen "
+                      "reconstruidas en la v2 (decisiones 2026-12-10 y "
+                      "2026-12-12): no se comparan con la v1 y se "
+                      "verifican solo en la v2 con los casos nombrados "
+                      "(PDF oficial).")
     else:
         lineas.append(f"**{len(aud.discrepancias)} discrepancias:**")
         for texto in aud.discrepancias:
@@ -994,23 +1247,47 @@ def _escribir_informe(ruta: Path, aud: Auditoria, brutos: dict,
                   "T14, 5 líneas enteras (T14-50, T14-51, T14-58, T14-59, "
                   "T14-60; tel. 976 909 147) + T14-53 solo la expedición "
                   "de las 6:23 desde Añón de Moncayo y T14-60 con reserva "
-                  "de domingos/festivos antes del jueves a las 20:00.")
+                  "de domingos/festivos antes del jueves a las 20:00; "
+                  "T02, 32 líneas enteras (tel. 619 35 85 17) y T03, 2 "
+                  "(T03-57 y T03-58; tel. 607.361.730), solo en la v2.")
     lineas.append("- Demanda por parada: T13, 21 líneas y 80 pares "
                   "(línea, parada), tel. 976 21 93 20; T12, solo Blesa en "
-                  "la T12-53, tel. 976 43 43 04.")
+                  "la T12-53, tel. 976 43 43 04; T02, 8 líneas y 16 pares "
+                  "(Parzán solo en la ida de la T02-22), tel. 619 35 85 "
+                  "17; T03, 7 líneas y 10 pares, tel. 607.361.730; "
+                  "T04, 8 líneas y 17 pares, tel. 976 225 723.")
     lineas.append("- Notas exactas verificadas: T12-53 («Reserva hasta "
                   "las 13:00 h del miércoles anterior · Tels. 976 43 43 "
                   "04 / 976 43 43 91 · tad@autobusescampodebelchite.es · "
-                  "Atención: L–V 09:00–13:00 y 15:30–19:30»), T14-53 y "
-                  "T14-60.")
+                  "Atención: L–V 09:00–13:00 y 15:30–19:30»), T14-53, "
+                  "T14-60 y la nota de la T02 (reserva con 24h, "
+                  "reservas@autocaresbergua.com).")
     lineas.append("- Renombre Vía Hispanidad: «Zaragoza. Vía Hispanidad "
                   "(NII - CEIP Hispanidad)», 41.646449, -0.922940, igual "
                   "en v1 y v2.")
+    lineas.append("- Renombres y coordenadas solo en la v2 "
+                  "(2026-12-12, orden de Daniel y auditoría): 20 "
+                  "paradas que el GTFS nombraba solo con la calle, "
+                  "sin pueblo (p. ej. «Av. Zaragoza, 21» en Zuera, "
+                  "«Avda Jurançon» en Borja), llevan ahora la "
+                  "localidad delante en la v2; 4 erratas de nombre "
+                  "corregidas (Loarre/Linás de Broto «(vuelta)», "
+                  "Villanúa N-330, Sabiñánigo con tilde) "
+                  "(RENOMBRES_SOLO_V2); y 2 coordenadas alineadas "
+                  "entre concesiones para la misma parada física "
+                  "(Opel T13 con la de la T14, Asín de Broto T02 "
+                  "con la de la T01) (COORDENADAS_SOLO_V2). La v1 "
+                  "no se toca. Mismos horarios y días: solo cambian "
+                  "el nombre visible y esas coordenadas, y es la "
+                  "única diferencia de nombres/coordenadas.")
     lineas.append("- Rutas eliminadas ausentes en ambas apps (datos y "
                   "HTTP 404 en el recorrido): T13-25, T13-59, T12-04, "
-                  "T12-21, T12-22, T12-52, T12-54, T12-55.")
-    lineas.append("- Menú: solo T01/T05/T12/T13/T14 seleccionables; el "
-                  "resto, «En preparación».")
+                  "T12-21, T12-22, T12-52, T12-54, T12-55. La T03-11 no "
+                  "está en el PDF oficial T03 y está eliminada solo en "
+                  "la v2 (la v1 no se tocó); la T02-83 solo está en el "
+                  "PDF y existe solo en la v2.")
+    lineas.append("- Menú: solo T01/T02/T03/T04/T05/T12/T13/T14 "
+                  "seleccionables en la v2; el resto, «En preparación».")
     lineas.append("- Tiempo real: solo T05 en ambas apps (constantes, "
                   "fuentes GTFS-RT y `/api/v2/estado`).")
     lineas.append("")
@@ -1055,9 +1332,14 @@ def main() -> int:
     v1, v2 = _volcar()
     aud = Auditoria()
     brutos = _comparar_datos_brutos(aud)
-    _comparar_expediciones(aud, v1, v2)
-    _comparar_paradas_mapa(aud, v1, v2)
-    _comparar_http_y_menu(aud, v1, v2)
+    # Las comparaciones expediente por expediente revierten los
+    # renombres solo-v2 en el volcado v2 (única diferencia de
+    # nombres permitida); los casos nombrados usan el volcado tal
+    # cual y verifican que la v2 sirve los nombres renombrados.
+    v2_sin_renombres = _revertir_renombres_solo_v2(v2)
+    _comparar_expediciones(aud, v1, v2_sin_renombres)
+    _comparar_paradas_mapa(aud, v1, v2_sin_renombres)
+    _comparar_http_y_menu(aud, v1, v2_sin_renombres)
     _casos_nombrados(aud, v1, v2)
 
     totales_exp = sum(t["expediciones"] for t in aud.totales.values())

@@ -134,6 +134,13 @@ def planificar_ruta():
         # no enseñar salidas que ya pasaron.
         todo_el_dia = True
         hora = ahora.strftime("%H:%M") if fecha == ahora.date() else None
+    # Contrato de respuesta (auditoria 2026-12-12): sin hora, todas
+    # las salidas del dia en orden cronologico por salida, sin
+    # duplicados exactos (la otra linea va en lineas_alternativas),
+    # con la mejor marcada (es_mejor/motivo_mejor y
+    # mejor_opcion_indice), espera y aviso por transbordo
+    # (transbordos_detalle) y detalle con fecha y paradas_detalle
+    # con su hora de paso. Con hora se preserva lo anterior.
     criterios = datos.get("criterios")
     if criterios is not None and not isinstance(criterios, dict):
         return _error("criterios no válidos", 400)
@@ -156,9 +163,16 @@ def planificar_ruta():
             if ajustada is not None:
                 ajustadas.append(ajustada)
         if ajustadas:
-            resultado = {**resultado, "opciones": ajustadas}
+            # El retraso puede desordenar la lista, crear duplicados
+            # o cambiar la mejor opcion y las esperas: se refinaliza.
+            ajustadas = planificador.finalizar_opciones(
+                ajustadas, fecha=fecha, todo_el_dia=todo_el_dia)
+            resultado = {**resultado, "opciones": ajustadas,
+                         "mejor_opcion_indice":
+                             planificador._indice_mejor(ajustadas)}
         else:
             resultado = {**resultado, "opciones": [],
+                         "mejor_opcion_indice": None,
                          "motivo": ("Con el retraso actual del tiempo real "
                                     "(solo T05) no se puede completar el "
                                     "trayecto "

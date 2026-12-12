@@ -24,7 +24,14 @@ services:
     name: mapa-tpa-v2
     env: python
     buildCommand: pip install -r requirements.txt
-    startCommand: gunicorn app.wsgi:app
+    # --timeout 60: el defecto de gunicorn es 30 s y en frío la
+    # primera petición (import de datasets + primer sondeo de
+    # feeds) puede acercarse; con 30 s el worker moría a mitad y
+    # el cliente recibía un 500 (visto el 2026-12-12 en
+    # /api/v2/estado: 30,7 s, HTTP 500). OJO: si el servicio no se
+    # sincroniza desde este blueprint, hay que poner el mismo
+    # comando de arranque en el Dashboard de Render.
+    startCommand: gunicorn app.wsgi:app --timeout 60
     envVars:
       # Sesiones Flask (obligatorio en producción).
       - key: FLASK_SECRET_KEY
@@ -43,6 +50,12 @@ services:
       # de Avanza.
       - key: AVANZA_REDIS_URL
         sync: false
+      # URL pública del propio servicio: el hilo registrador se
+      # auto-pinga cada ~10 min en horario de servicio para que el
+      # plan gratuito de Render no duerma el servicio (dormido no
+      # sondea el feed y los pasos se pierden). No es un secreto.
+      - key: MAPA_TPA_PUBLIC_URL
+        value: https://mapa-tpa-v2.onrender.com
       # Buzón de sugerencias y quejas (ver docs/CONFIGURACION_BUZON.md).
       # Resend (recomendado en el plan gratuito) o Gmail SMTP (plan de pago).
       - key: BUZON_RESEND_API_KEY

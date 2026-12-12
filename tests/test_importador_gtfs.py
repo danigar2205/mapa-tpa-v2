@@ -280,7 +280,16 @@ class ImportadorGTFSTests(unittest.TestCase):
 
             stop_id = "e57975a6-1f9f-429c-a6b0-e998dc9608da"
             nombre = "Zaragoza. Vía Hispanidad (NII - CEIP Hispanidad)"
-            self.assertEqual(resumen["paradas_renombradas"], 1)
+            # Se aplican todos los renombres registrados (Vía
+            # Hispanidad + las 20 paradas-calle con localidad de
+            # 2026-12-12): el importador renombra sobre el dict
+            # completo de paradas del GTFS.
+            correcciones = json.loads(
+                (repo / "data" / "correcciones_gtfs.json")
+                .read_text(encoding="utf-8"))
+            self.assertEqual(
+                resumen["paradas_renombradas"],
+                len(correcciones["renombres_paradas"]))
             self.assertEqual(resumen["rutas"], 34)
             # 517 viajes: 507 con los días correctos según el PDF más
             # 10 instancias extra de las dos últimas salidas LMXJV de
@@ -729,6 +738,80 @@ class ImportadorGTFSTests(unittest.TestCase):
                 [date(2026, 12, 6), date(2026, 12, 25), date(2027, 1, 3)]),
             "ambos")
         self.assertEqual(clasificacion_lectivo_servicio([]), "ambos")
+
+    def test_clasificacion_verano_servicio(self):
+        # Columnas «Julio y Agosto» (T02): un servicio es de verano
+        # solo si todas sus fechas caen en julio/agosto; si abarca
+        # también invierno es «ambos» y el viaje de verano NO se crea
+        # en él (no debe circular en invierno).
+        from scripts.importar_gtfs import clasificacion_verano_servicio
+
+        self.assertEqual(
+            clasificacion_verano_servicio(
+                [date(2026, 7, 6), date(2026, 8, 3)]),
+            "verano")
+        self.assertEqual(
+            clasificacion_verano_servicio(
+                [date(2026, 12, 7), date(2027, 1, 4)]),
+            "no_verano")
+        self.assertEqual(
+            clasificacion_verano_servicio(
+                [date(2026, 7, 6), date(2026, 12, 7)]),
+            "ambos")
+        self.assertEqual(clasificacion_verano_servicio([]), "ambos")
+
+    def test_viaje_verano_no_se_crea_en_invierno_y_demanda_por_sentido(self):
+        # T02: viaje «Julio y Agosto» (verano: true) con un GTFS de
+        # todo el año no se crea; y una entrada {stop_id, direccion}
+        # en a_demanda_paradas (Parzán, T02-22) guarda la unión en
+        # a_demanda_paradas y el detalle en a_demanda_paradas_sentido.
+        with tempfile.TemporaryDirectory() as temporal:
+            raiz = Path(temporal)
+            zip_path = raiz / "gtfs.zip"
+            data_dir = raiz / "data"
+            archivos = dict(GTFS_FILES)
+            # Servicio solo de lunes todo el año: etiqueta «L» y
+            # clasificación de verano «ambos» (julio + invierno).
+            archivos["calendar.txt"] = (
+                "service_id,monday,tuesday,wednesday,thursday,friday,"
+                "saturday,sunday,start_date,end_date\n"
+                "servicio-1,1,0,0,0,0,0,0,20260101,20271231\n")
+            archivos["calendar_dates.txt"] = (
+                "service_id,date,exception_type\n")
+            escribir_zip(zip_path, archivos)
+            data_dir.mkdir()
+            (data_dir / "correcciones_gtfs.json").write_text(
+                json.dumps({
+                    "a_demanda_paradas": {"T01": {"T01-01": [
+                        {"stop_id": "parada-1", "direccion": 0},
+                        "parada-2",
+                    ]}},
+                    "telefonos_demanda": {"T01": "600 000 000"},
+                    "horarios": {"T01": {"T01-01": {"viajes": [
+                        {"dias": ["L"], "direccion": 0,
+                         "paradas": [
+                             {"hora": "08:00", "stop_id": "parada-1"},
+                             {"hora": "08:30", "stop_id": "parada-2"}]},
+                        {"dias": ["L"], "direccion": 0,
+                         "verano": True,
+                         "paradas": [
+                             {"hora": "09:00", "stop_id": "parada-1"},
+                             {"hora": "09:30", "stop_id": "parada-2"}]},
+                    ]}}},
+                }),
+                encoding="utf-8",
+            )
+            convertir_gtfs("T01", zip_path, data_dir)
+            t01 = cargar_datasets_gtfs(data_dir)["T01"]
+            horas = {r["departure_time"]
+                     for r in t01["schedule"]["stop_times"]}
+            self.assertIn("08:00:00", horas)
+            self.assertNotIn("09:00:00", horas)
+            ruta = t01["map"]["routes"]["ruta-1"]
+            self.assertEqual(ruta["a_demanda_paradas"],
+                             ["parada-1", "parada-2"])
+            self.assertEqual(ruta["a_demanda_paradas_sentido"],
+                             {"parada-1": [0]})
 
     def test_reimporta_t04_real_aplicando_correcciones_del_pdf(self):
         # Reimportar la T04 desde el ZIP GTFS real con el registro

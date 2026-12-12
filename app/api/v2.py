@@ -26,6 +26,7 @@ from email.message import EmailMessage
 from html.parser import HTMLParser
 from pathlib import Path
 from types import SimpleNamespace
+from urllib.parse import quote
 from zoneinfo import ZoneInfo
 
 import requests
@@ -144,17 +145,51 @@ def get_mapa_lineas(linea):
     })
 
 
+def _vigencia_payload(horario, hoy):
+    """Vigencia de los horarios oficiales, lista para el usuario.
+
+    ``vigencia_caducada`` es True cuando hoy ya pasó el último día de
+    los horarios disponibles: en ese caso el frontend no debe
+    presentarlos como vigentes. El texto no usa jerga («GTFS» fuera).
+    """
+    desde, hasta = horarios.ventana_vigencia(horario)
+    caducada = bool(hasta and hoy > hasta)
+    if hasta is None:
+        texto = "No hay horarios oficiales disponibles."
+    elif caducada:
+        texto = (
+            "Los horarios oficiales disponibles terminaron el "
+            + horarios.fecha_larga(hasta)
+            + "; ya no están vigentes."
+        )
+    else:
+        texto = (
+            "Horarios oficiales hasta el "
+            + horarios.fecha_larga(hasta) + "."
+        )
+    return {
+        "desde": desde.isoformat() if desde else None,
+        "hasta": hasta.isoformat() if hasta else None,
+        "vigente": bool(hasta) and not caducada,
+        "caducada": caducada,
+        "texto": texto,
+    }
+
+
 @bp.route("/lineas/<concesion>/<linea>/recorrido", methods=["GET"])
 def get_recorrido_linea(concesion, linea):
-    """Recorrido ordenado de una línea, con las paradas a la demanda.
+    """Recorrido ordenado de una línea, con expediciones y demanda.
 
-    Vista de la línea: las paradas en el orden del recorrido (no
-    alfabético), por sentido, marcando las que son a la demanda
-    (línea entera o solo algunas paradas, según el PDF oficial) y el
-    teléfono de reserva. El orden se obtiene de los viajes del horario:
-    se parte del viaje más largo de cada sentido y se insertan las
-    paradas que solo aparecen en otros viajes (desvíos por variante,
-    p. ej. Moneva/Plenas en la T12-20) entre sus vecinas de ese viaje.
+    Vista de la línea: paradas en orden de recorrido por sentido,
+    lista de expediciones de la fecha en cada sentido y las horas de
+    paso de la expedición mostrada (la elegida con ?expedicion=<trip_id>,
+    o la en curso, o la próxima por salir). ?fecha= por defecto hoy;
+    ?expedicion= acepta también el alias ?trip_id=. Los campos
+    históricos (hora_proxima, servicio_hoy, terminado,
+    proxima_fecha_disponible, vigencia_gtfs_hasta) se conservan; los
+    nuevos distinguen en curso de próxima (nunca en el pasado),
+    terminado hoy de sin servicio, parada sin paso en la expedición
+    de parada sin hora publicada, y vigencia caducada de vigente.
     """
     codigo = str(concesion or "").upper()
     if codigo not in datasets.CATALOGO_CONCESIONES:
@@ -176,22 +211,23 @@ def get_recorrido_linea(concesion, linea):
     if info_ruta is None:
         return jsonify({"error": "Línea no encontrada"}), 404
 
-    # ?fecha= (por defecto hoy): misma validación que
-    # obtener_horarios_parada (I12): fecha pasada o fuera de la
-    # vigencia GTFS -> 400 con mensaje claro y próxima fecha con
-    # servicio de la línea (nunca se inventan horas).
+    # ?fecha= (por defecto hoy): fecha pasada o fuera de la vigencia
+    # de los horarios oficiales -> 400 con mensaje claro y próxima
+    # fecha con servicio de la línea (nunca se inventan horas).
+    ahora = datetime.now(config.ZONA_HORARIA)
+    hoy = ahora.date()
     fecha_texto = request.args.get("fecha")
     try:
         fecha = (
             datetime.strptime(fecha_texto, "%Y-%m-%d").date()
-            if fecha_texto else datetime.now(config.ZONA_HORARIA).date()
+            if fecha_texto else hoy
         )
     except ValueError:
         return jsonify({"error": "Fecha no válida"}), 400
     horario = dataset.get("schedule", {})
+    vigencia = _vigencia_payload(horario, hoy)
     vigencia_fecha = horarios.obtener_vigencia_gtfs(horario)
-    vigencia_hasta = vigencia_fecha.isoformat() if vigencia_fecha else None
-    hoy = datetime.now(config.ZONA_HORARIA).date()
+    vigencia_hasta = vigencia["hasta"]
     servicios_ruta = {
         str(registro.get("service_id"))
         for registro in horario.get("stop_times", [])
@@ -199,46 +235,55 @@ def get_recorrido_linea(concesion, linea):
         and registro.get("service_id")
     }
     if fecha < hoy or (vigencia_fecha and fecha > vigencia_fecha):
-        if fecha < hoy:
+        if vigencia["caducada"] and fecha >= hoy:
+            mensaje = vigencia["texto"]
+            inicio_busqueda = None
+        elif fecha < hoy:
             mensaje = (
                 "La fecha ya pasó: el recorrido solo está disponible "
-                "desde hoy hasta el final de la vigencia GTFS."
-                + (" El horario GTFS está disponible hasta "
-                   + vigencia_hasta + "." if vigencia_hasta else "")
+                "desde hoy hasta el final de los horarios oficiales."
+                + (" " + vigencia["texto"] if vigencia_hasta else "")
             )
             inicio_busqueda = hoy
         else:
             mensaje = (
                 "La fecha está fuera de la vigencia de los horarios "
-                "GTFS."
-                + (" El horario GTFS está disponible hasta "
-                   + vigencia_hasta + "." if vigencia_hasta else "")
+                "oficiales. " + vigencia["texto"]
             )
             inicio_busqueda = None
         proxima = None
-        if inicio_busqueda is not None and vigencia_fecha:
+        if inicio_busqueda is not None and vigencia_fecha \
+                and inicio_busqueda <= vigencia_fecha:
             proxima = horarios.obtener_proxima_fecha_servicio_gtfs(
                 horario, servicios_ruta, inicio_busqueda, vigencia_fecha)
         return jsonify({
             "error": mensaje,
             "fecha": fecha.isoformat(),
+            "vigencia": vigencia,
+            "vigencia_caducada": vigencia["caducada"],
             "vigencia_gtfs_hasta": vigencia_hasta,
+            "proxima_fecha_servicio": (
+                proxima.isoformat() if proxima else None),
             "proxima_fecha_disponible": (
                 proxima.isoformat() if proxima else None),
         }), 400
 
-    sentidos = recorrido.sentidos_recorrido_linea(dataset, route_id, info_ruta)
+    expedicion_param = (request.args.get("expedicion")
+                        or request.args.get("trip_id"))
+    detalle = _detalle_expediciones_linea(
+        dataset, route_id, info_ruta, fecha, ahora, expedicion_param)
+    elegida_info = detalle["elegida_info"]
+    if elegida_info is not None and not elegida_info["encontrada"]:
+        return jsonify({
+            "error": "La expedición indicada no pertenece a esta línea.",
+            "fecha": fecha.isoformat(),
+            "expedicion_elegida": elegida_info,
+            "vigencia": vigencia,
+            "vigencia_caducada": vigencia["caducada"],
+            "vigencia_gtfs_hasta": vigencia_hasta,
+        }), 404
 
-    # ?fecha=: hora de paso proxima de cada parada.
-    proximas, ordenes, resumen, viajes_proximos = _horas_proximas(
-        dataset, route_id, fecha)
-    # Próxima fecha con servicio de la línea, si ese día no la hay.
-    proxima_fecha = None
-    if not resumen["servicio_hoy"] and vigencia_fecha \
-            and fecha < vigencia_fecha:
-        proxima_fecha = horarios.obtener_proxima_fecha_servicio_gtfs(
-            horario, servicios_ruta,
-            fecha + timedelta(days=1), vigencia_fecha)
+    sentidos = recorrido.sentidos_recorrido_linea(dataset, route_id, info_ruta)
     coordenadas = {}
     for paradas_linea in mapa.get("stops", {}).values():
         for parada in paradas_linea:
@@ -247,22 +292,21 @@ def get_recorrido_linea(concesion, linea):
                 coordenadas[sid] = parada
     for sentido in sentidos:
         direccion = sentido.get("direccion")
-        # Demanda por expedición de la próxima expedición de este
-        # sentido (T14-53 06:23): solo esa expedición es a la demanda.
-        viaje_proximo = viajes_proximos.get(direccion) or {}
+        det = detalle["sentidos"].get(direccion) or {}
+        mostrada = det.get("mostrada_viaje")
+        no_circula = bool(det.get("elegida_no_circula"))
+        # Demanda por expedición de la mostrada (T14-53 06:23): solo
+        # esa expedición es a la demanda.
         expedicion_demanda = None
-        if info_ruta.get("a_demanda_expediciones") and viaje_proximo:
+        if info_ruta.get("a_demanda_expediciones") and mostrada:
             expedicion_demanda = demanda.expedicion_a_la_demanda(
-                info_ruta, direccion, viaje_proximo.get("hora_salida"))
-        # Las horas son de UNA expedición variante, que puede ordenar
-        # sus paradas distinto que la línea (I10: la T13-01 dir. 1
-        # sirve María Agustín 07:00 antes que Intermodal 07:05; la
-        # T12-02 dir. 1 sirve Codo antes que Belchite). Las paradas
-        # que sirve esa expedición se reordenan a su secuencia dentro
-        # de sus huecos; las demás quedan en su sitio. Así las horas
-        # salen monótonas sin tocar el orden de la línea en
-        # recorrido.py.
-        orden_exp = ordenes.get(direccion)
+                info_ruta, direccion, mostrada.get("hora_salida"))
+        # Las horas son de UNA expedición, que puede ordenar sus
+        # paradas distinto que la línea (I10). Las paradas que sirve
+        # se reordenan a su secuencia dentro de sus huecos; las demás
+        # quedan en su sitio. Así las horas salen monótonas sin tocar
+        # el orden de la línea en recorrido.py.
+        orden_exp = mostrada["orden"] if mostrada and not no_circula else None
         if orden_exp:
             posiciones = {sid: i for i, sid in enumerate(orden_exp)}
             paradas = sentido.get("paradas", [])
@@ -280,31 +324,94 @@ def get_recorrido_linea(concesion, linea):
                 parada.get("name", ""))
             parada["lat"] = info_parada.get("lat")
             parada["lon"] = info_parada.get("lon")
-            parada["hora_proxima"] = proximas.get((sid, direccion))
-            # Demanda por expedición (T14-53 06:23): la fila es a la
-            # demanda solo si la próxima expedición de este sentido
-            # (la que da hora_proxima) es esa expedición. La marca va
-            # en un campo propio para no tocar "a_demanda" (por parada
-            # o línea), que compara la auditoría de paridad.
+            hora = None
+            instante = None
+            if mostrada and not no_circula:
+                hora = mostrada["horas"].get(sid)
+                instante = mostrada["instantes"].get(sid)
+            # hora_proxima se conserva por compatibilidad: es la hora
+            # de paso de la expedición mostrada, que puede ir en
+            # curso; ya_paso dice si esa hora ya quedó atrás.
+            parada["hora_proxima"] = hora
+            parada["hora_paso"] = hora
+            parada["ya_paso"] = bool(
+                fecha == hoy and instante is not None
+                and instante < ahora)
+            # Por qué no hay hora (para explicar o quitar el «—»):
+            # no para en esta expedición (variante), para pero el
+            # horario oficial no publica su hora, la expedición
+            # elegida no circula en la fecha, o no hay expedición
+            # mostrada en la fecha (sin servicio o terminado hoy).
+            if hora is not None:
+                motivo = None
+            elif no_circula:
+                motivo = "expedicion_no_circula_en_la_fecha"
+            elif mostrada is None:
+                motivo = (
+                    "servicio_terminado_hoy"
+                    if det.get("terminado_hoy")
+                    else "sin_servicio_en_la_fecha")
+            elif sid in mostrada["paradas_sin_hora"]:
+                motivo = "hora_no_publicada"
+            else:
+                motivo = "no_para_en_esta_expedicion"
+            parada["motivo_sin_hora"] = motivo
+            parada["para_en_expedicion"] = bool(
+                mostrada and not no_circula
+                and (sid in mostrada["horas"]
+                     or sid in mostrada["paradas_sin_hora"]))
+            # Demanda por expedición (T14-53 06:23): campo propio para
+            # no tocar "a_demanda" (por parada o línea).
             parada["a_demanda_expedicion"] = bool(
-                expedicion_demanda is not None
-                and proximas.get((sid, direccion)) is not None
-            )
-        # Demanda de la próxima expedición de este sentido (si la hay):
-        # el aviso vive en el sentido, no a nivel de línea.
+                expedicion_demanda is not None and hora is not None)
+            parada["a_demanda_en_expedicion"] = bool(
+                parada.get("a_demanda")
+                or parada["a_demanda_expedicion"])
+        # Expediciones y estado de este sentido.
+        sentido["expediciones"] = det.get("expediciones", [])
+        sentido["expedicion_mostrada"] = det.get("expedicion_mostrada")
+        sentido["expedicion_en_curso"] = det.get("expedicion_en_curso")
+        sentido["proxima_expedicion"] = det.get("proxima_expedicion")
+        sentido["servicio_en_fecha"] = bool(det.get("servicio_en_fecha"))
+        sentido["terminado_hoy"] = bool(det.get("terminado_hoy"))
+        sentido["proxima_fecha_servicio"] = det.get(
+            "proxima_fecha_servicio")
+        # Demanda de la expedición mostrada (si la hay): el aviso vive
+        # en el sentido, no a nivel de línea.
+        sentido["expedicion_mostrada_a_demanda"] = (
+            expedicion_demanda is not None)
         sentido["proxima_expedicion_a_demanda"] = (
-            expedicion_demanda is not None
-        )
+            expedicion_demanda is not None)
         if expedicion_demanda is not None:
             sentido["proxima_expedicion_hora"] = (
-                viaje_proximo.get("hora_salida") or ""
-            )
+                mostrada.get("hora_salida") or "")
             sentido["telefono_reserva"] = (
-                str(expedicion_demanda.get("telefono") or "")
-            )
+                str(expedicion_demanda.get("telefono") or ""))
             sentido["nota_reserva"] = (
-                str(info_ruta.get("nota_reserva", "") or "")
-            )
+                str(info_ruta.get("nota_reserva", "") or ""))
+
+    # Estado de la línea en la fecha, con el mismo criterio que la
+    # parada: sin servicio, terminado hoy o con servicio.
+    if detalle["terminado"]:
+        estado_servicio = "terminado_hoy"
+        mensaje = "El servicio de hoy ya ha terminado."
+    elif not detalle["servicio_en_fecha"]:
+        estado_servicio = "sin_servicio_en_fecha"
+        mensaje = (
+            "Sin servicio en esta fecha. Esta línea circula: "
+            + detalle["dias_circulacion"]["texto"] + ".")
+    else:
+        estado_servicio = "con_servicio"
+        mensaje = None
+    # Primera expedición futura de la línea (cualquier sentido).
+    proximas_linea = [
+        s["proxima_expedicion"] for s in detalle["sentidos"].values()
+        if s.get("proxima_expedicion")
+    ]
+    proxima_linea = (
+        min(proximas_linea,
+            key=lambda e: (e["fecha"] or "", e["hora_salida"] or ""))
+        if proximas_linea else None)
 
     return jsonify({
         "concesion": codigo,
@@ -316,19 +423,26 @@ def get_recorrido_linea(concesion, linea):
         "telefono_reserva": info_ruta.get("telefono_reserva", "") or "",
         "nota_reserva": info_ruta.get("nota_reserva", "") or "",
         "paradas_a_demanda": list(info_ruta.get("a_demanda_paradas") or []),
-        # Demanda por expedición de la línea (si la hay): la vista no
-        # enseña el aviso a nivel de línea, sino en el sentido cuya
-        # próxima expedición es a la demanda.
         "a_demanda_expediciones": list(
             info_ruta.get("a_demanda_expediciones") or []),
         "fecha": fecha.isoformat(),
-        # I8: distinguir «sin expediciones ese día» de «el servicio
-        # de hoy ya terminó» (el frontend muestra otro texto).
-        "servicio_hoy": resumen["servicio_hoy"],
-        "terminado": resumen["terminado"],
+        # I8 + auditoría 2026-12-12: «sin servicio ese día» y «el
+        # servicio de hoy ya terminó» son estados distintos, y la
+        # próxima fecha/hora se da también cuando terminó hoy.
+        "servicio_hoy": detalle["servicio_en_fecha"],
+        "servicio_en_fecha": detalle["servicio_en_fecha"],
+        "terminado": detalle["terminado"],
+        "servicio_terminado_hoy": detalle["terminado"],
+        "estado_servicio": estado_servicio,
+        "mensaje": mensaje,
+        "dias_circulacion": detalle["dias_circulacion"],
+        "proxima_expedicion": proxima_linea,
+        "proxima_fecha_servicio": detalle["proxima_fecha_servicio"],
+        "proxima_fecha_disponible": detalle["proxima_fecha_servicio"],
+        "expedicion_elegida": elegida_info,
+        "vigencia": vigencia,
+        "vigencia_caducada": vigencia["caducada"],
         "vigencia_gtfs_hasta": vigencia_hasta,
-        "proxima_fecha_disponible": (
-            proxima_fecha.isoformat() if proxima_fecha else None),
         "sentidos": sentidos,
     })
 
@@ -413,37 +527,54 @@ def obtener_horarios_parada(stop_id, concesion="T05", fecha_texto=None,
 
     vigencia_fecha = horarios.obtener_vigencia_gtfs(horario)
     vigencia_hasta = vigencia_fecha.isoformat() if vigencia_fecha else None
+    ahora = datetime.now(config.ZONA_HORARIA)
+    hoy = ahora.date()
+    vigencia = _vigencia_payload(horario, hoy)
 
     try:
         fecha = (
             datetime.strptime(fecha_texto, "%Y-%m-%d").date()
-            if fecha_texto else datetime.now(config.ZONA_HORARIA).date()
+            if fecha_texto else hoy
         )
     except ValueError:
         return 400, {
             "error": "Fecha no válida",
             "horarios": [],
+            "vigencia": vigencia,
+            "vigencia_caducada": vigencia["caducada"],
             "vigencia_gtfs_hasta": vigencia_hasta
         }
 
-    hoy = datetime.now(config.ZONA_HORARIA).date()
     fecha_fuera_de_vigencia = (
         fecha > vigencia_fecha if vigencia_fecha else fecha > hoy
     )
     if fecha < hoy or fecha_fuera_de_vigencia:
-        limite = (
-            " El horario GTFS está disponible hasta " + vigencia_hasta + "."
-            if vigencia_hasta else " No hay una vigencia futura de horarios disponible."
-        )
+        if vigencia["caducada"] and fecha >= hoy:
+            mensaje_error = vigencia["texto"]
+        else:
+            mensaje_error = (
+                "La fecha debe estar entre hoy y el final de los "
+                "horarios oficiales disponibles. " + vigencia["texto"]
+            )
         return 400, {
-            "error": "La fecha debe estar entre hoy y el final de la vigencia GTFS." + limite,
+            "error": mensaje_error,
             "horarios": [],
+            "vigencia": vigencia,
+            "vigencia_caducada": vigencia["caducada"],
             "vigencia_gtfs_hasta": vigencia_hasta
         }
 
-    ahora = datetime.now(config.ZONA_HORARIA)
     salidas_programadas = []
     servicios_en_parada = set()
+    # Salidas que la parada tiene en la fecha, contadas antes de
+    # retirar las ya pasadas: distingue «hoy hubo servicio y ya
+    # terminó» de «ese día no hay servicio» (auditoría 2026-12-12:
+    # Calatayud un sábado por la noche decía que no había salidas
+    # cuando la T13-01 sí había circulado).
+    salidas_en_fecha = 0
+    # Candidatas para la próxima salida tras la fecha (primera de la
+    # próxima fecha con servicio), sin releer el horario.
+    candidatas = []
     # Origen de cada viaje (dirección y hora de su primera parada),
     # para la demanda por expedición (T14-53 06:23).
     origenes = demanda.origenes_viaje(horario)
@@ -490,8 +621,16 @@ def obtener_horarios_parada(stop_id, concesion="T05", fecha_texto=None,
         service_id = registro.get("service_id")
         if service_id:
             servicios_en_parada.add(str(service_id))
+        candidatas.append({
+            "service_id": service_id,
+            "segundos": segundos,
+            "linea": info_ruta.get("short_name", concesion),
+            "destino": sentido,
+            "trip_id": registro.get("trip_id"),
+        })
         if not horarios.servicio_activo_gtfs(service_id, fecha, horario):
             continue
+        salidas_en_fecha += 1
 
         instante = datetime.combine(
             fecha, datetime.min.time(), tzinfo=config.ZONA_HORARIA
@@ -534,7 +673,8 @@ def obtener_horarios_parada(stop_id, concesion="T05", fecha_texto=None,
                 expedicion_demanda = demanda.expedicion_a_la_demanda(
                     info_ruta, origen[1], origen[2])
         a_demanda_salida = (
-            demanda.parada_a_la_demanda(info_ruta, registro.get("stop_id"))
+            demanda.parada_a_la_demanda(
+                info_ruta, registro.get("stop_id"), direccion_tramo)
             or expedicion_demanda is not None
         )
         if info_ruta.get("a_demanda_expediciones"):
@@ -550,8 +690,27 @@ def obtener_horarios_parada(stop_id, concesion="T05", fecha_texto=None,
             telefono_salida = info_ruta.get("telefono_reserva", "") or ""
             nota_salida = info_ruta.get("nota_reserva", "") or ""
 
+        linea_salida = info_ruta.get("short_name", concesion)
         salidas_programadas.append({
-            "linea": info_ruta.get("short_name", concesion),
+            # Identidad inequívoca de la salida (auditoría 2026-12-12,
+            # grupo 1): concesión, línea, fecha y trip_id viajan en
+            # cada salida, también sin grupo de paradas fusionadas.
+            # El frontend construye el enlace con estos campos
+            # (/linea/<concesion>/<linea>?fecha=<fecha>
+            # &expedicion=<trip_id>), nunca con la concesión de la
+            # vista ni con la fecha de hoy; enlace_linea ya lo trae
+            # montado.
+            "concesion": concesion,
+            "linea": linea_salida,
+            "route_id": registro.get("route_id"),
+            "fecha": fecha.isoformat(),
+            "enlace_linea": (
+                "/linea/" + quote(concesion, safe="")
+                + "/" + quote(str(linea_salida), safe="")
+                + "?fecha=" + fecha.isoformat()
+                + "&expedicion="
+                + quote(str(registro.get("trip_id") or ""), safe="")
+            ),
             "destino": sentido,
             "sentido": sentido,
             "headsign": headsign,
@@ -572,23 +731,95 @@ def obtener_horarios_parada(stop_id, concesion="T05", fecha_texto=None,
         })
 
     salidas_programadas.sort(key=lambda item: item["timestamp"])
+
+    # Estado del servicio en la fecha, con el mismo criterio que la
+    # vista de línea: con salidas, terminado hoy (hubo y ya pasaron
+    # todas) o sin servicio en la fecha (ese día no circula nada por
+    # esta parada en esta concesión). El motivo solo se afirma cuando
+    # se deduce de las fechas reales de circulación.
+    dias_parada = horarios.resumen_dias_circulacion(
+        horario, servicios_en_parada)
+    if salidas_programadas:
+        estado_servicio = "con_salidas"
+        motivo_codigo = None
+        mensaje = None
+    elif salidas_en_fecha and fecha == hoy:
+        estado_servicio = "terminado_hoy"
+        motivo_codigo = "servicio_terminado_hoy"
+        mensaje = "El servicio de hoy ya ha terminado en esta parada."
+    else:
+        estado_servicio = "sin_servicio_en_fecha"
+        if fecha.weekday() >= 5 and not dias_parada["circula_sabados"] \
+                and not dias_parada["circula_domingos"]:
+            motivo_codigo = "sin_servicio_fin_de_semana"
+            mensaje = (
+                "Esta parada no tiene servicio los fines de semana. "
+                "Tiene servicio: " + dias_parada["texto"] + ".")
+        elif dias_parada["categorias"] == ["dias_concretos"]:
+            motivo_codigo = "solo_dias_concretos"
+            mensaje = (
+                "Sin servicio en esta parada en la fecha "
+                "seleccionada. Tiene servicio: "
+                + dias_parada["texto"] + ".")
+        else:
+            motivo_codigo = "sin_servicio_en_fecha"
+            mensaje = (
+                "Sin servicio en esta parada en la fecha "
+                "seleccionada. Tiene servicio: "
+                + dias_parada["texto"] + ".")
+
     proxima_fecha = None
-    if not salidas_programadas and vigencia_fecha and fecha < vigencia_fecha:
+    proxima_salida = None
+    if not salidas_programadas and vigencia_fecha \
+            and fecha < vigencia_fecha:
         proxima_fecha = horarios.obtener_proxima_fecha_servicio_gtfs(
             horario,
             servicios_en_parada,
             fecha + timedelta(days=1),
             vigencia_fecha
         )
+        if proxima_fecha is not None:
+            candidatas_proxima = [
+                c for c in candidatas
+                if horarios.servicio_activo_gtfs(
+                    c["service_id"], proxima_fecha, horario)
+            ]
+            if candidatas_proxima:
+                primera = min(candidatas_proxima,
+                              key=lambda c: c["segundos"])
+                proxima_salida = {
+                    "fecha": proxima_fecha.isoformat(),
+                    "hora": "%02d:%02d" % (
+                        (primera["segundos"] // 3600) % 24,
+                        (primera["segundos"] % 3600) // 60),
+                    "concesion": concesion,
+                    "linea": primera["linea"],
+                    "destino": primera["destino"],
+                    "trip_id": primera["trip_id"],
+                }
 
     return 200, {
         "fecha": fecha.isoformat(),
+        "concesion": concesion,
         "horarios": salidas_programadas,
+        "estado_servicio": estado_servicio,
+        "servicio_en_fecha": salidas_en_fecha > 0,
+        "terminado_hoy": estado_servicio == "terminado_hoy",
+        "motivo_sin_salidas": (
+            {"codigo": motivo_codigo, "texto": mensaje}
+            if motivo_codigo else None),
+        "dias_circulacion": dias_parada,
+        "vigencia": vigencia,
+        "vigencia_caducada": vigencia["caducada"],
         "vigencia_gtfs_hasta": vigencia_hasta,
+        "proxima_fecha_servicio": (
+            proxima_fecha.isoformat() if proxima_fecha else None
+        ),
         "proxima_fecha_disponible": (
             proxima_fecha.isoformat() if proxima_fecha else None
         ),
-        "mensaje": None if salidas_programadas else "El GTFS no contiene salidas para esta parada en la fecha seleccionada."
+        "proxima_salida": proxima_salida,
+        "mensaje": mensaje
     }
 
 
@@ -611,45 +842,25 @@ def get_horarios_parada(stop_id):
 # Endpoints nuevos de la API v2 (DESIGN.md §3.2)
 # ---------------------------------------------------------------------------
 
-def _horas_proximas(dataset, route_id, fecha, ahora=None):
-    """Horas de la proxima expedicion, por sentido, con su resumen.
+def _viajes_linea(dataset, route_id, fecha=None):
+    """Viajes de una línea, agrupados por trip_id.
 
-    Por sentido, todas las horas pertenecen a UNA sola expedicion: la
-    proxima. Hoy, una expedicion sigue siendo candidata mientras le
-    quede alguna parada por servir (su ultima hora de paso aun no ha
-    pasado): filtrar por la salida de origen dejaba fuera al autobus
-    en camino (I9: la T13-01 de las 20:30 llega a Calatayud 21:37 pero
-    a las 21:00 ya se ensenaba la 23:30). Las paradas que esa
-    expedicion no sirve quedan sin hora: nunca se toma la hora de otra
-    expedicion (p. ej. Plenas no muestra las 18:28 dentro de la
-    expedicion de las 10:00 de la T12-20, que va por Moneva). Sin
-    datos -> ({}, {}, resumen) (nunca se inventa una hora).
-
-    Devuelve (proximas, ordenes, resumen, viajes_proximos):
-    - proximas: {(stop_id, direction_id): "HH:MM"}.
-    - ordenes: {direction_id: [stop_id, ...]} paradas de la
-      expedicion elegida en su orden de recorrido (I10: una
-      expedicion variante puede ordenar distinto que la linea).
-    - resumen: {"servicio_hoy": bool, "terminado": bool}: servicio_hoy
-      indica si ese dia hay expediciones activas de la linea;
-      terminado, si es hoy, hay servicio ese dia y ya no queda
-      ninguna parada por servir (I8).
-    - viajes_proximos: {direction_id: {"trip_id": ..., "hora_salida":
-      "HH:MM"}} la expedicion elegida por sentido (su hora de salida
-      es la de su primera parada), para la demanda por expedición
-      (T14-53 06:23) y para no mezclar horas de dos expediciones.
+    Con ``fecha`` solo los que circulan ese día; sin fecha, todos los
+    del dataset (para hermanas de otra fecha y días de circulación).
+    Cada viaje: dirección, service_id, hora de salida del origen y de
+    llegada al destino, horas por parada (con su instante si hay
+    fecha), paradas servidas sin hora publicada y pasos en orden.
+    Nunca se inventa una hora: una parada servida sin hora válida va
+    en ``paradas_sin_hora``, distinta de una parada en la que la
+    expedición no para (que simplemente no está en el viaje).
     """
     horario = dataset.get("schedule", {})
-    if ahora is None:
-        ahora = datetime.now(config.ZONA_HORARIA)
-    es_hoy = fecha == ahora.date()
-    # Viajes de la ruta activos ese dia, con su primera y su ultima
-    # hora de paso y sus horas por parada.
+    nombres = dict((dataset.get("lookup") or {}).get("stops", {}) or {})
     viajes = {}
     for indice, registro in enumerate(horario.get("stop_times", [])):
         if str(registro.get("route_id")) != str(route_id):
             continue
-        if not horarios.servicio_activo_gtfs(
+        if fecha is not None and not horarios.servicio_activo_gtfs(
                 registro.get("service_id"), fecha, horario):
             continue
         try:
@@ -658,90 +869,441 @@ def _horas_proximas(dataset, route_id, fecha, ahora=None):
             continue
         if direccion not in (0, 1):
             continue
-        segundos = horarios.segundos_horario_gtfs(
-            registro.get("departure_time") or registro.get("arrival_time"))
-        if segundos is None:
-            continue
-        instante = datetime.combine(
-            fecha, datetime.min.time(), tzinfo=config.ZONA_HORARIA
-        ) + timedelta(seconds=segundos)
         trip_id = str(registro.get("trip_id") or "")
-        if not trip_id:
+        sid = str(registro.get("stop_id") or "")
+        if not trip_id or not sid:
             continue
         viaje = viajes.setdefault(trip_id, {
             "trip_id": trip_id,
+            "service_id": registro.get("service_id"),
             "direccion": direccion,
-            "primera_salida": None,
-            "ultima_llegada": None,
             "horas": {},
+            "instantes": {},
+            "segundos": {},
+            "paradas_sin_hora": set(),
             "pasos": [],
         })
-        if (viaje["primera_salida"] is None
-                or instante < viaje["primera_salida"]):
-            viaje["primera_salida"] = instante
-        if (viaje["ultima_llegada"] is None
-                or instante > viaje["ultima_llegada"]):
-            viaje["ultima_llegada"] = instante
-        sid = str(registro.get("stop_id") or "")
-        hora = instante.strftime("%H:%M")
-        if sid and (sid not in viaje["horas"]
-                    or hora < viaje["horas"][sid]):
-            viaje["horas"][sid] = hora
-        if sid:
-            viaje["pasos"].append((indice, sid))
-    servicio_hoy = bool(viajes)
-    terminado = False
-    if es_hoy and servicio_hoy:
-        # Quedan expediciones mientras alguna tenga paradas por servir.
-        terminado = not any(
-            v["ultima_llegada"] is not None
-            and v["ultima_llegada"] >= ahora
-            for v in viajes.values()
-        )
+        viaje["pasos"].append((indice, sid))
+        segundos = horarios.segundos_horario_gtfs(
+            registro.get("departure_time") or registro.get("arrival_time"))
+        if segundos is None:
+            viaje["paradas_sin_hora"].add(sid)
+            continue
+        if sid not in viaje["segundos"] or segundos < viaje["segundos"][sid]:
+            viaje["segundos"][sid] = segundos
+            viaje["horas"][sid] = "%02d:%02d" % (
+                (segundos // 3600) % 24, (segundos % 3600) // 60)
+            if fecha is not None:
+                viaje["instantes"][sid] = datetime.combine(
+                    fecha, datetime.min.time(),
+                    tzinfo=config.ZONA_HORARIA,
+                ) + timedelta(seconds=segundos)
+    for viaje in viajes.values():
+        # Orden real de paradas: secuencia del lookup; sin lookup,
+        # orden de fichero (misma regla que recorrido.py).
+        seq_por_parada = horarios.secuencia_lookup_viaje(
+            dataset, viaje["trip_id"])
+        if seq_por_parada:
+            pasos = [sid for _, sid in sorted(
+                viaje["pasos"],
+                key=lambda p: (seq_por_parada.get(p[1], 10 ** 9 + p[0]),
+                               p[0]))]
+        else:
+            pasos = [sid for _, sid in sorted(viaje["pasos"])]
+        orden = []
+        for sid in pasos:
+            if sid not in orden:
+                orden.append(sid)
+        viaje["orden"] = orden
+        viaje["origen_id"] = orden[0] if orden else None
+        viaje["destino_id"] = orden[-1] if orden else None
+        viaje["origen"] = nombres.get(viaje["origen_id"], "")
+        viaje["destino"] = nombres.get(viaje["destino_id"], "")
+        viaje["destino_corto"] = (
+            horarios.extraer_localidad_parada_gtfs(viaje["destino"])
+            or viaje["destino"])
+        segundos_salida = viaje["segundos"].get(viaje["origen_id"])
+        if segundos_salida is None and viaje["segundos"]:
+            segundos_salida = min(viaje["segundos"].values())
+        segundos_llegada = viaje["segundos"].get(viaje["destino_id"])
+        if segundos_llegada is None and viaje["segundos"]:
+            segundos_llegada = max(viaje["segundos"].values())
+        viaje["hora_salida"] = (
+            "%02d:%02d" % ((segundos_salida // 3600) % 24,
+                           (segundos_salida % 3600) // 60)
+            if segundos_salida is not None else None)
+        viaje["hora_llegada"] = (
+            "%02d:%02d" % ((segundos_llegada // 3600) % 24,
+                           (segundos_llegada % 3600) // 60)
+            if segundos_llegada is not None else None)
+        viaje["primera_salida"] = (
+            viaje["instantes"].get(viaje["origen_id"])
+            or (min(viaje["instantes"].values())
+                if viaje["instantes"] else None))
+        viaje["ultima_llegada"] = (
+            viaje["instantes"].get(viaje["destino_id"])
+            or (max(viaje["instantes"].values())
+                if viaje["instantes"] else None))
+    return viajes
+
+
+def _demanda_expedicion(info_ruta, viaje):
+    """Demanda de una expedición concreta (entera, por expedición o
+    por paradas), con teléfono y nota solo si aplica a esta."""
+    expedicion = None
+    if info_ruta.get("a_demanda_expediciones"):
+        expedicion = demanda.expedicion_a_la_demanda(
+            info_ruta, viaje["direccion"], viaje["hora_salida"])
+    paradas_demanda = [
+        sid for sid in viaje["orden"]
+        if demanda.parada_a_la_demanda(
+            info_ruta, sid, viaje["direccion"])
+    ]
+    a_demanda = bool(info_ruta.get("a_demanda")) or expedicion is not None
+    if expedicion is not None:
+        telefono = str(expedicion.get("telefono") or "")
+    elif a_demanda or paradas_demanda:
+        telefono = info_ruta.get("telefono_reserva", "") or ""
+    else:
+        telefono = ""
+    nota = (str(info_ruta.get("nota_reserva", "") or "")
+            if (a_demanda or paradas_demanda) else "")
+    return {
+        "a_demanda": a_demanda,
+        "a_demanda_paradas": paradas_demanda,
+        "telefono_reserva": telefono,
+        "nota_reserva": nota,
+        "_expedicion_demanda": expedicion,
+    }
+
+
+def _payload_expedicion(viaje, info_ruta, fecha, estado, dias,
+                        es_elegida=False, es_mostrada=False):
+    """Expedición tal como la consume el frontend (sin campos internos).
+
+    ``dias_circulacion`` va sin la lista de fechas activas (se repite
+    en cada expedición y pesa); la lista completa va una sola vez en
+    el ``dias_circulacion`` de la línea.
+    """
+    demanda_exp = _demanda_expedicion(info_ruta, viaje)
+    dias = {k: v for k, v in (dias or {}).items()
+            if k != "fechas_activas"}
+    return {
+        "trip_id": viaje["trip_id"],
+        "direccion": viaje["direccion"],
+        "fecha": fecha.isoformat() if fecha else None,
+        "hora_salida": viaje["hora_salida"],
+        "hora_llegada": viaje["hora_llegada"],
+        "origen": {"id": viaje["origen_id"], "name": viaje["origen"]},
+        "destino": {"id": viaje["destino_id"], "name": viaje["destino"]},
+        "destino_corto": viaje["destino_corto"],
+        "a_demanda": demanda_exp["a_demanda"],
+        "a_demanda_paradas": demanda_exp["a_demanda_paradas"],
+        "telefono_reserva": demanda_exp["telefono_reserva"],
+        "nota_reserva": demanda_exp["nota_reserva"],
+        # terminada | en_curso | proxima | programada | no_circula
+        "estado": estado,
+        "es_elegida": bool(es_elegida),
+        "es_mostrada": bool(es_mostrada),
+        "dias_circulacion": dias,
+    }
+
+
+def _detalle_expediciones_linea(dataset, route_id, info_ruta, fecha,
+                                ahora, expedicion_elegida_id=None):
+    """Expediciones de una línea en una fecha, por sentido.
+
+    Semántica que corrige la «próxima expedición en el pasado»:
+    - ``expedicion_en_curso``: ya salió del origen pero aún no ha
+      llegado al destino (solo si la fecha es hoy). Sus horas ya
+      pasadas se marcan como pasadas, nunca como «próxima».
+    - ``proxima_expedicion``: la primera que aún no ha salido del
+      origen; si hoy ya no queda ninguna, la primera de la próxima
+      fecha con servicio (su campo ``fecha`` lo dice). Nunca es
+      anterior a ahora.
+    - ``expedicion_mostrada``: la elegida por el usuario si la hay;
+      si no, la en curso o la próxima de hoy; si la fecha es futura,
+      la primera de ese día; si no queda ninguna, None.
+    - ``terminado_hoy`` por sentido: hubo expediciones hoy y ya no
+      queda ninguna en curso ni por salir.
+    """
+    horario = dataset.get("schedule", {})
+    es_hoy = fecha == ahora.date()
+    viajes_fecha = _viajes_linea(dataset, route_id, fecha)
+    todos = _viajes_linea(dataset, route_id)
+
+    # Días de circulación de una expedición: los de sus hermanas (misma
+    # dirección, misma hora de salida y mismo destino en otras
+    # fechas; cada fecha tiene su propio trip_id en estos datos).
+    cache_dias = {}
+
+    def dias_de(viaje):
+        clave = (viaje["direccion"], viaje["hora_salida"],
+                 viaje["destino_id"])
+        if clave not in cache_dias:
+            servicios = {
+                v["service_id"] for v in todos.values()
+                if (v["direccion"], v["hora_salida"], v["destino_id"])
+                == clave
+            }
+            cache_dias[clave] = horarios.resumen_dias_circulacion(
+                horario, servicios)
+        return cache_dias[clave]
+
+    # Expedición elegida (?expedicion=<trip_id>): puede ser de otra
+    # fecha (enlace desde una parada con otra fecha elegida). Si ese
+    # trip_id no circula en la fecha pero una hermana sí, se muestra
+    # la hermana y se dice; si ninguna circula, se dice que no
+    # circula en la fecha y cuándo es la próxima que sí.
+    elegida_info = None
+    viaje_elegido = None
+    elegida_no_circula = False
+    if expedicion_elegida_id:
+        solicitado = str(expedicion_elegida_id)
+        base = todos.get(solicitado)
+        if base is None:
+            elegida_info = {
+                "trip_id_solicitado": solicitado,
+                "encontrada": False,
+                "circula_en_fecha": False,
+            }
+        elif solicitado in viajes_fecha:
+            viaje_elegido = viajes_fecha[solicitado]
+            elegida_info = {
+                "trip_id_solicitado": solicitado,
+                "trip_id": solicitado,
+                "encontrada": True,
+                "circula_en_fecha": True,
+                "resuelta_por_hora": False,
+            }
+        else:
+            hermanas = [
+                v for v in viajes_fecha.values()
+                if (v["direccion"], v["hora_salida"], v["destino_id"])
+                == (base["direccion"], base["hora_salida"],
+                    base["destino_id"])
+            ]
+            if hermanas:
+                viaje_elegido = min(
+                    hermanas, key=lambda v: v["primera_salida"])
+                elegida_info = {
+                    "trip_id_solicitado": solicitado,
+                    "trip_id": viaje_elegido["trip_id"],
+                    "encontrada": True,
+                    "circula_en_fecha": True,
+                    "resuelta_por_hora": True,
+                }
+            else:
+                viaje_elegido = base
+                elegida_no_circula = True
+                servicios = {
+                    v["service_id"] for v in todos.values()
+                    if (v["direccion"], v["hora_salida"],
+                        v["destino_id"])
+                    == (base["direccion"], base["hora_salida"],
+                        base["destino_id"])
+                }
+                vigencia = horarios.obtener_vigencia_gtfs(horario)
+                proxima = None
+                if vigencia and fecha < vigencia:
+                    proxima = horarios.obtener_proxima_fecha_servicio_gtfs(
+                        horario, servicios,
+                        fecha + timedelta(days=1), vigencia)
+                elegida_info = {
+                    "trip_id_solicitado": solicitado,
+                    "trip_id": solicitado,
+                    "encontrada": True,
+                    "circula_en_fecha": False,
+                    "resuelta_por_hora": False,
+                    "proxima_fecha_circulacion": (
+                        proxima.isoformat() if proxima else None),
+                    "dias_circulacion": dias_de(base),
+                }
+
+    sentidos = {}
+    for direccion in (0, 1):
+        if not any(v["direccion"] == direccion for v in todos.values()):
+            continue
+        expediciones = sorted(
+            (v for v in viajes_fecha.values()
+             if v["direccion"] == direccion),
+            key=lambda v: (v["primera_salida"] is None,
+                           v["primera_salida"]))
+        en_curso = None
+        futura = None
+        if es_hoy:
+            for viaje in expediciones:
+                if (viaje["primera_salida"] is not None
+                        and viaje["ultima_llegada"] is not None
+                        and viaje["primera_salida"] <= ahora
+                        <= viaje["ultima_llegada"]):
+                    en_curso = viaje
+                    break
+            futuras = [v for v in expediciones
+                       if v["primera_salida"] is not None
+                       and v["primera_salida"] >= ahora]
+            futura = futuras[0] if futuras else None
+        elif expediciones:
+            futura = expediciones[0]
+        terminado_hoy = bool(
+            es_hoy and expediciones and en_curso is None
+            and futura is None)
+        # Próxima fecha con servicio de este sentido y su primera
+        # expedición, cuando en la fecha ya no queda ninguna por salir.
+        proxima_fecha = None
+        proxima_viaje = futura
+        proxima_fecha_viaje = fecha if futura is not None else None
+        if futura is None:
+            vigencia = horarios.obtener_vigencia_gtfs(horario)
+            servicios = {
+                v["service_id"] for v in todos.values()
+                if v["direccion"] == direccion
+            }
+            if vigencia and fecha < vigencia:
+                proxima_fecha = (
+                    horarios.obtener_proxima_fecha_servicio_gtfs(
+                        horario, servicios,
+                        fecha + timedelta(days=1), vigencia))
+            if proxima_fecha is not None:
+                viajes_proxima = _viajes_linea(
+                    dataset, route_id, proxima_fecha)
+                candidatas = sorted(
+                    (v for v in viajes_proxima.values()
+                     if v["direccion"] == direccion),
+                    key=lambda v: (v["primera_salida"] is None,
+                                   v["primera_salida"]))
+                if candidatas:
+                    proxima_viaje = candidatas[0]
+                    proxima_fecha_viaje = proxima_fecha
+        # Expedición mostrada en el recorrido de este sentido.
+        mostrada = None
+        estado_mostrada = None
+        if (viaje_elegido is not None
+                and viaje_elegido["direccion"] == direccion):
+            mostrada = viaje_elegido
+            estado_mostrada = (
+                "no_circula" if elegida_no_circula else "elegida")
+        elif en_curso is not None:
+            mostrada, estado_mostrada = en_curso, "en_curso"
+        elif futura is not None:
+            mostrada = futura
+            estado_mostrada = "proxima" if es_hoy else "primera_del_dia"
+
+        def _estado(viaje):
+            if viaje is en_curso:
+                return "en_curso"
+            if viaje is futura:
+                return "proxima" if es_hoy else "programada"
+            if es_hoy and viaje["ultima_llegada"] is not None \
+                    and viaje["ultima_llegada"] < ahora:
+                return "terminada"
+            return "programada"
+
+        sentidos[direccion] = {
+            "direccion": direccion,
+            "expediciones_viajes": expediciones,
+            "expediciones": [
+                _payload_expedicion(
+                    v, info_ruta, fecha, _estado(v), dias_de(v),
+                    es_elegida=(viaje_elegido is not None
+                                and v["trip_id"]
+                                == viaje_elegido["trip_id"]
+                                and not elegida_no_circula),
+                    es_mostrada=(mostrada is not None
+                                 and v["trip_id"] == mostrada["trip_id"]
+                                 and not elegida_no_circula),
+                )
+                for v in expediciones
+            ],
+            "en_curso_viaje": en_curso,
+            "expedicion_en_curso": (
+                _payload_expedicion(en_curso, info_ruta, fecha,
+                                    "en_curso", dias_de(en_curso))
+                if en_curso is not None else None),
+            "proxima_expedicion": (
+                _payload_expedicion(
+                    proxima_viaje, info_ruta, proxima_fecha_viaje,
+                    "proxima", dias_de(proxima_viaje))
+                if proxima_viaje is not None else None),
+            "mostrada_viaje": mostrada,
+            "expedicion_mostrada": (
+                _payload_expedicion(
+                    mostrada, info_ruta,
+                    None if elegida_no_circula else fecha,
+                    estado_mostrada, dias_de(mostrada),
+                    es_elegida=(viaje_elegido is not None
+                                and mostrada["trip_id"]
+                                == viaje_elegido["trip_id"]),
+                    es_mostrada=True)
+                if mostrada is not None else None),
+            "estado_mostrada": estado_mostrada,
+            "elegida_no_circula": bool(
+                elegida_no_circula and mostrada is viaje_elegido),
+            "servicio_en_fecha": bool(expediciones),
+            "terminado_hoy": terminado_hoy,
+            "proxima_fecha_servicio": (
+                proxima_fecha.isoformat() if proxima_fecha else None),
+        }
+
+    servicio_en_fecha = any(
+        s["servicio_en_fecha"] for s in sentidos.values())
+    terminado = bool(
+        es_hoy and servicio_en_fecha
+        and all(s["terminado_hoy"] or not s["servicio_en_fecha"]
+                for s in sentidos.values())
+        and any(s["terminado_hoy"] for s in sentidos.values()))
+    proximas_fechas = [
+        s["proxima_fecha_servicio"] for s in sentidos.values()
+        if s["proxima_fecha_servicio"]
+    ]
+    return {
+        "sentidos": sentidos,
+        "servicio_en_fecha": servicio_en_fecha,
+        "terminado": terminado,
+        "proxima_fecha_servicio": (
+            min(proximas_fechas)
+            if proximas_fechas and (terminado or not servicio_en_fecha)
+            else None),
+        "dias_circulacion": horarios.resumen_dias_circulacion(
+            horario, {v["service_id"] for v in todos.values()}),
+        "elegida_info": elegida_info,
+    }
+
+
+def _horas_proximas(dataset, route_id, fecha, ahora=None):
+    """Horas de la expedición mostrada, por sentido, con su resumen.
+
+    Compatibilidad: devuelve (proximas, ordenes, resumen,
+    viajes_proximos) como antes. La expedición mostrada es la en
+    curso si la hay (I9: no se salta el autobús en camino) o la
+    próxima por salir; sus horas ya pasadas van marcadas como
+    pasadas en el endpoint, nunca rotuladas como «próxima» (la
+    próxima de verdad es ``proxima_expedicion`` del detalle, que
+    nunca es anterior a ahora). Sin datos -> sin horas (nunca se
+    inventa una hora).
+    """
+    if ahora is None:
+        ahora = datetime.now(config.ZONA_HORARIA)
+    # info_ruta vacío: aquí solo importan horas y orden, no la demanda.
+    detalle = _detalle_expediciones_linea(
+        dataset, route_id, {}, fecha, ahora)
     proximas = {}
     ordenes = {}
     viajes_proximos = {}
-    for direccion in (0, 1):
-        candidatos = [v for v in viajes.values()
-                      if v["direccion"] == direccion]
-        if es_hoy:
-            # En curso o por salir: basta con que le quede alguna
-            # parada por servir (I9).
-            candidatos = [v for v in candidatos
-                          if v["ultima_llegada"] is not None
-                          and v["ultima_llegada"] >= ahora]
-        if not candidatos:
+    for direccion, sentido in detalle["sentidos"].items():
+        mostrada = sentido["mostrada_viaje"]
+        if mostrada is None or sentido["elegida_no_circula"]:
             continue
-        proximo = min(candidatos, key=lambda v: v["primera_salida"])
         viajes_proximos[direccion] = {
-            "trip_id": proximo["trip_id"],
-            "hora_salida": proximo["primera_salida"].strftime("%H:%M"),
+            "trip_id": mostrada["trip_id"],
+            "hora_salida": mostrada["hora_salida"],
         }
-        for sid, hora in proximo["horas"].items():
+        for sid, hora in mostrada["horas"].items():
             proximas[(sid, direccion)] = hora
-        # Orden de paradas de la expedicion elegida: la secuencia
-        # real esta en el lookup; sin lookup, orden de fichero
-        # (misma regla que recorrido.sentidos_recorrido_linea).
-        seq_por_parada = horarios.secuencia_lookup_viaje(
-            dataset, proximo["trip_id"])
-        if seq_por_parada:
-            pasos_ordenados = [
-                sid for _, sid in sorted(
-                    proximo["pasos"],
-                    key=lambda p: (
-                        seq_por_parada.get(p[1], 10 ** 9 + p[0]), p[0]),
-                )
-            ]
-        else:
-            pasos_ordenados = [sid for _, sid in sorted(proximo["pasos"])]
-        orden = []
-        for sid in pasos_ordenados:
-            if sid not in orden:
-                orden.append(sid)
-        ordenes[direccion] = orden
+        ordenes[direccion] = list(mostrada["orden"])
     return proximas, ordenes, {
-        "servicio_hoy": servicio_hoy,
-        "terminado": terminado,
+        "servicio_hoy": detalle["servicio_en_fecha"],
+        "terminado": detalle["terminado"],
     }, viajes_proximos
 
 
@@ -782,13 +1344,28 @@ def get_estado_registro():
 
 @bp.route("/estado", methods=["GET"])
 def get_estado():
-    """Salud global: vigencia GTFS, concesiones revisadas y feeds RT (v2)."""
-    correc = correcciones.cargar_correcciones(state.DATA_DIR)
-    resumen = correcciones.resumen_correcciones(correc)
+    """Salud global: vigencia GTFS, concesiones revisadas y feeds RT (v2).
+
+    Nunca devuelve 500: es el endpoint que se mira para saber si la
+    app está viva, así que si una parte falla (correcciones, la
+    vigencia de una concesión o una entrada rara en la caché de
+    feeds) responde 200 con esa parte degradada («sin datos» /
+    «error» / null) y el resto como siempre. No descarga feeds:
+    solo lee la caché que llenan el hilo registrador y las rutas de
+    vehículos."""
+    try:
+        correc = correcciones.cargar_correcciones(state.DATA_DIR)
+        resumen = correcciones.resumen_correcciones(correc)
+    except Exception:
+        resumen = {}
     vigencias = []
     for codigo in datasets.CONCESIONES_REVISADAS:
-        dataset = state.obtener_dataset_gtfs(codigo)
-        vigencia = horarios.obtener_vigencia_gtfs(dataset.get("schedule", {}))
+        try:
+            dataset = state.obtener_dataset_gtfs(codigo)
+            vigencia = horarios.obtener_vigencia_gtfs(
+                dataset.get("schedule", {}))
+        except Exception:
+            vigencia = None
         if vigencia:
             vigencias.append(vigencia)
     vigencia_hasta = max(vigencias).isoformat() if vigencias else None
@@ -800,17 +1377,24 @@ def get_estado():
                                ("tripupdates", "tripupdates")):
             for url in (config.FUENTES_GTFSRT_POR_CONCESION
                         .get(codigo, {}).get(familia, [])):
-                entrada = state.CACHE_RESPUESTAS_GTFSRT.get((familia, url))
-                if not entrada:
-                    continue
-                antiguedad = time.monotonic() - entrada.get("timestamp", 0)
-                if entrada.get("status_code") == 200 and entrada.get("content"):
-                    estado_feed[clave] = "ok" if antiguedad < 30 else "obsoleto"
-                else:
+                try:
+                    entrada = state.CACHE_RESPUESTAS_GTFSRT.get(
+                        (familia, url))
+                    if not entrada:
+                        continue
+                    antiguedad = (
+                        time.monotonic() - entrada.get("timestamp", 0))
+                    if (entrada.get("status_code") == 200
+                            and entrada.get("content")):
+                        estado_feed[clave] = (
+                            "ok" if antiguedad < 30 else "obsoleto")
+                    else:
+                        estado_feed[clave] = "error"
+                    estado_feed["actualizado"] = datetime.fromtimestamp(
+                        time.time() - antiguedad,
+                        tz=config.ZONA_HORARIA).strftime("%H:%M:%S")
+                except Exception:
                     estado_feed[clave] = "error"
-                estado_feed["actualizado"] = datetime.fromtimestamp(
-                    time.time() - antiguedad,
-                    tz=config.ZONA_HORARIA).strftime("%H:%M:%S")
                 break
         feeds_rt[codigo] = estado_feed
     return jsonify({

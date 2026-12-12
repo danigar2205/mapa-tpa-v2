@@ -169,6 +169,25 @@ def clasificacion_lectivo_servicio(fechas: list[date]) -> str:
     return "ambos"
 
 
+def clasificacion_verano_servicio(fechas: list[date]) -> str:
+    """Clasifica un servicio por temporada: verano, no_verano o ambos.
+
+    «Verano» es julio y agosto (columnas «Julio y Agosto» del PDF de
+    la T02). Un viaje con ``verano: true`` solo se crea en servicios
+    cuyas fechas caen todas en julio/agosto: si el GTFS vigente no
+    cubre el verano (p. ej. el de diciembre de 2026), el viaje queda
+    registrado en las correcciones pero no se crea, en vez de
+    aparecer en invierno contra lo que dice el PDF.
+    """
+    if not fechas:
+        return "ambos"
+    if all(fecha.month in (7, 8) for fecha in fechas):
+        return "verano"
+    if all(fecha.month not in (7, 8) for fecha in fechas):
+        return "no_verano"
+    return "ambos"
+
+
 def etiquetas_de_servicio(
     calendario_csv: list[dict[str, str]], excepciones_csv: list[dict[str, str]]
 ) -> dict[str, str]:
@@ -236,6 +255,12 @@ def aplicar_correcciones_gtfs(
     true/false para crearlo solo en los servicios del periodo lectivo
     o solo en los no lectivos (T04: las variantes no lectivas de
     T04-21, T04-25 y T04-26 no existen en el GTFS y se añaden así).
+    Un viaje con ``verano: true`` (columna «Julio y Agosto» de la
+    T02) solo se crea en servicios cuyas fechas caen todas en
+    julio/agosto; con un GTFS de invierno no se crea. En
+    ``a_demanda_paradas`` una entrada puede ser un objeto
+    {stop_id, direccion} si el PDF marca la parada a la demanda solo
+    en un sentido (T02-22 Parzán).
     Las rutas que no están en el PDF no se tocan, salvo las listadas en
     ``eliminadas``. Devuelve un resumen.
     """
@@ -346,12 +371,39 @@ def aplicar_correcciones_gtfs(
     # Servicio a la demanda por parada (T13): solo son a la demanda las
     # paradas con punto rojo en el esquema del PDF. La línea NO se marca
     # entera: se guarda la lista de stop_id a la demanda y el teléfono,
-    # y el backend decide por línea y parada.
-    for short, stop_ids in a_demanda_paradas.items():
+    # y el backend decide por línea y parada. Una entrada puede ser un
+    # objeto {stop_id, direccion} cuando el PDF marca la parada a la
+    # demanda solo en un sentido (T02-22 Parzán: roja en la ida,
+    # amarilla en la vuelta): la lista sigue siendo la unión (para los
+    # consumidores sin sentido) y el detalle por sentido va en
+    # ``a_demanda_paradas_sentido``.
+    for short, entradas in a_demanda_paradas.items():
+        stop_ids: set[str] = set()
+        por_sentido: dict[str, list[int]] = {}
+        for entrada in entradas or []:
+            if isinstance(entrada, dict):
+                stop_id = str(entrada.get("stop_id") or "")
+                try:
+                    direccion = int(entrada.get("direccion"))
+                except (TypeError, ValueError):
+                    continue
+                if not stop_id:
+                    continue
+                stop_ids.add(stop_id)
+                por_sentido.setdefault(stop_id, [])
+                if direccion not in por_sentido[stop_id]:
+                    por_sentido[stop_id].append(direccion)
+            elif entrada:
+                stop_ids.add(str(entrada))
         for info in rutas.values():
             if info["short_name"] != short:
                 continue
-            info["a_demanda_paradas"] = sorted({str(sid) for sid in stop_ids})
+            info["a_demanda_paradas"] = sorted(stop_ids)
+            if por_sentido:
+                info["a_demanda_paradas_sentido"] = {
+                    sid: sorted(direcciones)
+                    for sid, direcciones in sorted(por_sentido.items())
+                }
             if telefono:
                 info["telefono_reserva"] = telefono
 
@@ -382,6 +434,15 @@ def aplicar_correcciones_gtfs(
         service_id: clasificacion_lectivo_servicio(fechas)
         for service_id, fechas in fechas_por_servicio.items()
     }
+    # Temporada de cada servicio (T02): un viaje con "verano": true
+    # (columna «Julio y Agosto» del PDF) solo se crea en servicios
+    # cuyas fechas caen todas en julio/agosto. Con el GTFS de
+    # diciembre no hay ninguno: el viaje queda en las correcciones
+    # sin crearse, en vez de circular en invierno.
+    clase_verano_por_servicio = {
+        service_id: clasificacion_verano_servicio(fechas)
+        for service_id, fechas in fechas_por_servicio.items()
+    }
 
     rutas_corregidas = 0
     viajes_corregidos = 0
@@ -409,6 +470,11 @@ def aplicar_correcciones_gtfs(
                 servicios = [
                     s for s in servicios
                     if clase_por_servicio.get(s) in ("no_lectivo", "ambos")
+                ]
+            if viaje.get("verano") is True:
+                servicios = [
+                    s for s in servicios
+                    if clase_verano_por_servicio.get(s) == "verano"
                 ]
             if not servicios:
                 continue

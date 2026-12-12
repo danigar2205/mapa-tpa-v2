@@ -140,7 +140,8 @@ def sentidos_recorrido_linea(dataset, route_id, info_ruta):
             {
                 "id": sid,
                 "name": nombres.get(sid, sid),
-                "a_demanda": demanda.parada_a_la_demanda(info_ruta, sid),
+                "a_demanda": demanda.parada_a_la_demanda(
+                    info_ruta, sid, direccion),
             }
             for sid in orden
         ]

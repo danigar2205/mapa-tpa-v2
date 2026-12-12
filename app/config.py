@@ -104,14 +104,15 @@ PARADAS_CASTEJON_A_ZARAGOZA = [
     "Venta de Santa Lucía", "Pina de Ebro. Plaza de España", "Osera de Ebro. C/ San Martín S/N",
     "Villafranca de Ebro. Avenida Zaragoza Nº 1", "Condado (El)", "Nuez de Ebro. Avenida Zaragoza, 1",
     "Alfajarín. Avenida Europa 127", "La Puebla Alfindén", "Lugarico de Cerdán",
-    "Av. De Cataluña N.º 159", "Av. Salvador Allende N.º 107", "Plaza Europa",
-    "Zaragoza. Estación Intermodal"
+    "Zaragoza. Av. De Cataluña N.º 159", "Zaragoza. Av. Salvador Allende N.º 107",
+    "Zaragoza. Plaza Europa", "Zaragoza. Estación Intermodal"
 ]
 
 
 PARADAS_ZARAGOZA_A_CASTEJON = [
-    "Zaragoza. Estación Intermodal", "Av. Pablo Gargallo / Plaza Europa",
-    "Av. Salvador Allende / San Juan De La Peña", "Av. De Cataluña N.º 188",
+    "Zaragoza. Estación Intermodal", "Zaragoza. Av. Pablo Gargallo / Plaza Europa",
+    "Zaragoza. Av. Salvador Allende / San Juan De La Peña",
+    "Zaragoza. Av. De Cataluña N.º 188",
     "Lugarico de Cerdán", "La Puebla Alfindén", "Alfajarín. Avenida Europa 127",
     "Nuez de Ebro. Avenida Zaragoza, 1", "Condado (El)", "Villafranca de Ebro. Avenida Zaragoza Nº 1",
     "Osera de Ebro. C/ San Martín S/N", "Pina de Ebro. Plaza de España",

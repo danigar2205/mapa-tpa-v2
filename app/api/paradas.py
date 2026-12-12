@@ -42,14 +42,66 @@ def _tokenizar_consulta(texto):
 
 def _tokens_en_texto(tokens, *textos):
     """True si cada token aparece (subcadena) en alguno de los textos
-    dados (normalizados). Los tokens pueden repartirse entre textos:
-    «Zaragoza Calatayud» casa con una parada de Zaragoza servida por
-    una linea «Calatayud - Zaragoza»."""
-    normalizados = [_normalizar_texto(t) for t in textos if t]
+    dados (normalizados y con el tipo de vía canonizado). Los tokens
+    pueden repartirse entre textos: «Zaragoza Calatayud» casa con una
+    parada de Zaragoza servida por una linea «Calatayud - Zaragoza»."""
+    normalizados = [_canonizar_via(_normalizar_texto(t))
+                    for t in textos if t]
     return all(
         any(token in texto for texto in normalizados)
         for token in tokens
     )
+
+
+# Equivalencias de tipo de vía: el GTFS abrevia («Av. Zaragoza, 21»,
+# «Avda. Pirineos, 13», «Pso. Isabel la Católica, 2», «C/Mayor») y el
+# usuario escribe la palabra entera («Avenida Zaragoza»): sin
+# equivalencia la parada no aparecía. Se canoniza a la palabra
+# completa tanto en la consulta como en los textos buscados.
+_EQUIVALENCIAS_VIA = {
+    "av": "avenida",
+    "avda": "avenida",
+    "c": "calle",
+    "pso": "paseo",
+    "pza": "plaza",
+    "ctra": "carretera",
+    "gta": "glorieta",
+    "cmno": "camino",
+    "urb": "urbanizacion",
+    "pol": "poligono",
+    "ind": "industrial",
+}
+_PATRONES_VIA = [
+    (re.compile(r"\bpol\.?\s*ind\.?\b"), "poligono industrial"),
+    (re.compile(r"\bavda\.?\b"), "avenida"),
+    (re.compile(r"\bav\.?\b"), "avenida"),
+    (re.compile(r"\bc/"), "calle "),
+    (re.compile(r"\bpso\.?\b"), "paseo"),
+    (re.compile(r"\bpza\.?\b"), "plaza"),
+    (re.compile(r"\bctra\.?\b"), "carretera"),
+    (re.compile(r"\bgta\.?\b"), "glorieta"),
+    (re.compile(r"\bcmno\.?\b"), "camino"),
+    (re.compile(r"\burb\.?\b"), "urbanizacion"),
+    (re.compile(r"\bpol\.?\b"), "poligono"),
+    (re.compile(r"\bind\.?\b"), "industrial"),
+]
+
+
+def _canonizar_via(texto_norm):
+    """Texto normalizado con el tipo de vía en palabra completa."""
+    for patron, palabra in _PATRONES_VIA:
+        texto_norm = patron.sub(palabra, texto_norm)
+    # La abreviatura puede dejar su punto («av. zaragoza» ->
+    # «avenida. zaragoza»): fuera, para que la frase case.
+    return re.sub(
+        r"\b(avenida|calle|paseo|plaza|carretera|glorieta|camino|"
+        r"urbanizacion|poligono|industrial)\.",
+        r"\1", texto_norm)
+
+
+def _canonizar_tokens(tokens):
+    """Tokens de la consulta con el tipo de vía en palabra completa."""
+    return [_EQUIVALENCIAS_VIA.get(t, t) for t in tokens]
 
 
 # Alias coloquiales de paradas reales: palabra buscada -> palabras del
@@ -303,6 +355,9 @@ def buscar_paradas():
     if texto and len("".join(tokens)) < 2:
         return _error(
             "La búsqueda necesita al menos 2 caracteres", 400)
+    # Tipo de vía en palabra completa («Av. Zaragoza» y «Avenida
+    # Zaragoza» son la misma consulta).
+    tokens = _canonizar_tokens(tokens)
     # Texto normalizado para ordenar por relevancia (una palabra) o
     # para comparar la localidad exacta.
     texto_norm = " ".join(tokens)
@@ -412,22 +467,39 @@ def buscar_paradas():
     if punto is not None:
         resultados.sort(key=lambda i: i.get("distancia_m", 0))
     elif texto_norm:
-        # Con texto se ordena por relevancia: primero las paradas cuya
-        # localidad es exactamente lo buscado (al buscar «Zaragoza»,
-        # las de Zaragoza ciudad antes que las calles de pueblos que se
-        # llaman Zaragoza), luego las cuyo nombre empieza por la
-        # búsqueda, luego el resto. Alfabético dentro de cada grupo.
+        # Con texto se ordena por relevancia. Con varias palabras
+        # manda el nombre: primero las paradas cuyo nombre contiene
+        # la frase entera («Avenida Zaragoza» -> las paradas de esa
+        # calle en Zuera, Nuez de Ebro, ... y no las avenidas de
+        # Zaragoza ciudad), luego las que contienen todas las
+        # palabras en el nombre, luego las de la localidad buscada
+        # («Zaragoza Calatayud»: primero las paradas de Zaragoza y de
+        # Calatayud, no las del corredor en orden alfabético). Con
+        # una sola palabra manda la localidad exacta (al buscar
+        # «Zaragoza», las de Zaragoza ciudad antes que las calles de
+        # pueblos que se llaman Zaragoza). Alfabético dentro de cada
+        # grupo.
         def _relevancia(item):
             localidad_norm = _normalizar_texto(item.get("localidad") or "")
-            nombre_norm = _normalizar_texto(item.get("name") or "")
-            # Localidad exacta de la consulta, o de alguna de sus
-            # palabras («Zaragoza Calatayud»: primero las paradas de
-            # Zaragoza y de Calatayud, no las del corredor en orden
-            # alfabético).
-            if localidad_norm and (localidad_norm == texto_norm
-                                   or localidad_norm in tokens):
+            nombre_canon = _canonizar_via(
+                _normalizar_texto(item.get("name") or ""))
+            localidad_exacta = bool(localidad_norm) and (
+                localidad_norm == texto_norm
+                or localidad_norm in tokens)
+            if len(tokens) > 1:
+                if texto_norm in nombre_canon:
+                    grupo = 0
+                elif all(t in nombre_canon for t in tokens):
+                    grupo = 1
+                elif localidad_exacta:
+                    grupo = 2
+                elif nombre_canon.startswith(texto_norm):
+                    grupo = 3
+                else:
+                    grupo = 4
+            elif localidad_exacta:
                 grupo = 0
-            elif nombre_norm.startswith(texto_norm):
+            elif tokens and tokens[0] in nombre_canon:
                 grupo = 1
             else:
                 grupo = 2
@@ -624,9 +696,18 @@ def _mezclar_tiempo_real(salidas, concesion, stop_id, stop_ids_texto):
                     direccion_rt = None
                 if direccion_rt not in (0, 1):
                     direccion_rt = None
+            hoy_iso = datetime.now(config.ZONA_HORARIA).date().isoformat()
+            linea_rt = llegada.get("linea")
             salidas.append({
-                "linea": llegada.get("linea"),
+                "linea": linea_rt,
                 "concesion": concesion,
+                "route_id": ruta_id_por_nombre.get(
+                    str(linea_rt or "").upper()),
+                "fecha": hoy_iso,
+                "enlace_linea": (
+                    f"/linea/{concesion}/{linea_rt}"
+                    f"?fecha={hoy_iso}&expedicion={trip}"
+                    if linea_rt and trip else None),
                 "destino": llegada.get("destino"),
                 "sentido": llegada.get("sentido"),
                 "headsign": llegada.get("headsign"),
@@ -641,7 +722,7 @@ def _mezclar_tiempo_real(salidas, concesion, stop_id, stop_ids_texto):
                 "vehicle_id": llegada.get("vehicle_id"),
                 "pasado": False,
                 "a_demanda": bool(demanda.parada_a_la_demanda(
-                    info_ruta, stop_id)),
+                    info_ruta, stop_id, direccion_rt)),
                 "telefono_reserva": info_ruta.get("telefono_reserva", "") or "",
                 "nota_reserva": info_ruta.get("nota_reserva", "") or "",
                 "tramo_a_demanda": _tramo_a_demanda_rt(
@@ -693,9 +774,8 @@ def get_salidas_parada(stop_id):
                 } for m in hallados]
     salidas = []
     fecha = None
-    vigencia = None
-    proxima = None
-    mensajes = []
+    vigencias = []
+    payloads = []
     for miembro in miembros:
         estado_h, payload_h = obtener_horarios_parada(
             miembro["stop_id"], miembro["concesion"],
@@ -705,9 +785,9 @@ def get_salidas_parada(stop_id):
                 return jsonify(payload_h), estado_h
             continue
         fecha = payload_h["fecha"]
-        vigencia = payload_h.get("vigencia_gtfs_hasta")
-        proxima = proxima or payload_h.get("proxima_fecha_disponible")
-        mensajes.append(payload_h.get("mensaje"))
+        if payload_h.get("vigencia_gtfs_hasta"):
+            vigencias.append(payload_h["vigencia_gtfs_hasta"])
+        payloads.append(payload_h)
         for salida in payload_h["horarios"]:
             salida["concesion"] = miembro["concesion"]
             salidas.append(salida)
@@ -718,10 +798,11 @@ def get_salidas_parada(stop_id):
     unicas = []
     for salida in salidas:
         trip = salida.get("trip_id")
-        if trip and trip in vistos:
+        clave = (salida.get("concesion"), trip)
+        if trip and clave in vistos:
             continue
         if trip:
-            vistos.add(trip)
+            vistos.add(clave)
         unicas.append(salida)
     salidas = unicas
     salidas.sort(key=lambda s: s.get("timestamp") or 0)
@@ -738,14 +819,64 @@ def get_salidas_parada(stop_id):
             rt_disponible = rt_disponible or disponible
             actualizado = actualizado or act
         salidas.sort(key=lambda s: s.get("timestamp") or 0)
+    # Fusión veraz del estado del grupo (auditoría 2026-12-12, grupo 2):
+    # la próxima fecha es la MENOR entre concesiones (Fraga: T05 el
+    # domingo 13, no T04 el lunes 14); «terminado hoy» si alguna tuvo
+    # servicio hoy; «sin servicio en esta fecha» solo si lo dicen todas.
+    proximas = [pl.get("proxima_fecha_servicio")
+                or pl.get("proxima_fecha_disponible") for pl in payloads]
+    proximas = [f for f in proximas if f]
+    proxima = min(proximas) if proximas else None
+    proximas_salidas = [pl["proxima_salida"] for pl in payloads
+                        if pl.get("proxima_salida")]
+    proxima_salida = (min(proximas_salidas,
+                          key=lambda x: (x.get("fecha") or "",
+                                         x.get("hora") or ""))
+                      if proximas_salidas else None)
+    if salidas:
+        estado_servicio = "con_salidas"
+        mensaje = None
+        motivo = None
+    elif any(pl.get("estado_servicio") == "terminado_hoy"
+             or pl.get("terminado_hoy") for pl in payloads):
+        estado_servicio = "terminado_hoy"
+        mensaje = "El servicio de hoy ya ha terminado en esta parada."
+        motivo = None
+    elif payloads and all(
+            pl.get("estado_servicio") == "sin_servicio_en_fecha"
+            for pl in payloads):
+        estado_servicio = "sin_servicio_en_fecha"
+        motivos = [pl.get("motivo_sin_salidas") for pl in payloads
+                   if pl.get("motivo_sin_salidas")]
+        codigos = {m.get("codigo") for m in motivos}
+        if len(codigos) == 1 and motivos:
+            motivo = motivos[0]
+            mensaje = motivo.get("texto")
+        else:
+            motivo = {"codigo": "sin_servicio_en_fecha",
+                      "texto": "Esta parada no tiene servicio en esta fecha."}
+            mensaje = motivo["texto"]
+    else:
+        estado_servicio = "sin_servicio_en_fecha"
+        mensaje = next((pl.get("mensaje") for pl in payloads
+                        if pl.get("mensaje")), None)
+        motivo = next((pl.get("motivo_sin_salidas") for pl in payloads
+                       if pl.get("motivo_sin_salidas")), None)
     respuesta = jsonify({
         "fecha": fecha,
         "stop_id": str(stop_id),
         "tiempo_real_disponible": rt_disponible,
         "actualizado": actualizado,
-        "vigencia_gtfs_hasta": vigencia,
+        "vigencia_gtfs_hasta": min(vigencias) if vigencias else None,
         "proxima_fecha_disponible": proxima,
-        "mensaje": None if salidas else (mensajes[0] if mensajes else None),
+        "proxima_fecha_servicio": proxima,
+        "proxima_salida": proxima_salida,
+        "estado_servicio": estado_servicio,
+        "servicio_en_fecha": any(pl.get("servicio_en_fecha")
+                                 for pl in payloads),
+        "terminado_hoy": estado_servicio == "terminado_hoy",
+        "motivo_sin_salidas": motivo,
+        "mensaje": mensaje,
         "salidas": salidas,
         "concesiones": [m["concesion"] for m in miembros],
     })

@@ -163,17 +163,95 @@ class BusquedaPorRelevanciaTests(unittest.TestCase):
         self.assertTrue(all(p["localidad"] == "Zaragoza"
                             for p in d["paradas"]))
         nombres = [p["name"] for p in d["paradas"]]
-        self.assertNotIn("Av. Zaragoza, 20", nombres)
-        self.assertNotIn("Av. Zaragoza, 21", nombres)
+        self.assertNotIn("Zuera. Av. Zaragoza, 20", nombres)
+        self.assertNotIn("Zuera. Av. Zaragoza, 21", nombres)
 
     def test_calle_zaragoza_de_pueblo_no_es_localidad_zaragoza(self):
+        # Las paradas de la Av. Zaragoza de Zuera llevaban solo la
+        # calle, sin pueblo (como el Consorcio): renombradas con la
+        # localidad delante (2026-12-12), ya se encuentran y su
+        # localidad es Zuera, no Zaragoza ni vacía.
         d = self.client.get("/api/v2/paradas?q=Av. Zaragoza").get_json()
         nombres = [p["name"] for p in d["paradas"]]
-        self.assertIn("Av. Zaragoza, 20", nombres)
-        self.assertIn("Av. Zaragoza, 21", nombres)
+        self.assertIn("Zuera. Av. Zaragoza, 20", nombres)
+        self.assertIn("Zuera. Av. Zaragoza, 21", nombres)
         for p in d["paradas"]:
-            if p["name"] in ("Av. Zaragoza, 20", "Av. Zaragoza, 21"):
-                self.assertIsNone(p["localidad"])
+            if p["name"] in ("Zuera. Av. Zaragoza, 20",
+                             "Zuera. Av. Zaragoza, 21"):
+                self.assertEqual(p["localidad"], "Zuera")
+
+
+class ParadasCalleSinLocalidadTests(unittest.TestCase):
+    """Paradas nombradas solo con la calle (2026-12-12).
+
+    Daniel: hay pueblos con paradas que se llaman «Avenida Zaragoza»
+    sin el pueblo delante y el buscador no las encontraba. Renombradas
+    con la localidad (correcciones_gtfs.json) y el buscador entiende
+    las abreviaturas de vía y pone primero la frase entera.
+    """
+
+    def setUp(self):
+        self.client = app.test_client()
+
+    def _nombres(self, q, limite=20):
+        d = self.client.get(
+            f"/api/v2/paradas?q={q}&limite={limite}").get_json()
+        return d["paradas"]
+
+    def test_avenida_zaragoza_devuelve_primero_esa_calle(self):
+        paradas = self._nombres("Avenida Zaragoza")
+        primeras = [p["name"] for p in paradas[:7]]
+        self.assertEqual(set(primeras), {
+            "Bardallur. Marquesina bus Avda Zaragoza",
+            "Nuez de Ebro. Avenida Zaragoza, 1",
+            "Plasencia de Jalón. Avenida Zaragoza 11",
+            "Urrea de Jalón. Avenida Zaragoza 23",
+            "Villafranca de Ebro. Avenida Zaragoza Nº 1",
+            "Zuera. Av. Zaragoza, 20",
+            "Zuera. Av. Zaragoza, 21",
+        })
+        # Ninguna de las primeras es una avenida de Zaragoza ciudad.
+        self.assertTrue(all(p["localidad"] != "Zaragoza"
+                            for p in paradas[:7]))
+
+    def test_av_zaragoza_abreviado_tambien_las_encuentra(self):
+        nombres = [p["name"] for p in self._nombres("Av. Zaragoza", 7)]
+        self.assertIn("Zuera. Av. Zaragoza, 20", nombres)
+        self.assertIn("Zuera. Av. Zaragoza, 21", nombres)
+
+    def test_buscar_zuera_incluye_sus_paradas_de_calle(self):
+        paradas = self._nombres("Zuera")
+        nombres = [p["name"] for p in paradas]
+        for esperado in ("Zuera. Av. Zaragoza, 20",
+                         "Zuera. Av. Zaragoza, 21",
+                         "Zuera. Avda. Pirineos, 13",
+                         "Zuera. Avda. Pirineos, 13 (vuelta)"):
+            self.assertIn(esperado, nombres)
+        self.assertTrue(all(p["localidad"] == "Zuera" for p in paradas))
+
+    def test_ninguna_parada_revisada_sin_localidad(self):
+        # Las 20 paradas-calle renombradas ya traen pueblo; en las
+        # concesiones revisadas no queda ninguna con localidad vacía.
+        from app import state
+        from app.data import datasets
+        from app.dominio import horarios
+        for codigo in sorted(datasets.CONCESIONES_REVISADAS):
+            dataset = state.obtener_dataset_gtfs(codigo)
+            for paradas in dataset["map"].get("stops", {}).values():
+                for parada in paradas:
+                    self.assertIsNotNone(
+                        horarios.extraer_localidad_parada_gtfs(
+                            parada["name"]),
+                        f"{codigo}: {parada['name']!r} sin localidad")
+
+    def test_abreviaturas_de_via_en_consulta_y_nombre(self):
+        # «Paseo» encuentra «Pso.» y «Calle» encuentra «C/».
+        nombres = [p["name"] for p in self._nombres("Paseo Isabel")]
+        self.assertIn("Zaragoza. Pso. Isabel la Católica, 2", nombres)
+        nombres = [p["name"] for p in self._nombres("Calle Mayor Belchite")]
+        self.assertIn("Belchite C/Mayor 78", nombres)
+        nombres = [p["name"] for p in self._nombres("Avenida Jurançon")]
+        self.assertEqual(nombres[0], "Borja. Avda Jurançon")
 
 
 class LocalidadSinPrefijoDeViaTests(unittest.TestCase):
@@ -247,10 +325,11 @@ class ParadasFusionadasTests(unittest.TestCase):
 
     def test_busqueda_huesca_estacion_una_sola_fila(self):
         # Huesca. Estación de autobuses: T01 («autobuses» en
-        # minúscula, 42.1333632, -0.4102138) y T04 («Autobuses» en
-        # mayúscula, nombre del PDF, 42.1337222, -0.4096834) están
-        # a 59 m; con nombre normalizado y fusión a <=100 m es una
-        # sola fila con los dos stop_id. La parada «Huesca. P. Bus
+        # minúscula, 42.1333632, -0.4102138), T04 («Autobuses» en
+        # mayúscula, nombre del PDF, 42.1337222, -0.4096834) y
+        # desde 2026-12-12 también T02 y T03 (PDF oficiales) están
+        # a <=100 m; con nombre normalizado y fusión a <=100 m es
+        # una sola fila. La parada «Huesca. P. Bus
         # / frente estación de autobuses» (mismas coordenadas que
         # la T04, otro nombre) sigue en su propia fila.
         d = self.client.get(
@@ -260,7 +339,8 @@ class ParadasFusionadasTests(unittest.TestCase):
                      "huesca. estación de autobuses")]
         self.assertEqual(len(filas), 1)
         fila = filas[0]
-        self.assertEqual(sorted(fila["concesiones"]), ["T01", "T04"])
+        self.assertEqual(sorted(fila["concesiones"]),
+                         ["T01", "T02", "T03", "T04"])
         self.assertIn("b752ad5b-ef42-4fb4-a40a-06b750975e7c",
                       fila["stop_ids"])
         self.assertIn("daaf50c8-4c5c-4667-955d-9f0fe0e26ade",
@@ -272,13 +352,15 @@ class ParadasFusionadasTests(unittest.TestCase):
         self.assertEqual(pbus[0]["concesiones"], ["T04"])
 
     def test_detalle_huesca_estacion_devuelve_el_grupo(self):
-        # El detalle de la parada usa el mismo grupo físico: T01
-        # y T04 son la misma estación; el P. Bus no forma parte.
+        # El detalle de la parada usa el mismo grupo físico: T01,
+        # T02, T03 y T04 son la misma estación; el P. Bus no forma
+        # parte.
         d = self.client.get(
             "/api/v2/paradas/b752ad5b-ef42-4fb4-a40a-06b750975e7c"
             "?concesion=T01").get_json()
-        self.assertEqual(sorted(d["concesiones"]), ["T01", "T04"])
-        self.assertEqual(len(d["paradas_fisicas"]), 2)
+        self.assertEqual(sorted(set(d["concesiones"])),
+                         ["T01", "T02", "T03", "T04"])
+        self.assertEqual(len(d["paradas_fisicas"]), 5)
         ids = {p["stop_id"] for p in d["paradas_fisicas"]}
         self.assertIn("b752ad5b-ef42-4fb4-a40a-06b750975e7c", ids)
         self.assertIn("daaf50c8-4c5c-4667-955d-9f0fe0e26ade", ids)
@@ -353,6 +435,7 @@ class BusquedaLineasPorRelevanciaTests(unittest.TestCase):
         self.assertGreaterEqual(len(concesiones), 2)
         for codigo in ("T01", "T04", "T05", "T12", "T13", "T14"):
             self.assertIn(codigo, concesiones)
+        # T02/T03 no van a Zaragoza: no aparecen buscando «Zaragoza».
 
     def test_buscar_zaragoza_sigue_ordenada_por_codigo_en_cada_concesion(self):
         d = self.client.get("/api/v2/lineas/buscar",
@@ -432,10 +515,11 @@ class BusquedaValidacionTests(unittest.TestCase):
         self.assertLessEqual(len(d["paradas"]), 50)
 
     def test_concesion_no_revisada_400_y_desconocida_404(self):
+        # Ejemplo de no revisada: T06 (T02/T03 ya están revisadas).
         for ruta, q in (("/api/v2/paradas", "zaragoza"),
-                        ("/api/v2/lineas/buscar", "T02")):
+                        ("/api/v2/lineas/buscar", "T06")):
             r = self.client.get(ruta, query_string={"q": q,
-                                                    "concesion": "T02"})
+                                                    "concesion": "T06"})
             self.assertEqual(r.status_code, 400, ruta)
             self.assertIn("revisada", r.get_json()["error"])
             r = self.client.get(ruta, query_string={"q": q,
@@ -503,16 +587,17 @@ class FigueruelasFusionadaTests(unittest.TestCase):
         horas = [s["hora"] for s in d["salidas"]]
         self.assertEqual(horas, sorted(horas))
 
-    def test_opel_sigue_sin_fusionar(self):
-        # El par «Opel» (125 m) es ambiguo y no se toca: sigue en
-        # dos filas, una por concesión.
+    def test_opel_ya_fusiona(self):
+        # Auditoría 2026-12-12: «Opel» T13/T14 es la misma parada
+        # física en la A-122 (Figueruelas); las coordenadas T13
+        # caían fuera de la carretera (125 m) y se corrigieron de
+        # forma duradera en correcciones. Una sola fila T13+T14.
         d = self.client.get("/api/v2/paradas",
                             query_string={"q": "Opel",
                                           "limite": 10}).get_json()
         filas = [p for p in d["paradas"] if p["name"] == "Opel"]
-        self.assertEqual(len(filas), 2)
-        self.assertEqual({tuple(f["concesiones"]) for f in filas},
-                         {("T13",), ("T14",)})
+        self.assertEqual(len(filas), 1)
+        self.assertEqual(sorted(filas[0]["concesiones"]), ["T13", "T14"])
 
 
 if __name__ == "__main__":

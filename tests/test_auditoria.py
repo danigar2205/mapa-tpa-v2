@@ -13,7 +13,7 @@ menu y tiempo real solo en T05. Ningun horario ni dia cambia.
 - ``test_auditoria_completa_sin_discrepancias`` ejecuta el script de
   auditoria (``scripts/auditar_paridad.py``), que vuelca los datos
   canonicos de CADA app con su propio codigo y los compara expediente
-  por expediente (2.012 expediciones), y exige 0 discrepancias.
+  por expediente (2.929 expediciones), y exige 0 discrepancias.
 
 Estilo unittest (lo ejecutan tanto `pytest` como `unittest discover`).
 """
@@ -36,7 +36,7 @@ from app.dominio import horarios as horarios_mod
 
 RAIZ = Path(__file__).resolve().parent.parent
 V1_ROOT = Path("/home/hatch/workspace/mapa-tpa")
-CONCESIONES = ("T01", "T04", "T05", "T12", "T13", "T14")
+CONCESIONES = ("T01", "T02", "T03", "T04", "T05", "T12", "T13", "T14")
 
 DELICIAS_T01 = "77159a86-d1bd-4527-9c6b-272795da770b"
 DELICIAS_T13 = "0b291231-f435-4bf6-8cf5-1ba10cab0e78"
@@ -57,7 +57,9 @@ NOTA_T14_60 = (
     "teléfono 976 909 147")
 ELIMINADAS = {"T13": ("T13-25", "T13-59"),
               "T12": ("T12-04", "T12-21", "T12-22",
-                      "T12-52", "T12-54", "T12-55")}
+                      "T12-52", "T12-54", "T12-55"),
+              # T03-11 no está en el PDF oficial T03 (solo v2).
+              "T03": ("T03-11",)}
 
 
 def _viajes_por_salida(codigo):
@@ -101,16 +103,129 @@ def _dias_activos(horario, service_ids, inicio, fin):
     return dias
 
 
-FICHEROS_SOLO_T04 = {
-    # La T04 solo existe en la v2 (decisión de Daniel, 2026-12-10):
-    # sus tres datasets se reconstruyeron desde el PDF oficial solo
-    # en la v2, y las correcciones T04 solo están en la v2. Son los
-    # únicos ficheros de data/ que pueden diferir de la v1.
+FICHEROS_SOLO_V2 = {
+    # La T02, la T03 y la T04 solo existen reconstruidas en la v2
+    # (decisión de Daniel, 2026-12-10 y 2026-12-12): sus datasets se
+    # reconstruyeron desde el PDF oficial solo en la v2, y sus
+    # correcciones solo están en la v2. Son los únicos ficheros de
+    # data/ que pueden diferir de la v1.
     "correcciones_gtfs.json",
+    "gtfs_t02_lookup.json.gz.b64",
+    "gtfs_t02_map.json.gz.b64",
+    "gtfs_t02_timetable.json.gz.b64",
+    "gtfs_t03_lookup.json.gz.b64",
+    "gtfs_t03_map.json.gz.b64",
+    "gtfs_t03_timetable.json.gz.b64",
     "gtfs_t04_lookup.json.gz.b64",
     "gtfs_t04_map.json.gz.b64",
     "gtfs_t04_timetable.json.gz.b64",
 }
+
+# Renombres de paradas solo en la v2 (orden de Daniel, 2026-12-12):
+# paradas nombradas en el GTFS solo con la calle, sin pueblo delante
+# (como el Consorcio/CTAZ), que el buscador no encontraba y cuya
+# localidad salía vacía — en la v2 llevan la localidad delante —,
+# más las erratas de nombre corregidas en la auditoría del
+# 2026-12-12 (Loarre/Linás de Broto «(vuelta)», Villanúa N-330 y
+# Sabiñánigo con tilde; esta última es una parada nueva
+# «corr-t01-*», así que el nombre corregido vive en
+# paradas_nuevas.stop_name, no en renombres_paradas). La v1 no se
+# toca. stop_id -> (nombre en la v1, nombre en la v2). Misma lista
+# que en scripts/auditar_paridad.py.
+RENOMBRES_SOLO_V2 = {
+    "aa9131d5-20a5-4d5c-b8bc-cea1f04ec1e6": ("Av. Zaragoza, 20", "Zuera. Av. Zaragoza, 20"),
+    "bf5751b8-24cc-462a-a1ce-42933450ea45": ("Av. Zaragoza, 21", "Zuera. Av. Zaragoza, 21"),
+    "5b2e82ff-8b06-4c08-b993-ab2f65b571dd": ("Avda. Pirineos, 13", "Zuera. Avda. Pirineos, 13"),
+    "6e4dbb75-8d4d-41a2-8da1-c91acd202a93": ("Avda. Pirineos, 13 (vuelta)", "Zuera. Avda. Pirineos, 13 (vuelta)"),
+    "b1eef845-bd05-4f61-b38f-33984e2d1bd8": ("Rotonda Maz", "Zaragoza. Rotonda Maz"),
+    "39ca94fc-91d2-4ce3-b42e-ca8d6ac50b1d": ("Rotonda Maz Ida", "Zaragoza. Rotonda Maz Ida"),
+    "171d3d84-ca56-4d96-b41b-bab074c5feb8": ("Av. De Cataluña N.º 159", "Zaragoza. Av. De Cataluña N.º 159"),
+    "56f91658-acde-4025-bb67-301ed703bb1e": ("Av. De Cataluña N.º 188", "Zaragoza. Av. De Cataluña N.º 188"),
+    "726cdf5a-713a-4a3e-b424-2149314de398": ("Av. Pablo Gargallo / Plaza Europa", "Zaragoza. Av. Pablo Gargallo / Plaza Europa"),
+    "8de52d34-0019-463a-8f05-d808799b5289": ("Av. Salvador Allende / San Juan De La Peña", "Zaragoza. Av. Salvador Allende / San Juan De La Peña"),
+    "a2026306-12f1-4f88-8a5e-a22b331a975f": ("Av. Salvador Allende N.º 107", "Zaragoza. Av. Salvador Allende N.º 107"),
+    "9051a889-28f9-46d3-bd9d-34f2e8dc3fc0": ("Plaza Europa", "Zaragoza. Plaza Europa"),
+    "40f4f9d0-1519-4e23-8ea1-2e827e0e1f1c": ("Av. Cesáreo Alierta, 15", "Zaragoza. Av. Cesáreo Alierta, 15"),
+    "e3165e6d-b3c7-4d1a-abf5-01840d56e079": ("Av. Cesáreo Alierta, 36", "Zaragoza. Av. Cesáreo Alierta, 36"),
+    "1b24105e-a12e-47d8-8241-c120392f23cb": ("Av. Cesáreo Alierta, 72", "Zaragoza. Av. Cesáreo Alierta, 72"),
+    "85af9e0c-62d0-4acb-a425-d1d0e5874449": ("Av. Cesáreo Alierta, 95", "Zaragoza. Av. Cesáreo Alierta, 95"),
+    "cafa38b2-d843-44e3-b072-b9dd835736de": ("Pso. Isabel la Católica, 2", "Zaragoza. Pso. Isabel la Católica, 2"),
+    "bc435794-168d-41c7-8499-77774804f112": ("Gomez Laguna,15", "Zaragoza. Gomez Laguna,15"),
+    "de7f6af5-57cb-4574-a6cf-ace68237c31c": ("Gomez Laguna,15", "Zaragoza. Gomez Laguna,15"),
+    "b3dae25e-287f-43ed-a52b-62bb3c9bad79": ("Avda Jurançon", "Borja. Avda Jurançon"),
+    "acdbd811-a73d-412e-87cd-43f67cf92f5d": ("Loarre (vuelt)", "Loarre (vuelta)"),
+    "051ef616-2718-4848-8adc-c0c4b8a8719b": ("Linás de Broto. Marquesina N-260 (vulelta)", "Linás de Broto. Marquesina N-260 (vuelta)"),
+    "7d734e80-55e2-410a-8b76-2e3d0168cfd3": ("Villanúa. Marquesina Ctra. Nacional N-33 (vuelta)", "Villanúa. Marquesina Ctra. Nacional N-330 (vuelta)"),
+    "corr-t01-av-ejercito": ("Sabiñanigo. Avenida del Ejército, 35", "Sabiñánigo. Avenida del Ejército, 35"),
+}
+
+# Coordenadas corregidas solo en la v2 (auditoría 2026-12-12,
+# paradas duplicadas entre concesiones): la misma parada física
+# tenía coordenadas distintas en dos concesiones y se alinean con
+# las correctas para que la fusión de parada física las trate como
+# una. El nombre no cambia; la corrección vive en
+# renombres_paradas (stop_lat/stop_lon) de correcciones_gtfs.json.
+# stop_id -> (nombre, (lat, lon) en la v1, (lat, lon) en la v2).
+# Misma lista que en scripts/auditar_paridad.py.
+COORDENADAS_SOLO_V2 = {
+    # Opel (T13-09): alineada con la Opel de la T14-03, sobre la
+    # A-122 en Figueruelas.
+    "66a0e392-37d9-480a-928c-fca90cd6f7a5": (
+        "Opel", (41.7496951, -1.1691562), (41.7508198, -1.1691193)),
+    # Asín de Broto (T02-01): alineada con la de la T01-76, en el
+    # pueblo. La T02 es solo-v2, así que su dataset no se compara
+    # con la v1; se declara para las correcciones y se verifica
+    # servida en la v2.
+    "1afad254-21fd-4168-a597-61b5374ea04d": (
+        "Asín de Broto. Parada Bus",
+        (42.5331451, -0.13259), (42.5339375, -0.1299276)),
+}
+
+# Datasets que difieren de la v1 solo por esos renombres (map y
+# lookup llevan los nombres; timetable no).
+FICHEROS_CON_RENOMBRES_SOLO_V2 = {
+    "gtfs_t01_map.json.gz.b64", "gtfs_t01_lookup.json.gz.b64",
+    "gtfs_t05_map.json.gz.b64", "gtfs_t05_lookup.json.gz.b64",
+    "gtfs_t12_map.json.gz.b64", "gtfs_t12_lookup.json.gz.b64",
+    "gtfs_t13_map.json.gz.b64", "gtfs_t13_lookup.json.gz.b64",
+    "gtfs_t14_map.json.gz.b64", "gtfs_t14_lookup.json.gz.b64",
+}
+
+
+def _revertir_renombres_solo_v2(datos):
+    """Copia decodificada de un dataset con los nombres renombrados
+    solo en la v2 revertidos a su nombre de la v1 y las coordenadas
+    corregidas solo en la v2 revertidas a las de la v1, para
+    comparar. Solo revierte si el valor servido es exactamente el
+    declarado en RENOMBRES_SOLO_V2 / COORDENADAS_SOLO_V2.
+    Devuelve (copia, stop_ids con nombre revertido,
+    stop_ids con coordenadas revertidas)."""
+    copia = json.loads(json.dumps(datos, ensure_ascii=False))
+    revertidos = set()
+    coordenadas_revertidas = set()
+    if isinstance(copia.get("stops"), dict):
+        for paradas in copia["stops"].values():
+            if isinstance(paradas, list):
+                for parada in paradas:
+                    renombre = RENOMBRES_SOLO_V2.get(parada.get("id"))
+                    if renombre and parada.get("name") == renombre[1]:
+                        parada["name"] = renombre[0]
+                        revertidos.add(parada["id"])
+                    coordenadas = COORDENADAS_SOLO_V2.get(
+                        parada.get("id"))
+                    if coordenadas and (
+                            parada.get("lat"), parada.get("lon")) == \
+                            coordenadas[2]:
+                        parada["lat"], parada["lon"] = coordenadas[1]
+                        coordenadas_revertidas.add(parada["id"])
+            elif isinstance(paradas, str):
+                pass
+        for stop_id, nombre in list(copia["stops"].items()):
+            renombre = RENOMBRES_SOLO_V2.get(stop_id)
+            if renombre and nombre == renombre[1]:
+                copia["stops"][stop_id] = renombre[0]
+                revertidos.add(stop_id)
+    return copia, revertidos, coordenadas_revertidas
 
 # Claves de correcciones_gtfs.json que son diccionarios por concesión.
 _CORRECCIONES_POR_CONCESION = (
@@ -119,59 +234,143 @@ _CORRECCIONES_POR_CONCESION = (
 )
 
 
-def _correcciones_sin_t04(datos):
-    """Copia de correcciones_gtfs.json sin nada de la T04.
+def _correcciones_sin_solo_v2(datos):
+    """Copia de correcciones_gtfs.json sin nada de la T02/T03/T04 ni
+    de los renombres solo-v2.
 
-    Quita la clave «T04» de los diccionarios por concesión y las
-    paradas nuevas con stop_id «corr-t04-*». La «descripcion» se
-    deja como está: se comprueba aparte (la v2 es la v1 más frases
-    solo de T04). La misma regla vive en scripts/auditar_paridad.py
-    (``_resumen_correcciones_sin_t04``) para el resumen.
+    Quita las claves «T02»/«T03»/«T04» de los diccionarios por
+    concesión, las paradas nuevas con stop_id
+    «corr-t02-*»/«corr-t03-*»/«corr-t04-*» y los renombres de
+    RENOMBRES_SOLO_V2 y COORDENADAS_SOLO_V2; el nombre corregido
+    de una parada nueva declarada en RENOMBRES_SOLO_V2
+    (corr-t01-av-ejercito) se revierte al de la v1. La
+    «descripcion» se deja como está: se
+    comprueba aparte (la v2 es la v1 más frases solo de
+    T02/T03/T04). La misma regla vive en scripts/auditar_paridad.py
+    (``_resumen_correcciones_sin_solo_v2``) para el resumen.
     """
     copia = json.loads(json.dumps(datos, ensure_ascii=False))
     for clave in _CORRECCIONES_POR_CONCESION:
         if isinstance(copia.get(clave), dict):
-            copia[clave].pop("T04", None)
+            for codigo in ("T02", "T03", "T04"):
+                copia[clave].pop(codigo, None)
     copia["paradas_nuevas"] = [
         p for p in (copia.get("paradas_nuevas") or [])
-        if not str(p.get("stop_id") or "").startswith("corr-t04-")
+        if not str(p.get("stop_id") or "").startswith(
+            ("corr-t02-", "corr-t03-", "corr-t04-"))
+    ]
+    for parada in copia["paradas_nuevas"]:
+        renombre = RENOMBRES_SOLO_V2.get(parada.get("stop_id"))
+        if renombre and parada.get("stop_name") == renombre[1]:
+            parada["stop_name"] = renombre[0]
+    copia["renombres_paradas"] = [
+        r for r in (copia.get("renombres_paradas") or [])
+        if r.get("stop_id") not in RENOMBRES_SOLO_V2
+        and r.get("stop_id") not in COORDENADAS_SOLO_V2
     ]
     return copia
 
 
 class FicherosDeDatosTests(unittest.TestCase):
-    def test_ficheros_de_datos_identicos_a_la_v1_salvo_t04(self):
+    def test_ficheros_de_datos_identicos_a_la_v1_salvo_solo_v2(self):
         """Los datasets y correcciones de la v2 son los mismos de
-        la v1, salvo la T04 (solo en la v2 por decisión de Daniel,
-        2026-12-10): sus tres datasets reconstruidos desde el PDF
-        y sus correcciones. Cualquier otra diferencia es un fallo.
+        la v1, salvo la T02/T03/T04 (solo en la v2 por decisión de
+        Daniel, 2026-12-10 y 2026-12-12) y los renombres y
+        coordenadas de parada solo en la v2 (orden de Daniel,
+        2026-12-12: RENOMBRES_SOLO_V2 y COORDENADAS_SOLO_V2).
+        Cualquier otra diferencia es un fallo.
         """
         v1 = sorted((V1_ROOT / "data").glob("*"))
         v2 = sorted((RAIZ / "data").glob("*"))
         self.assertEqual([p.name for p in v1], [p.name for p in v2])
+        renombradas_encontradas = set()
+        coordenadas_encontradas = set()
         for p1, p2 in zip(v1, v2):
-            if p1.name in FICHEROS_SOLO_T04:
+            if p1.name in FICHEROS_SOLO_V2:
+                continue
+            if p1.name in FICHEROS_CON_RENOMBRES_SOLO_V2:
+                # Difieren solo por los renombres: decodificados y
+                # revertidos los nombres, deben ser idénticos.
+                datos1 = json.loads(gzip.decompress(base64.b64decode(
+                    p1.read_text(encoding="utf-8"))))
+                datos2 = json.loads(gzip.decompress(base64.b64decode(
+                    p2.read_text(encoding="utf-8"))))
+                revertido, ids, ids_coords = \
+                    _revertir_renombres_solo_v2(datos2)
+                renombradas_encontradas |= ids
+                coordenadas_encontradas |= ids_coords
+                self.assertEqual(
+                    revertido, datos1,
+                    f"data/{p1.name} distinto de la v1 en algo que "
+                    f"no son los renombres solo-v2")
                 continue
             h1 = hashlib.sha256(p1.read_bytes()).hexdigest()
             h2 = hashlib.sha256(p2.read_bytes()).hexdigest()
             self.assertEqual(h1, h2, f"data/{p1.name} distinto de la v1")
-        # correcciones_gtfs.json: la ÚNICA diferencia es la T04.
+        # Los 24 renombres están realmente servidos en la v2, y las
+        # coordenadas corregidas de Opel (T13, comparada con la v1)
+        # también. Las de Asín de Broto van en el dataset T02, que
+        # es solo-v2 y no se compara: se verifican abajo.
+        self.assertEqual(renombradas_encontradas,
+                         set(RENOMBRES_SOLO_V2))
+        self.assertEqual(coordenadas_encontradas,
+                         {"66a0e392-37d9-480a-928c-fca90cd6f7a5"})
+        # correcciones_gtfs.json: las ÚNICAS diferencias son la
+        # T02/T03/T04 y los renombres/coordenadas solo-v2.
         c1 = json.loads((V1_ROOT / "data" / "correcciones_gtfs.json")
                         .read_text(encoding="utf-8"))
         c2 = json.loads((RAIZ / "data" / "correcciones_gtfs.json")
                         .read_text(encoding="utf-8"))
+        renombres_v2 = {
+            r["stop_id"]: r["nombre"]
+            for r in c2.get("renombres_paradas") or []
+            if r.get("stop_id") in RENOMBRES_SOLO_V2
+            or r.get("stop_id") in COORDENADAS_SOLO_V2}
+        # corr-t01-av-ejercito no es un renombre: es una parada
+        # nueva y su nombre corregido vive en paradas_nuevas.
+        esperado = {
+            sid: nuevo for sid, (_, nuevo) in RENOMBRES_SOLO_V2.items()
+            if sid != "corr-t01-av-ejercito"}
+        esperado.update(
+            {sid: nombre
+             for sid, (nombre, _, _) in COORDENADAS_SOLO_V2.items()})
+        self.assertEqual(
+            renombres_v2, esperado,
+            "renombres solo-v2 en correcciones distintos de los "
+            "documentados")
+        # Las coordenadas declaradas son exactamente las de
+        # correcciones (nuevas y anteriores GTFS).
+        entradas = {r["stop_id"]: r
+                    for r in c2.get("renombres_paradas") or []}
+        for sid, (_, coords_v1, coords_v2) in \
+                COORDENADAS_SOLO_V2.items():
+            entrada = entradas[sid]
+            self.assertEqual(
+                (entrada.get("stop_lat"), entrada.get("stop_lon")),
+                coords_v2, sid)
+            self.assertEqual(
+                entrada.get("coordenadas_anteriores_gtfs"),
+                list(coords_v1), sid)
+        parada_nueva = next(
+            p for p in c2.get("paradas_nuevas") or []
+            if p.get("stop_id") == "corr-t01-av-ejercito")
+        self.assertEqual(
+            parada_nueva.get("stop_name"),
+            RENOMBRES_SOLO_V2["corr-t01-av-ejercito"][1])
         desc1, desc2 = c1["descripcion"], c2["descripcion"]
         self.assertTrue(
             desc2.startswith(desc1),
-            "descripcion v2 no es la v1 más frases de T04")
+            "descripcion v2 no es la v1 más frases de T02/T03/T04")
         resto = desc2[len(desc1):]
-        self.assertTrue(resto.strip(), "descripcion v2 sin añadido T04")
+        self.assertTrue(resto.strip(),
+                        "descripcion v2 sin añadido T02/T03/T04")
         self.assertEqual(
-            set(re.findall(r"T\d{2}", resto)), {"T04"},
+            set(re.findall(r"T\d{2}", resto)), {"T02", "T03", "T04"},
             f"descripcion v2 menciona otras concesiones: {resto[:200]!r}")
         c1["descripcion"] = c2["descripcion"] = ""
-        self.assertEqual(_correcciones_sin_t04(c2), c1,
-                         "correcciones distintas en algo que no es T04")
+        self.assertEqual(_correcciones_sin_solo_v2(c2), c1,
+                         "correcciones distintas en algo que no es "
+                         "T02/T03/T04 ni los renombres solo-v2")
         # Los datasets T04 de la v2 son la reconstrucción desde el
         # PDF: 19 rutas, 303 viajes y la parada nueva del P. Bus.
         mapa_t04 = json.loads(gzip.decompress(base64.b64decode(
@@ -181,6 +380,36 @@ class FicherosDeDatosTests(unittest.TestCase):
         self.assertTrue(any(
             p.get("id") == "corr-t04-huesca-p-bus"
             for paradas in mapa_t04["stops"].values() for p in paradas))
+        # Los datasets T02/T03 de la v2 son la reconstrucción desde
+        # el PDF: T02 45 rutas (incluida la T02-83, ausente en el
+        # GTFS) y T03 33 rutas (sin la T03-11, ausente en el PDF).
+        for codigo, n_rutas, presente, ausente in (
+                ("t02", 45, "T02-83", None), ("t03", 33, None, "T03-11")):
+            mapa = json.loads(gzip.decompress(base64.b64decode(
+                (RAIZ / "data" / f"gtfs_{codigo}_map.json.gz.b64")
+                .read_text(encoding="utf-8"))))
+            self.assertEqual(len(mapa["routes"]), n_rutas)
+            nombres = {i.get("short_name")
+                       for i in mapa["routes"].values()}
+            if presente:
+                self.assertIn(presente, nombres)
+            if ausente:
+                self.assertNotIn(ausente, nombres)
+        # Asín de Broto (T02) se sirve con las coordenadas
+        # corregidas declaradas en COORDENADAS_SOLO_V2 (alineadas
+        # con la parada de la T01-76).
+        mapa_t02 = json.loads(gzip.decompress(base64.b64decode(
+            (RAIZ / "data" / "gtfs_t02_map.json.gz.b64")
+            .read_text(encoding="utf-8"))))
+        asin = [p for paradas in mapa_t02["stops"].values()
+                for p in paradas
+                if p.get("id") == "1afad254-21fd-4168-a597-61b5374ea04d"]
+        self.assertTrue(asin)
+        for parada in asin:
+            self.assertEqual(
+                (parada.get("lat"), parada.get("lon")),
+                COORDENADAS_SOLO_V2[
+                    "1afad254-21fd-4168-a597-61b5374ea04d"][2])
 
 
 class DiasDeCirculacionTests(unittest.TestCase):
@@ -322,6 +551,8 @@ class DiasDeCirculacionTests(unittest.TestCase):
 class DemandaYNotasTests(unittest.TestCase):
     def test_demanda_por_linea_conteos_y_telefonos(self):
         esperados = {"T01": ("607.361.730", 28),
+                     "T02": ("619 35 85 17", 32),
+                     "T03": ("607.361.730", 2),
                      "T04": ("976 225 723", 3),
                      "T14": ("976 909 147", 5)}
         for codigo, (telefono, n_lineas) in esperados.items():
@@ -343,6 +574,30 @@ class DemandaYNotasTests(unittest.TestCase):
                     for i in rutas.values())
         lineas = sum(1 for i in rutas.values() if i.get("a_demanda_paradas"))
         self.assertEqual((lineas, pares), (8, 17))
+
+    def test_demanda_por_parada_t02_y_t03(self):
+        # PDF T02: 8 líneas con paradas a la demanda (16 pares,
+        # Parzán solo en la ida de la T02-22); PDF T03: 7 líneas,
+        # 10 pares. Teléfonos 619 35 85 17 y 607.361.730.
+        for codigo, esperado, telefono in (
+                ("T02", (8, 16), "619 35 85 17"),
+                ("T03", (7, 10), "607.361.730")):
+            dataset = state.obtener_dataset_gtfs(codigo)
+            rutas = (dataset.get("map") or {}).get("routes", {})
+            pares = sum(len(i.get("a_demanda_paradas") or [])
+                        for i in rutas.values())
+            lineas = sum(1 for i in rutas.values()
+                         if i.get("a_demanda_paradas"))
+            self.assertEqual((lineas, pares), esperado, codigo)
+            telefonos = {i.get("telefono_reserva") for i in rutas.values()
+                         if i.get("telefono_reserva")}
+            self.assertIn(telefono, telefonos)
+        dataset = state.obtener_dataset_gtfs("T02")
+        info22 = next(i for i in dataset["map"]["routes"].values()
+                      if i.get("short_name") == "T02-22")
+        self.assertEqual(
+            info22.get("a_demanda_paradas_sentido"),
+            {"4461c6cc-65f0-4d0a-bd1b-e7d12071d48a": [0]})
 
     def test_demanda_por_parada_t13_y_t12(self):
         dataset = state.obtener_dataset_gtfs("T13")
@@ -426,7 +681,8 @@ class MenuYRTTests(unittest.TestCase):
         entradas = {c["codigo"]: c for c in catalogo["concesiones"]}
         disponibles = sorted(c for c, e in entradas.items()
                              if e["disponible"])
-        self.assertEqual(disponibles, ["T01", "T04", "T05", "T12", "T13", "T14"])
+        self.assertEqual(disponibles, ["T01", "T02", "T03", "T04",
+                                       "T05", "T12", "T13", "T14"])
         for codigo, entrada in entradas.items():
             if codigo not in disponibles:
                 self.assertEqual(entrada["estado"], "En preparación")
@@ -437,7 +693,8 @@ class MenuYRTTests(unittest.TestCase):
         estado = self.client.get("/api/v2/estado").get_json()
         self.assertEqual(estado["tiempo_real_concesiones"], ["T05"])
         self.assertEqual(sorted(estado["concesiones_revisadas"]),
-                         ["T01", "T04", "T05", "T12", "T13", "T14"])
+                         ["T01", "T02", "T03", "T04", "T05", "T12",
+                          "T13", "T14"])
         catalogo = self.client.get("/api/v2/concesiones").get_json()
         for entrada in catalogo["concesiones"]:
             esperado = entrada["codigo"] == "T05"
@@ -459,7 +716,7 @@ class DeliciasFusionTests(unittest.TestCase):
 
 class AuditoriaCompletaTests(unittest.TestCase):
     def test_auditoria_completa_sin_discrepancias(self):
-        """La auditoria v1 <-> v2 (2.012 expediciones) da 0 discrepancias."""
+        """La auditoria v1 <-> v2 (2.929 expediciones) da 0 discrepancias."""
         with tempfile.TemporaryDirectory() as tmp:
             informe = str(Path(tmp) / "AUDIT.md")
             proc = subprocess.run(
@@ -470,11 +727,13 @@ class AuditoriaCompletaTests(unittest.TestCase):
                 cwd=str(RAIZ))
             self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
             self.assertIn("Discrepancias: 0", proc.stdout)
-            # 45 casos antes; 41 ahora: los 4 casos (v1) de la T04
-            # (T04-21 lectiva/no lectiva, T04-25 07:25 y Vicién) ya
-            # no se comparan con la v1 — la T04 solo existe en la
-            # v2 y se verifica solo allí.
-            self.assertIn("Casos nombrados: 41/41", proc.stdout)
+            # 45 casos antes; 41 tras la T04 solo-v2 (los 4 casos
+            # (v1) de la T04 ya no se comparan con la v1), 42 con
+            # el caso de los renombres de paradas-calle solo-v2 y
+            # 55 con la T02/T03 solo-v2 (demanda, teléfonos, nota,
+            # Parzán por sentido, T02-83, verano, lectivo T03 y
+            # T03-11 eliminada).
+            self.assertIn("Casos nombrados: 55/55", proc.stdout)
             # La correccion del orden de los recorridos queda
             # registrada como mejora deliberada, no como discrepancia.
             informe_texto = Path(informe).read_text(encoding="utf-8")

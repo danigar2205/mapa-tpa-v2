@@ -582,7 +582,7 @@ class CorreccionInterfazTests(unittest.TestCase):
     # B1 (ver test_volver_vuelve_donde_estaba, actualizado arriba).
 
     def test_i1_concesion_no_revisada_va_a_en_preparacion(self):
-        self.assertIn('CONCESIONES_REVISADAS = ["T01", "T04", "T05", "T12", "T13", "T14"]',
+        self.assertIn('CONCESIONES_REVISADAS = ["T01", "T02", "T03", "T04", "T05", "T12", "T13", "T14"]',
                       self.html)
         self.assertIn("function concesionRevisada(", self.html)
         self.assertIn("function mostrarPreparacionConcesion(", self.html)
@@ -592,14 +592,16 @@ class CorreccionInterfazTests(unittest.TestCase):
                         "mostrarPreparacionConcesion(codigoBus)"):
             self.assertIn(llamada, self.html)
         self.assertIn("Concesión en preparación", self.html)
-        # El backend ya devuelve 404 para las no revisadas.
-        self.assertEqual(self.client.get("/api/mapa/T02").status_code, 404)
+        # El backend ya devuelve 404 para las no revisadas (T06;
+        # T02/T03 están revisadas desde sus PDF, 2026-12-12).
+        self.assertEqual(self.client.get("/api/mapa/T06").status_code, 404)
         self.assertEqual(
-            self.client.get("/api/v2/lineas/T02/T02-01/recorrido").status_code,
+            self.client.get("/api/v2/lineas/T06/T06-01/recorrido").status_code,
             404)
+        self.assertEqual(self.client.get("/api/mapa/T02").status_code, 200)
         self.assertEqual(
             self.client.get("/api/v2/estado").get_json()["concesiones_revisadas"],
-            ["T01", "T04", "T05", "T12", "T13", "T14"])
+            ["T01", "T02", "T03", "T04", "T05", "T12", "T13", "T14"])
 
     def test_i8_servicio_terminado_frente_a_sin_servicio(self):
         self.assertIn("El servicio de hoy ya ha terminado.", self.html)
@@ -679,6 +681,16 @@ class CorreccionInterfazTests(unittest.TestCase):
         self.assertIn('m.on("click", function () { seleccionarBus(bus.id, true); });',
                       trozo)
         self.assertNotIn("inner.textContent = bus.linea", self.html)
+        # Sin escalado de marcadores en la animación de zoom: con el
+        # defecto de Leaflet el icono se veía enorme y aclarado al
+        # hacer zoom (Daniel, 2026-12-10, tras el SVG incrustado).
+        self.assertIn("markerZoomAnimation: false", self.html)
+        # ultimoDato es la hora del último refresco con éxito, no el
+        # timestamp GPS de los autobuses: con el GPS (que viene con
+        # retraso) datosObsoletos() era casi siempre true y los
+        # marcadores quedaban atenuados/aclarados de forma
+        # permanente aunque el refresco funcionara.
+        self.assertNotIn("estado.ultimoDato = tsMax", self.html)
 
     def test_bus_solo_posiciones_reales_sin_interpolar(self):
         """El autobús del mapa solo está donde dice el feed: al

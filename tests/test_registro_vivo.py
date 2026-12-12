@@ -392,6 +392,78 @@ class RegistroVivoTests(unittest.TestCase):
         )
         registro_mod.detener_registrador()
 
+    def test_asegurar_tick_revive_hilo_aunque_tick_sea_reciente(self):
+        # Regresión 2026-12-11 en vivo: «activo: false» con un tick
+        # de hacía 14 s, porque asegurar_tick salía por la recencia
+        # sin mirar si el hilo estaba muerto.
+        registro_mod.detener_registrador()
+        registro_mod._ultimo_tick_epoch = int(time.time())
+        with patch(
+            "app.gtfsrt.cliente.obtener_respuesta_cacheada",
+            return_value=SimpleNamespace(status_code=0, content=b""),
+        ):
+            registro_mod.asegurar_tick()
+            self.assertTrue(
+                registro_mod._hilo is not None
+                and registro_mod._hilo.is_alive()
+            )
+        registro_mod.detener_registrador()
+
+    def test_asegurar_tick_no_bloquea_la_peticion(self):
+        # Regresión 2026-12-12 en vivo: asegurar_tick sondeaba en
+        # síncrono dentro de before_request; en frío eso son hasta
+        # 5 descargas de feed en serie (8 s de timeout cada una) y
+        # la primera petición a /api/v2/estado tardó 30,7 s y
+        # devolvió HTTP 500 (worker de gunicorn matado por su
+        # timeout de 30 s). El tick de emergencia va en segundo
+        # plano: asegurar_tick vuelve enseguida y el sondeo ocurre
+        # igualmente.
+        import threading
+
+        iniciado = threading.Event()
+        liberar = threading.Event()
+        terminado = threading.Event()
+
+        def tick_lento(ahora=None):
+            iniciado.set()
+            liberar.wait(timeout=10)
+            terminado.set()
+            return 0
+
+        registro_mod.detener_registrador()
+        registro_mod._ultimo_tick_epoch = int(time.time()) - 120
+        with patch.object(registro_mod, "procesar_tick", tick_lento):
+            t0 = time.monotonic()
+            registro_mod.asegurar_tick()
+            self.assertLess(time.monotonic() - t0, 2)
+            self.assertTrue(iniciado.wait(timeout=5))
+            liberar.set()
+            self.assertTrue(terminado.wait(timeout=5))
+        registro_mod.detener_registrador()
+
+    def test_auto_ping_solo_en_horario_de_servicio_y_con_url(self):
+        from datetime import datetime as _dt
+
+        with patch.dict(
+            os.environ,
+            {"MAPA_TPA_PUBLIC_URL": "https://mapa-tpa-v2.onrender.com/"},
+        ):
+            mediodia = _dt(2026, 12, 11, 12, 0, tzinfo=ZONA)
+            madrugada = _dt(2026, 12, 11, 3, 0, tzinfo=ZONA)
+            self.assertEqual(
+                registro_mod._debe_mantener_despierto(mediodia),
+                "https://mapa-tpa-v2.onrender.com/api/v2/registro/estado",
+            )
+            self.assertIsNone(
+                registro_mod._debe_mantener_despierto(madrugada)
+            )
+        with patch.dict(os.environ, {}, clear=True):
+            self.assertIsNone(
+                registro_mod._debe_mantener_despierto(
+                    _dt(2026, 12, 11, 12, 0, tzinfo=ZONA)
+                )
+            )
+
     def test_guardar_es_atomico_y_cargar_lo_recupera(self):
         registro_mod.registrar_paso(TRIP_T0501, STOP_FRAGA, AHORA - 300)
         self.assertTrue(registro_mod.guardar_registro())

@@ -97,7 +97,7 @@ NOTA_T12_53 = (
 class CapaDatosTests(unittest.TestCase):
     def test_datasets_cargan_las_15_concesiones(self):
         self.assertEqual(len(state_mod.GTFS_DATASETS), 15)
-        for codigo in ("T01", "T04", "T05", "T12", "T13", "T14"):
+        for codigo in ("T01", "T02", "T03", "T04", "T05", "T12", "T13", "T14"):
             self.assertTrue(state_mod.GTFS_DATASETS[codigo]["has_map"])
             self.assertTrue(state_mod.GTFS_DATASETS[codigo]["has_schedules"])
 
@@ -108,6 +108,9 @@ class CapaDatosTests(unittest.TestCase):
         self.assertEqual(len(mapa["T12"]["map"]["routes"]), 7)
         self.assertEqual(len(mapa["T14"]["map"]["routes"]), 16)
         self.assertEqual(len(mapa["T05"]["map"]["routes"]), 3)
+        self.assertEqual(len(mapa["T02"]["map"]["routes"]), 45)
+        self.assertEqual(len(mapa["T03"]["map"]["routes"]), 33)
+        self.assertEqual(len(mapa["T04"]["map"]["routes"]), 19)
 
     def test_rutas_eliminadas_no_existen(self):
         rutas_t13 = {
@@ -123,6 +126,16 @@ class CapaDatosTests(unittest.TestCase):
         for eliminada in ("T12-04", "T12-21", "T12-22", "T12-52", "T12-54", "T12-55"):
             self.assertNotIn(eliminada, rutas_t12)
         self.assertIn("T12-56", rutas_t12)
+        rutas_t03 = {
+            info.get("short_name")
+            for info in state_mod.GTFS_DATASETS["T03"]["map"]["routes"].values()
+        }
+        self.assertNotIn("T03-11", rutas_t03)  # no está en el PDF oficial
+        rutas_t02 = {
+            info.get("short_name")
+            for info in state_mod.GTFS_DATASETS["T02"]["map"]["routes"].values()
+        }
+        self.assertIn("T02-83", rutas_t02)  # nueva, solo en el PDF
 
     def test_hispanidad_nombre_y_coordenadas_del_pdf(self):
         paradas = []
@@ -147,7 +160,14 @@ class CapaDatosTests(unittest.TestCase):
         self.assertEqual(resumen["lineas_a_demanda"]["T01"], 28)
         self.assertEqual(resumen["lineas_con_paradas_a_demanda"]["T13"], 21)
         self.assertEqual(resumen["telefonos_demanda"]["T13"], "976 21 93 20")
-        self.assertEqual(resumen["renombres_paradas"], 1)
+        self.assertEqual(resumen["renombres_paradas"], 26)
+        self.assertEqual(resumen["rutas_reconstruidas"]["T02"], 45)
+        self.assertEqual(resumen["rutas_reconstruidas"]["T03"], 33)
+        self.assertEqual(resumen["eliminadas"]["T03"], 1)
+        self.assertEqual(resumen["lineas_a_demanda"]["T02"], 32)
+        self.assertEqual(resumen["lineas_a_demanda"]["T03"], 2)
+        self.assertEqual(resumen["telefonos_demanda"]["T02"], "619 35 85 17")
+        self.assertEqual(resumen["telefonos_demanda"]["T03"], "607.361.730")
 
     def test_catalogo_v2_con_operador_y_logo(self):
         catalogo = catalogo_mod.construir_catalogo_publico_v2(
@@ -156,14 +176,18 @@ class CapaDatosTests(unittest.TestCase):
         por_codigo = {c["codigo"]: c for c in catalogo}
         disponibles = {c for c, v in por_codigo.items() if v["disponible"]}
         self.assertEqual(
-            disponibles, {"T01", "T04", "T05", "T12", "T13", "T14"})
+            disponibles,
+            {"T01", "T02", "T03", "T04", "T05", "T12", "T13", "T14"})
         self.assertEqual(por_codigo["T13"]["operador"], "Monbus")
         self.assertEqual(por_codigo["T05"]["operador"], "Ágreda Bus / ALSA")
         self.assertEqual(por_codigo["T05"]["logo"], "/static/agreda-bus.svg")
         self.assertEqual(por_codigo["T12"]["logo"], "/static/la-veloz.svg")
-        self.assertFalse(por_codigo["T02"]["disponible"])
-        self.assertEqual(por_codigo["T02"]["estado"], "En preparación")
+        # T02/T03 revisadas desde sus PDF (2026-12-12): disponibles,
+        # sin logo propio.
+        self.assertTrue(por_codigo["T02"]["disponible"])
+        self.assertNotEqual(por_codigo["T02"]["estado"], "En preparación")
         self.assertIsNone(por_codigo["T02"]["logo"])
+        self.assertTrue(por_codigo["T03"]["disponible"])
 
 class ApiV2EstadoConcesionesTests(unittest.TestCase):
     def setUp(self):
@@ -175,11 +199,51 @@ class ApiV2EstadoConcesionesTests(unittest.TestCase):
         d = r.get_json()
         self.assertEqual(d["app"], "mapa-tpa-v2")
         self.assertEqual(d["concesiones_revisadas"],
-                         ["T01", "T04", "T05", "T12", "T13", "T14"])
+                         ["T01", "T02", "T03", "T04", "T05", "T12",
+                          "T13", "T14"])
         self.assertEqual(d["tiempo_real_concesiones"], ["T05"])
         self.assertEqual(d["vigencia_gtfs_hasta"], "2027-01-03")
         self.assertIn("T05", d["feeds_rt"])
         self.assertIn("version_datos", d)
+
+    def test_estado_nunca_500_aunque_falle_una_parte(self):
+        """El 2026-12-12 la primera petición a /api/v2/estado en
+        frío devolvió HTTP 500 en vivo. La causa raíz era el tick
+        síncrono en before_request (ver test_registro_vivo), pero
+        además el handler debe degradar por partes y responder
+        siempre 200: es el endpoint de salud."""
+        with patch("app.api.v2.correcciones.cargar_correcciones",
+                   side_effect=RuntimeError("boom")):
+            r = self.client.get("/api/v2/estado")
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("version_datos", r.get_json())
+
+        with patch("app.api.v2.horarios.obtener_vigencia_gtfs",
+                   side_effect=RuntimeError("boom")):
+            r = self.client.get("/api/v2/estado")
+        self.assertEqual(r.status_code, 200)
+        self.assertIsNone(r.get_json()["vigencia_gtfs_hasta"])
+
+        # Entrada rara en la caché de feeds (timestamp None): ese
+        # feed sale como «error» y el resto responde igual.
+        from app import config as config_mod
+        url = (config_mod.FUENTES_GTFSRT_POR_CONCESION["T05"]
+               ["vehiclepositions"][0])
+        clave = ("vehiclepositions", url)
+        anterior = state_mod.CACHE_RESPUESTAS_GTFSRT.get(clave)
+        state_mod.CACHE_RESPUESTAS_GTFSRT[clave] = {
+            "timestamp": None, "status_code": 200, "content": b"x"}
+        try:
+            r = self.client.get("/api/v2/estado")
+        finally:
+            if anterior is None:
+                state_mod.CACHE_RESPUESTAS_GTFSRT.pop(clave, None)
+            else:
+                state_mod.CACHE_RESPUESTAS_GTFSRT[clave] = anterior
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(
+            r.get_json()["feeds_rt"]["T05"]["vehiclepositions"],
+            "error")
 
     def test_concesiones(self):
         r = self.client.get("/api/v2/concesiones")
@@ -939,39 +1003,39 @@ class ConcesionesNoRevisadasTests(unittest.TestCase):
 
     def setUp(self):
         self.client = app.test_client()
-        dataset_t03 = state_mod.obtener_dataset_gtfs("T03")
-        self.stop_t03 = next(
-            iter(dataset_t03["map"]["stops"].values()))[0]["id"]
-        self.trip_t03 = dataset_t03["schedule"]["stop_times"][0]["trip_id"]
+        dataset_t06 = state_mod.obtener_dataset_gtfs("T06")
+        self.stop_t06 = next(
+            iter(dataset_t06["map"]["stops"].values()))[0]["id"]
+        self.trip_t06 = dataset_t06["schedule"]["stop_times"][0]["trip_id"]
 
-    def test_t03_da_404_en_los_ocho_endpoints(self):
+    def test_t06_da_404_en_los_ocho_endpoints(self):
         self.assertEqual(
-            self.client.get("/api/mapa/T03").status_code, 404)
-        self.assertEqual(
-            self.client.get(
-                "/api/v2/lineas/T03/T03-01/recorrido").status_code, 404)
+            self.client.get("/api/mapa/T06").status_code, 404)
         self.assertEqual(
             self.client.get(
-                f"/api/v2/paradas/{self.stop_t03}/salidas"
-                "?concesion=T03").status_code, 404)
+                "/api/v2/lineas/T06/T06-01/recorrido").status_code, 404)
         self.assertEqual(
             self.client.get(
-                f"/api/v2/paradas/{self.stop_t03}"
-                "?concesion=T03").status_code, 404)
+                f"/api/v2/paradas/{self.stop_t06}/salidas"
+                "?concesion=T06").status_code, 404)
         self.assertEqual(
             self.client.get(
-                f"/api/v2/viaje/T03/{self.trip_t03}").status_code, 404)
+                f"/api/v2/paradas/{self.stop_t06}"
+                "?concesion=T06").status_code, 404)
+        self.assertEqual(
+            self.client.get(
+                f"/api/v2/viaje/T06/{self.trip_t06}").status_code, 404)
         # Extensión I1: horarios, llegadas y líneas de la concesión.
         self.assertEqual(
             self.client.get(
-                f"/api/v2/paradas/{self.stop_t03}/horarios"
-                "?concesion=T03").status_code, 404)
+                f"/api/v2/paradas/{self.stop_t06}/horarios"
+                "?concesion=T06").status_code, 404)
         self.assertEqual(
             self.client.get(
-                f"/api/v2/paradas/{self.stop_t03}/llegadas"
-                "?concesion=T03").status_code, 404)
+                f"/api/v2/paradas/{self.stop_t06}/llegadas"
+                "?concesion=T06").status_code, 404)
         self.assertEqual(
-            self.client.get("/api/v2/concesiones/T03/lineas").status_code,
+            self.client.get("/api/v2/concesiones/T06/lineas").status_code,
             404)
 
     def test_shim_api_horarios_y_llegadas_siguen_sirviendo_no_revisadas(self):
@@ -980,23 +1044,23 @@ class ConcesionesNoRevisadasTests(unittest.TestCase):
         # de datos a nivel interno usan /api/paradas/<id>/horarios con
         # T04: FusionParadasYTerminalesTests). La puerta I1 solo se
         # aplica bajo /api/v2; el resto del shim sí hereda la guarda
-        # (ver test_t03_da_404_tambien_por_el_shim_v1).
+        # (ver test_t06_da_404_tambien_por_el_shim_v1).
         self.assertEqual(
             self.client.get(
-                f"/api/paradas/{self.stop_t03}/horarios"
-                "?concesion=T03&fecha=2026-12-10").status_code, 200)
+                f"/api/paradas/{self.stop_t06}/horarios"
+                "?concesion=T06&fecha=2026-12-10").status_code, 200)
         self.assertEqual(
             self.client.get(
-                f"/api/paradas/{self.stop_t03}/llegadas"
-                "?concesion=T03").status_code, 200)
+                f"/api/paradas/{self.stop_t06}/llegadas"
+                "?concesion=T06").status_code, 200)
 
-    def test_t03_da_404_tambien_por_el_shim_v1(self):
+    def test_t06_da_404_tambien_por_el_shim_v1(self):
         # El shim delega en los mismos handlers, así que la guarda
         # se hereda sin tocar compat_v1.py.
         self.assertEqual(
-            self.client.get("/api/recorrido/T03/T03-01").status_code, 404)
+            self.client.get("/api/recorrido/T06/T06-01").status_code, 404)
         self.assertEqual(
-            self.client.get(f"/api/viaje/T03/{self.trip_t03}").status_code,
+            self.client.get(f"/api/viaje/T06/{self.trip_t06}").status_code,
             404)
 
     def test_t13_sigue_200_en_los_ocho_endpoints(self):
@@ -1036,9 +1100,9 @@ class ConcesionesNoRevisadasTests(unittest.TestCase):
         concesiones = self.client.get(
             "/api/v2/concesiones").get_json()["concesiones"]
         self.assertEqual(len(concesiones), 15)
-        t03 = next(c for c in concesiones if c["codigo"] == "T03")
-        self.assertFalse(t03["disponible"])
-        self.assertEqual(t03["estado"], "En preparación")
+        t06 = next(c for c in concesiones if c["codigo"] == "T06")
+        self.assertFalse(t06["disponible"])
+        self.assertEqual(t06["estado"], "En preparación")
 
     def test_grupo_fusionado_delicias_sigue_funcionando(self):
         # Delicias agrupa paradas de varias concesiones revisadas; la
@@ -1052,7 +1116,7 @@ class ConcesionesNoRevisadasTests(unittest.TestCase):
             ["T01", "T04", "T05", "T12", "T13", "T14"])
         # La T04 también para en Delicias (Intermodal): su stop_id
         # 870bbe81 forma parte del grupo fusionado.
-        self.assertNotIn("T03", d["concesiones"])
+        self.assertNotIn("T06", d["concesiones"])
 
 
 class RecorridoServicioHoyTests(unittest.TestCase):

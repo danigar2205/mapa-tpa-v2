@@ -570,26 +570,67 @@ def procesar_tick(ahora=None) -> int:
     return nuevos
 
 
+# Tick de emergencia lanzado desde asegurar_tick (ver esa función):
+# como máximo uno en curso, para no multiplicar descargas si llegan
+# muchas peticiones mientras el tick tarda.
+_bloqueo_tick_emergencia = threading.Lock()
+_tick_emergencia_en_curso = False
+
+
+def _tick_emergencia(ahora: int) -> None:
+    global _tick_emergencia_en_curso
+    try:
+        procesar_tick(ahora=ahora)
+    finally:
+        with _bloqueo_tick_emergencia:
+            _tick_emergencia_en_curso = False
+
+
 def asegurar_tick(intervalo_min_segundos=20) -> None:
     """Tick de emergencia para el servidor: si el hilo registrador
     está parado (en Render el hilo que arranca en ``wsgi.py`` no
     sobrevive al arranque del worker: el estado en vivo mostraba
     ``activo: false`` con el último tick congelado) o el último tick
-    tiene más de ``intervalo_min_segundos``, sondea ahora mismo y
-    revive el hilo en este proceso. Nunca lanza. Se llama desde
-    ``before_request`` en ``wsgi.py`` (solo producción), así que el
-    registro sigue funcionando con el tráfico normal de la app aunque
-    el hilo no arranque."""
+    tiene más de ``intervalo_min_segundos``, revive el hilo en este
+    proceso y lanza un sondeo en segundo plano. Nunca lanza y nunca
+    bloquea: se llama desde ``before_request`` en ``wsgi.py`` (solo
+    producción), así que el registro sigue funcionando con el
+    tráfico normal de la app aunque el hilo no arranque.
+
+    El sondeo va en un hilo aparte, NO en la propia petición: un
+    tick descarga hasta 5 URLs de feed en serie con timeout de 8 s
+    cada una, y en frío (tick siempre viejo) la primera petición a
+    la API se quedaba esperando eso dentro de ``before_request``.
+    Con el timeout de worker por defecto de gunicorn (30 s) el
+    worker moría a mitad de petición y el cliente recibía un 500:
+    visto en vivo el 2026-12-12, la primera petición a
+    /api/v2/estado tras dormirse el servicio tardó 30,7 s y
+    devolvió HTTP 500."""
+    global _tick_emergencia_en_curso
     try:
         ahora = int(time.time())
+        # Revivir el hilo SIEMPRE que esté muerto, aunque el último
+        # tick sea reciente: visto en vivo el 2026-12-11, el estado
+        # marcaba «activo: false» con un tick de hacía 14 s porque
+        # esta función salía por la recencia sin mirar el hilo, y
+        # hasta la siguiente petición pasados 20 s nadie lo revivía.
+        if _hilo is None or not _hilo.is_alive():
+            iniciar_registrador()
         if (
             _ultimo_tick_epoch is not None
             and ahora - _ultimo_tick_epoch < intervalo_min_segundos
         ):
             return
-        if _hilo is None or not _hilo.is_alive():
-            iniciar_registrador()
-        procesar_tick(ahora=ahora)
+        with _bloqueo_tick_emergencia:
+            if _tick_emergencia_en_curso:
+                return
+            _tick_emergencia_en_curso = True
+        threading.Thread(
+            target=_tick_emergencia,
+            args=(ahora,),
+            name="registro-vivo-tick",
+            daemon=True,
+        ).start()
     except Exception:
         pass
 
@@ -625,21 +666,73 @@ def estado_registrador() -> dict:
     }
 
 
+def _debe_mantener_despierto(ahora=None) -> str | None:
+    """URL pública a la que auto-pingarse, o None si no toca.
+
+    El servicio gratuito de Render se duerme tras ~15 min sin
+    peticiones entrantes, y dormido no sondea el feed: los pasos de
+    ese rato se pierden para siempre (el feed solo publica las
+    paradas que quedan por delante). Comprobado en vivo el
+    2026-12-11 a las 19:20: la primera petición tardó más de 30 s
+    (arranque en frío) y el registro llevaba 0 pasos todo el día.
+    Para evitarlo, el propio hilo se hace una petición HTTP a la
+    URL pública cada ~10 min, solo en horario de servicio
+    (06:00–23:30 hora local), si MAPA_TPA_PUBLIC_URL está definida.
+    De madrugada se deja dormir: no hay autobuses que registrar y
+    así no se queman horas gratuitas. La primera petición de la
+    mañana (un usuario, o el ping que sea) lo despierta.
+    """
+    base = (os.environ.get("MAPA_TPA_PUBLIC_URL") or "").strip().rstrip("/")
+    if not base.startswith(("https://", "http://")):
+        return None
+    momento = ahora or datetime.now(config.ZONA_HORARIA)
+    minutos = momento.hour * 60 + momento.minute
+    if not (6 * 60 <= minutos < 23 * 60 + 30):
+        return None
+    return base + "/api/v2/registro/estado"
+
+
+def _auto_ping() -> None:
+    """Petición entrante a uno mismo para no dormirse. Nunca lanza."""
+    url = _debe_mantener_despierto()
+    if not url:
+        return
+    try:
+        import urllib.request
+
+        peticion = urllib.request.Request(
+            url, headers={"User-Agent": "mapa-tpa-registro-vivo"}
+        )
+        with urllib.request.urlopen(peticion, timeout=10) as respuesta:
+            respuesta.read(1024)
+    except Exception as exc:
+        print(f"[REGISTRO VIVO ERROR auto-ping]: {exc}")
+
+
 def _bucle_registrador(intervalo_segundos: float) -> None:
+    ultimo_ping = 0.0
     while not _parada.is_set():
         try:
             procesar_tick()
         except Exception as exc:  # pragma: no cover - doble red
             print(f"[REGISTRO VIVO ERROR tick]: {exc}")
+        # Auto-ping cada ~10 min (< 15 min de inactividad de Render).
+        if time.monotonic() - ultimo_ping >= 600:
+            ultimo_ping = time.monotonic()
+            _auto_ping()
         _parada.wait(timeout=max(1.0, float(intervalo_segundos)))
 
 
-def iniciar_registrador(intervalo_segundos=15) -> threading.Thread | None:
+def iniciar_registrador(intervalo_segundos=5) -> threading.Thread | None:
     """Arranca el hilo demonio del registrador, si no está ya arrancado.
 
     Idempotente: una segunda llamada devuelve el hilo vivo sin crear
     otro. El hilo hace un tick inmediato y repite cada
-    ``intervalo_segundos``.
+    ``intervalo_segundos`` (5 por defecto: la ventana observable de
+    un paso es corta —el bus parado en la parada o el evento aún
+    publicado en TripUpdates— y con 15 s se escapaban pasos; el
+    feed ya se cachea 5 s en cliente.py, así que sondear más
+    seguido no añade descargas).
     """
     global _hilo
     with _bloqueo_hilo:

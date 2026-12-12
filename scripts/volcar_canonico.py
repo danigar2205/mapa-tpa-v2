@@ -3,7 +3,8 @@
 
 Auditoria de paridad (fase 6): extrae de CADA app, con su propio codigo de
 carga y sus propios endpoints, todo lo que sirve sobre las concesiones
-revisadas (T01, T04, T05, T12, T13, T14; la T04 solo en la v2):
+revisadas (T01, T02, T03, T04, T05, T12, T13, T14; la T02, la T03
+  y la T04 solo en la v2):
 
 - rutas (mapa y horario), servicios y excepciones (dias de circulacion),
 - expediciones completas (viajes: ruta, sentido, servicio, paradas en
@@ -34,7 +35,7 @@ from zoneinfo import ZoneInfo
 
 V2_ROOT = Path(__file__).resolve().parent.parent
 V1_ROOT = Path("/home/hatch/workspace/mapa-tpa")
-CONCESIONES = ("T01", "T04", "T05", "T12", "T13", "T14")
+CONCESIONES = ("T01", "T02", "T03", "T04", "T05", "T12", "T13", "T14")
 # Menú de la v1 EN VIVO (PR #65; verificado en vivo 2026-12-10). El
 # árbol local de la v1 está en PR #63 y su catálogo sirve las 15
 # concesiones como disponibles, así que no refleja el menú real: las
@@ -167,7 +168,9 @@ def _resumen_correcciones(data_dir: Path) -> dict:
         "a_demanda": {cod: sorted(lineas)
                       for cod, lineas in (datos.get("a_demanda") or {}).items()},
         "a_demanda_paradas": {
-            cod: {linea: sorted(paradas)
+            cod: {linea: sorted(
+                      f"{p.get('stop_id')}@{p.get('direccion')}"
+                      if isinstance(p, dict) else str(p) for p in paradas)
                   for linea, paradas in lineas.items()}
             for cod, lineas in (datos.get("a_demanda_paradas") or {}).items()},
         "telefonos_demanda": datos.get("telefonos_demanda") or {},
@@ -233,7 +236,8 @@ def volcar_v1() -> dict:
     eliminadas_http = {}
     for codigo, lineas in (("T13", ("T13-25", "T13-59")),
                            ("T12", ("T12-04", "T12-21", "T12-22",
-                                    "T12-52", "T12-54", "T12-55"))):
+                                    "T12-52", "T12-54", "T12-55")),
+                           ("T03", ("T03-11",))):
         eliminadas_http[codigo] = {
             linea: cliente.get(f"/api/recorrido/{codigo}/{linea}").status_code
             for linea in lineas}
@@ -318,7 +322,8 @@ def volcar_v2() -> dict:
     eliminadas_http = {}
     for codigo, lineas in (("T13", ("T13-25", "T13-59")),
                            ("T12", ("T12-04", "T12-21", "T12-22",
-                                    "T12-52", "T12-54", "T12-55"))):
+                                    "T12-52", "T12-54", "T12-55")),
+                           ("T03", ("T03-11",))):
         eliminadas_http[codigo] = {
             linea: cliente.get(
                 f"/api/v2/lineas/{codigo}/{linea}/recorrido").status_code

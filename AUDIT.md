@@ -6,6 +6,8 @@ Comparación expediente por expediente entre la app actual (v1, `~/workspace/map
 
 **0 discrepancias.** La v2 sirve exactamente los mismos horarios, días, paradas, demanda, notas, renombres y menú que la v1 en las concesiones auditadas.
 
+La T02, la T03 y la T04 solo existen reconstruidas en la v2 (decisiones 2026-12-10 y 2026-12-12): no se comparan con la v1 y se verifican solo en la v2 con los casos nombrados (PDF oficial).
+
 Mejoras deliberadas de la v2 sobre la v1 (mismo servicio, mejor presentado; no son discrepancias): el orden de los recorridos (ver «Recorridos con el orden corregido en la v2»).
 
 ## Totales auditados por concesión
@@ -13,12 +15,14 @@ Mejoras deliberadas de la v2 sobre la v1 (mismo servicio, mejor presentado; no s
 | Concesión | Rutas | Expediciones | Filas de horario | Servicios | Excepciones |
 |---|---:|---:|---:|---:|---:|
 | T01 | 55 | 706 | 8216 | 7 | 23 |
+| T02 | 45 | 247 | 2962 | 7 | 23 |
+| T03 | 33 | 670 | 7327 | 11 | 19 |
 | T04 | 19 | 303 | 3405 | 11 | 19 |
 | T05 | 3 | 24 | 322 | 4 | 26 |
 | T12 | 7 | 253 | 2791 | 11 | 19 |
 | T13 | 34 | 517 | 5041 | 8 | 22 |
 | T14 | 16 | 209 | 2213 | 7 | 23 |
-| **Total** | **134** | **2012** | **21988** | **48** | **132** |
+| **Total** | **212** | **2929** | **32277** | **66** | **174** |
 
 Ficheros de datos brutos comparados (decodificados): 46 (idénticos).
 
@@ -45,30 +49,40 @@ Ficheros de datos brutos comparados (decodificados): 46 (idénticos).
 - ✅ **Via Hispanidad renombre y coords (v1)**: nombre='Zaragoza. Vía Hispanidad (NII - CEIP Hispanidad)' coords=(41.646449, -0.92294)
 - ✅ **Via Hispanidad renombre y coords (v2)**: nombre='Zaragoza. Vía Hispanidad (NII - CEIP Hispanidad)' coords=(41.646449, -0.92294)
 - ✅ **Demanda por linea T01: 28 lineas**: v1=28 v2=28
-- ✅ **Demanda por linea T04: 3 lineas**: v1=3 v2=3
+- ✅ **Demanda por linea T02: 32 lineas**: v2=32
+- ✅ **Demanda por linea T03: 2 lineas**: v2=2
+- ✅ **Demanda por linea T04: 3 lineas**: v2=3
 - ✅ **Demanda por linea T14: 5 lineas**: v1=5 v2=5
 - ✅ **Demanda por parada T13: 21 lineas, 80 pares**: v1=80 pares/21 lineas, v2=80 pares
 - ✅ **Demanda por parada T12: solo Blesa (T12-53)**: lineas con paradas a la demanda: ['T12-53']
 - ✅ **Demanda por parada T04: 8 lineas, 17 pares**: v2=17 pares/8 lineas
+- ✅ **Demanda por parada T02: 8 lineas, 16 pares**: v2=16 pares/8 lineas
+- ✅ **Demanda por parada T03: 7 lineas, 10 pares**: v2=10 pares/7 lineas
 - ✅ **Telefono de demanda T01: 607.361.730**: telefonos servidos: ['607.361.730']
 - ✅ **Telefono de demanda T13: 976 21 93 20**: telefonos servidos: ['976 21 93 20']
 - ✅ **Telefono de demanda T12: 976 43 43 04**: telefonos servidos: ['976 43 43 04']
 - ✅ **Telefono de demanda T14: 976 909 147**: telefonos servidos: ['976 909 147']
 - ✅ **Telefono de demanda T04: 976 225 723**: telefonos servidos: ['976 225 723']
+- ✅ **Telefono de demanda T02: 619 35 85 17**: telefonos servidos: ['619 35 85 17']
+- ✅ **Telefono de demanda T03: 607.361.730**: telefonos servidos: ['607.361.730']
 - ✅ **Nota de reserva T12-53**: nota='Reserva hasta las 13:00 h del miércoles anterior · Tels. 976 43 43 04 / 976 43 4'
 - ✅ **Nota de reserva T14-53**: nota='La expedición con salida a las 6:23 desde Añón de Moncayo es un servicio a la de'
 - ✅ **Nota de reserva T14-60**: nota='Las reservas de plaza del transporte a la demanda de Domingos y Festivos deben h'
-- ✅ **T04-21 06:50 lectiva 16 paradas, 08:35 (v1)**: variantes lectivas: [(True, 16, '08:35:00'), (True, 16, '08:35:00'), (True, 16, '08:35:00'), (True, 16, '08:35:00'), (True, 16, '08:35:00')]
-- ✅ **T04-21 06:50 no lectiva 14 paradas, 08:12 (v1)**: variantes no lectivas: [(False, 14, '08:12:00'), (False, 14, '08:12:00'), (False, 14, '08:12:00'), (False, 14, '08:12:00')]
-- ✅ **T04-25 07:25 desde Orillena (v1)**: segunda expedicion dir. 0 del PDF, ausente en el GTFS
-- ✅ **T04-25 Vicien 15:36 no lectiva (v1)**: Vicien: 15:36:00
+- ✅ **Nota de reserva T02-51**: nota='Servicio a la demanda (reserva con 24h de antelación) · Telf: 619 35 85 17, Aten'
 - ✅ **T04-21 06:50 lectiva 16 paradas, 08:35 (v2)**: variantes lectivas: [(True, 16, '08:35:00'), (True, 16, '08:35:00'), (True, 16, '08:35:00'), (True, 16, '08:35:00'), (True, 16, '08:35:00')]
 - ✅ **T04-21 06:50 no lectiva 14 paradas, 08:12 (v2)**: variantes no lectivas: [(False, 14, '08:12:00'), (False, 14, '08:12:00'), (False, 14, '08:12:00'), (False, 14, '08:12:00')]
 - ✅ **T04-25 07:25 desde Orillena (v2)**: segunda expedicion dir. 0 del PDF, ausente en el GTFS
 - ✅ **T04-25 Vicien 15:36 no lectiva (v2)**: Vicien: 15:36:00
-- ✅ **Menu: solo T01/T04/T05/T12/T13/T14 seleccionables**: v1=['T01', 'T04', 'T05', 'T12', 'T13', 'T14'] v2=['T01', 'T04', 'T05', 'T12', 'T13', 'T14']
-- ✅ **Menu: resto bloqueado «En preparación»**: bloqueadas: ['T02', 'T03', 'T06', 'T07', 'T08', 'T09', 'T10', 'T11', 'T15']
+- ✅ **T02-22 Parzan a la demanda solo en la ida (v2)**: a_demanda por sentido: {0: True, 1: False}
+- ✅ **T02-83 nueva desde el PDF, entera a la demanda (v2)**: ruta='La Fueva - Aínsa' a_demanda=True
+- ✅ **T02-20 sin sabados en invierno (Julio y Agosto) (v2)**: dias de semana con servicio: [0, 1, 2, 3, 4, 6]
+- ✅ **T03-66 solo lectiva (v2)**: 12 fechas, 20261203..20261222
+- ✅ **T03-59 solo no lectiva (v2)**: 6 fechas, 20261223..20261231
+- ✅ **T03-11 eliminada en la v2 (no esta en el PDF)**: rutas T03 v2: 33
+- ✅ **Menu: solo T01/T02/T03/T04/T05/T12/T13/T14 seleccionables**: v2=['T01', 'T02', 'T03', 'T04', 'T05', 'T12', 'T13', 'T14']
+- ✅ **Menu: resto bloqueado «En preparación»**: bloqueadas: ['T06', 'T07', 'T08', 'T09', 'T10', 'T11', 'T15']
 - ✅ **Tiempo real solo T05**: v1=['T05'] v2=['T05']
+- ✅ **Renombres paradas-calle solo-v2 (20, con localidad)**: 20/20 paradas renombradas en v2 y originales en v1
 
 ## Caso Delicias (T01)
 
@@ -108,12 +122,13 @@ Paradas que son el mismo punto fisico con dos registros GTFS y que la v2 sirve c
 
 ## Demanda, renombres, eliminadas, menú y tiempo real
 
-- Demanda por línea: T01, 28 líneas (tel. 607.361.730); T14, 5 líneas enteras (T14-50, T14-51, T14-58, T14-59, T14-60; tel. 976 909 147) + T14-53 solo la expedición de las 6:23 desde Añón de Moncayo y T14-60 con reserva de domingos/festivos antes del jueves a las 20:00.
-- Demanda por parada: T13, 21 líneas y 80 pares (línea, parada), tel. 976 21 93 20; T12, solo Blesa en la T12-53, tel. 976 43 43 04.
-- Notas exactas verificadas: T12-53 («Reserva hasta las 13:00 h del miércoles anterior · Tels. 976 43 43 04 / 976 43 43 91 · tad@autobusescampodebelchite.es · Atención: L–V 09:00–13:00 y 15:30–19:30»), T14-53 y T14-60.
+- Demanda por línea: T01, 28 líneas (tel. 607.361.730); T14, 5 líneas enteras (T14-50, T14-51, T14-58, T14-59, T14-60; tel. 976 909 147) + T14-53 solo la expedición de las 6:23 desde Añón de Moncayo y T14-60 con reserva de domingos/festivos antes del jueves a las 20:00; T02, 32 líneas enteras (tel. 619 35 85 17) y T03, 2 (T03-57 y T03-58; tel. 607.361.730), solo en la v2.
+- Demanda por parada: T13, 21 líneas y 80 pares (línea, parada), tel. 976 21 93 20; T12, solo Blesa en la T12-53, tel. 976 43 43 04; T02, 8 líneas y 16 pares (Parzán solo en la ida de la T02-22), tel. 619 35 85 17; T03, 7 líneas y 10 pares, tel. 607.361.730; T04, 8 líneas y 17 pares, tel. 976 225 723.
+- Notas exactas verificadas: T12-53 («Reserva hasta las 13:00 h del miércoles anterior · Tels. 976 43 43 04 / 976 43 43 91 · tad@autobusescampodebelchite.es · Atención: L–V 09:00–13:00 y 15:30–19:30»), T14-53, T14-60 y la nota de la T02 (reserva con 24h, reservas@autocaresbergua.com).
 - Renombre Vía Hispanidad: «Zaragoza. Vía Hispanidad (NII - CEIP Hispanidad)», 41.646449, -0.922940, igual en v1 y v2.
-- Rutas eliminadas ausentes en ambas apps (datos y HTTP 404 en el recorrido): T13-25, T13-59, T12-04, T12-21, T12-22, T12-52, T12-54, T12-55.
-- Menú: solo T01/T05/T12/T13/T14 seleccionables; el resto, «En preparación».
+- Renombres de paradas-calle solo en la v2 (2026-12-12, orden de Daniel): 20 paradas que el GTFS nombraba solo con la calle, sin pueblo (p. ej. «Av. Zaragoza, 21» en Zuera, «Avda Jurançon» en Borja), llevan ahora la localidad delante en la v2 (RENOMBRES_SOLO_V2); la v1 no se toca. Mismos horarios, días y coordenadas: solo cambia el nombre visible, y es la única diferencia de nombres.
+- Rutas eliminadas ausentes en ambas apps (datos y HTTP 404 en el recorrido): T13-25, T13-59, T12-04, T12-21, T12-22, T12-52, T12-54, T12-55. La T03-11 no está en el PDF oficial T03 y está eliminada solo en la v2 (la v1 no se tocó); la T02-83 solo está en el PDF y existe solo en la v2.
+- Menú: solo T01/T02/T03/T04/T05/T12/T13/T14 seleccionables en la v2; el resto, «En preparación».
 - Tiempo real: solo T05 en ambas apps (constantes, fuentes GTFS-RT y `/api/v2/estado`).
 
 ## Correcciones aplicadas en la v2 durante la auditoría

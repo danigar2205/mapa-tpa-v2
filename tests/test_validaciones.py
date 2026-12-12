@@ -2142,7 +2142,7 @@ class CapasMapaGTFSTests(unittest.TestCase):
         html = app.test_client().get("/").get_data(as_text=True)
         self.assertIn('id="selectorFecha"', html)
         self.assertNotIn("selectorFecha.max = desplazarFechaISO(hoy, 14)", html)
-        self.assertIn("selectorFecha.max = datosHorario.vigencia_gtfs_hasta", html)
+        self.assertIn("selectorFecha.max = vigenciaHasta;", html)
         self.assertIn("datosHorario.vigencia_gtfs_hasta", html)
         self.assertIn("datosHorario.proxima_fecha_disponible", html)
         self.assertIn("stop-next-service-button", html)
@@ -2156,7 +2156,7 @@ class CapasMapaGTFSTests(unittest.TestCase):
 
     def test_todas_las_concesiones_con_datos_se_habilitan_en_el_menu(self):
         # Solo las concesiones revisadas se pueden seleccionar en el menú:
-        # T01, T04, T05, T12, T13 y T14. El resto queda bloqueado con candado
+        # T01, T02, T03, T04, T05, T12, T13 y T14. El resto queda bloqueado
         # y «En preparación» hasta que se revise (ver CONCESIONES_REVISADAS
         # en gtfs_datasets.py: basta añadir el código al revisarla). La
         # T05 sigue seleccionable aunque no tenga PDF revisado: es la de
@@ -2165,7 +2165,7 @@ class CapasMapaGTFSTests(unittest.TestCase):
         # configuracion.disponible y configuracion.estado.
         catalogo = self.client.get("/api/concesiones").get_json()["concesiones"]
         por_codigo = {item["codigo"]: item for item in catalogo}
-        revisadas = {"T01", "T04", "T05", "T12", "T13", "T14"}
+        revisadas = {"T01", "T02", "T03", "T04", "T05", "T12", "T13", "T14"}
         for numero in range(1, 16):
             codigo = "T{:02d}".format(numero)
             self.assertIn(codigo, por_codigo, codigo)
@@ -2218,11 +2218,12 @@ class CapasMapaGTFSTests(unittest.TestCase):
         # GTFS 2026-12-03: las 15 concesiones tienen datos (T03 es nueva).
         # Todas ofrecen paradas y horarios; solo T05 tiene tiempo real.
         # Pero en el menú solo se pueden seleccionar las revisadas
-        # (T01, T04, T05, T12, T13 y T14); las demás quedan «En preparación».
+        # (T01, T02, T03, T04, T05, T12, T13 y T14); las demás quedan
+        # «En preparación».
         catalogo = self.client.get("/api/concesiones").get_json()["concesiones"]
         por_codigo = {item["codigo"]: item for item in catalogo}
         self.assertEqual(len(por_codigo), 15)
-        revisadas = {"T01", "T04", "T05", "T12", "T13", "T14"}
+        revisadas = {"T01", "T02", "T03", "T04", "T05", "T12", "T13", "T14"}
         for codigo in (
             "T01", "T02", "T03", "T04", "T05", "T06", "T07", "T08",
             "T09", "T10", "T11", "T12", "T13", "T14", "T15",
@@ -2248,10 +2249,10 @@ class CapasMapaGTFSTests(unittest.TestCase):
         self.assertTrue(por_codigo["T05"]["funciones"]["tiempo_real"])
         self.assertTrue(por_codigo["T01"]["disponible"])
         self.assertFalse(por_codigo["T01"]["funciones"]["tiempo_real"])
-        # La T03 tiene datos (paradas y horarios) pero no está revisada:
-        # en el menú queda bloqueada, «En preparación».
-        self.assertFalse(por_codigo["T03"]["disponible"])
-        self.assertEqual(por_codigo["T03"]["estado"], "En preparación")
+        # La T03 está revisada desde su PDF oficial (2026-12-12):
+        # seleccionable en el menú, sin tiempo real.
+        self.assertTrue(por_codigo["T03"]["disponible"])
+        self.assertNotEqual(por_codigo["T03"]["estado"], "En preparación")
         self.assertTrue(por_codigo["T03"]["funciones"]["paradas"])
         self.assertTrue(por_codigo["T03"]["funciones"]["horarios"])
         self.assertFalse(por_codigo["T03"]["funciones"]["tiempo_real"])
@@ -2803,12 +2804,14 @@ class CorreccionesPdfT01T13Tests(unittest.TestCase):
         self.assertEqual(correcciones["telefonos_demanda"]["T13"], "976 21 93 20")
         self.assertIn("T01-12", correcciones["horarios"]["T01"])
         self.assertIn("T13-56", correcciones["horarios"]["T13"])
-        # Rutas del GTFS que no están en el PDF oficial: eliminadas.
+        # Rutas del GTFS que no están en el PDF oficial: eliminadas
+        # (la T03-11 tampoco está en el PDF T03, 2026-12-12).
         self.assertEqual(
             correcciones["eliminadas"],
             {
                 "T12": ["T12-04", "T12-21", "T12-22", "T12-52", "T12-54", "T12-55"],
                 "T13": ["T13-25", "T13-59"],
+                "T03": ["T03-11"],
             },
         )
         # Demanda por parada de la T13: 21 líneas y 80 pares (línea, parada).
@@ -3213,8 +3216,8 @@ class CorreccionesPdfT12Tests(unittest.TestCase):
                 ("Belchite C/Mayor 78", "07:52:00"),
                 ("El Burgo de Ebro. Avda. Ramón y Cajal, 58", "08:26:00"),
                 ("Cartuja Baja", "08:34:00"),
-                ("Av. Cesáreo Alierta, 95", "08:43:00"),
-                ("Av. Cesáreo Alierta, 15", "08:45:00"),
+                ("Zaragoza. Av. Cesáreo Alierta, 95", "08:43:00"),
+                ("Zaragoza. Av. Cesáreo Alierta, 15", "08:45:00"),
                 ("Zaragoza. Estación Intermodal", "08:55:00"),
             ],
         )
@@ -3236,8 +3239,8 @@ class CorreccionesPdfT12Tests(unittest.TestCase):
                 ("Codo. Marquesina", "12:02:00"),
                 ("El Burgo de Ebro. Avda. Ramón y Cajal, 58", "12:25:00"),
                 ("Cartuja Baja", "12:32:00"),
-                ("Av. Cesáreo Alierta, 95", "12:40:00"),
-                ("Av. Cesáreo Alierta, 15", "12:43:00"),
+                ("Zaragoza. Av. Cesáreo Alierta, 95", "12:40:00"),
+                ("Zaragoza. Av. Cesáreo Alierta, 15", "12:43:00"),
                 ("Zaragoza. Estación Intermodal", "13:00:00"),
             ],
         )
@@ -3617,11 +3620,17 @@ class NotasReservaYTramoDemandaTests(unittest.TestCase):
         self.assertIn("976 43 43 04", nota)
         self.assertIn("976 43 43 91", nota)
         self.assertIn("tad@autobusescampodebelchite.es", nota)
-        # Solo la T12-53 y la T14 (T14-53 y T14-60) tienen nota: T01 y
-        # T13 usan el aviso genérico.
+        # Solo la T12-53, la T14 (T14-53 y T14-60) y la T02 (nota
+        # literal del PDF en sus 40 líneas con demanda) tienen nota:
+        # T01 y T13 usan el aviso genérico.
         self.assertEqual(
-            list(correcciones["notas_reserva"].keys()), ["T12", "T14"]
+            sorted(correcciones["notas_reserva"].keys()),
+            ["T02", "T12", "T14"],
         )
+        self.assertEqual(len(correcciones["notas_reserva"]["T02"]), 40)
+        self.assertIn(
+            "reservas@autocaresbergua.com",
+            correcciones["notas_reserva"]["T02"]["T02-51"])
         self.assertEqual(
             list(correcciones["notas_reserva"]["T12"].keys()), ["T12-53"]
         )
