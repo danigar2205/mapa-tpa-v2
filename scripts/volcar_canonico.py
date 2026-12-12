@@ -35,7 +35,7 @@ from zoneinfo import ZoneInfo
 
 V2_ROOT = Path(__file__).resolve().parent.parent
 V1_ROOT = Path("/home/hatch/workspace/mapa-tpa")
-CONCESIONES = ("T01", "T02", "T03", "T04", "T05", "T12", "T13", "T14")
+CONCESIONES = ("T01", "T02", "T03", "T04", "T05", "T06", "T07", "T08", "T09", "T10", "T11", "T12", "T13", "T14", "T15")
 # Menú de la v1 EN VIVO (PR #65; verificado en vivo 2026-12-10). El
 # árbol local de la v1 está en PR #63 y su catálogo sirve las 15
 # concesiones como disponibles, así que no refleja el menú real: las
@@ -237,7 +237,8 @@ def volcar_v1() -> dict:
     for codigo, lineas in (("T13", ("T13-25", "T13-59")),
                            ("T12", ("T12-04", "T12-21", "T12-22",
                                     "T12-52", "T12-54", "T12-55")),
-                           ("T03", ("T03-11",))):
+                           ("T03", ("T03-11",)),
+                           ("T06", ("T06-23", "T06-62"))):
         eliminadas_http[codigo] = {
             linea: cliente.get(f"/api/recorrido/{codigo}/{linea}").status_code
             for linea in lineas}
@@ -323,7 +324,8 @@ def volcar_v2() -> dict:
     for codigo, lineas in (("T13", ("T13-25", "T13-59")),
                            ("T12", ("T12-04", "T12-21", "T12-22",
                                     "T12-52", "T12-54", "T12-55")),
-                           ("T03", ("T03-11",))):
+                           ("T03", ("T03-11",)),
+                           ("T06", ("T06-23", "T06-62"))):
         eliminadas_http[codigo] = {
             linea: cliente.get(
                 f"/api/v2/lineas/{codigo}/{linea}/recorrido").status_code

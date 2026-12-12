@@ -13,6 +13,7 @@ import argparse
 import base64
 import csv
 import gzip
+import hashlib
 import io
 import json
 import os
@@ -236,6 +237,7 @@ def aplicar_correcciones_gtfs(
     calendario_csv: list[dict[str, str]],
     excepciones_csv: list[dict[str, str]],
     servicios_concesion: set[str],
+    festivos_conocidos: set[date] | None = None,
 ) -> dict[str, int]:
     """Aplica data/correcciones_gtfs.json sobre los datos del GTFS.
 
@@ -348,10 +350,14 @@ def aplicar_correcciones_gtfs(
         }
         nuevas += 1
 
-    # Rutas nuevas (p. ej. T01-12, que no existe en el GTFS).
+    # Rutas nuevas (p. ej. T01-12, que no existe en el GTFS) y
+    # long_name corregido desde el PDF en rutas existentes cuyo
+    # nombre GTFS quedó desactualizado (p. ej. T10-21).
     ruta_por_short = {info["short_name"]: rid for rid, info in rutas.items()}
     for short, datos in horarios_corr.items():
         if short in ruta_por_short:
+            if datos.get("long_name"):
+                rutas[ruta_por_short[short]]["long_name"] = datos["long_name"]
             continue
         route_id = f"corr-{codigo}-{short}"
         rutas[route_id] = {
@@ -418,31 +424,117 @@ def aplicar_correcciones_gtfs(
             if str(nota or "").strip():
                 info["nota_reserva"] = str(nota).strip()
 
-    # Servicios del GTFS por etiqueta de día (L/M/X/J/V/S/DF), solo los
-    # que usa esta concesión: el calendario del ZIP es común a todas.
-    etiquetas = etiquetas_de_servicio(calendario_csv, excepciones_csv)
-    servicios_por_etiqueta: dict[str, list[str]] = defaultdict(list)
-    for service_id, etiqueta in etiquetas.items():
-        if service_id in servicios_concesion:
-            servicios_por_etiqueta[etiqueta].append(service_id)
-    # Periodo lectivo de cada servicio (T04): un viaje con
-    # "lectivo": true solo se crea en los servicios lectivos (y en los
-    # de sábado y DF, que abarcan ambos periodos); con "lectivo": false
-    # solo en los no lectivos. Sin el campo, en todos (como hasta ahora).
+    # Asignación de servicios por fechas exactas. Los servicios del
+    # GTFS no siempre cubren un único día de la semana: algunos
+    # fusionan patrones (LX, LXV, DF solo festivos sin domingos), y
+    # etiquetarlos por un día dejaba expediciones sin instancia
+    # (T07-61/62) o circulando en fechas que no tocan (T06/T07).
+    # Para cada viaje se calculan sus fechas ideales en el horizonte
+    # del GTFS según dias + lectivo + verano; se usan los servicios
+    # de la concesión cuyas fechas son subconjunto disjunto de las
+    # ideales si su unión las cubre exactamente, y si no, se
+    # sintetiza un servicio con esas fechas exactas (calendar a cero
+    # + excepciones de tipo 1), que el runtime ya sabe aplicar.
     fechas_por_servicio = _fechas_por_servicio(calendario_csv, excepciones_csv)
-    clase_por_servicio = {
-        service_id: clasificacion_lectivo_servicio(fechas)
-        for service_id, fechas in fechas_por_servicio.items()
+    fechas_concesion = {
+        sid: set(fechas) for sid, fechas in fechas_por_servicio.items()
+        if sid in servicios_concesion and fechas
     }
-    # Temporada de cada servicio (T02): un viaje con "verano": true
-    # (columna «Julio y Agosto» del PDF) solo se crea en servicios
-    # cuyas fechas caen todas en julio/agosto. Con el GTFS de
-    # diciembre no hay ninguno: el viaje queda en las correcciones
-    # sin crearse, en vez de circular en invierno.
-    clase_verano_por_servicio = {
-        service_id: clasificacion_verano_servicio(fechas)
-        for service_id, fechas in fechas_por_servicio.items()
-    }
+    todas_fechas = sorted(
+        set().union(*fechas_concesion.values())) if fechas_concesion else []
+    # Festivos entre semana: los que revelan los servicios DF del
+    # calendario completo (fechas laborables en un servicio que
+    # también cubre domingos). No basta mirar la concesión: la T06
+    # no tiene servicio de domingos y su servicio de solo festivos
+    # parecería laborable. Si el llamador conoce los festivos por
+    # otra vía (regeneración desde datasets), los pasa explícitos.
+    if festivos_conocidos is not None:
+        festivos = set(festivos_conocidos)
+    else:
+        festivos = set()
+        for fechas in fechas_por_servicio.values():
+            if any(f.weekday() == 6 for f in fechas):
+                festivos |= {f for f in fechas if f.weekday() < 5}
+    indice_dia = {"L": 0, "M": 1, "X": 2, "J": 3, "V": 4, "S": 5, "D": 6}
+    servicios_sinteticos: dict[tuple, str] = {}
+
+    def fechas_ideales(viaje: dict[str, Any]) -> set[date]:
+        if not todas_fechas:
+            return set()
+        dias = viaje.get("dias", [])
+        ideales: set[date] = set()
+        dia = todas_fechas[0]
+        while dia <= todas_fechas[-1]:
+            encaja = False
+            for etiqueta in dias:
+                if etiqueta == "DF":
+                    encaja = dia.weekday() == 6 or dia in festivos
+                elif etiqueta in indice_dia:
+                    encaja = (dia.weekday() == indice_dia[etiqueta]
+                              and dia not in festivos)
+                if encaja:
+                    break
+            if encaja:
+                lectivo = viaje.get("lectivo")
+                if lectivo is True and dia > FIN_LECTIVO:
+                    encaja = False
+                elif lectivo is False and dia <= FIN_LECTIVO:
+                    encaja = False
+                # «Julio y Agosto» (T02): con un GTFS de invierno no
+                # hay fechas ideales y el viaje no se crea, en vez de
+                # circular en invierno contra lo que dice el PDF.
+                if viaje.get("verano") is True and dia.month not in (7, 8):
+                    encaja = False
+            if encaja:
+                ideales.add(dia)
+            dia += timedelta(days=1)
+        return ideales
+
+    def servicios_para(viaje: dict[str, Any]) -> list[str]:
+        ideales = fechas_ideales(viaje)
+        if not ideales:
+            return []
+        candidatos = [
+            sid for sid, fechas in fechas_concesion.items()
+            if fechas <= ideales
+        ]
+        union: set[date] = set()
+        for sid in candidatos:
+            union |= fechas_concesion[sid]
+        if union == ideales and sum(
+                len(fechas_concesion[sid]) for sid in candidatos) == len(union):
+            return sorted(candidatos)
+        clave = (tuple(sorted(viaje.get("dias", []))),
+                 viaje.get("lectivo"), viaje.get("verano") is True)
+        if clave not in servicios_sinteticos:
+            sufijo = "-".join(clave[0]) or "sin-dias"
+            if clave[1] is True:
+                sufijo += "-lectivo"
+            elif clave[1] is False:
+                sufijo += "-nolectivo"
+            if clave[2]:
+                sufijo += "-verano"
+            service_id = f"corr-{codigo}-svc-{sufijo}"
+            if service_id not in {f.get("service_id")
+                                  for f in calendario_csv}:
+                calendario_csv.append({
+                    "service_id": service_id,
+                    "monday": "0", "tuesday": "0", "wednesday": "0",
+                    "thursday": "0", "friday": "0", "saturday": "0",
+                    "sunday": "0",
+                    "start_date": todas_fechas[0].strftime("%Y%m%d"),
+                    "end_date": todas_fechas[-1].strftime("%Y%m%d"),
+                })
+                for fecha in sorted(ideales):
+                    excepciones_csv.append({
+                        "service_id": service_id,
+                        "date": fecha.strftime("%Y%m%d"),
+                        "exception_type": "1",
+                    })
+            fechas_concesion[service_id] = set(ideales)
+            servicios_concesion.add(service_id)
+            servicios_sinteticos[clave] = service_id
+        return [servicios_sinteticos[clave]]
 
     rutas_corregidas = 0
     viajes_corregidos = 0
@@ -457,25 +549,7 @@ def aplicar_correcciones_gtfs(
         rutas_corregidas += 1
         for indice, viaje in enumerate(datos.get("viajes", [])):
             direccion = str(viaje.get("direccion", 0))
-            servicios: list[str] = []
-            for etiqueta in viaje.get("dias", []):
-                servicios.extend(servicios_por_etiqueta.get(etiqueta, []))
-            lectivo = viaje.get("lectivo")
-            if lectivo is True:
-                servicios = [
-                    s for s in servicios
-                    if clase_por_servicio.get(s) in ("lectivo", "ambos")
-                ]
-            elif lectivo is False:
-                servicios = [
-                    s for s in servicios
-                    if clase_por_servicio.get(s) in ("no_lectivo", "ambos")
-                ]
-            if viaje.get("verano") is True:
-                servicios = [
-                    s for s in servicios
-                    if clase_verano_por_servicio.get(s) == "verano"
-                ]
+            servicios = servicios_para(viaje)
             if not servicios:
                 continue
             pasos: list[tuple[int, str, str]] = []
@@ -488,10 +562,13 @@ def aplicar_correcciones_gtfs(
                 continue
             nombre_largo = rutas[route_id]["long_name"]
             for servicio in sorted(set(servicios)):
-                # Un viaje por servicio: si el GTFS tiene dos servicios
-                # con la misma etiqueta (p. ej. los dos J de T13), el
-                # viaje se crea en ambos, como hace el propio GTFS.
-                sufijo = servicio.split("_")[-1][:8]
+                # Un viaje por servicio: si el patrón se cubre con
+                # varios servicios (p. ej. lectivo + no lectivo), el
+                # viaje se crea en cada uno. El sufijo es un hash del
+                # service_id: con servicios sintéticos
+                # (corr-T07-svc-*) el último tramo no distingue.
+                sufijo = hashlib.sha1(
+                    servicio.encode("utf-8")).hexdigest()[:8]
                 trip_id = f"corr-{codigo}-{short}-{direccion}-{indice:03d}-{sufijo}"
                 viajes[trip_id] = {
                     "trip_id": trip_id,

@@ -200,8 +200,13 @@ class ParadasCalleSinLocalidadTests(unittest.TestCase):
 
     def test_avenida_zaragoza_devuelve_primero_esa_calle(self):
         paradas = self._nombres("Avenida Zaragoza")
-        primeras = [p["name"] for p in paradas[:7]]
+        # Con las 15 concesiones revisadas, las dos paradas de
+        # Alcañiz (T06/T07, misma parada física fusionada) también
+        # son «Avenida Zaragoza» y van entre las primeras.
+        primeras = [p["name"] for p in paradas[:9]]
         self.assertEqual(set(primeras), {
+            "Alcañiz. Avda. Zaragoza, 15 (Senante)",
+            "Alcañiz. Avda. Zaragoza, 32 (Senante)",
             "Bardallur. Marquesina bus Avda Zaragoza",
             "Nuez de Ebro. Avenida Zaragoza, 1",
             "Plasencia de Jalón. Avenida Zaragoza 11",
@@ -210,14 +215,21 @@ class ParadasCalleSinLocalidadTests(unittest.TestCase):
             "Zuera. Av. Zaragoza, 20",
             "Zuera. Av. Zaragoza, 21",
         })
+        alcaniz = [p for p in paradas[:9]
+                   if p["localidad"] == "Alcañiz"]
+        self.assertEqual(len(alcaniz), 2)
+        for parada in alcaniz:
+            self.assertEqual(sorted(parada["concesiones"]),
+                             ["T06", "T07"])
         # Ninguna de las primeras es una avenida de Zaragoza ciudad.
         self.assertTrue(all(p["localidad"] != "Zaragoza"
-                            for p in paradas[:7]))
+                            for p in paradas[:9]))
 
     def test_av_zaragoza_abreviado_tambien_las_encuentra(self):
-        nombres = [p["name"] for p in self._nombres("Av. Zaragoza", 7)]
+        nombres = [p["name"] for p in self._nombres("Av. Zaragoza", 9)]
         self.assertIn("Zuera. Av. Zaragoza, 20", nombres)
         self.assertIn("Zuera. Av. Zaragoza, 21", nombres)
+        self.assertIn("Alcañiz. Avda. Zaragoza, 15 (Senante)", nombres)
 
     def test_buscar_zuera_incluye_sus_paradas_de_calle(self):
         paradas = self._nombres("Zuera")
@@ -230,8 +242,12 @@ class ParadasCalleSinLocalidadTests(unittest.TestCase):
         self.assertTrue(all(p["localidad"] == "Zuera" for p in paradas))
 
     def test_ninguna_parada_revisada_sin_localidad(self):
-        # Las 20 paradas-calle renombradas ya traen pueblo; en las
-        # concesiones revisadas no queda ninguna con localidad vacía.
+        # Las paradas-calle renombradas ya traen pueblo; en las 15
+        # concesiones revisadas no queda ninguna con localidad
+        # vacía. Las últimas, al revisar T06/T09/T11: «Zaragoza.
+        # Av. Cesáreo Alierta» x4, «Sarrión. Camino de la
+        # Escaleruela S/N» y «Zaragoza. C/ Violante De Hungría
+        # (Escuela de Idiomas)» (renombres_paradas).
         from app import state
         from app.data import datasets
         from app.dominio import horarios
@@ -298,7 +314,9 @@ class ParadasFusionadasTests(unittest.TestCase):
     esta en T13 (41.7691698, -1.1194558) y en T14 (41.7692272,
     -1.1194933): 7 m de diferencia, asi que con la clave exacta no
     fusionaba y salia duplicada. Con coordenadas redondeadas a 4
-    decimales es la misma parada fisica.
+    decimales es la misma parada fisica. Desde la reconstrucción
+    de la T15 (2026-12-12) también para ahí la T15
+    (c7535fb1-…): una sola fila con T13, T14 y T15.
     """
 
     def setUp(self):
@@ -310,18 +328,26 @@ class ParadasFusionadasTests(unittest.TestCase):
                  if p["name"].startswith("Alagón. Marquesina Esq.")]
         self.assertEqual(len(filas), 1)
         fila = filas[0]
-        self.assertEqual(sorted(fila["concesiones"]), ["T13", "T14"])
-        for linea in ("T13-09", "T13-58", "T14-03", "T14-04", "T14-05"):
+        self.assertEqual(sorted(fila["concesiones"]),
+                         ["T13", "T14", "T15"])
+        for linea in ("T13-09", "T13-58", "T14-03", "T14-04", "T14-05",
+                      "T15-01", "T15-02", "T15-03", "T15-04", "T15-05",
+                      "T15-06", "T15-07"):
             self.assertIn(linea, fila["lineas"])
         self.assertIn(ALAGON_MARQUESINA_T13, fila["stop_ids"])
         self.assertIn(ALAGON_MARQUESINA_T14, fila["stop_ids"])
+        self.assertIn("c7535fb1-a0e5-49ee-82d0-60197036212c",
+                      fila["stop_ids"])
 
     def test_busqueda_alagon_plaza_sigue_en_una_fila(self):
         d = self.client.get("/api/v2/paradas?q=Alagón&limite=20").get_json()
         filas = [p for p in d["paradas"]
                  if p["name"] == "Alagón. Plaza Fueros de Aragón"]
         self.assertEqual(len(filas), 1)
-        self.assertEqual(sorted(filas[0]["concesiones"]), ["T13", "T14"])
+        self.assertEqual(sorted(filas[0]["concesiones"]),
+                         ["T13", "T14", "T15"])
+        self.assertIn("f76a5d6f-4f13-4d90-b263-0e8a589a6c9c",
+                      filas[0]["stop_ids"])
 
     def test_busqueda_huesca_estacion_una_sola_fila(self):
         # Huesca. Estación de autobuses: T01 («autobuses» en
@@ -376,11 +402,15 @@ class ParadasFusionadasTests(unittest.TestCase):
         d = self.client.get(
             f"/api/v2/paradas/{ALAGON_MARQUESINA_T13}?concesion=T13"
         ).get_json()
-        self.assertEqual(sorted(d["concesiones"]), ["T13", "T14"])
+        self.assertEqual(sorted(d["concesiones"]),
+                         ["T13", "T14", "T15"])
         self.assertEqual(d["linea_concesion"]["T13-09"], "T13")
         self.assertEqual(d["linea_concesion"]["T14-03"], "T14")
-        self.assertEqual(len(d["paradas_fisicas"]), 2)
-        for linea in ("T13-09", "T13-58", "T14-03", "T14-04", "T14-05"):
+        self.assertEqual(d["linea_concesion"]["T15-01"], "T15")
+        self.assertEqual(len(d["paradas_fisicas"]), 3)
+        for linea in ("T13-09", "T13-58", "T14-03", "T14-04", "T14-05",
+                      "T15-01", "T15-02", "T15-03", "T15-04", "T15-05",
+                      "T15-06", "T15-07"):
             self.assertIn(linea, d["lineas"])
 
     def _fecha_con_salidas_de_ambas(self):
@@ -398,16 +428,20 @@ class ParadasFusionadasTests(unittest.TestCase):
                 return fecha, d
         self.fail("sin fecha con salidas de T13 y T14 en los próximos 7 días")
 
-    def test_salidas_grupo_incluyen_las_dos_concesiones_ordenadas(self):
+    def test_salidas_grupo_incluyen_las_tres_concesiones_ordenadas(self):
         fecha, d = self._fecha_con_salidas_de_ambas()
-        self.assertEqual(sorted(d["concesiones"]), ["T13", "T14"])
+        self.assertEqual(sorted(d["concesiones"]),
+                         ["T13", "T14", "T15"])
         lineas = {s["linea"] for s in d["salidas"]}
         self.assertTrue(lineas & {"T13-09", "T13-58"})
         self.assertTrue(lineas & {"T14-03", "T14-04", "T14-05"})
+        self.assertTrue(lineas & {"T15-01", "T15-02", "T15-03",
+                                  "T15-04", "T15-05", "T15-06",
+                                  "T15-07"})
         horas = [s["hora"] for s in d["salidas"]]
         self.assertEqual(horas, sorted(horas))
         self.assertTrue(all(s.get("linea") for s in d["salidas"]))
-        self.assertTrue(all(s.get("concesion") in ("T13", "T14")
+        self.assertTrue(all(s.get("concesion") in ("T13", "T14", "T15")
                             for s in d["salidas"]))
 
     def test_salidas_sin_grupo_siguen_siendo_de_una_concesion(self):
@@ -514,17 +548,19 @@ class BusquedaValidacionTests(unittest.TestCase):
                                           "limite": 200}).get_json()
         self.assertLessEqual(len(d["paradas"]), 50)
 
-    def test_concesion_no_revisada_400_y_desconocida_404(self):
-        # Ejemplo de no revisada: T06 (T02/T03 ya están revisadas).
+    def test_concesion_revisada_200_y_desconocida_404(self):
+        # Ya no hay concesiones no revisadas (las 15 están
+        # revisadas): filtrar por T06 sirve resultados y solo un
+        # código desconocido da 404.
         for ruta, q in (("/api/v2/paradas", "zaragoza"),
                         ("/api/v2/lineas/buscar", "T06")):
             r = self.client.get(ruta, query_string={"q": q,
                                                     "concesion": "T06"})
-            self.assertEqual(r.status_code, 400, ruta)
-            self.assertIn("revisada", r.get_json()["error"])
+            self.assertEqual(r.status_code, 200, ruta)
             r = self.client.get(ruta, query_string={"q": q,
                                                     "concesion": "T99"})
             self.assertEqual(r.status_code, 404, ruta)
+            self.assertIn("no reconocida", r.get_json()["error"])
 
 
 FIGUERUELAS_T13 = "23e01865-4125-40df-8af6-339b5347af43"

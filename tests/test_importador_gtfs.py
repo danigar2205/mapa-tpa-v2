@@ -762,9 +762,12 @@ class ImportadorGTFSTests(unittest.TestCase):
 
     def test_viaje_verano_no_se_crea_en_invierno_y_demanda_por_sentido(self):
         # T02: viaje «Julio y Agosto» (verano: true) con un GTFS de
-        # todo el año no se crea; y una entrada {stop_id, direccion}
-        # en a_demanda_paradas (Parzán, T02-22) guarda la unión en
-        # a_demanda_paradas y el detalle en a_demanda_paradas_sentido.
+        # todo el año solo circula en lunes de julio/agosto (servicio
+        # sintético de fechas exactas; antes no se creaba porque el
+        # único servicio era «ambos»); y una entrada {stop_id,
+        # direccion} en a_demanda_paradas (Parzán, T02-22) guarda la
+        # unión en a_demanda_paradas y el detalle en
+        # a_demanda_paradas_sentido.
         with tempfile.TemporaryDirectory() as temporal:
             raiz = Path(temporal)
             zip_path = raiz / "gtfs.zip"
@@ -806,7 +809,18 @@ class ImportadorGTFSTests(unittest.TestCase):
             horas = {r["departure_time"]
                      for r in t01["schedule"]["stop_times"]}
             self.assertIn("08:00:00", horas)
-            self.assertNotIn("09:00:00", horas)
+            self.assertIn("09:00:00", horas)
+            # El viaje de verano solo tiene fechas en julio/agosto.
+            from app.dominio.horarios import servicio_activo_gtfs
+            servicios_verano = {
+                r["service_id"] for r in t01["schedule"]["stop_times"]
+                if r["departure_time"] == "09:00:00"}
+            self.assertEqual(len(servicios_verano), 1)
+            servicio = servicios_verano.pop()
+            self.assertTrue(servicio_activo_gtfs(
+                servicio, date(2026, 7, 6), t01["schedule"]))
+            self.assertFalse(servicio_activo_gtfs(
+                servicio, date(2026, 12, 7), t01["schedule"]))
             ruta = t01["map"]["routes"]["ruta-1"]
             self.assertEqual(ruta["a_demanda_paradas"],
                              ["parada-1", "parada-2"])
@@ -932,6 +946,82 @@ class ImportadorGTFSTests(unittest.TestCase):
                     if p["trip_id"] == trip_id)
             self.assertEqual(conteos[lectiva[0]], 16)
             self.assertEqual(conteos[no_lectiva[0]], 14)
+
+    def test_servicios_fusionados_fechas_exactas(self):
+        # T06/T07: el GTFS fusiona patrones (LXV lectivo, LX no
+        # lectivo, DF de otra concesión que revela los festivos).
+        # Un viaje LX y uno DF deben circular en sus fechas exactas
+        # (servicio sintético), y el LMXJV no en festivos.
+        with tempfile.TemporaryDirectory() as temporal:
+            raiz = Path(temporal)
+            zip_path = raiz / "gtfs.zip"
+            data_dir = raiz / "data"
+            archivos = dict(GTFS_FILES)
+            archivos["calendar.txt"] = (
+                "service_id,monday,tuesday,wednesday,thursday,friday,"
+                "saturday,sunday,start_date,end_date\n"
+                # LXV lectivo fusionado (fechas por excepción)
+                "svc-lxv,0,0,0,0,0,0,0,20261203,20270103\n"
+                # DF de otra concesión: domingos + festivos 7/8/25/1
+                "svc-df,0,0,0,0,0,0,0,20261203,20270103\n")
+            excepciones = ["service_id,date,exception_type"]
+            for fecha in ("20261204", "20261209", "20261211", "20261214",
+                          "20261216", "20261218", "20261221"):
+                excepciones.append(f"svc-lxv,{fecha},1")
+            for fecha in ("20261206", "20261207", "20261208", "20261213",
+                          "20261220", "20261225", "20261227", "20270101",
+                          "20270103"):
+                excepciones.append(f"svc-df,{fecha},1")
+            archivos["calendar_dates.txt"] = "\n".join(excepciones) + "\n"
+            archivos["trips.txt"] = (
+                "route_id,service_id,trip_id,trip_headsign,direction_id\n"
+                "ruta-1,svc-lxv,viaje-1,Zaragoza,0\n"
+                "ruta-1,svc-df,viaje-2,Zaragoza,0\n")
+            archivos["stop_times.txt"] = (
+                "trip_id,arrival_time,departure_time,stop_id,stop_sequence\n"
+                "viaje-1,08:00:00,08:00:00,parada-1,1\n"
+                "viaje-1,08:30:00,08:30:00,parada-2,2\n"
+                "viaje-2,10:00:00,10:00:00,parada-1,1\n"
+                "viaje-2,10:30:00,10:30:00,parada-2,2\n")
+            escribir_zip(zip_path, archivos)
+            data_dir.mkdir()
+            (data_dir / "correcciones_gtfs.json").write_text(
+                json.dumps({"horarios": {"T01": {"T01-01": {"viajes": [
+                    {"dias": ["L", "X"], "direccion": 0, "paradas": [
+                        {"hora": "08:00", "stop_id": "parada-1"},
+                        {"hora": "08:30", "stop_id": "parada-2"}]},
+                    {"dias": ["DF"], "direccion": 0, "paradas": [
+                        {"hora": "10:00", "stop_id": "parada-1"},
+                        {"hora": "10:30", "stop_id": "parada-2"}]},
+                    {"dias": ["L", "M", "X", "J", "V"], "direccion": 0,
+                     "paradas": [
+                         {"hora": "12:00", "stop_id": "parada-1"},
+                         {"hora": "12:30", "stop_id": "parada-2"}]},
+                ]}}}}),
+                encoding="utf-8")
+            convertir_gtfs("T01", zip_path, data_dir)
+            horario = cargar_datasets_gtfs(data_dir)["T01"]["schedule"]
+            from app.dominio.horarios import servicio_activo_gtfs
+
+            def activo(hora, fecha):
+                servicios = {r["service_id"] for r in horario["stop_times"]
+                             if r["departure_time"] == hora}
+                return any(servicio_activo_gtfs(s, fecha, horario)
+                           for s in servicios)
+
+            # LX: lunes/miércoles laborables, no festivo ni viernes.
+            self.assertTrue(activo("08:00:00", date(2026, 12, 14)))
+            self.assertTrue(activo("08:00:00", date(2026, 12, 23)))
+            self.assertFalse(activo("08:00:00", date(2026, 12, 7)))
+            self.assertFalse(activo("08:00:00", date(2026, 12, 11)))
+            # DF: domingos y festivos, no laborables.
+            self.assertTrue(activo("10:00:00", date(2026, 12, 6)))
+            self.assertTrue(activo("10:00:00", date(2026, 12, 8)))
+            self.assertFalse(activo("10:00:00", date(2026, 12, 9)))
+            # LMXJV: laborables no festivos.
+            self.assertTrue(activo("12:00:00", date(2026, 12, 9)))
+            self.assertFalse(activo("12:00:00", date(2026, 12, 8)))
+            self.assertFalse(activo("12:00:00", date(2026, 12, 25)))
 
 
 if __name__ == "__main__":

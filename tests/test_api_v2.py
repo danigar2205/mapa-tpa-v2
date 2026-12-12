@@ -97,7 +97,7 @@ NOTA_T12_53 = (
 class CapaDatosTests(unittest.TestCase):
     def test_datasets_cargan_las_15_concesiones(self):
         self.assertEqual(len(state_mod.GTFS_DATASETS), 15)
-        for codigo in ("T01", "T02", "T03", "T04", "T05", "T12", "T13", "T14"):
+        for codigo in ("T01", "T02", "T03", "T04", "T05", "T06", "T07", "T08", "T09", "T10", "T11", "T12", "T13", "T14", "T15"):
             self.assertTrue(state_mod.GTFS_DATASETS[codigo]["has_map"])
             self.assertTrue(state_mod.GTFS_DATASETS[codigo]["has_schedules"])
 
@@ -160,7 +160,10 @@ class CapaDatosTests(unittest.TestCase):
         self.assertEqual(resumen["lineas_a_demanda"]["T01"], 28)
         self.assertEqual(resumen["lineas_con_paradas_a_demanda"]["T13"], 21)
         self.assertEqual(resumen["telefonos_demanda"]["T13"], "976 21 93 20")
-        self.assertEqual(resumen["renombres_paradas"], 26)
+        # 29 renombres hasta la T15 + 6 paradas-calle de las nuevas
+        # concesiones sin localidad (Cesáreo Alierta x4 en T06,
+        # Camino de la Escaleruela en T09, Violante de Hungría en T11).
+        self.assertEqual(resumen["renombres_paradas"], 35)
         self.assertEqual(resumen["rutas_reconstruidas"]["T02"], 45)
         self.assertEqual(resumen["rutas_reconstruidas"]["T03"], 33)
         self.assertEqual(resumen["eliminadas"]["T03"], 1)
@@ -168,6 +171,28 @@ class CapaDatosTests(unittest.TestCase):
         self.assertEqual(resumen["lineas_a_demanda"]["T03"], 2)
         self.assertEqual(resumen["telefonos_demanda"]["T02"], "619 35 85 17")
         self.assertEqual(resumen["telefonos_demanda"]["T03"], "607.361.730")
+        # T06/T07/T08/T09/T10/T11/T15 reconstruidas desde sus PDF
+        # (2026-12-12): rutas, eliminadas, demanda y teléfonos.
+        for codigo, rutas in (("T06", 24), ("T07", 20), ("T08", 13),
+                              ("T09", 15), ("T10", 16), ("T11", 33),
+                              ("T15", 19)):
+            self.assertEqual(
+                resumen["rutas_reconstruidas"][codigo], rutas, codigo)
+        self.assertEqual(resumen["eliminadas"]["T06"], 2)
+        for codigo in ("T07", "T08", "T09", "T10", "T11", "T15"):
+            self.assertEqual(resumen["eliminadas"][codigo], 0, codigo)
+        for codigo, lineas in (("T06", 2), ("T07", 10), ("T08", 6),
+                               ("T09", 7), ("T10", 4), ("T11", 6),
+                               ("T15", 4)):
+            self.assertEqual(
+                resumen["lineas_a_demanda"][codigo], lineas, codigo)
+        self.assertEqual(resumen["telefonos_demanda"]["T06"], "976 229 886")
+        self.assertEqual(resumen["telefonos_demanda"]["T07"], "976 229 886")
+        self.assertEqual(resumen["telefonos_demanda"]["T08"], "978 84 35 38")
+        self.assertEqual(resumen["telefonos_demanda"]["T09"], "976 21 93 20")
+        self.assertEqual(resumen["telefonos_demanda"]["T10"], "628 617 310")
+        self.assertEqual(resumen["telefonos_demanda"]["T11"], "976 505 032")
+        self.assertEqual(resumen["telefonos_demanda"]["T15"], "976660980")
 
     def test_catalogo_v2_con_operador_y_logo(self):
         catalogo = catalogo_mod.construir_catalogo_publico_v2(
@@ -177,7 +202,7 @@ class CapaDatosTests(unittest.TestCase):
         disponibles = {c for c, v in por_codigo.items() if v["disponible"]}
         self.assertEqual(
             disponibles,
-            {"T01", "T02", "T03", "T04", "T05", "T12", "T13", "T14"})
+            {"T01", "T02", "T03", "T04", "T05", "T06", "T07", "T08", "T09", "T10", "T11", "T12", "T13", "T14", "T15"})
         self.assertEqual(por_codigo["T13"]["operador"], "Monbus")
         self.assertEqual(por_codigo["T05"]["operador"], "Ágreda Bus / ALSA")
         self.assertEqual(por_codigo["T05"]["logo"], "/static/agreda-bus.svg")
@@ -199,8 +224,9 @@ class ApiV2EstadoConcesionesTests(unittest.TestCase):
         d = r.get_json()
         self.assertEqual(d["app"], "mapa-tpa-v2")
         self.assertEqual(d["concesiones_revisadas"],
-                         ["T01", "T02", "T03", "T04", "T05", "T12",
-                          "T13", "T14"])
+                         ["T01", "T02", "T03", "T04", "T05", "T06",
+                          "T07", "T08", "T09", "T10", "T11", "T12",
+                          "T13", "T14", "T15"])
         self.assertEqual(d["tiempo_real_concesiones"], ["T05"])
         self.assertEqual(d["vigencia_gtfs_hasta"], "2027-01-03")
         self.assertIn("T05", d["feeds_rt"])
@@ -997,9 +1023,12 @@ class CatchAllSpaTests(unittest.TestCase):
         self.assertIn("popstate", texto)
 
 
-class ConcesionesNoRevisadasTests(unittest.TestCase):
-    """I1: las concesiones no revisadas no se exponen por enlace
-    profundo (404), pero el catálogo las sigue listando (15)."""
+class ConcesionesRevisadasTests(unittest.TestCase):
+    """I1, actualizado 2026-12-12: ya están revisadas las 15
+    concesiones (T06/T07/T08/T09/T10/T11/T15 reconstruidas desde sus
+    PDF), así que los ocho endpoints sirven también la T06 y el
+    catálogo las lista todas disponibles. La puerta I1 sigue
+    existiendo para códigos desconocidos (404)."""
 
     def setUp(self):
         self.client = app.test_client()
@@ -1008,59 +1037,64 @@ class ConcesionesNoRevisadasTests(unittest.TestCase):
             iter(dataset_t06["map"]["stops"].values()))[0]["id"]
         self.trip_t06 = dataset_t06["schedule"]["stop_times"][0]["trip_id"]
 
-    def test_t06_da_404_en_los_ocho_endpoints(self):
+    def test_t06_da_200_en_los_ocho_endpoints(self):
         self.assertEqual(
-            self.client.get("/api/mapa/T06").status_code, 404)
+            self.client.get("/api/mapa/T06").status_code, 200)
         self.assertEqual(
             self.client.get(
-                "/api/v2/lineas/T06/T06-01/recorrido").status_code, 404)
+                "/api/v2/lineas/T06/T06-01/recorrido").status_code, 200)
         self.assertEqual(
             self.client.get(
                 f"/api/v2/paradas/{self.stop_t06}/salidas"
-                "?concesion=T06").status_code, 404)
+                "?concesion=T06").status_code, 200)
         self.assertEqual(
             self.client.get(
                 f"/api/v2/paradas/{self.stop_t06}"
-                "?concesion=T06").status_code, 404)
+                "?concesion=T06").status_code, 200)
         self.assertEqual(
             self.client.get(
-                f"/api/v2/viaje/T06/{self.trip_t06}").status_code, 404)
+                f"/api/v2/viaje/T06/{self.trip_t06}").status_code, 200)
         # Extensión I1: horarios, llegadas y líneas de la concesión.
         self.assertEqual(
             self.client.get(
                 f"/api/v2/paradas/{self.stop_t06}/horarios"
-                "?concesion=T06").status_code, 404)
+                "?concesion=T06").status_code, 200)
         self.assertEqual(
             self.client.get(
                 f"/api/v2/paradas/{self.stop_t06}/llegadas"
-                "?concesion=T06").status_code, 404)
+                "?concesion=T06").status_code, 200)
         self.assertEqual(
             self.client.get("/api/v2/concesiones/T06/lineas").status_code,
-            404)
+            200)
 
-    def test_shim_api_horarios_y_llegadas_siguen_sirviendo_no_revisadas(self):
-        # Excepción deliberada: el shim /api/... mantiene el
-        # comportamiento anterior en horarios y llegadas (las pruebas
-        # de datos a nivel interno usan /api/paradas/<id>/horarios con
-        # T04: FusionParadasYTerminalesTests). La puerta I1 solo se
-        # aplica bajo /api/v2; el resto del shim sí hereda la guarda
-        # (ver test_t06_da_404_tambien_por_el_shim_v1).
+    def test_shim_api_horarios_y_llegadas_sirven_la_t06(self):
         self.assertEqual(
             self.client.get(
                 f"/api/paradas/{self.stop_t06}/horarios"
-                "?concesion=T06&fecha=2026-12-10").status_code, 200)
+                f"?concesion=T06&fecha={JUEVES}").status_code, 200)
         self.assertEqual(
             self.client.get(
                 f"/api/paradas/{self.stop_t06}/llegadas"
                 "?concesion=T06").status_code, 200)
 
-    def test_t06_da_404_tambien_por_el_shim_v1(self):
-        # El shim delega en los mismos handlers, así que la guarda
-        # se hereda sin tocar compat_v1.py.
+    def test_t06_da_200_tambien_por_el_shim_v1(self):
+        # El shim delega en los mismos handlers.
         self.assertEqual(
-            self.client.get("/api/recorrido/T06/T06-01").status_code, 404)
+            self.client.get("/api/recorrido/T06/T06-01").status_code, 200)
         self.assertEqual(
             self.client.get(f"/api/viaje/T06/{self.trip_t06}").status_code,
+            200)
+
+    def test_desconocida_da_404_en_los_endpoints(self):
+        # Ya no hay concesiones no revisadas: la puerta I1 solo
+        # rechaza códigos que no existen.
+        self.assertEqual(
+            self.client.get("/api/mapa/T99").status_code, 404)
+        self.assertEqual(
+            self.client.get(
+                "/api/v2/lineas/T99/T99-01/recorrido").status_code, 404)
+        self.assertEqual(
+            self.client.get("/api/v2/concesiones/T99/lineas").status_code,
             404)
 
     def test_t13_sigue_200_en_los_ocho_endpoints(self):
@@ -1073,7 +1107,7 @@ class ConcesionesNoRevisadasTests(unittest.TestCase):
         self.assertEqual(
             self.client.get(
                 f"/api/v2/paradas/{DELICIAS_T13}/salidas"
-                "?concesion=T13&fecha=2026-12-10").status_code, 200)
+                f"?concesion=T13&fecha={JUEVES}").status_code, 200)
         self.assertEqual(
             self.client.get(
                 f"/api/v2/paradas/{DELICIAS_T13}").status_code, 200)
@@ -1081,13 +1115,13 @@ class ConcesionesNoRevisadasTests(unittest.TestCase):
         trip_t13 = dataset["schedule"]["stop_times"][0]["trip_id"]
         self.assertEqual(
             self.client.get(
-                f"/api/v2/viaje/T13/{trip_t13}?fecha=2026-12-10"
+                f"/api/v2/viaje/T13/{trip_t13}?fecha={JUEVES}"
             ).status_code, 200)
         # Extensión I1: horarios, llegadas y líneas de la concesión.
         self.assertEqual(
             self.client.get(
                 f"/api/v2/paradas/{DELICIAS_T13}/horarios"
-                "?concesion=T13&fecha=2026-12-10").status_code, 200)
+                f"?concesion=T13&fecha={JUEVES}").status_code, 200)
         self.assertEqual(
             self.client.get(
                 f"/api/v2/paradas/{DELICIAS_T13}/llegadas"
@@ -1096,27 +1130,29 @@ class ConcesionesNoRevisadasTests(unittest.TestCase):
             self.client.get("/api/v2/concesiones/T13/lineas").status_code,
             200)
 
-    def test_catalogo_sigue_listando_las_15_concesiones(self):
+    def test_catalogo_lista_las_15_concesiones_disponibles(self):
         concesiones = self.client.get(
             "/api/v2/concesiones").get_json()["concesiones"]
         self.assertEqual(len(concesiones), 15)
+        self.assertTrue(all(c["disponible"] for c in concesiones))
+        self.assertFalse(any(c["estado"] == "En preparación"
+                             for c in concesiones))
         t06 = next(c for c in concesiones if c["codigo"] == "T06")
-        self.assertFalse(t06["disponible"])
-        self.assertEqual(t06["estado"], "En preparación")
+        self.assertTrue(t06["disponible"])
 
     def test_grupo_fusionado_delicias_sigue_funcionando(self):
-        # Delicias agrupa paradas de varias concesiones revisadas; la
-        # guarda de I1 no lo rompe y el grupo nunca incluye no
-        # revisadas (el grupo se construye solo con revisadas).
+        # Delicias agrupa las paradas de las concesiones que paran
+        # en la Intermodal; con las 15 revisadas el grupo incluye
+        # también T06, T11 y T15 (verificado en los datasets: las
+        # tres tienen parada «Zaragoza. Estación Intermodal» en el
+        # grupo fusionado).
         d = self.client.get(
             f"/api/v2/paradas/{DELICIAS_T13}").get_json()
         self.assertEqual(d["name"], "Zaragoza. Estación Intermodal")
         self.assertEqual(
             sorted(d["concesiones"]),
-            ["T01", "T04", "T05", "T12", "T13", "T14"])
-        # La T04 también para en Delicias (Intermodal): su stop_id
-        # 870bbe81 forma parte del grupo fusionado.
-        self.assertNotIn("T06", d["concesiones"])
+            ["T01", "T04", "T05", "T06", "T11", "T12", "T13", "T14",
+             "T15"])
 
 
 class RecorridoServicioHoyTests(unittest.TestCase):

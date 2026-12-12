@@ -581,8 +581,8 @@ class CorreccionInterfazTests(unittest.TestCase):
 
     # B1 (ver test_volver_vuelve_donde_estaba, actualizado arriba).
 
-    def test_i1_concesion_no_revisada_va_a_en_preparacion(self):
-        self.assertIn('CONCESIONES_REVISADAS = ["T01", "T02", "T03", "T04", "T05", "T12", "T13", "T14"]',
+    def test_i1_concesion_desconocida_va_a_en_preparacion(self):
+        self.assertIn('CONCESIONES_REVISADAS = ["T01", "T02", "T03", "T04", "T05", "T06", "T07", "T08", "T09", "T10", "T11", "T12", "T13", "T14", "T15"]',
                       self.html)
         self.assertIn("function concesionRevisada(", self.html)
         self.assertIn("function mostrarPreparacionConcesion(", self.html)
@@ -592,16 +592,22 @@ class CorreccionInterfazTests(unittest.TestCase):
                         "mostrarPreparacionConcesion(codigoBus)"):
             self.assertIn(llamada, self.html)
         self.assertIn("Concesión en preparación", self.html)
-        # El backend ya devuelve 404 para las no revisadas (T06;
-        # T02/T03 están revisadas desde sus PDF, 2026-12-12).
-        self.assertEqual(self.client.get("/api/mapa/T06").status_code, 404)
+        # Ya están revisadas las 15 concesiones (T06/T07/T08/T09/
+        # T10/T11/T15 desde sus PDF, 2026-12-12): la vista «En
+        # preparación» queda para códigos desconocidos y el backend
+        # sirve la T06 y devuelve 404 para la T99.
+        self.assertEqual(self.client.get("/api/mapa/T06").status_code, 200)
         self.assertEqual(
             self.client.get("/api/v2/lineas/T06/T06-01/recorrido").status_code,
+            200)
+        self.assertEqual(self.client.get("/api/mapa/T99").status_code, 404)
+        self.assertEqual(
+            self.client.get("/api/v2/lineas/T99/T99-01/recorrido").status_code,
             404)
         self.assertEqual(self.client.get("/api/mapa/T02").status_code, 200)
         self.assertEqual(
             self.client.get("/api/v2/estado").get_json()["concesiones_revisadas"],
-            ["T01", "T02", "T03", "T04", "T05", "T12", "T13", "T14"])
+            ["T01", "T02", "T03", "T04", "T05", "T06", "T07", "T08", "T09", "T10", "T11", "T12", "T13", "T14", "T15"])
 
     def test_i8_servicio_terminado_frente_a_sin_servicio(self):
         self.assertIn("El servicio de hoy ya ha terminado.", self.html)

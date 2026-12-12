@@ -1516,11 +1516,16 @@ class FusionParadasYTerminalesTests(unittest.TestCase):
         self.assertIn("321af1c6-cd43-4f03-96d0-675c75666304", parada["stop_ids"])
 
     def test_ejea_estacion_es_un_solo_marcador_en_t15(self):
+        # Reconstrucción T15 desde el PDF (2026-12-12): los dos
+        # stop_id GTFS de la estación (a 146 m) se unificaron en el
+        # mayoritario, así que ya es un solo marcador con un id.
         paradas = self._paradas_por_nombre(
             "T15", "Ejea de los Caballeros. Estación de Autobuses"
         )
         self.assertEqual(len(paradas), 1)
-        self.assertEqual(len(paradas[0]["stop_ids"]), 2)
+        self.assertEqual(
+            paradas[0]["stop_ids"],
+            ["515d948f-67a6-4fcd-898a-82a6eb23da85"])
 
     def test_horarios_fusionados_conservan_pasada_intermedia(self):
         parada = self._paradas_por_nombre("T04", "Huesca. Estación de Autobuses")[0]
@@ -1547,30 +1552,53 @@ class FusionParadasYTerminalesTests(unittest.TestCase):
         self.assertNotIn("08:22", horas)  # La llamada terminal no se anuncia como llegada a sí misma.
 
     def test_identifica_la_terminal_y_no_una_pasada_intermedia(self):
-        # GTFS 2026-12-03: el viaje 8003bcd6-… de T04 ya no existe y ningún
-        # viaje de T04 visita dos veces la misma estación (la parada
-        # 2954b4ec-… desapareció del GTFS). El mismo escenario —una estación
-        # con dos stop_id, pasada intermedia al inicio y terminal al final—
-        # lo conserva T15 en Ejea: el viaje b7a6fc3c-… (T15-50, Bardenas -
-        # El Sabinar - Ejea) empieza en 515d948f-… (secuencia 0) y termina
-        # en 5ea732ef-… (secuencia 7), ambas "Ejea de los Caballeros.
-        # Estación de Autobuses."
+        # Reconstrucción T15 desde el PDF (2026-12-12): la T15-50 es
+        # circular con un solo stop_id de Ejea (515d948f-…): la
+        # expedición de las 12:00 sale de Ejea (secuencia 1) y
+        # termina en Ejea (secuencia 8). La terminal se identifica
+        # por secuencia: la salida del origen no es la llegada
+        # terminal y debe aparecer en las salidas de la parada
+        # (antes desaparecía entera la T15-50 de Ejea).
         dataset = GTFS_DATASETS["T15"]
-        trip_id = "b7a6fc3c-f169-46c6-bce4-9645e5a7553b"
+        trip_id = "corr-T15-T15-50-0-000-56125d12"
+        ejea = "515d948f-67a6-4fcd-898a-82a6eb23da85"
         secuencias = dataset["lookup"]["trips"][trip_id]
+        self.assertEqual(secuencias["1"], ejea)
+        self.assertEqual(secuencias["8"], ejea)
         self.assertEqual(
             obtener_ultima_parada_id_viaje_gtfs(dataset, trip_id),
-            secuencias["7"],
+            ejea,
         )
         self.assertFalse(es_ultima_parada_viaje_gtfs(dataset, {
             "trip_id": trip_id,
-            "stop_id": "515d948f-67a6-4fcd-898a-82a6eb23da85",
+            "stop_id": ejea,
+            "stop_sequence": "1",
         }))
         self.assertTrue(es_ultima_parada_viaje_gtfs(dataset, {
             "trip_id": trip_id,
-            "stop_id": "5ea732ef-fe57-4895-b1cf-effed95385e6",
+            "stop_id": ejea,
+            "stop_sequence": "8",
         }))
-
+        # Sin secuencia (tiempo real) se conserva el criterio por
+        # stop_id: es la parada terminal del viaje.
+        self.assertTrue(es_ultima_parada_viaje_gtfs(dataset, {
+            "trip_id": trip_id,
+            "stop_id": ejea,
+        }))
+        # Las cuatro salidas laborables de la circular aparecen en
+        # Ejea con el rótulo completo de la línea como destino.
+        fecha = _proximo_dia_semana(0)
+        datos = self.client.get(
+            f"/api/v2/paradas/{ejea}/salidas"
+            f"?concesion=T15&fecha={fecha}").get_json()
+        circulares = [s for s in datos["salidas"]
+                      if s["linea"] == "T15-50"]
+        self.assertEqual(
+            [s["hora"] for s in circulares],
+            ["07:15", "12:00", "14:15", "18:00"])
+        self.assertTrue(all(
+            s["destino"] == "Ejea - El Sabinar - Ejea"
+            for s in circulares))
 
 class HorariosGTFSTests(unittest.TestCase):
     def test_normaliza_destino_terminal_con_puntuacion(self):
@@ -2165,7 +2193,7 @@ class CapasMapaGTFSTests(unittest.TestCase):
         # configuracion.disponible y configuracion.estado.
         catalogo = self.client.get("/api/concesiones").get_json()["concesiones"]
         por_codigo = {item["codigo"]: item for item in catalogo}
-        revisadas = {"T01", "T02", "T03", "T04", "T05", "T12", "T13", "T14"}
+        revisadas = {"T01", "T02", "T03", "T04", "T05", "T06", "T07", "T08", "T09", "T10", "T11", "T12", "T13", "T14", "T15"}
         for numero in range(1, 16):
             codigo = "T{:02d}".format(numero)
             self.assertIn(codigo, por_codigo, codigo)
@@ -2223,7 +2251,7 @@ class CapasMapaGTFSTests(unittest.TestCase):
         catalogo = self.client.get("/api/concesiones").get_json()["concesiones"]
         por_codigo = {item["codigo"]: item for item in catalogo}
         self.assertEqual(len(por_codigo), 15)
-        revisadas = {"T01", "T02", "T03", "T04", "T05", "T12", "T13", "T14"}
+        revisadas = {"T01", "T02", "T03", "T04", "T05", "T06", "T07", "T08", "T09", "T10", "T11", "T12", "T13", "T14", "T15"}
         for codigo in (
             "T01", "T02", "T03", "T04", "T05", "T06", "T07", "T08",
             "T09", "T10", "T11", "T12", "T13", "T14", "T15",
@@ -2276,14 +2304,16 @@ class CapasMapaGTFSTests(unittest.TestCase):
 
 class CorreccionesCoordenadasT11Tests(unittest.TestCase):
     def test_t11_usa_las_dos_coordenadas_corregidas(self):
-        # La puerta I1 devuelve 404 para concesiones no revisadas en
-        # /api/mapa/<código>: las coordenadas corregidas son un hecho
-        # de los datos y se verifican con la función interna del mapa.
+        # Las coordenadas corregidas son un hecho de los datos y se
+        # verifican con la función interna del mapa. La parada de
+        # Violante de Hungría lleva la localidad antepuesta
+        # (renombres_paradas, 2026-12-12).
         dataset = state.obtener_dataset_gtfs("T11")
         _, paradas = _construir_mapa(dataset, "T11")
         por_nombre = {parada["name"]: parada for parada in paradas}
 
-        violante = por_nombre["C/ Violante De Hungría (Escuela de Idiomas)"]
+        violante = por_nombre[
+            "Zaragoza. C/ Violante De Hungría (Escuela de Idiomas)"]
         self.assertEqual((violante["lat"], violante["lon"]), (41.642076, -0.905206))
 
         cutanda = por_nombre["Cutanda. Marquesina C/ Mayor Nº 2"]
@@ -2805,13 +2835,22 @@ class CorreccionesPdfT01T13Tests(unittest.TestCase):
         self.assertIn("T01-12", correcciones["horarios"]["T01"])
         self.assertIn("T13-56", correcciones["horarios"]["T13"])
         # Rutas del GTFS que no están en el PDF oficial: eliminadas
-        # (la T03-11 tampoco está en el PDF T03, 2026-12-12).
+        # (la T03-11 tampoco está en el PDF T03, 2026-12-12; la
+        # T06-23 y la T06-62 no están en el PDF T06. T07/T08/T09/
+        # T10/T11/T15 no eliminan ninguna: lista vacía explícita).
         self.assertEqual(
             correcciones["eliminadas"],
             {
                 "T12": ["T12-04", "T12-21", "T12-22", "T12-52", "T12-54", "T12-55"],
                 "T13": ["T13-25", "T13-59"],
                 "T03": ["T03-11"],
+                "T06": ["T06-23", "T06-62"],
+                "T07": [],
+                "T08": [],
+                "T09": [],
+                "T10": [],
+                "T11": [],
+                "T15": [],
             },
         )
         # Demanda por parada de la T13: 21 líneas y 80 pares (línea, parada).
@@ -3620,13 +3659,38 @@ class NotasReservaYTramoDemandaTests(unittest.TestCase):
         self.assertIn("976 43 43 04", nota)
         self.assertIn("976 43 43 91", nota)
         self.assertIn("tad@autobusescampodebelchite.es", nota)
-        # Solo la T12-53, la T14 (T14-53 y T14-60) y la T02 (nota
-        # literal del PDF en sus 40 líneas con demanda) tienen nota:
-        # T01 y T13 usan el aviso genérico.
+        # Tienen nota la T12-53, la T14 (T14-53 y T14-60), la T02
+        # (nota literal del PDF en sus 40 líneas con demanda) y las
+        # concesiones reconstruidas el 2026-12-12 con nota impresa
+        # (T08 retraso de 15-20 min, T09-20 Puertomingalvo, T10
+        # atención telefónica, T11 y T15 reserva con 48 h). T06 y
+        # T07 van con lista vacía: su PDF solo imprime el aviso
+        # genérico. T01 y T13 usan el aviso genérico.
         self.assertEqual(
             sorted(correcciones["notas_reserva"].keys()),
-            ["T02", "T12", "T14"],
+            ["T02", "T06", "T07", "T08", "T09", "T10", "T11", "T12",
+             "T14", "T15"],
         )
+        self.assertEqual(correcciones["notas_reserva"]["T06"], {})
+        self.assertEqual(correcciones["notas_reserva"]["T07"], {})
+        self.assertEqual(len(correcciones["notas_reserva"]["T08"]), 11)
+        self.assertIn(
+            "retraso de 15 a 20 minutos",
+            correcciones["notas_reserva"]["T08"]["T08-02"])
+        self.assertEqual(
+            list(correcciones["notas_reserva"]["T09"].keys()),
+            ["T09-20"])
+        self.assertEqual(len(correcciones["notas_reserva"]["T10"]), 9)
+        self.assertEqual(
+            sorted(correcciones["notas_reserva"]["T11"].keys()),
+            ["T11-62", "T11-71", "T11-73"])
+        self.assertEqual(len(correcciones["notas_reserva"]["T15"]), 6)
+        self.assertIn(
+            "48 horas antes",
+            correcciones["notas_reserva"]["T15"]["T15-51"])
+        self.assertIn(
+            "976660980",
+            correcciones["notas_reserva"]["T15"]["T15-51"])
         self.assertEqual(len(correcciones["notas_reserva"]["T02"]), 40)
         self.assertIn(
             "reservas@autocaresbergua.com",

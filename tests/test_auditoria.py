@@ -13,7 +13,7 @@ menu y tiempo real solo en T05. Ningun horario ni dia cambia.
 - ``test_auditoria_completa_sin_discrepancias`` ejecuta el script de
   auditoria (``scripts/auditar_paridad.py``), que vuelca los datos
   canonicos de CADA app con su propio codigo y los compara expediente
-  por expediente (2.929 expediciones), y exige 0 discrepancias.
+  por expediente (5.021 expediciones), y exige 0 discrepancias.
 
 Estilo unittest (lo ejecutan tanto `pytest` como `unittest discover`).
 """
@@ -36,7 +36,10 @@ from app.dominio import horarios as horarios_mod
 
 RAIZ = Path(__file__).resolve().parent.parent
 V1_ROOT = Path("/home/hatch/workspace/mapa-tpa")
-CONCESIONES = ("T01", "T02", "T03", "T04", "T05", "T12", "T13", "T14")
+CONCESIONES = ("T01", "T02", "T03", "T04", "T05", "T06", "T07", "T08", "T09", "T10", "T11", "T12", "T13", "T14", "T15")
+# Reconstruidas desde PDF solo en la v2 (la v1 no se tocó): no se
+# comparan con la v1. Misma lista que en scripts/auditar_paridad.py.
+CONCESIONES_SOLO_V2 = ("T02", "T03", "T04", "T06", "T07", "T08", "T09", "T10", "T11", "T15")
 
 DELICIAS_T01 = "77159a86-d1bd-4527-9c6b-272795da770b"
 DELICIAS_T13 = "0b291231-f435-4bf6-8cf5-1ba10cab0e78"
@@ -59,7 +62,9 @@ ELIMINADAS = {"T13": ("T13-25", "T13-59"),
               "T12": ("T12-04", "T12-21", "T12-22",
                       "T12-52", "T12-54", "T12-55"),
               # T03-11 no está en el PDF oficial T03 (solo v2).
-              "T03": ("T03-11",)}
+              "T03": ("T03-11",),
+              # T06-23 y T06-62 no están en el PDF oficial T06.
+              "T06": ("T06-23", "T06-62")}
 
 
 def _viajes_por_salida(codigo):
@@ -119,6 +124,27 @@ FICHEROS_SOLO_V2 = {
     "gtfs_t04_lookup.json.gz.b64",
     "gtfs_t04_map.json.gz.b64",
     "gtfs_t04_timetable.json.gz.b64",
+    "gtfs_t06_lookup.json.gz.b64",
+    "gtfs_t06_map.json.gz.b64",
+    "gtfs_t06_timetable.json.gz.b64",
+    "gtfs_t07_lookup.json.gz.b64",
+    "gtfs_t07_map.json.gz.b64",
+    "gtfs_t07_timetable.json.gz.b64",
+    "gtfs_t08_lookup.json.gz.b64",
+    "gtfs_t08_map.json.gz.b64",
+    "gtfs_t08_timetable.json.gz.b64",
+    "gtfs_t09_lookup.json.gz.b64",
+    "gtfs_t09_map.json.gz.b64",
+    "gtfs_t09_timetable.json.gz.b64",
+    "gtfs_t10_lookup.json.gz.b64",
+    "gtfs_t10_map.json.gz.b64",
+    "gtfs_t10_timetable.json.gz.b64",
+    "gtfs_t11_lookup.json.gz.b64",
+    "gtfs_t11_map.json.gz.b64",
+    "gtfs_t11_timetable.json.gz.b64",
+    "gtfs_t15_lookup.json.gz.b64",
+    "gtfs_t15_map.json.gz.b64",
+    "gtfs_t15_timetable.json.gz.b64",
 }
 
 # Renombres de paradas solo en la v2 (orden de Daniel, 2026-12-12):
@@ -157,6 +183,15 @@ RENOMBRES_SOLO_V2 = {
     "051ef616-2718-4848-8adc-c0c4b8a8719b": ("Linás de Broto. Marquesina N-260 (vulelta)", "Linás de Broto. Marquesina N-260 (vuelta)"),
     "7d734e80-55e2-410a-8b76-2e3d0168cfd3": ("Villanúa. Marquesina Ctra. Nacional N-33 (vuelta)", "Villanúa. Marquesina Ctra. Nacional N-330 (vuelta)"),
     "corr-t01-av-ejercito": ("Sabiñanigo. Avenida del Ejército, 35", "Sabiñánigo. Avenida del Ejército, 35"),
+    "6757f44c-60fd-4de1-b2f3-c9c7a7cef976": ("Hospital Obispo Polanco", "Teruel. Hospital Obispo Polanco"),
+    "fee75bfb-7e01-4474-9792-8663dfce34cf": ("Avda. Sagunto, 56", "Teruel. Avda. Sagunto, 56"),
+    "06b7f634-35fa-4a55-b2d9-244b4dfbdcfd": ("Rotonda Maz", "Zaragoza. Rotonda Maz"),
+    "874d1e3d-d565-4165-9b2e-5211b1783deb": ("Av. Cesáreo Alierta, 15", "Zaragoza. Av. Cesáreo Alierta, 15"),
+    "10b9f878-4784-4ec8-a0b3-c6670fa26918": ("Av. Cesáreo Alierta, 36", "Zaragoza. Av. Cesáreo Alierta, 36"),
+    "08786542-bcd9-40a3-aefe-1132f1980145": ("Av. Cesáreo Alierta, 72", "Zaragoza. Av. Cesáreo Alierta, 72"),
+    "e2016f40-cfa2-4ada-ae15-f3069904c6c2": ("Av. Cesáreo Alierta, 95", "Zaragoza. Av. Cesáreo Alierta, 95"),
+    "2aed3a87-1432-45d0-8148-465d474b52a8": ("Camino de la Escaleruela S/N", "Sarrión. Camino de la Escaleruela S/N"),
+    "cc20a540-56a0-41ed-b2cd-a18d7172e27d": ("C/ Violante De Hungría (Escuela de Idiomas)", "Zaragoza. C/ Violante De Hungría (Escuela de Idiomas)"),
 }
 
 # Coordenadas corregidas solo en la v2 (auditoría 2026-12-12,
@@ -252,12 +287,12 @@ def _correcciones_sin_solo_v2(datos):
     copia = json.loads(json.dumps(datos, ensure_ascii=False))
     for clave in _CORRECCIONES_POR_CONCESION:
         if isinstance(copia.get(clave), dict):
-            for codigo in ("T02", "T03", "T04"):
+            for codigo in CONCESIONES_SOLO_V2:
                 copia[clave].pop(codigo, None)
     copia["paradas_nuevas"] = [
         p for p in (copia.get("paradas_nuevas") or [])
         if not str(p.get("stop_id") or "").startswith(
-            ("corr-t02-", "corr-t03-", "corr-t04-"))
+            tuple(f"corr-{c.lower()}-" for c in CONCESIONES_SOLO_V2))
     ]
     for parada in copia["paradas_nuevas"]:
         renombre = RENOMBRES_SOLO_V2.get(parada.get("stop_id"))
@@ -311,8 +346,22 @@ class FicherosDeDatosTests(unittest.TestCase):
         # coordenadas corregidas de Opel (T13, comparada con la v1)
         # también. Las de Asín de Broto van en el dataset T02, que
         # es solo-v2 y no se compara: se verifican abajo.
-        self.assertEqual(renombradas_encontradas,
-                         set(RENOMBRES_SOLO_V2))
+        # Los renombres de paradas de concesiones solo-v2
+        # (Hospital Obispo Polanco T08, Avda. Sagunto T09, Rotonda
+        # Maz T15) viven en datasets no comparados: se verifican
+        # en correcciones, abajo.
+        self.assertEqual(
+            renombradas_encontradas,
+            set(RENOMBRES_SOLO_V2) - {
+                "6757f44c-60fd-4de1-b2f3-c9c7a7cef976",
+                "fee75bfb-7e01-4474-9792-8663dfce34cf",
+                "06b7f634-35fa-4a55-b2d9-244b4dfbdcfd",
+                "874d1e3d-d565-4165-9b2e-5211b1783deb",
+                "10b9f878-4784-4ec8-a0b3-c6670fa26918",
+                "08786542-bcd9-40a3-aefe-1132f1980145",
+                "e2016f40-cfa2-4ada-ae15-f3069904c6c2",
+                "2aed3a87-1432-45d0-8148-465d474b52a8",
+                "cc20a540-56a0-41ed-b2cd-a18d7172e27d"})
         self.assertEqual(coordenadas_encontradas,
                          {"66a0e392-37d9-480a-928c-fca90cd6f7a5"})
         # correcciones_gtfs.json: las ÚNICAS diferencias son la
@@ -364,9 +413,11 @@ class FicherosDeDatosTests(unittest.TestCase):
         resto = desc2[len(desc1):]
         self.assertTrue(resto.strip(),
                         "descripcion v2 sin añadido T02/T03/T04")
-        self.assertEqual(
-            set(re.findall(r"T\d{2}", resto)), {"T02", "T03", "T04"},
-            f"descripcion v2 menciona otras concesiones: {resto[:200]!r}")
+        mencionados = set(re.findall(r"T\d{2}", resto))
+        self.assertTrue(
+            set(CONCESIONES_SOLO_V2) <= mencionados
+            and not mencionados - set(CONCESIONES),
+            f"descripcion v2 no describe las solo-v2: {resto[:200]!r}")
         c1["descripcion"] = c2["descripcion"] = ""
         self.assertEqual(_correcciones_sin_solo_v2(c2), c1,
                          "correcciones distintas en algo que no es "
@@ -681,8 +732,7 @@ class MenuYRTTests(unittest.TestCase):
         entradas = {c["codigo"]: c for c in catalogo["concesiones"]}
         disponibles = sorted(c for c, e in entradas.items()
                              if e["disponible"])
-        self.assertEqual(disponibles, ["T01", "T02", "T03", "T04",
-                                       "T05", "T12", "T13", "T14"])
+        self.assertEqual(disponibles, sorted(CONCESIONES))
         for codigo, entrada in entradas.items():
             if codigo not in disponibles:
                 self.assertEqual(entrada["estado"], "En preparación")
@@ -693,8 +743,7 @@ class MenuYRTTests(unittest.TestCase):
         estado = self.client.get("/api/v2/estado").get_json()
         self.assertEqual(estado["tiempo_real_concesiones"], ["T05"])
         self.assertEqual(sorted(estado["concesiones_revisadas"]),
-                         ["T01", "T02", "T03", "T04", "T05", "T12",
-                          "T13", "T14"])
+                         sorted(CONCESIONES))
         catalogo = self.client.get("/api/v2/concesiones").get_json()
         for entrada in catalogo["concesiones"]:
             esperado = entrada["codigo"] == "T05"
@@ -716,7 +765,7 @@ class DeliciasFusionTests(unittest.TestCase):
 
 class AuditoriaCompletaTests(unittest.TestCase):
     def test_auditoria_completa_sin_discrepancias(self):
-        """La auditoria v1 <-> v2 (2.929 expediciones) da 0 discrepancias."""
+        """La auditoria v1 <-> v2 (5.021 expediciones) da 0 discrepancias."""
         with tempfile.TemporaryDirectory() as tmp:
             informe = str(Path(tmp) / "AUDIT.md")
             proc = subprocess.run(
@@ -733,7 +782,7 @@ class AuditoriaCompletaTests(unittest.TestCase):
             # 55 con la T02/T03 solo-v2 (demanda, teléfonos, nota,
             # Parzán por sentido, T02-83, verano, lectivo T03 y
             # T03-11 eliminada).
-            self.assertIn("Casos nombrados: 55/55", proc.stdout)
+            self.assertIn("Casos nombrados: 62/62", proc.stdout)
             # La correccion del orden de los recorridos queda
             # registrada como mejora deliberada, no como discrepancia.
             informe_texto = Path(informe).read_text(encoding="utf-8")

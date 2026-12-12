@@ -9,6 +9,22 @@
           "telefono": "976 909 147"
         }
       ]
+    },
+    "T11": {
+      "T11-71": [
+        {
+          "direccion": 1,
+          "hora_salida": "06:35",
+          "telefono": "976 505 032"
+        }
+      ],
+      "T11-73": [
+        {
+          "direccion": 0,
+          "hora_salida": "08:05",
+          "telefono": "976 505 032"
+        }
+      ]
     }
   },
   "coordenadas_corregidas": {
@@ -23,7 +39,7 @@
       ]
     },
     "T11": {
-      "c/ violante de hungria (escuela de idiomas)": [
+      "zaragoza. c/ violante de hungria (escuela de idiomas)": [
         41.642076,
         -0.905206
       ],

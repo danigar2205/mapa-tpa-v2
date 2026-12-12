@@ -572,14 +572,74 @@ def secuencia_lookup_viaje(dataset, trip_id):
     return seq_por_parada
 
 
+def _secuencias_viaje_gtfs(dataset, trip_id):
+    """{secuencia:int -> stop_id} del lookup, o {} si no hay lookup."""
+    secuencias = dataset.get("lookup", {}).get("trips", {}).get(
+        str(trip_id), {})
+    if not isinstance(secuencias, dict):
+        return {}
+    resultado = {}
+    for texto_seq, stop_id in secuencias.items():
+        try:
+            resultado[int(texto_seq)] = str(stop_id)
+        except (TypeError, ValueError):
+            continue
+    return resultado
+
+
 def es_ultima_parada_viaje_gtfs(dataset, registro):
-    """Indica si el registro corresponde al término real de esa expedición."""
+    """Indica si el registro corresponde al término real de esa expedición.
+
+    En una expedición circular (T15-50 Ejea–El Sabinar–Ejea, T11-58
+    Daroca–…–Daroca) el mismo stop_id es origen y término: sin mirar
+    la secuencia, la salida del origen se tomaba por llegada terminal
+    y desaparecía de las salidas de la parada. Si el registro trae
+    stop_sequence, manda la secuencia; sin ella (tiempo real T05) se
+    conserva el criterio anterior por stop_id.
+    """
     stop_id_final = obtener_ultima_parada_id_viaje_gtfs(
         dataset, registro.get("trip_id")
     )
-    return bool(
-        stop_id_final and
-        str(registro.get("stop_id") or "") == stop_id_final
+    if not stop_id_final or str(registro.get("stop_id") or "") != stop_id_final:
+        return False
+    try:
+        secuencia = int(registro.get("stop_sequence"))
+    except (TypeError, ValueError):
+        return True
+    secuencias = _secuencias_viaje_gtfs(dataset, registro.get("trip_id"))
+    if not secuencias:
+        return True
+    return secuencia == max(secuencias)
+
+
+def es_viaje_circular_gtfs(dataset, trip_id):
+    """True si la expedición empieza y termina en el mismo stop_id."""
+    secuencias = _secuencias_viaje_gtfs(dataset, trip_id)
+    return (
+        len(secuencias) >= 2
+        and secuencias[min(secuencias)] == secuencias[max(secuencias)]
+    )
+
+
+def es_origen_circular_gtfs(dataset, registro):
+    """True si el registro es la salida del origen de una circular.
+
+    La expedición empieza y termina en el mismo stop_id y este
+    registro es su primera parada: es una salida real aunque el
+    destino final sea la misma parada.
+    """
+    secuencias = _secuencias_viaje_gtfs(dataset, registro.get("trip_id"))
+    if len(secuencias) < 2:
+        return False
+    try:
+        secuencia = int(registro.get("stop_sequence"))
+    except (TypeError, ValueError):
+        return False
+    stop_id = str(registro.get("stop_id") or "")
+    return (
+        secuencia == min(secuencias)
+        and secuencias[min(secuencias)] == stop_id
+        and secuencias[max(secuencias)] == stop_id
     )
 
 

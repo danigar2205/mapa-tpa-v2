@@ -76,11 +76,11 @@ V2_ROOT = Path(__file__).resolve().parent.parent
 V1_ROOT = Path("/home/hatch/workspace/mapa-tpa")
 VENV_PYTHON = Path("/home/hatch/workspace/mapa-tpa-venv/bin/python")
 TMP_DIR = Path("/tmp/auditoria-fase6")
-CONCESIONES = ("T01", "T02", "T03", "T04", "T05", "T12", "T13", "T14")
+CONCESIONES = ("T01", "T02", "T03", "T04", "T05", "T06", "T07", "T08", "T09", "T10", "T11", "T12", "T13", "T14", "T15")
 # T02, T03 y T04 solo en la v2 (decisión de Daniel, 2026-12-10 y
 # 2026-12-12): las comparaciones v1↔v2 las excluyen; sus datos se
 # verifican solo en la v2 con los casos nombrados (PDF oficial).
-CONCESIONES_SOLO_V2 = ("T02", "T03", "T04")
+CONCESIONES_SOLO_V2 = ("T02", "T03", "T04", "T06", "T07", "T08", "T09", "T10", "T11", "T15")
 # Ficheros de data/ que solo difieren por la T02/T03/T04 (sus
 # datasets reconstruidos desde el PDF solo en la v2 + las
 # correcciones). Misma lista que en
@@ -96,12 +96,35 @@ FICHEROS_SOLO_V2 = {
     "gtfs_t04_lookup.json.gz.b64",
     "gtfs_t04_map.json.gz.b64",
     "gtfs_t04_timetable.json.gz.b64",
+    "gtfs_t06_lookup.json.gz.b64",
+    "gtfs_t06_map.json.gz.b64",
+    "gtfs_t06_timetable.json.gz.b64",
+    "gtfs_t07_lookup.json.gz.b64",
+    "gtfs_t07_map.json.gz.b64",
+    "gtfs_t07_timetable.json.gz.b64",
+    "gtfs_t08_lookup.json.gz.b64",
+    "gtfs_t08_map.json.gz.b64",
+    "gtfs_t08_timetable.json.gz.b64",
+    "gtfs_t09_lookup.json.gz.b64",
+    "gtfs_t09_map.json.gz.b64",
+    "gtfs_t09_timetable.json.gz.b64",
+    "gtfs_t10_lookup.json.gz.b64",
+    "gtfs_t10_map.json.gz.b64",
+    "gtfs_t10_timetable.json.gz.b64",
+    "gtfs_t11_lookup.json.gz.b64",
+    "gtfs_t11_map.json.gz.b64",
+    "gtfs_t11_timetable.json.gz.b64",
+    "gtfs_t15_lookup.json.gz.b64",
+    "gtfs_t15_map.json.gz.b64",
+    "gtfs_t15_timetable.json.gz.b64",
 }
 ELIMINADAS = {"T13": ("T13-25", "T13-59"),
               "T12": ("T12-04", "T12-21", "T12-22", "T12-52", "T12-54", "T12-55"),
               # T03-11 no está en el PDF oficial T03; la v1 aún la
               # sirve (la T03 reconstruida solo existe en la v2).
-              "T03": ("T03-11",)}
+              "T03": ("T03-11",),
+              # T06-23 y T06-62 no están en el PDF oficial T06.
+              "T06": ("T06-23", "T06-62")}
 
 # Renombres de paradas solo en la v2 (orden de Daniel, 2026-12-12):
 # paradas nombradas en el GTFS solo con la calle, sin pueblo delante
@@ -142,6 +165,15 @@ RENOMBRES_SOLO_V2 = {
     "051ef616-2718-4848-8adc-c0c4b8a8719b": ("Linás de Broto. Marquesina N-260 (vulelta)", "Linás de Broto. Marquesina N-260 (vuelta)"),
     "7d734e80-55e2-410a-8b76-2e3d0168cfd3": ("Villanúa. Marquesina Ctra. Nacional N-33 (vuelta)", "Villanúa. Marquesina Ctra. Nacional N-330 (vuelta)"),
     "corr-t01-av-ejercito": ("Sabiñanigo. Avenida del Ejército, 35", "Sabiñánigo. Avenida del Ejército, 35"),
+    "6757f44c-60fd-4de1-b2f3-c9c7a7cef976": ("Hospital Obispo Polanco", "Teruel. Hospital Obispo Polanco"),
+    "fee75bfb-7e01-4474-9792-8663dfce34cf": ("Avda. Sagunto, 56", "Teruel. Avda. Sagunto, 56"),
+    "06b7f634-35fa-4a55-b2d9-244b4dfbdcfd": ("Rotonda Maz", "Zaragoza. Rotonda Maz"),
+    "874d1e3d-d565-4165-9b2e-5211b1783deb": ("Av. Cesáreo Alierta, 15", "Zaragoza. Av. Cesáreo Alierta, 15"),
+    "10b9f878-4784-4ec8-a0b3-c6670fa26918": ("Av. Cesáreo Alierta, 36", "Zaragoza. Av. Cesáreo Alierta, 36"),
+    "08786542-bcd9-40a3-aefe-1132f1980145": ("Av. Cesáreo Alierta, 72", "Zaragoza. Av. Cesáreo Alierta, 72"),
+    "e2016f40-cfa2-4ada-ae15-f3069904c6c2": ("Av. Cesáreo Alierta, 95", "Zaragoza. Av. Cesáreo Alierta, 95"),
+    "2aed3a87-1432-45d0-8148-465d474b52a8": ("Camino de la Escaleruela S/N", "Sarrión. Camino de la Escaleruela S/N"),
+    "cc20a540-56a0-41ed-b2cd-a18d7172e27d": ("C/ Violante De Hungría (Escuela de Idiomas)", "Zaragoza. C/ Violante De Hungría (Escuela de Idiomas)"),
 }
 
 # Coordenadas corregidas solo en la v2 (auditoría 2026-12-12,
@@ -768,7 +800,9 @@ def _casos_nombrados(aud: Auditoria, v1: dict, v2: dict) -> None:
     # Demanda: conteos y telefonos servidos coinciden con correcciones.
     corr = v2["correcciones"]
     for codigo, esperado in (("T01", 28), ("T02", 32), ("T03", 2),
-                             ("T04", 3), ("T14", 5)):
+                             ("T04", 3), ("T06", 2), ("T07", 10),
+                             ("T08", 6), ("T09", 7), ("T10", 4),
+                             ("T11", 6), ("T14", 5), ("T15", 4)):
         n2 = sum(1 for r in v2["concesiones"][codigo]["rutas"].values()
                  if r["a_demanda"])
         if codigo in CONCESIONES_SOLO_V2:
@@ -929,9 +963,8 @@ def _casos_nombrados(aud: Auditoria, v1: dict, v2: dict) -> None:
     # local (árbol en PR #63: sirve las 15 como disponibles); se
     # comprueba en «Concesiones revisadas» con el menú en vivo.
     disp2 = sorted(c for c, e in v2["catalogo"].items() if e["disponible"])
-    aud.caso("Menu: solo T01/T02/T03/T04/T05/T12/T13/T14 seleccionables",
-             disp2 == ["T01", "T02", "T03", "T04", "T05", "T12", "T13",
-                       "T14"],
+    aud.caso("Menu: las 15 concesiones seleccionables",
+             disp2 == sorted(CONCESIONES),
              f"v2={disp2}")
     resto = sorted(c for c, e in v2["catalogo"].items() if not e["disponible"])
     aud.caso("Menu: resto bloqueado «En preparación»",
@@ -1006,7 +1039,7 @@ def _correcciones_sin_solo_v2(datos):
     copia["paradas_nuevas"] = [
         p for p in (copia.get("paradas_nuevas") or [])
         if not str(p.get("stop_id") or "").startswith(
-            ("corr-t02-", "corr-t03-", "corr-t04-"))
+            tuple(f"corr-{c.lower()}-" for c in CONCESIONES_SOLO_V2))
     ]
     for parada in copia["paradas_nuevas"]:
         renombre = RENOMBRES_SOLO_V2.get(parada.get("stop_id"))
@@ -1030,8 +1063,13 @@ def _correcciones_solo_difieren_en_solo_v2(c1, c2):
     """
     desc1, desc2 = c1.get("descripcion", ""), c2.get("descripcion", "")
     resto = desc2[len(desc1):] if desc2.startswith(desc1) else None
-    if resto is None or set(re.findall(r"T\d{2}", resto)) - set(
-            CONCESIONES_SOLO_V2):
+    # El texto añadido describe las concesiones solo-v2 y puede
+    # citar concesiones compartidas al hablar de duplicadas
+    # (p. ej. Alagón T13/T14/T15): debe mencionar todas las
+    # solo-v2 y ningún código fuera del catálogo T01-T15.
+    mencionados = set(re.findall(r"T\d{2}", resto)) if resto else set()
+    if (resto is None or not set(CONCESIONES_SOLO_V2) <= mencionados
+            or mencionados - set(CONCESIONES)):
         return False
     d1 = dict(c1)
     d2 = _correcciones_sin_solo_v2(c2)
@@ -1061,7 +1099,7 @@ def _resumen_correcciones_sin_solo_v2(resumen):
     copia["paradas_nuevas"] = [
         p for p in (copia.get("paradas_nuevas") or [])
         if not str(p.get("stop_id") or "").startswith(
-            ("corr-t02-", "corr-t03-", "corr-t04-"))
+            tuple(f"corr-{c.lower()}-" for c in CONCESIONES_SOLO_V2))
     ]
     for parada in copia["paradas_nuevas"]:
         renombre = RENOMBRES_SOLO_V2.get(parada.get("stop_id"))
@@ -1286,8 +1324,8 @@ def _escribir_informe(ruta: Path, aud: Auditoria, brutos: dict,
                   "está en el PDF oficial T03 y está eliminada solo en "
                   "la v2 (la v1 no se tocó); la T02-83 solo está en el "
                   "PDF y existe solo en la v2.")
-    lineas.append("- Menú: solo T01/T02/T03/T04/T05/T12/T13/T14 "
-                  "seleccionables en la v2; el resto, «En preparación».")
+    lineas.append("- Menú: las 15 concesiones seleccionables en la "
+                  "v2 (todas revisadas contra su PDF oficial).")
     lineas.append("- Tiempo real: solo T05 en ambas apps (constantes, "
                   "fuentes GTFS-RT y `/api/v2/estado`).")
     lineas.append("")

@@ -599,7 +599,12 @@ def obtener_horarios_parada(stop_id, concesion="T05", fecha_texto=None,
         destino = horarios.resolver_destino_horario_gtfs(
             concesion, registro, info_ruta, dataset
         )
-        if horarios.normalizar_nombre_parada_gtfs(destino) in nombres_parada_marcada:
+        # Circular (T15-50, T11-58): la salida del origen tiene por
+        # destino final la misma parada, pero es una salida real.
+        origen_circular = horarios.es_origen_circular_gtfs(
+            dataset, registro)
+        if (horarios.normalizar_nombre_parada_gtfs(destino)
+                in nombres_parada_marcada and not origen_circular):
             continue
 
         # Sentido de la salida programada: el headsign puede ser el nombre
@@ -617,6 +622,12 @@ def obtener_horarios_parada(stop_id, concesion="T05", fecha_texto=None,
         sentido, headsign, direccion_final = horarios.resolver_sentido_llegada_gtfs(
             dataset, registro.get("trip_id"), direccion_registro, destino
         )
+        if origen_circular:
+            # «→ Ejea» desde Ejea no dice nada: el destino que se
+            # enseña es el rótulo completo de la circular
+            # («Ejea - El Sabinar - Ejea»).
+            sentido = (headsign or info_ruta.get("long_name")
+                       or sentido)
 
         service_id = registro.get("service_id")
         if service_id:
@@ -880,6 +891,10 @@ def _viajes_linea(dataset, route_id, fecha=None):
             "horas": {},
             "instantes": {},
             "segundos": {},
+            # Última pasada por parada: en una circular el origen es
+            # también el término y su hora de llegada es la mayor.
+            "segundos_ultima": {},
+            "instantes_ultima": {},
             "paradas_sin_hora": set(),
             "pasos": [],
         })
@@ -889,15 +904,23 @@ def _viajes_linea(dataset, route_id, fecha=None):
         if segundos is None:
             viaje["paradas_sin_hora"].add(sid)
             continue
+        instante = None
+        if fecha is not None:
+            instante = datetime.combine(
+                fecha, datetime.min.time(),
+                tzinfo=config.ZONA_HORARIA,
+            ) + timedelta(seconds=segundos)
         if sid not in viaje["segundos"] or segundos < viaje["segundos"][sid]:
             viaje["segundos"][sid] = segundos
             viaje["horas"][sid] = "%02d:%02d" % (
                 (segundos // 3600) % 24, (segundos % 3600) // 60)
-            if fecha is not None:
-                viaje["instantes"][sid] = datetime.combine(
-                    fecha, datetime.min.time(),
-                    tzinfo=config.ZONA_HORARIA,
-                ) + timedelta(seconds=segundos)
+            if instante is not None:
+                viaje["instantes"][sid] = instante
+        if (sid not in viaje["segundos_ultima"]
+                or segundos > viaje["segundos_ultima"][sid]):
+            viaje["segundos_ultima"][sid] = segundos
+            if instante is not None:
+                viaje["instantes_ultima"][sid] = instante
     for viaje in viajes.values():
         # Orden real de paradas: secuencia del lookup; sin lookup,
         # orden de fichero (misma regla que recorrido.py).
@@ -916,7 +939,13 @@ def _viajes_linea(dataset, route_id, fecha=None):
                 orden.append(sid)
         viaje["orden"] = orden
         viaje["origen_id"] = orden[0] if orden else None
-        viaje["destino_id"] = orden[-1] if orden else None
+        # Circular (T15-50, T11-58): el orden sin duplicados acaba en
+        # la penúltima parada, pero el término real es el origen.
+        viaje["circular"] = horarios.es_viaje_circular_gtfs(
+            dataset, viaje["trip_id"])
+        viaje["destino_id"] = (
+            viaje["origen_id"] if viaje["circular"] and orden
+            else orden[-1] if orden else None)
         viaje["origen"] = nombres.get(viaje["origen_id"], "")
         viaje["destino"] = nombres.get(viaje["destino_id"], "")
         viaje["destino_corto"] = (
@@ -925,7 +954,8 @@ def _viajes_linea(dataset, route_id, fecha=None):
         segundos_salida = viaje["segundos"].get(viaje["origen_id"])
         if segundos_salida is None and viaje["segundos"]:
             segundos_salida = min(viaje["segundos"].values())
-        segundos_llegada = viaje["segundos"].get(viaje["destino_id"])
+        segundos_llegada = viaje["segundos_ultima"].get(
+            viaje["destino_id"])
         if segundos_llegada is None and viaje["segundos"]:
             segundos_llegada = max(viaje["segundos"].values())
         viaje["hora_salida"] = (
@@ -941,7 +971,7 @@ def _viajes_linea(dataset, route_id, fecha=None):
             or (min(viaje["instantes"].values())
                 if viaje["instantes"] else None))
         viaje["ultima_llegada"] = (
-            viaje["instantes"].get(viaje["destino_id"])
+            viaje["instantes_ultima"].get(viaje["destino_id"])
             or (max(viaje["instantes"].values())
                 if viaje["instantes"] else None))
     return viajes
