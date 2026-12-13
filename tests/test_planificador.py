@@ -632,7 +632,9 @@ class PlanificadorMotivosTests(unittest.TestCase):
         self.assertEqual(d["opciones"], [])
         self.assertIn("Ya no quedan salidas", d["motivo"])
         self.assertTrue(d.get("sugerencia"))
-        self.assertIsNone(d.get("proxima_fecha_disponible"))
+        # También aquí se sugiere la próxima fecha con servicio
+        # (el día siguiente), con botón en la web.
+        self.assertEqual(d.get("proxima_fecha_disponible"), "2026-12-10")
 
     def test_sabado_sin_servicio_proxima_lunes(self):
         # M1 (2): el sábado 2026-12-12 no hay ningún servicio
@@ -656,6 +658,23 @@ class PlanificadorMotivosTests(unittest.TestCase):
         self.assertEqual(d["opciones"], [])
         self.assertIn("criterios", d["motivo"].lower())
         self.assertNotIn("no hay servicio", d["motivo"].lower())
+
+    def test_criterios_sugiere_proxima_fecha_con_ruta_directa(self):
+        # Caso de Daniel (2026-12-13): Trasobares -> Illueca el
+        # lunes 2026-12-14 con 0 transbordos no hay ruta directa
+        # (sí con transbordo, 07:42 -> 11:22), pero el jueves
+        # 2026-12-17 sí la hay directa (07:39 -> 07:57). Antes la
+        # rama «criterios» nunca buscaba la próxima fecha y solo
+        # decía «prueba con más transbordos».
+        d = _planificar_dominio(
+            {"stop_id": "489f4158-5e15-4fd4-8b93-bc321e520c87"},
+            {"stop_id": "a8dad8c8-94dd-414a-8c19-eb66737ec91e"},
+            date(2026, 12, 14), None, {"max_transbordos": 0},
+            todo_el_dia=True)
+        self.assertEqual(d["opciones"], [])
+        self.assertIn("criterios", d["motivo"].lower())
+        self.assertEqual(d.get("proxima_fecha_disponible"), "2026-12-17")
+        self.assertIn("2026-12-17", d["sugerencia"])
 
     def test_fecha_antes_de_vigencia_cita_inicio(self):
         # M13 (dominio): 2026-12-01 es anterior al inicio de la

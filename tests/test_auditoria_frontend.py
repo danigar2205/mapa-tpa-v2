@@ -581,6 +581,11 @@ class AuditoriaFrontend20261213Tests(unittest.TestCase):
     def test_visual_planificador_buzon_inicio(self):
         self.assertIn("YA SALIÓ", self.html)
         self.assertIn("data-saltar-fecha", self.html)
+        # El botón de próxima fecha usa el campo estructurado del
+        # servidor, no solo la fecha escrita en la sugerencia.
+        self.assertIn("proxima_fecha_disponible: datos.proxima_fecha_disponible",
+                      self.html)
+        self.assertIn("motivo.proxima_fecha_disponible", self.html)
         self.assertIn("function textoConFechas(", self.html)
         self.assertIn("max-width: 760px", self.html)
         self.assertIn("max-width: 720px", self.html)

@@ -1846,8 +1846,15 @@ def planificar(origen, destino, fecha, hora=None, criterios=None,
         proxima = _proxima_fecha_con_servicio(
             origen_clave, origen_nodo, destino_clave, destino_nodo, fecha,
             max_transbordos, radio_a_pie_m, evitar_a_demanda)
+        if proxima is not None:
+            sugerencia = ("La próxima fecha con servicio es el "
+                          f"{proxima.isoformat()}.")
+        else:
+            sugerencia = ("No hay ruta en los próximos 14 días con "
+                          "los criterios elegidos. Prueba con otra "
+                          "fecha dentro de la vigencia.")
         return {**base, "opciones": [], "motivo": motivo,
-                "sugerencia": "Prueba con otra fecha dentro de la vigencia.",
+                "sugerencia": sugerencia,
                 "proxima_fecha_disponible":
                     proxima.isoformat() if proxima else None}
 
@@ -1924,13 +1931,11 @@ def planificar(origen, destino, fecha, hora=None, criterios=None,
                 + " y allí confirman la hora de paso.")
             sugerencia = ("Llama para reservar o elige una parada "
                           "cercana con hora publicada.")
-            proxima = None
         elif evitar_a_demanda:
             motivo = ("No hay ruta sin tramos a la demanda entre esas "
                       "paradas: la única conexión exige reserva previa.")
             sugerencia = ("Quita la opción «Evitar tramos a la demanda» "
                           "para ver la ruta con su teléfono de reserva.")
-            proxima = None
         elif _buscar_ruta_existe(
                 origen_clave, origen_nodo, destino_clave, destino_nodo,
                 fecha, 0, max_transbordos, radio_a_pie_m, False):
@@ -1939,28 +1944,37 @@ def planificar(origen, destino, fecha, hora=None, criterios=None,
                       f"{fecha.isoformat()} después de las "
                       f"{hora_texto}.")
             sugerencia = "Prueba mañana o con otra fecha."
-            proxima = None
         elif _buscar_ruta_existe(
                 origen_clave, origen_nodo, destino_clave, destino_nodo,
                 fecha, 0, MAX_TRANSBORDOS_MAX, RADIO_A_PIE_M_MAX, False):
+            # Hay ruta ese día relajando criterios (p. ej. con
+            # transbordo), pero eso no quita que otro día cercano la
+            # haya cumpliendo los elegidos (Trasobares -> Illueca sin
+            # transbordo: lunes no, jueves sí): la próxima fecha se
+            # busca igualmente abajo, con los criterios elegidos.
             motivo = (f"No hay ruta de {origen_nodo.get('name')} a "
                       f"{destino_nodo.get('name')} ese día con los "
                       f"criterios elegidos.")
             sugerencia = ("Prueba con más transbordos o más distancia "
                           "a pie.")
-            proxima = None
         else:
             motivo = (f"No hay servicio de {origen_nodo.get('name')} a "
                       f"{destino_nodo.get('name')} ese día.")
-            proxima = _proxima_fecha_con_servicio(
-                origen_clave, origen_nodo, destino_clave, destino_nodo,
-                fecha, max_transbordos, radio_a_pie_m, False)
-            if proxima is not None:
-                sugerencia = (f"La próxima fecha con servicio es el "
-                              f"{proxima.isoformat()}.")
-            else:
-                sugerencia = ("Prueba con otra fecha o con una parada "
-                              "cercana.")
+            sugerencia = ("Prueba con otra fecha o con una parada "
+                          "cercana.")
+        # Sea cual sea la causa, si en los próximos 14 días hay ruta
+        # cumpliendo los criterios elegidos se sugiere esa fecha
+        # siempre (antes solo en la rama «sin servicio»: en la de
+        # «criterios» nunca salía, aunque la hubiera).
+        proxima = _proxima_fecha_con_servicio(
+            origen_clave, origen_nodo, destino_clave, destino_nodo,
+            fecha, max_transbordos, radio_a_pie_m, evitar_a_demanda)
+        if proxima is not None:
+            sugerencia = (f"La próxima fecha con servicio es el "
+                          f"{proxima.isoformat()}. " + sugerencia)
+        elif not sin_hora:
+            sugerencia = ("No hay ruta en los próximos 14 días con "
+                          "los criterios elegidos. " + sugerencia)
         return {**base, "opciones": [], "motivo": motivo,
                 "sugerencia": sugerencia,
                 "proxima_fecha_disponible":

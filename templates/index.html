@@ -6413,7 +6413,8 @@
       }
       var datos = res.data || {};
       estado.planOpciones = datos.opciones || [];
-      estado.planMotivo = { motivo: datos.motivo, sugerencia: datos.sugerencia };
+      estado.planMotivo = { motivo: datos.motivo, sugerencia: datos.sugerencia,
+        proxima_fecha_disponible: datos.proxima_fecha_disponible || null };
       estado.planMeta = {
         mejor_opcion_indice: datos.mejor_opcion_indice,
         criterio_mejor_opcion: datos.criterio_mejor_opcion,
@@ -6463,6 +6464,13 @@
   // Opciones en el orden cronológico que devuelve el servidor (no se
   // reordenan aquí): la mejor va marcada con su motivo.
   function fechaSugeridaPlan(motivo) {
+    // Campo estructurado del servidor primero; el texto solo como
+    // respaldo (antes era la única vía y si la sugerencia no
+    // llevaba la fecha escrita no salía el botón).
+    var estructurada = motivo && motivo.proxima_fecha_disponible;
+    if (estructurada && estructurada >= fechaMadridISO()) {
+      return estructurada;
+    }
     var texto = String((motivo && motivo.sugerencia) || "") + " " +
       String((motivo && motivo.motivo) || "");
     var m = texto.match(/\b(\d{4}-\d{2}-\d{2})\b/);
@@ -6660,7 +6668,8 @@
       if (estado.vista !== "ruta") return;
       if (res.ok) {
         estado.planOpciones = (res.data || {}).opciones || [];
-        estado.planMotivo = { motivo: (res.data || {}).motivo, sugerencia: (res.data || {}).sugerencia };
+        estado.planMotivo = { motivo: (res.data || {}).motivo, sugerencia: (res.data || {}).sugerencia,
+          proxima_fecha_disponible: (res.data || {}).proxima_fecha_disponible || null };
         estado.planMeta = {
           mejor_opcion_indice: (res.data || {}).mejor_opcion_indice,
           criterio_mejor_opcion: (res.data || {}).criterio_mejor_opcion,
