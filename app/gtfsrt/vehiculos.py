@@ -81,10 +81,11 @@ def obtener_vehiculos(linea):
     buses_por_identidad = {}
     feed_disponible = False
 
-    for url in fuentes.get("vehiclepositions", []):
+    for url in cliente.urls_sin_duplicadas(fuentes.get("vehiclepositions", [])):
         try:
             res = cliente.obtener_respuesta_cacheada(
-                url, "vehiclepositions", 5, headers, 8
+                url, "vehiclepositions", 5, headers, 8,
+                permitir_obsoleta=True
             )
             if res.status_code != 200 or not res.content:
                 continue
@@ -250,9 +251,9 @@ def obtener_actualizaciones_viaje_tripupdates(concesion, trip_id):
     horario = dataset.get("schedule", {})
     ahora = time.time()
 
-    for url in fuentes.get("tripupdates", []):
+    for url in cliente.urls_sin_duplicadas(fuentes.get("tripupdates", [])):
         try:
-            res = cliente.obtener_respuesta_cacheada(url, "tripupdates", 5, headers, 8)
+            res = cliente.obtener_respuesta_cacheada(url, "tripupdates", 5, headers, 8, permitir_obsoleta=True)
             if res.status_code != 200 or not res.content:
                 continue
             content = res.content
@@ -350,10 +351,11 @@ def obtener_vehiculo_viaje_gtfsrt(concesion, trip_id):
     if not fuentes:
         return None
 
-    for url in fuentes.get("vehiclepositions", []):
+    for url in cliente.urls_sin_duplicadas(fuentes.get("vehiclepositions", [])):
         try:
             res = cliente.obtener_respuesta_cacheada(
-                url, "vehiclepositions", 5, headers, 8
+                url, "vehiclepositions", 5, headers, 8,
+                permitir_obsoleta=True
             )
             if res.status_code != 200 or not res.content:
                 continue

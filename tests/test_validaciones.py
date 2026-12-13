@@ -741,7 +741,7 @@ class DetalleViajeEnVivoTests(unittest.TestCase):
         vehiculo.position.speed = 12.0
         vehiculo.timestamp = ahora - 30
 
-        def fake_cache(url, familia, ttl, headers, timeout):
+        def fake_cache(url, familia, ttl, headers, timeout, **kwargs):
             if familia == "tripupdates":
                 return SimpleNamespace(
                     status_code=200,
@@ -790,7 +790,7 @@ class DetalleViajeEnVivoTests(unittest.TestCase):
 
         feed_vacio = self._feed_vacio()
 
-        def fake_cache(url, familia, ttl, headers, timeout):
+        def fake_cache(url, familia, ttl, headers, timeout, **kwargs):
             return SimpleNamespace(
                 status_code=200, content=feed_vacio.SerializeToString()
             )
@@ -829,7 +829,7 @@ class DetalleViajeEnVivoTests(unittest.TestCase):
 
         feed_vacio = self._feed_vacio()
 
-        def fake_cache(url, familia, ttl, headers, timeout):
+        def fake_cache(url, familia, ttl, headers, timeout, **kwargs):
             if familia == "tripupdates":
                 return SimpleNamespace(
                     status_code=200,
@@ -2016,7 +2016,7 @@ class CacheGTFSRTTests(unittest.TestCase):
     def test_predicciones_de_autobuses_usan_cache_tripupdates_de_cinco_segundos(self):
         codigo = inspect.getsource(obtener_estimaciones_tripupdates)
         self.assertIn(
-            'obtener_respuesta_cacheada(url, "tripupdates", 5, headers, 8)',
+            'obtener_respuesta_cacheada(url, "tripupdates", 5, headers, 8, permitir_obsoleta=True)',
             codigo,
         )
 

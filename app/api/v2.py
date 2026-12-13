@@ -30,7 +30,7 @@ from urllib.parse import quote
 from zoneinfo import ZoneInfo
 
 import requests
-from flask import Blueprint, current_app, jsonify, request, session as flask_session
+from flask import Blueprint, Response, current_app, jsonify, request, session as flask_session
 
 try:
     import redis
@@ -54,9 +54,80 @@ from ..gtfsrt import vehiculos as vehiculos
 bp = Blueprint("api_v2", __name__, url_prefix="/api/v2")
 
 # Caché de recorridos de fechas futuras: datos estáticos del
-# dataset, sin RT ni registro (hoy nunca se cachea).
+# dataset, sin RT ni registro.
 _CACHE_RECORRIDO_FUTURO = {}
 _CACHE_ESTADO_DATOS = None  # (vigencia_hasta, version) estáticos por despliegue
+
+# --- Cachés de rendimiento (2026-12-13, CPU gratuita de Render) ---
+# Respuestas JSON estáticas (mapa, catálogo, líneas) serializadas y
+# comprimidas una sola vez por despliegue; recorridos de hoy (sin
+# RT: todo menos T05) por minuto, porque el estado en curso/próxima
+# solo cambia al cambiar el minuto; viajes/sentidos/coordenadas por
+# línea, porque los datasets no cambian sin redespliegue.
+_CACHE_BYTES_ESTATICOS = {}
+_CACHE_RECORRIDO_HOY = {}
+_CACHE_VIAJES_LINEA = {}
+_CACHE_INDICE_STOP_TIMES = {}
+_CACHE_SENTIDOS = {}
+_CACHE_COORDENADAS = {}
+_CACHE_MAPA_CONSTRUIDO = {}
+
+
+def _respuesta_bytes(clave, construir):
+    """JSON estático cacheado como bytes (crudo y gzip nivel 6 una
+    sola vez); servirlo no cuesta CPU de serialización ni gzip."""
+    entrada = _CACHE_BYTES_ESTATICOS.get(clave)
+    if entrada is None:
+        payload = construir()
+        crudo = json.dumps(payload, ensure_ascii=False,
+                           separators=(",", ":")).encode("utf-8")
+        entrada = (crudo, gzip.compress(crudo, compresslevel=6))
+        if len(_CACHE_BYTES_ESTATICOS) >= 512:
+            _CACHE_BYTES_ESTATICOS.clear()
+        _CACHE_BYTES_ESTATICOS[clave] = entrada
+    crudo, comprimido = entrada
+    if "gzip" in (request.headers.get("Accept-Encoding") or ""):
+        return Response(comprimido, mimetype="application/json",
+                        headers={"Content-Encoding": "gzip",
+                                 "Vary": "Accept-Encoding"})
+    return Response(crudo, mimetype="application/json")
+
+
+def _payload_bytes(payload):
+    crudo = json.dumps(payload, ensure_ascii=False,
+                       separators=(",", ":")).encode("utf-8")
+    return crudo, gzip.compress(crudo, compresslevel=6)
+
+
+def _servir_bytes(entrada):
+    crudo, comprimido = entrada
+    if "gzip" in (request.headers.get("Accept-Encoding") or ""):
+        return Response(comprimido, mimetype="application/json",
+                        headers={"Content-Encoding": "gzip",
+                                 "Vary": "Accept-Encoding"})
+    return Response(crudo, mimetype="application/json")
+
+def _con_presupuesto(funcion, segundos, defecto):
+    """Ejecuta funcion() con presupuesto duro de tiempo.
+
+    Ninguna descarga del feed GTFS-RT puede quedarse en el camino
+    de la petición: en vivo (2026-12-13 14:50) el recorrido T05 de
+    hoy tardaba >60 s esperando al feed y con la CPU gratuita los
+    hilos se saturaban hasta colgar portada y estado. Si el feed
+    no responde en el presupuesto se degrada a lo programado (sin
+    inventar retrasos) y el hilo de fondo deja la caché caliente
+    para la siguiente carga."""
+    from concurrent.futures import ThreadPoolExecutor
+    executor = ThreadPoolExecutor(max_workers=1,
+                                  thread_name_prefix="rt-presupuesto")
+    futuro = executor.submit(funcion)
+    try:
+        return futuro.result(timeout=segundos)
+    except Exception:
+        return defecto
+    finally:
+        executor.shutdown(wait=False, cancel_futures=True)
+
 
 def _construir_mapa(dataset, codigo):
     """Rutas y paradas fusionadas de una codigo (logica de /api/mapa v1).
@@ -65,6 +136,12 @@ def _construir_mapa(dataset, codigo):
     usan tambien la busqueda y el detalle de parada.
     """
     dataset = state.obtener_dataset_gtfs(codigo)
+    # Estático por despliegue y de solo lectura para los llamadores:
+    # sin caché, el grupo físico de una parada lo reconstruía para
+    # las 15 concesiones en cada petición.
+    entrada = _CACHE_MAPA_CONSTRUIDO.get(codigo)
+    if entrada is not None and entrada[0] is dataset:
+        return entrada[1]
     mapa = dataset["map"]
     rutas = []
     paradas_por_id = {}
@@ -130,6 +207,9 @@ def _construir_mapa(dataset, codigo):
                 break
         parada["a_demanda_exclusiva"] = bool(parada["lineas"]) and exclusiva
 
+    if len(_CACHE_MAPA_CONSTRUIDO) >= 64:
+        _CACHE_MAPA_CONSTRUIDO.clear()
+    _CACHE_MAPA_CONSTRUIDO[codigo] = (dataset, (rutas, paradas))
     return rutas, paradas
 
 
@@ -147,17 +227,21 @@ def get_mapa_lineas(linea):
                         "routes": [], "stops": []}), 404
 
     dataset = state.obtener_dataset_gtfs(concesion)
-    rutas, paradas = _construir_mapa(dataset, concesion)
-    return jsonify({
-        "concesion": concesion,
-        "routes": rutas,
-        "stops": paradas,
-        "funciones": {
-            "paradas": dataset["has_map"],
-            "horarios": dataset["has_schedules"],
-            "tiempo_real": dataset["has_realtime"],
+
+    def _payload_mapa():
+        rutas, paradas = _construir_mapa(dataset, concesion)
+        return {
+            "concesion": concesion,
+            "routes": rutas,
+            "stops": paradas,
+            "funciones": {
+                "paradas": dataset["has_map"],
+                "horarios": dataset["has_schedules"],
+                "tiempo_real": dataset["has_realtime"],
+            },
         }
-    })
+
+    return _respuesta_bytes(("mapa", concesion), _payload_mapa)
 
 
 def _vigencia_payload(horario, hoy):
@@ -286,13 +370,23 @@ def get_recorrido_linea(concesion, linea):
     expedicion_param = (request.args.get("expedicion")
                         or request.args.get("trip_id"))
     clave_cache_recorrido = None
+    cache_recorrido = None
     if fecha > hoy:
         clave_cache_recorrido = (
             codigo, nombre_buscado, fecha.isoformat(),
             expedicion_param or "")
-        if clave_cache_recorrido in _CACHE_RECORRIDO_FUTURO:
-            return jsonify(_CACHE_RECORRIDO_FUTURO[
-                clave_cache_recorrido])
+        cache_recorrido = _CACHE_RECORRIDO_FUTURO
+    elif fecha == hoy and codigo not in datasets.CONCESIONES_CON_TIEMPO_REAL:
+        # Hoy sin tiempo real: el payload solo cambia al cambiar el
+        # minuto (en curso/próxima/ya pasó). La T05 no se cachea:
+        # lleva previsión RT y pasos registrados.
+        clave_cache_recorrido = (
+            codigo, nombre_buscado, fecha.isoformat(),
+            expedicion_param or "", ahora.strftime("%H:%M"))
+        cache_recorrido = _CACHE_RECORRIDO_HOY
+    if clave_cache_recorrido is not None \
+            and clave_cache_recorrido in cache_recorrido:
+        return _servir_bytes(cache_recorrido[clave_cache_recorrido])
     detalle = _detalle_expediciones_linea(
         dataset, route_id, info_ruta, fecha, ahora, expedicion_param)
     elegida_info = detalle["elegida_info"]
@@ -306,13 +400,32 @@ def get_recorrido_linea(concesion, linea):
             "vigencia_gtfs_hasta": vigencia_hasta,
         }), 404
 
-    sentidos = recorrido.sentidos_recorrido_linea(dataset, route_id, info_ruta)
-    coordenadas = {}
-    for paradas_linea in mapa.get("stops", {}).values():
-        for parada in paradas_linea:
-            sid = str(parada.get("id") or parada.get("stop_id") or "")
-            if sid and sid not in coordenadas:
-                coordenadas[sid] = parada
+    # Sentidos base cacheados (copia profunda por petición: el
+    # handler anota horas/demanda sobre las paradas) y coordenadas
+    # por concesión calculadas una sola vez.
+    import copy as _copy
+    clave_sentidos = (codigo, nombre_buscado)
+    base_sentidos = _CACHE_SENTIDOS.get(clave_sentidos)
+    if base_sentidos is None:
+        base_sentidos = recorrido.sentidos_recorrido_linea(
+            dataset, route_id, info_ruta)
+        if len(_CACHE_SENTIDOS) >= 512:
+            _CACHE_SENTIDOS.clear()
+        _CACHE_SENTIDOS[clave_sentidos] = base_sentidos
+    sentidos = _copy.deepcopy(base_sentidos)
+    coordenadas = _CACHE_COORDENADAS.get(codigo)
+    if coordenadas is None:
+        coordenadas = {}
+        for paradas_linea in mapa.get("stops", {}).values():
+            for parada in paradas_linea:
+                sid = str(parada.get("id") or parada.get("stop_id") or "")
+                if sid and sid not in coordenadas:
+                    coordenadas[sid] = parada
+        _CACHE_COORDENADAS[codigo] = coordenadas
+    _previsiones_por_viaje = {}
+    # Presupuesto total de tiempo real para toda la petición (los
+    # dos sentidos comparten la misma fecha límite).
+    _limite_rt = time.monotonic() + 1.5
     for sentido in sentidos:
         direccion = sentido.get("direccion")
         det = detalle["sentidos"].get(direccion) or {}
@@ -366,12 +479,18 @@ def get_recorrido_linea(concesion, linea):
         es_t05_hoy = (codigo == "T05" and fecha == hoy
                       and mostrada is not None and not no_circula)
         if es_t05_hoy:
-            try:
-                previsiones_rt = (
-                    vehiculos.obtener_actualizaciones_viaje_tripupdates(
-                        codigo, mostrada["trip_id"]) or {})
-            except Exception:
-                previsiones_rt = {}
+            # Una sola espera de presupuesto por viaje, no una por
+            # sentido (antes el recorrido T05 pagaba 2 x 1,5 s).
+            if mostrada["trip_id"] not in _previsiones_por_viaje:
+                restante = _limite_rt - time.monotonic()
+                _previsiones_por_viaje[mostrada["trip_id"]] = (
+                    _con_presupuesto(
+                        lambda: vehiculos
+                        .obtener_actualizaciones_viaje_tripupdates(
+                            codigo, mostrada["trip_id"]) or {},
+                        restante, {})
+                    if restante > 0.05 else {})
+            previsiones_rt = _previsiones_por_viaje[mostrada["trip_id"]]
         for parada in sentido.get("paradas", []):
             sid = str(parada.get("id") or "")
             info_parada = coordenadas.get(sid) or {}
@@ -567,10 +686,11 @@ def get_recorrido_linea(concesion, linea):
         "sentidos": sentidos,
     }
     if clave_cache_recorrido is not None:
-        if len(_CACHE_RECORRIDO_FUTURO) >= 256:
-            _CACHE_RECORRIDO_FUTURO.clear()
-        _CACHE_RECORRIDO_FUTURO[clave_cache_recorrido] = (
-            payload_recorrido)
+        if len(cache_recorrido) >= 512:
+            cache_recorrido.clear()
+        entrada = _payload_bytes(payload_recorrido)
+        cache_recorrido[clave_cache_recorrido] = entrada
+        return _servir_bytes(entrada)
     return jsonify(payload_recorrido)
 
 
@@ -578,7 +698,10 @@ def get_recorrido_linea(concesion, linea):
 def get_concesiones():
     """Catálogo público: activa solo las concesiones revisadas (ver
     CONCESIONES_REVISADAS en gtfs_datasets.py) que tengan datos cargados."""
-    return jsonify({"concesiones": catalogo.construir_catalogo_publico_v2(state.GTFS_DATASETS)})
+    return _respuesta_bytes(
+        ("concesiones",),
+        lambda: {"concesiones": catalogo.construir_catalogo_publico_v2(
+            state.GTFS_DATASETS)})
 
 
 @bp.route("/paradas/<stop_id>/llegadas", methods=["GET"])
@@ -607,9 +730,10 @@ def get_llegadas_parada(stop_id):
         valor.strip() for valor in ids_parametro.split(",") if valor.strip()
     )
     ids_consultados = ids_solicitados.intersection(ids_disponibles)
-    return jsonify(llegadas.obtener_llegadas_en_tiempo_real(
-        stop_id, concesion, ids_consultados
-    ))
+    return jsonify(_con_presupuesto(
+        lambda: llegadas.obtener_llegadas_en_tiempo_real(
+            stop_id, concesion, ids_consultados),
+        2.5, {"llegadas": [], "tiempo_real_disponible": False}))
 
 
 def obtener_horarios_parada(stop_id, concesion="T05", fecha_texto=None,
@@ -1138,12 +1262,19 @@ def _viajes_linea(dataset, route_id, fecha=None):
     en ``paradas_sin_hora``, distinta de una parada en la que la
     expedición no para (que simplemente no está en el viaje).
     """
+    # Cacheado por (dataset, ruta, fecha): los viajes de una línea
+    # son datos estáticos; sin caché cada recorrido reescaneaba los
+    # stop_times de toda la concesión (8.216 en la T01) dos o tres
+    # veces. Los dicts devueltos se tratan como solo lectura.
+    clave_viajes = (id(dataset), str(route_id),
+                    fecha.isoformat() if fecha else None)
+    cacheados = _CACHE_VIAJES_LINEA.get(clave_viajes)
+    if cacheados is not None and cacheados[0] is dataset:
+        return cacheados[1]
     horario = dataset.get("schedule", {})
     nombres = dict((dataset.get("lookup") or {}).get("stops", {}) or {})
     viajes = {}
-    for indice, registro in enumerate(horario.get("stop_times", [])):
-        if str(registro.get("route_id")) != str(route_id):
-            continue
+    for indice, registro in _stop_times_ruta(dataset, route_id):
         if fecha is not None and not horarios.servicio_activo_gtfs(
                 registro.get("service_id"), fecha, horario):
             continue
@@ -1272,7 +1403,28 @@ def _viajes_linea(dataset, route_id, fecha=None):
                      if i is not None]
         viaje["primera_salida"] = instantes[0] if instantes else None
         viaje["ultima_llegada"] = instantes[-1] if instantes else None
+    if len(_CACHE_VIAJES_LINEA) >= 1024:
+        _CACHE_VIAJES_LINEA.clear()
+    _CACHE_VIAJES_LINEA[clave_viajes] = (dataset, viajes)
     return viajes
+
+
+def _stop_times_ruta(dataset, route_id):
+    """[(índice, registro)] de una ruta, indexado una sola vez por
+    dataset (antes cada llamada escaneaba todos los stop_times)."""
+    clave = id(dataset)
+    entrada = _CACHE_INDICE_STOP_TIMES.get(clave)
+    if entrada is None or entrada[0] is not dataset:
+        indice = {}
+        for i, registro in enumerate(
+                dataset.get("schedule", {}).get("stop_times", [])):
+            indice.setdefault(str(registro.get("route_id")), []).append(
+                (i, registro))
+        if len(_CACHE_INDICE_STOP_TIMES) >= 64:
+            _CACHE_INDICE_STOP_TIMES.clear()
+        entrada = (dataset, indice)
+        _CACHE_INDICE_STOP_TIMES[clave] = entrada
+    return entrada[1].get(str(route_id), [])
 
 
 def _demanda_expedicion(info_ruta, viaje):
@@ -1762,10 +1914,15 @@ def get_concesion(codigo):
     if entrada is None:
         return _error("Concesión no reconocida", 404)
     dataset = state.obtener_dataset_gtfs(codigo)
-    _, paradas = _construir_mapa(dataset, codigo)
-    entrada["lineas"] = len(dataset["map"].get("routes", {}))
-    entrada["paradas"] = len(paradas)
-    return jsonify(entrada)
+
+    def _payload_concesion():
+        _, paradas = _construir_mapa(dataset, codigo)
+        datos = dict(entrada)
+        datos["lineas"] = len(dataset["map"].get("routes", {}))
+        datos["paradas"] = len(paradas)
+        return datos
+
+    return _respuesta_bytes(("concesion", codigo), _payload_concesion)
 
 
 @bp.route("/concesiones/<codigo>/lineas", methods=["GET"])
@@ -1778,6 +1935,12 @@ def get_lineas_concesion(codigo):
     if puerta is not None:
         return puerta
     dataset = state.obtener_dataset_gtfs(codigo)
+    return _respuesta_bytes(
+        ("lineas", codigo),
+        lambda: _payload_lineas_concesion(codigo, dataset))
+
+
+def _payload_lineas_concesion(codigo, dataset):
     mapa = dataset["map"]
     lineas = []
     for route_id, info in mapa.get("routes", {}).items():
@@ -1799,7 +1962,7 @@ def get_lineas_concesion(codigo):
             "paradas": len(paradas),
         })
     lineas.sort(key=lambda item: item["short_name"])
-    return jsonify({"concesion": codigo, "lineas": lineas})
+    return {"concesion": codigo, "lineas": lineas}
 
 
 @bp.route("/lineas/buscar", methods=["GET"])
@@ -1922,7 +2085,9 @@ def get_vehiculos():
         return _error("Concesión desconocida: " + concesion, 404)
     if concesion not in datasets.CONCESIONES_CON_TIEMPO_REAL:
         return jsonify([])
-    estado, payload = vehiculos.obtener_vehiculos(concesion)
+    estado, payload = _con_presupuesto(
+        lambda: vehiculos.obtener_vehiculos(concesion),
+        4.0, (503, {"error": "Tiempo real no disponible"}))
     if estado != 200:
         return jsonify(payload), estado
     if linea:
@@ -1942,6 +2107,9 @@ def get_viaje(concesion, trip_id):
     Bus no enseñe como «pasada» una expedición que ese día no
     circula.
     """
-    estado, payload = vehiculos.obtener_detalle_viaje(
-        concesion, trip_id, request.args.get("fecha"))
+    fecha_texto = request.args.get("fecha")
+    estado, payload = _con_presupuesto(
+        lambda: vehiculos.obtener_detalle_viaje(
+            concesion, trip_id, fecha_texto),
+        4.0, (503, {"error": "Tiempo real no disponible"}))
     return jsonify(payload), estado

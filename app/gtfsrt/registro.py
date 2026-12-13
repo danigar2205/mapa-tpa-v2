@@ -526,38 +526,45 @@ def procesar_tick(ahora=None) -> int:
     try:
         with _BLOQUEO:
             _asegurar_hoy_bloqueado()
+        # Descargas en paralelo y sin URLs duplicadas: en serie el
+        # tick tardaba 2-2,5 s (5 URLs, dos de ellas el HTML de
+        # 313 KB de Sintram) y competía con las peticiones de
+        # usuario en la CPU gratuita de Render.
+        tareas = []
         for concesion in sorted(datasets.CONCESIONES_CON_TIEMPO_REAL):
+            fuentes = config.FUENTES_GTFSRT_POR_CONCESION.get(concesion, {})
+            for familia, extractor in (
+                ("tripupdates", extraer_pasos_tripupdates),
+                ("vehiclepositions", extraer_pasos_vehiclepositions),
+            ):
+                for url in cliente.urls_sin_duplicadas(
+                        fuentes.get(familia, [])):
+                    tareas.append((concesion, familia, extractor, url))
+
+        def _sondear(tarea):
+            concesion, familia, extractor, url = tarea
             try:
-                fuentes = config.FUENTES_GTFSRT_POR_CONCESION.get(concesion, {})
-                if not fuentes:
-                    continue
-                for familia, extractor in (
-                    ("tripupdates", extraer_pasos_tripupdates),
-                    ("vehiclepositions", extraer_pasos_vehiclepositions),
-                ):
-                    for url in fuentes.get(familia, []):
-                        try:
-                            res = cliente.obtener_respuesta_cacheada(
-                                url, familia, 5, _HEADERS, 8
-                            )
-                            if res.status_code != 200 or not res.content:
-                                continue
-                            fuente = "tu" if familia == "tripupdates" else "vp"
-                            for trip_id, stop_id, epoch in extractor(
-                                res.content, concesion, ahora_epoch
-                            ):
-                                if registrar_paso(
-                                    trip_id, stop_id, epoch, fuente=fuente
-                                ):
-                                    nuevos += 1
-                        except Exception as exc:
-                            print(
-                                f"[REGISTRO VIVO ERROR {familia} {url}]: {exc}"
-                            )
-                            continue
+                res = cliente.obtener_respuesta_cacheada(
+                    url, familia, 5, _HEADERS, 8
+                )
+                if res.status_code != 200 or not res.content:
+                    return 0
+                fuente = "tu" if familia == "tripupdates" else "vp"
+                return sum(
+                    1 for trip_id, stop_id, epoch in extractor(
+                        res.content, concesion, ahora_epoch)
+                    if registrar_paso(trip_id, stop_id, epoch,
+                                      fuente=fuente))
             except Exception as exc:
-                print(f"[REGISTRO VIVO ERROR {concesion}]: {exc}")
-                continue
+                print(f"[REGISTRO VIVO ERROR {familia} {url}]: {exc}")
+                return 0
+
+        if tareas:
+            from concurrent.futures import ThreadPoolExecutor
+            with ThreadPoolExecutor(
+                    max_workers=min(5, len(tareas)),
+                    thread_name_prefix="registro-feed") as pool:
+                nuevos = sum(pool.map(_sondear, tareas))
         with _BLOQUEO:
             hay_cambios = _sucio
         if hay_cambios:

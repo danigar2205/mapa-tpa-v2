@@ -25,7 +25,7 @@ import time
 from datetime import timedelta
 from pathlib import Path
 
-from flask import Flask, jsonify, render_template, request
+from flask import Flask, Response, jsonify, render_template, request
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 from . import config as _config  # noqa: F401  (configuracion por entorno)
@@ -225,7 +225,10 @@ def create_app():
                     and respuesta.content_length is not None
                     and respuesta.content_length > 1024):
                 import gzip as _gzip
-                datos = _gzip.compress(respuesta.get_data(), compresslevel=6)
+                # Nivel 1: comprimir 360 KB a nivel 6 costaba ~16 ms
+                # de CPU local por petición (segundos en la CPU
+                # gratuita); a nivel 1 casi igual de pequeño.
+                datos = _gzip.compress(respuesta.get_data(), compresslevel=1)
                 respuesta.set_data(datos)
                 respuesta.headers["Content-Encoding"] = "gzip"
                 respuesta.headers["Content-Length"] = str(len(datos))
@@ -250,12 +253,34 @@ def create_app():
     app.register_blueprint(crear_blueprint_compat("/api"))
     app.register_blueprint(crear_blueprint_compat("/api/v1"))
 
+    # Shell pre-renderizada y pre-comprimida por vista: renderizar
+    # la plantilla de ~360 KB y comprimirla en cada visita era el
+    # mayor coste fijo por petición. La plantilla no cambia sin
+    # redespliegue (proceso nuevo), y el no-store se mantiene.
+    _shell_cache = {}
+
+    def _servir_shell(vista):
+        entrada = _shell_cache.get(vista)
+        if entrada is None:
+            import gzip as _gzip
+            html = render_template(
+                "index.html", shell_vista=vista).encode("utf-8")
+            entrada = (html, _gzip.compress(html, compresslevel=6))
+            _shell_cache[vista] = entrada
+        html, html_gz = entrada
+        cabeceras = {"Cache-Control": "no-cache, no-store, must-revalidate"}
+        if "gzip" in (request.headers.get("Accept-Encoding") or ""):
+            cabeceras["Content-Encoding"] = "gzip"
+            cabeceras["Vary"] = "Accept-Encoding"
+            return Response(html_gz, mimetype="text/html",
+                            headers=cabeceras)
+        return Response(html, mimetype="text/html", headers=cabeceras)
+
     @app.route("/")
     def index():
         # Sin caché: tras cada publicación el móvil recibe la
         # versión nueva (ver shell_cliente).
-        return render_template("index.html", shell_vista="inicio"), 200, {
-            "Cache-Control": "no-cache, no-store, must-revalidate"}
+        return _servir_shell("inicio")
 
     @app.route("/<path:ruta>")
     def shell_cliente(ruta):
@@ -294,8 +319,7 @@ def create_app():
             vista = "otra"
         else:
             vista = "inicio"
-        return render_template("index.html", shell_vista=vista), 200, {
-            "Cache-Control": "no-cache, no-store, must-revalidate"}
+        return _servir_shell(vista)
 
     return app
 

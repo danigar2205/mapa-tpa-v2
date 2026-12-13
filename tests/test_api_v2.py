@@ -673,7 +673,7 @@ class ApiV2VehiculosViajeTests(unittest.TestCase):
         entidad.vehicle.position.longitude = -0.9
         contenido = feed.SerializeToString()
 
-        def fake_cache(url, familia, ttl, headers, timeout):
+        def fake_cache(url, familia, ttl, headers, timeout, **kwargs):
             return SimpleNamespace(status_code=200, content=contenido)
 
         with patch("app.gtfsrt.cliente.obtener_respuesta_cacheada",

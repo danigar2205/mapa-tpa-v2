@@ -42,12 +42,105 @@ from ..data import datasets as datasets
 from ..dominio import horarios as horarios
 
 
-def obtener_respuesta_cacheada(url, familia, ttl_segundos, headers, timeout):
+def urls_sin_duplicadas(urls):
+    """URLs sin duplicadas equivalentes (con/sin barra final).
+
+    TripUpdates publica la misma URL de GMV con y sin barra final:
+    descargar y parsear el mismo feed dos veces por tick y por
+    petición era trabajo puro repetido en la CPU gratuita.
+    """
+    vistas = set()
+    resultado = []
+    for url in urls or []:
+        clave = str(url).rstrip("/")
+        if clave in vistas:
+            continue
+        vistas.add(clave)
+        resultado.append(url)
+    return resultado
+
+
+def _es_html(contenido):
+    """True si el cuerpo es una página HTML, no un feed protobuf.
+
+    Sintram devuelve su web (313 KB de HTML) en las URLs GTFS-RT:
+    descargarla y tratar de parsearla cada 5 s saturaba el servicio
+    gratuito. Se trata como error con caché negativa larga.
+    """
+    if not contenido:
+        return False
+    inicio = contenido[:256].lstrip().lower()
+    return inicio.startswith((b"<!doctype", b"<html"))
+
+
+def _descargar_y_cachear(clave, url, familia, ttl_segundos, headers,
+                         timeout):
+    """Descarga un feed y lo deja en caché. Llamar con el lock del
+    feed tomado (o desde el hilo de refresco, que lo toma)."""
+    try:
+        respuesta = state.session.get(url, headers=headers, timeout=timeout)
+        resultado = SimpleNamespace(
+            status_code=respuesta.status_code,
+            content=respuesta.content
+        )
+    except requests.RequestException as exc:
+        print(f"[GTFS-RT {familia.upper()} ERROR {url}]: {exc}")
+        resultado = SimpleNamespace(status_code=0, content=b"")
+
+    if resultado.status_code == 200 and _es_html(resultado.content):
+        # No es un feed: error con caché negativa de 10 min para no
+        # volver a descargar 313 KB de HTML cada 5 s.
+        resultado = SimpleNamespace(status_code=0, content=b"")
+        ttl_cache = 600
+    elif resultado.status_code == 200 and resultado.content:
+        ttl_cache = ttl_segundos
+    else:
+        # Los errores se conservan unos segundos para que muchas
+        # consultas simultáneas no repitan el mismo timeout.
+        ttl_cache = min(max(int(ttl_segundos), 1), 3)
+    with state.CACHE_GTFSRT_LOCK:
+        state.CACHE_RESPUESTAS_GTFSRT[clave] = {
+            "timestamp": time.monotonic(),
+            "ttl": ttl_cache,
+            "status_code": resultado.status_code,
+            "content": resultado.content
+        }
+    return resultado
+
+
+def _refrescar_en_segundo_plano(clave, url, familia, ttl_segundos,
+                                headers, timeout, lock_feed):
+    try:
+        with lock_feed:
+            with state.CACHE_GTFSRT_LOCK:
+                state.CACHE_GTFSRT_DESCARGANDO.add(clave)
+            try:
+                _descargar_y_cachear(clave, url, familia, ttl_segundos,
+                                     headers, timeout)
+            finally:
+                with state.CACHE_GTFSRT_LOCK:
+                    state.CACHE_GTFSRT_DESCARGANDO.discard(clave)
+    except Exception:
+        pass
+    finally:
+        with state.CACHE_GTFSRT_LOCK:
+            state.CACHE_GTFSRT_REFRESCANDO.discard(clave)
+
+
+def obtener_respuesta_cacheada(url, familia, ttl_segundos, headers,
+                               timeout, permitir_obsoleta=False):
     """
     Reutiliza el feed durante su TTL sin bloquear las descargas de otras URLs.
 
     La sección global protege solo el diccionario; cada feed tiene su propio
     lock para evitar descargas duplicadas concurrentes del mismo proveedor.
+
+    Con ``permitir_obsoleta`` (rutas de usuario: vehículos, llegadas,
+    recorrido T05 hoy) una respuesta caducada se devuelve al instante
+    y se refresca en segundo plano: antes la petición esperaba el
+    lock del feed mientras el hilo registrador descargaba (hasta
+    8 s por URL, en serie), y en Render eso era el «no se pudo
+    cargar» por timeout. El registrador sigue pidiendo fresco.
     """
     clave = (familia, url)
 
@@ -60,6 +153,28 @@ def obtener_respuesta_cacheada(url, familia, ttl_segundos, headers, timeout):
                 content=cacheada["content"]
             )
         lock_feed = state.CACHE_GTFSRT_LOCKS.setdefault(clave, threading.Lock())
+        if permitir_obsoleta and clave in state.CACHE_GTFSRT_DESCARGANDO:
+            # Otro hilo (registrador o una petición anterior) ya
+            # está descargando este feed: no esperar su lock.
+            if cacheada is not None:
+                return SimpleNamespace(
+                    status_code=cacheada["status_code"],
+                    content=cacheada["content"])
+            return SimpleNamespace(status_code=0, content=b"")
+        if permitir_obsoleta and cacheada is not None:
+            if clave not in state.CACHE_GTFSRT_REFRESCANDO:
+                state.CACHE_GTFSRT_REFRESCANDO.add(clave)
+                threading.Thread(
+                    target=_refrescar_en_segundo_plano,
+                    args=(clave, url, familia, ttl_segundos, headers,
+                          timeout, lock_feed),
+                    name="gtfsrt-refresco",
+                    daemon=True,
+                ).start()
+            return SimpleNamespace(
+                status_code=cacheada["status_code"],
+                content=cacheada["content"]
+            )
 
     with lock_feed:
         with state.CACHE_GTFSRT_LOCK:
@@ -70,33 +185,13 @@ def obtener_respuesta_cacheada(url, familia, ttl_segundos, headers, timeout):
                     status_code=cacheada["status_code"],
                     content=cacheada["content"]
                 )
-
+            state.CACHE_GTFSRT_DESCARGANDO.add(clave)
         try:
-            respuesta = state.session.get(url, headers=headers, timeout=timeout)
-            resultado = SimpleNamespace(
-                status_code=respuesta.status_code,
-                content=respuesta.content
-            )
-        except requests.RequestException as exc:
-            print(f"[GTFS-RT {familia.upper()} ERROR {url}]: {exc}")
-            resultado = SimpleNamespace(status_code=0, content=b"")
-
-        # Los errores se conservan unos segundos para que muchas consultas
-        # simultáneas no repitan el mismo timeout una detrás de otra.
-        ttl_cache = (
-            ttl_segundos
-            if resultado.status_code == 200 and resultado.content
-            else min(max(int(ttl_segundos), 1), 3)
-        )
-        with state.CACHE_GTFSRT_LOCK:
-            state.CACHE_RESPUESTAS_GTFSRT[clave] = {
-                "timestamp": time.monotonic(),
-                "ttl": ttl_cache,
-                "status_code": resultado.status_code,
-                "content": resultado.content
-            }
-
-        return resultado
+            return _descargar_y_cachear(clave, url, familia,
+                                        ttl_segundos, headers, timeout)
+        finally:
+            with state.CACHE_GTFSRT_LOCK:
+                state.CACHE_GTFSRT_DESCARGANDO.discard(clave)
 
 
 def validar_coordenadas(lat, lon):

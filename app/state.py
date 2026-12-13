@@ -92,6 +92,11 @@ CACHE_GTFSRT_LOCK = threading.Lock()
 
 CACHE_GTFSRT_LOCKS = {}
 
+# Feeds con un refresco en segundo plano en curso (stale-while-
+# revalidate en cliente.obtener_respuesta_cacheada).
+CACHE_GTFSRT_REFRESCANDO = set()
+CACHE_GTFSRT_DESCARGANDO = set()
+
 
 # Buzón privado de sugerencias y quejas. Las credenciales SMTP viven solo
 # en variables de entorno del servidor (nunca se envían al navegador).

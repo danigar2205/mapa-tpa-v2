@@ -43,6 +43,75 @@ from . import demanda as demanda
 from ..data import indice as indice
 from . import recorrido as recorrido
 
+# --- Cachés de rendimiento (2026-12-13) -------------------------------
+# En Render gratuito la CPU es compartida y muy limitada: una sola
+# petición de recorrido T01 hacía ~4.455 strptime (servicio_activo
+# parseaba start/end_date en cada llamada y fechas_activas lo llama
+# día a día) más escaneos lineales de excepciones. Los datasets son
+# estáticos por despliegue, así que se cachea por identidad del
+# horario con huella (tamaños) y referencias vivas acotadas para que
+# un id reutilizado nunca devuelva datos de otro horario.
+import copy as _copy
+import functools as _functools
+import threading as _threading
+
+_BLOQUEO_CACHES_HORARIOS = _threading.Lock()
+_CACHE_HORARIO = {}   # id(horario) -> (horario, huella, datos)
+_CACHE_RESUMEN_DIAS = {}  # (id(horario), ids) -> (horario, resumen)
+
+
+@_functools.lru_cache(maxsize=4096)
+def _parse_fecha_gtfs(texto):
+    """date de 'YYYYMMDD' o None; cacheado (pocas fechas distintas)."""
+    try:
+        return datetime.strptime(str(texto), "%Y%m%d").date()
+    except (TypeError, ValueError):
+        return None
+
+
+def _datos_horario(horario):
+    """Índices derivados de un horario, calculados una sola vez:
+    excepciones por (service_id, fecha), ventana de vigencia y
+    vigencia máxima. La huella detecta horarios de test mutados."""
+    horario = horario or {}
+    huella = (len(horario.get("exceptions", [])),
+              len(horario.get("services", {})))
+    clave = id(horario)
+    with _BLOQUEO_CACHES_HORARIOS:
+        entrada = _CACHE_HORARIO.get(clave)
+        if entrada and entrada[0] is horario and entrada[1] == huella:
+            return entrada[2]
+    excepciones = {}
+    fechas_excepciones = []
+    for excepcion in horario.get("exceptions", []):
+        # Primera coincidencia, igual que el escaneo original.
+        excepciones.setdefault(
+            (excepcion.get("service_id"), excepcion.get("date")),
+            str(excepcion.get("exception_type")))
+        fecha = _parse_fecha_gtfs(excepcion.get("date", ""))
+        if fecha:
+            fechas_excepciones.append(fecha)
+    inicios, fines = [], []
+    for servicio in horario.get("services", {}).values():
+        inicio = _parse_fecha_gtfs(servicio.get("start_date", ""))
+        fin = _parse_fecha_gtfs(servicio.get("end_date", ""))
+        if inicio:
+            inicios.append(inicio)
+        if fin:
+            fines.append(fin)
+    hasta = max(fines + fechas_excepciones) if (fines or fechas_excepciones) else None
+    desde = min(inicios + fechas_excepciones) if (inicios or fechas_excepciones) else None
+    datos = {
+        "excepciones": excepciones,
+        "ventana": (desde, hasta) if (desde and hasta) else (None, hasta),
+        "vigencia": hasta,
+    }
+    with _BLOQUEO_CACHES_HORARIOS:
+        if len(_CACHE_HORARIO) >= 64:
+            _CACHE_HORARIO.clear()
+        _CACHE_HORARIO[clave] = (horario, huella, datos)
+    return datos
+
 
 # Prefijos de tipo de vía: si el nombre de una parada empieza por uno,
 # la localidad no está en el nombre («Av. Zaragoza, 20» no es de
@@ -195,22 +264,18 @@ def servicio_activo_gtfs(service_id, fecha, horario=None):
     """Aplica calendar.txt y calendar_dates.txt para el GTFS indicado."""
     horario = horario if horario is not None else state.GTFS_T05_SCHEDULE
     fecha_gtfs = fecha.strftime("%Y%m%d")
-    for excepcion in horario.get("exceptions", []):
-        if excepcion.get("service_id") == service_id and excepcion.get("date") == fecha_gtfs:
-            return str(excepcion.get("exception_type")) == "1"
+    excepcion = _datos_horario(horario)["excepciones"].get(
+        (service_id, fecha_gtfs))
+    if excepcion is not None:
+        return excepcion == "1"
 
     servicio = horario.get("services", {}).get(service_id)
     if not servicio:
         return False
 
-    try:
-        inicio = datetime.strptime(
-            str(servicio.get("start_date", "")), "%Y%m%d"
-        ).date()
-        fin = datetime.strptime(
-            str(servicio.get("end_date", "")), "%Y%m%d"
-        ).date()
-    except (TypeError, ValueError):
+    inicio = _parse_fecha_gtfs(servicio.get("start_date", ""))
+    fin = _parse_fecha_gtfs(servicio.get("end_date", ""))
+    if inicio is None or fin is None:
         return False
     if not inicio <= fecha <= fin:
         return False
@@ -221,22 +286,7 @@ def servicio_activo_gtfs(service_id, fecha, horario=None):
 
 def obtener_vigencia_gtfs(horario):
     """Devuelve la última fecha cubierta por los calendarios y excepciones GTFS."""
-    fechas = []
-    for servicio in horario.get("services", {}).values():
-        try:
-            fechas.append(datetime.strptime(
-                str(servicio.get("end_date", "")), "%Y%m%d"
-            ).date())
-        except (TypeError, ValueError):
-            pass
-    for excepcion in horario.get("exceptions", []):
-        try:
-            fechas.append(datetime.strptime(
-                str(excepcion.get("date", "")), "%Y%m%d"
-            ).date())
-        except (TypeError, ValueError):
-            pass
-    return max(fechas) if fechas else None
+    return _datos_horario(horario)["vigencia"]
 
 
 def obtener_proxima_fecha_servicio_gtfs(horario, service_ids, fecha_inicio, fecha_fin):
@@ -268,16 +318,11 @@ def obtener_proxima_fecha_servicio_gtfs(horario, service_ids, fecha_inicio, fech
         if not servicio:
             servicios_preparados[service_id] = None
             continue
-        try:
-            inicio = datetime.strptime(
-                str(servicio.get("start_date", "")), "%Y%m%d"
-            ).date()
-            fin = datetime.strptime(
-                str(servicio.get("end_date", "")), "%Y%m%d"
-            ).date()
-            servicios_preparados[service_id] = (servicio, inicio, fin)
-        except (TypeError, ValueError):
-            servicios_preparados[service_id] = None
+        inicio = _parse_fecha_gtfs(servicio.get("start_date", ""))
+        fin = _parse_fecha_gtfs(servicio.get("end_date", ""))
+        servicios_preparados[service_id] = (
+            (servicio, inicio, fin)
+            if inicio is not None and fin is not None else None)
 
     fecha = fecha_inicio
     while fecha <= fecha_fin:
@@ -354,27 +399,9 @@ def ventana_vigencia(horario):
 
     La primera es el mínimo entre los inicios de calendario y las
     excepciones; la última, ``obtener_vigencia_gtfs``. (None, None)
-    si no hay calendarios.
+    si no hay calendarios. Cacheada en ``_datos_horario``.
     """
-    fechas = []
-    for servicio in horario.get("services", {}).values():
-        try:
-            fechas.append(datetime.strptime(
-                str(servicio.get("start_date", "")), "%Y%m%d"
-            ).date())
-        except (TypeError, ValueError):
-            pass
-    for excepcion in horario.get("exceptions", []):
-        try:
-            fechas.append(datetime.strptime(
-                str(excepcion.get("date", "")), "%Y%m%d"
-            ).date())
-        except (TypeError, ValueError):
-            pass
-    hasta = obtener_vigencia_gtfs(horario)
-    if not fechas or hasta is None:
-        return None, hasta
-    return min(fechas), hasta
+    return _datos_horario(horario)["ventana"]
 
 
 def fechas_activas_servicios(horario, service_ids):
@@ -401,6 +428,26 @@ def fechas_activas_servicios(horario, service_ids):
 
 
 def resumen_dias_circulacion(horario, service_ids):
+    """Resumen cacheado: es función pura del horario (estático por
+    despliegue) y de los service_ids; sin caché cada recorrido lo
+    recomputaba día a día para cada expedición. Devuelve copia."""
+    ids = tuple(sorted({str(s) for s in (service_ids or []) if s}))
+    huella = (len((horario or {}).get("exceptions", [])),
+              len((horario or {}).get("services", {})))
+    clave = (id(horario), huella, ids)
+    with _BLOQUEO_CACHES_HORARIOS:
+        entrada = _CACHE_RESUMEN_DIAS.get(clave)
+        if entrada and entrada[0] is horario:
+            return _copy.deepcopy(entrada[1])
+    resumen = _resumen_dias_circulacion(horario, service_ids)
+    with _BLOQUEO_CACHES_HORARIOS:
+        if len(_CACHE_RESUMEN_DIAS) >= 1024:
+            _CACHE_RESUMEN_DIAS.clear()
+        _CACHE_RESUMEN_DIAS[clave] = (horario, resumen)
+    return _copy.deepcopy(resumen)
+
+
+def _resumen_dias_circulacion(horario, service_ids):
     """Resumen veraz de los días de circulación de unos servicios.
 
     Se deriva de las fechas reales activas dentro de la vigencia (ver
