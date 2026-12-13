@@ -1868,7 +1868,8 @@ def get_estado():
     for codigo in sorted(datasets.CONCESIONES_CON_TIEMPO_REAL):
         estado_feed = {"vehiclepositions": "sin datos",
                        "tripupdates": "sin datos", "actualizado": None,
-                       "ultimo_error": {}, "descargando_hace_segundos": {}}
+                       "ultimo_error": {}, "descargando_hace_segundos": {},
+                       "backoff_restante_segundos": {}}
         for familia, clave in (("vehiclepositions", "vehiclepositions"),
                                ("tripupdates", "tripupdates")):
             # Descarga en curso: si se cuelga, se ve desde cuándo
@@ -1897,6 +1898,17 @@ def get_estado():
                         "hace_segundos": max(
                             0, int(time.time() - fallo.get("epoch", 0))),
                     }
+                break
+            # Backoff tras fallo/cuelgue: cuánto falta para el
+            # siguiente intento contra GMV (modelo v1, sin
+            # martilleo continuo).
+            for url in (config.FUENTES_GTFSRT_POR_CONCESION
+                        .get(codigo, {}).get(familia, [])):
+                restante = cliente.backoff_restante_segundos(
+                    (familia, url))
+                if restante > 0:
+                    estado_feed["backoff_restante_segundos"][clave] = int(
+                        restante)
                 break
             for url in (config.FUENTES_GTFSRT_POR_CONCESION
                         .get(codigo, {}).get(familia, [])):

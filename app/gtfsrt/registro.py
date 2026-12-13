@@ -3,8 +3,11 @@
 El feed GTFS-RT de Aragón (TripUpdates y VehiclePositions) solo dice
 dónde está cada autobús ahora y cuáles son sus próximas paradas: cuando
 el autobús ya ha pasado por una parada, el feed deja de publicarla y
-la hora real de paso se pierde. Este módulo sondea los feeds cada
-pocos segundos y registra la primera observación de cada paso
+la hora real de paso se pierde. Este módulo sondea los feeds como
+mucho cada 60 s (modelo de la v1: nada de sondeo continuo cada
+5 s, que en vivo colgó las descargas GMV en Render; con backoff
+creciente si el feed falla) y registra la primera observación de
+cada paso
 (trip_id, stop_id) en ``app/data/registro_vivo.json``, para que el
 detalle del viaje pueda enseñar la hora real de paso por cada parada
 en vez de «Sin datos».
@@ -105,8 +108,25 @@ _ultimo_error_hilo: dict | None = None
 # total en cliente.py, pero el tick entero tampoco puede quedarse
 # esperando para siempre a un sondeo colgado (lock, extractor,
 # guardado): pasado este límite el tick se marca igualmente y el
-# error queda en estado.
-LIMITE_TICK_SEGUNDOS = 25
+# error queda en estado. Dos feeds en serie con timeout duro de
+# 12 s cada uno caben de sobra.
+LIMITE_TICK_SEGUNDOS = 40
+
+# Modelo de la v1, que funciona en el mismo Render: nada de sondeo
+# continuo cada 5 s. En vivo 2026-12-13 tras ff4e56f las descargas
+# GMV se colgaban 34-52 s y los ticks no completaban, mientras la
+# v1 descargaba en 1,6 s pidiendo solo bajo demanda: hipótesis
+# principal, GMV limitando/colgando la IP de salida de la v2 por
+# martilleo continuo. El registrador sondea como mucho cada 60 s
+# (suficiente para pasos por parada sin inventar horas; si un paso
+# se pierde entre sondeos, no se inventa) y con backoff creciente
+# si el tick falla o se cuelga, para dejar de martillear y
+# permitir que GMV desbloquee.
+INTERVALO_MINIMO_TICK_SEGUNDOS = 60
+BACKOFF_TICK_SEGUNDOS = (60, 120, 300, 600)
+_ultimo_tick_feed_ok: bool | None = None
+_fallos_consecutivos_tick: int = 0
+_backoff_tick_hasta_epoch: int | None = None
 
 
 def _hoy_iso() -> str:
@@ -541,6 +561,39 @@ def _registrar_error_hilo(exc) -> None:
         pass
 
 
+def _registrar_resultado_tick(feed_ok: bool) -> None:
+    """Anota si el tick consiguió descargar algo del feed.
+
+    Si no, sube el contador de fallos y fija hasta cuándo dura el
+    backoff del registrador (1, 2, 5, 10 min); si sí, lo limpia.
+    """
+    global _ultimo_tick_feed_ok, _fallos_consecutivos_tick
+    global _backoff_tick_hasta_epoch
+    _ultimo_tick_feed_ok = bool(feed_ok)
+    if feed_ok:
+        _fallos_consecutivos_tick = 0
+        _backoff_tick_hasta_epoch = None
+    else:
+        _fallos_consecutivos_tick += 1
+        espera = BACKOFF_TICK_SEGUNDOS[
+            min(_fallos_consecutivos_tick - 1,
+                len(BACKOFF_TICK_SEGUNDOS) - 1)]
+        _backoff_tick_hasta_epoch = int(time.time()) + espera
+
+
+def _espera_tras_tick(intervalo_segundos: float) -> float:
+    """Espera hasta el siguiente tick: nunca menos de 60 s, y con
+    backoff creciente si el feed está fallando/colgándose."""
+    base = max(float(INTERVALO_MINIMO_TICK_SEGUNDOS),
+               float(intervalo_segundos or 0))
+    if _fallos_consecutivos_tick:
+        espera = BACKOFF_TICK_SEGUNDOS[
+            min(_fallos_consecutivos_tick - 1,
+                len(BACKOFF_TICK_SEGUNDOS) - 1)]
+        return max(base, float(espera))
+    return base
+
+
 def procesar_tick(ahora=None) -> int:
     """Un ciclo de sondeo: descarga ambos feeds por concesión con
     tiempo real, extrae los pasos ya pasados, los registra, poda las
@@ -560,10 +613,11 @@ def procesar_tick(ahora=None) -> int:
     try:
         with _BLOQUEO:
             _asegurar_hoy_bloqueado()
-        # Descargas en paralelo y sin URLs duplicadas: en serie el
-        # tick tardaba 2-2,5 s (5 URLs, dos de ellas el HTML de
-        # 313 KB de Sintram) y competía con las peticiones de
-        # usuario en la CPU gratuita de Render.
+        # Descargas en serie, una sola a la vez en todo el
+        # proceso (lock global en cliente.py), como la v1 que
+        # funciona en el mismo Render. Nada de sondeos paralelos
+        # contra GMV: el martilleo continuo es la hipótesis del
+        # cuelgue en vivo del 2026-12-13.
         tareas = []
         for concesion in sorted(datasets.CONCESIONES_CON_TIEMPO_REAL):
             fuentes = config.FUENTES_GTFSRT_POR_CONCESION.get(concesion, {})
@@ -579,51 +633,53 @@ def procesar_tick(ahora=None) -> int:
             concesion, familia, extractor, url = tarea
             try:
                 res = cliente.obtener_respuesta_cacheada(
-                    url, familia, 5, _HEADERS, 8
+                    url, familia, 15, _HEADERS, 8
                 )
                 if res.status_code != 200 or not res.content:
-                    return 0
+                    return 0, False
                 fuente = "tu" if familia == "tripupdates" else "vp"
                 return sum(
                     1 for trip_id, stop_id, epoch in extractor(
                         res.content, concesion, ahora_epoch)
                     if registrar_paso(trip_id, stop_id, epoch,
-                                      fuente=fuente))
+                                      fuente=fuente)), True
             except Exception as exc:
                 print(f"[REGISTRO VIVO ERROR {familia} {url}]: {exc}")
-                return 0
+                return 0, False
 
-        if tareas:
-            from concurrent.futures import ThreadPoolExecutor, wait
-            # Espera acotada: pool.map esperaba para siempre a un
-            # sondeo colgado y el tick nunca se marcaba (en vivo
-            # 2026-12-13 16:20: ultimo_tick null con el hilo vivo).
-            # Pasado el límite el tick se marca igualmente, el
-            # error queda en estado y el bucle sigue; las
-            # descargas tienen su propio timeout duro total.
-            pool = ThreadPoolExecutor(
-                max_workers=min(5, len(tareas)),
-                thread_name_prefix="registro-feed")
-            try:
-                futuros = [pool.submit(_sondear, t) for t in tareas]
-                hechos, pendientes = wait(
-                    futuros, timeout=LIMITE_TICK_SEGUNDOS)
-                nuevos = sum(f.result() for f in hechos
-                             if not f.cancelled()
-                             and f.exception() is None)
-                if pendientes:
-                    _registrar_error_hilo(TimeoutError(
-                        f"tick sin completar en "
-                        f"{LIMITE_TICK_SEGUNDOS} s "
-                        f"({len(pendientes)} sondeos colgados)"))
-            finally:
-                pool.shutdown(wait=False, cancel_futures=True)
+        # Un solo trabajador: los sondeos van en serie (una
+        # descarga a la vez) pero la espera del tick sigue acotada
+        # por LIMITE_TICK_SEGUNDOS aunque un sondeo se cuelgue más
+        # allá del timeout duro de cliente.py (lock, extractor).
+        from concurrent.futures import ThreadPoolExecutor, wait
+        pool = ThreadPoolExecutor(
+            max_workers=1, thread_name_prefix="registro-feed")
+        try:
+            futuros = [pool.submit(_sondear, t) for t in tareas]
+            hechos, pendientes = wait(
+                futuros, timeout=LIMITE_TICK_SEGUNDOS)
+            resultados = [f.result() for f in hechos
+                          if not f.cancelled()
+                          and f.exception() is None]
+            if pendientes:
+                _registrar_error_hilo(TimeoutError(
+                    f"tick sin completar en "
+                    f"{LIMITE_TICK_SEGUNDOS} s "
+                    f"({len(pendientes)} sondeos colgados)"))
+        finally:
+            pool.shutdown(wait=False, cancel_futures=True)
+        nuevos = sum(n for n, _ok in resultados)
+        # Feed ok si al menos una descarga respondió: si ninguna,
+        # el bucle aplica backoff creciente y cliente.py también.
+        feed_ok = any(ok for _n, ok in resultados) if resultados else True
+        _registrar_resultado_tick(feed_ok)
         with _BLOQUEO:
             hay_cambios = _sucio
         if hay_cambios:
             guardar_registro()
     except Exception as exc:
         _registrar_error_hilo(exc)
+        _registrar_resultado_tick(False)
         _marcar_tick(ahora_epoch, 0)
         return 0
     finally:
@@ -652,7 +708,8 @@ def _tick_emergencia(ahora: int) -> None:
             _tick_emergencia_desde_epoch = None
 
 
-def asegurar_tick(intervalo_min_segundos=20) -> None:
+def asegurar_tick(
+        intervalo_min_segundos=INTERVALO_MINIMO_TICK_SEGUNDOS) -> None:
     """Tick de emergencia para el servidor: si el hilo registrador
     está parado (en Render el hilo que arranca en ``wsgi.py`` no
     sobrevive al arranque del worker: el estado en vivo mostraba
@@ -686,6 +743,11 @@ def asegurar_tick(intervalo_min_segundos=20) -> None:
             _ultimo_tick_epoch is not None
             and ahora - _ultimo_tick_epoch < intervalo_min_segundos
         ):
+            return
+        # En backoff tras fallos/cuelgues del feed no se lanza
+        # tick de emergencia: sería volver a martillear GMV.
+        if (_backoff_tick_hasta_epoch is not None
+                and ahora < _backoff_tick_hasta_epoch):
             return
         with _bloqueo_tick_emergencia:
             if _tick_emergencia_en_curso:
@@ -745,6 +807,14 @@ def estado_registrador() -> dict:
         "ultimo_latido": _iso(_ultimo_latido_epoch),
         "tick_en_curso_desde": _iso(_tick_en_curso_desde_epoch),
         "ticks_completados": _ticks_completados,
+        # Modelo v1: tick como mucho cada 60 s y backoff creciente
+        # si el feed falla/se cuelga, observable sin mirar logs.
+        "intervalo_minimo_segundos": INTERVALO_MINIMO_TICK_SEGUNDOS,
+        "ultimo_tick_feed_ok": _ultimo_tick_feed_ok,
+        "fallos_consecutivos": _fallos_consecutivos_tick,
+        "backoff_restante_segundos": (
+            max(0, _backoff_tick_hasta_epoch - int(time.time()))
+            if _backoff_tick_hasta_epoch else 0),
         "ultimo_error_hilo": (
             {
                 "tipo": _ultimo_error_hilo.get("tipo"),
@@ -821,20 +891,28 @@ def _bucle_registrador(intervalo_segundos: float) -> None:
         if time.monotonic() - ultimo_ping >= 600:
             ultimo_ping = time.monotonic()
             _auto_ping()
-        _parada.wait(timeout=max(1.0, float(intervalo_segundos)))
+        # Nunca menos de 60 s entre ticks, y backoff creciente
+        # (1, 2, 5, 10 min) si el feed falla o se cuelga: dejar
+        # de martillear GMV para que pueda desbloquear.
+        _parada.wait(timeout=_espera_tras_tick(intervalo_segundos))
 
 
-def iniciar_registrador(intervalo_segundos=5) -> threading.Thread | None:
+def iniciar_registrador(
+        intervalo_segundos=INTERVALO_MINIMO_TICK_SEGUNDOS
+) -> threading.Thread | None:
     """Arranca el hilo demonio del registrador, si no está ya arrancado.
 
     Idempotente: una segunda llamada devuelve el hilo vivo sin crear
-    otro. El hilo hace un tick inmediato y repite cada
-    ``intervalo_segundos`` (5 por defecto: la ventana observable de
-    un paso es corta —el bus parado en la parada o el evento aún
-    publicado en TripUpdates— y con 15 s se escapaban pasos; el
-    feed ya se cachea 5 s en cliente.py, así que sondear más
-    seguido no añade descargas).
+    otro. El hilo hace un tick inmediato y repite como mucho cada
+    60 s (modelo de la v1: nada de sondeo continuo cada 5 s, que
+    en vivo colgó las descargas GMV 34-52 s en Render mientras la
+    v1 descargaba en 1,6 s bajo demanda). Si el feed falla o se
+    cuelga, backoff creciente de 1, 2, 5 y 10 min. Un paso que se
+    pierda entre sondeos no se inventa.
     """
+    intervalo_segundos = max(
+        float(INTERVALO_MINIMO_TICK_SEGUNDOS),
+        float(intervalo_segundos or 0))
     global _hilo, _hilo_arrancado_epoch, _ultimo_latido_epoch
     with _bloqueo_hilo:
         if _hilo is not None and _hilo.is_alive():

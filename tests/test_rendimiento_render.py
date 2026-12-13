@@ -42,12 +42,14 @@ class FeedSinBloqueoTests(unittest.TestCase):
         state.CACHE_RESPUESTAS_GTFSRT.clear()
         state.CACHE_GTFSRT_DESCARGANDO.clear()
         state.CACHE_GTFSRT_REFRESCANDO.clear()
+        state.BACKOFF_GTFSRT.clear()
 
     def tearDown(self):
         state.CACHE_RESPUESTAS_GTFSRT.clear()
         state.CACHE_RESPUESTAS_GTFSRT.update(self._cache)
         state.CACHE_GTFSRT_DESCARGANDO.clear()
         state.CACHE_GTFSRT_REFRESCANDO.clear()
+        state.BACKOFF_GTFSRT.clear()
 
     def test_urls_duplicadas_con_y_sin_barra(self):
         urls = cliente.urls_sin_duplicadas(
@@ -115,9 +117,17 @@ class FeedSinBloqueoTests(unittest.TestCase):
                 "https://gmv.example/feed", "vehiclepositions",
                 5, {}, 8)
             self.assertEqual(r.status_code, 503)
-            # Caducada la caché de error, reintenta y se recupera.
+            # En backoff no reintenta aunque caduque la caché de
+            # error (modelo v1: no martillear GMV); pasado el
+            # backoff, reintenta y se recupera.
             clave = ("vehiclepositions", "https://gmv.example/feed")
             state.CACHE_RESPUESTAS_GTFSRT[clave]["timestamp"] -= 10
+            r_en_backoff = cliente.obtener_respuesta_cacheada(
+                "https://gmv.example/feed", "vehiclepositions",
+                5, {}, 8)
+            self.assertEqual(r_en_backoff.status_code, 0)
+            state.BACKOFF_GTFSRT[clave]["hasta_monotonic"] = \
+                time.monotonic() - 1
             r2 = cliente.obtener_respuesta_cacheada(
                 "https://gmv.example/feed", "vehiclepositions",
                 5, {}, 8)

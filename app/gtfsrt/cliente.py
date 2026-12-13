@@ -98,6 +98,45 @@ def _registrar_error_feed(clave, tipo, mensaje, status_code, duracion):
         }
 
 
+# Backoff creciente tras una descarga fallida o colgada: 1, 2, 5 y
+# 10 min. Modelo de la v1, que funciona en el mismo Render: nada de
+# sondeo continuo cada 5 s; se descarga bajo demanda con caché
+# corta y, si la fuente se cuelga (en vivo 2026-12-13 tras
+# ff4e56f: descargas GMV de 34-52 s y ticks sin completar, con la
+# v1 descargando en 1,6 s), se deja de martillear para que GMV
+# pueda desbloquear la IP de salida.
+BACKOFF_GTFSRT_SEGUNDOS = (60, 120, 300, 600)
+
+
+def backoff_restante_segundos(clave):
+    """Segundos que faltan para poder reintentar este feed (0 si ya
+    se puede). Observable en /api/v2/estado."""
+    with state.CACHE_GTFSRT_LOCK:
+        entrada = state.BACKOFF_GTFSRT.get(clave)
+        if not entrada:
+            return 0.0
+        return max(0.0, entrada["hasta_monotonic"] - time.monotonic())
+
+
+def _registrar_fallo_backoff(clave):
+    with state.CACHE_GTFSRT_LOCK:
+        fallos = state.BACKOFF_GTFSRT.get(clave, {}).get("fallos", 0) + 1
+        espera = BACKOFF_GTFSRT_SEGUNDOS[
+            min(fallos - 1, len(BACKOFF_GTFSRT_SEGUNDOS) - 1)]
+        state.BACKOFF_GTFSRT[clave] = {
+            "fallos": fallos,
+            "hasta_monotonic": time.monotonic() + espera,
+            "hasta_epoch": time.time() + espera,
+            "espera_segundos": espera,
+        }
+        return espera
+
+
+def _limpiar_backoff(clave):
+    with state.CACHE_GTFSRT_LOCK:
+        state.BACKOFF_GTFSRT.pop(clave, None)
+
+
 class _TimeoutTotalFeed(Exception):
     """La descarga superó su límite duro total (ver
     _descargar_con_limite_total)."""
@@ -151,6 +190,19 @@ def _descargar_con_limite_total(url, cabeceras, timeout):
 
 def _descargar_y_cachear(clave, url, familia, ttl_segundos, headers,
                          timeout):
+    """Una sola descarga del feed a la vez en todo el proceso.
+
+    Registrador, refrescos en segundo plano y peticiones de usuario
+    se serializan en el lock global, como la v1 que descarga poco
+    y en serie; nada de descargas paralelas contra GMV.
+    """
+    with state.DESCARGA_GTFSRT_GLOBAL_LOCK:
+        return _descargar_y_cachear_serial(
+            clave, url, familia, ttl_segundos, headers, timeout)
+
+
+def _descargar_y_cachear_serial(clave, url, familia, ttl_segundos,
+                                headers, timeout):
     """Descarga un feed y lo deja en caché. Llamar con el lock del
     feed tomado (o desde el hilo de refresco, que lo toma).
 
@@ -163,8 +215,8 @@ def _descargar_y_cachear(clave, url, familia, ttl_segundos, headers,
     conexión keep-alive del pool compartido entre registrador,
     refrescos y peticiones, que en el servidor Kestrel de GMV
     puede quedar colgada hasta agotar el timeout. La v1 descarga
-    poco y casi siempre con conexión fresca; la v2 sondea cada
-    5 s. (Descartado trust_env=False: reproducido en local que
+    poco, bajo demanda y casi siempre con conexión fresca; la v2
+    hace ahora lo mismo (registrador cada 60 s como mucho). (Descartado trust_env=False: reproducido en local que
     sin el proxy del entorno GMV muere con SSLError
     WRONG_VERSION_NUMBER.) El último error queda observable en
     /api/v2/estado por si en Render persiste otra causa.
@@ -235,12 +287,18 @@ def _descargar_y_cachear(clave, url, familia, ttl_segundos, headers,
             "content": resultado.content
         }
     if resultado.status_code == 200 and resultado.content:
+        # Éxito: fuera backoff, el feed responde con normalidad.
+        _limpiar_backoff(clave)
         # Foto buena compartida: la sirven las rutas de usuario. Un
         # error posterior no la borra (solo se sustituye por otra
         # foto buena), así un fallo transitorio no deja la v2 sin
         # autobuses teniendo datos de hace segundos.
         _guardar_foto(clave, resultado.content)
     else:
+        # Fallo o cuelgue: backoff creciente (1, 2, 5, 10 min)
+        # antes del siguiente intento contra esta fuente, venga
+        # del registrador o de una petición de usuario.
+        _registrar_fallo_backoff(clave)
         # Despierta a quien espera en frío para que decida si
         # reintenta dentro de su espera o devuelve error.
         with state.FOTO_GTFSRT_COND:
@@ -281,10 +339,13 @@ def _refrescar_en_segundo_plano(clave, url, familia, ttl_segundos,
 def _lanzar_refresco(clave, url, familia, ttl_segundos, headers, timeout):
     """Refresco en segundo plano single-flight. True si se lanzó.
 
-    No se lanza si ya hay una descarga/refresco en curso ni si el
+    No se lanza si ya hay una descarga/refresco en curso, si el
     último lanzamiento fue hace <2 s (fuente que da error al
-    instante: no martillearla mientras una petición espera en frío).
+    instante: no martillearla mientras una petición espera en frío)
+    o si el feed está en backoff tras un fallo/cuelgue.
     """
+    if backoff_restante_segundos(clave) > 0:
+        return False
     ahora = time.monotonic()
     with state.CACHE_GTFSRT_LOCK:
         if (clave in state.CACHE_GTFSRT_REFRESCANDO
@@ -307,7 +368,7 @@ def _lanzar_refresco(clave, url, familia, ttl_segundos, headers, timeout):
 
 
 # Antigüedad máxima de la foto que se sirve a un usuario: el
-# registrador la refresca cada 5 s, así que una foto más vieja que
+# registrador la refresca cada 60 s, así que una foto más vieja que
 # esto significa feed caído de verdad y enseñar posiciones de hace
 # minutos como actuales sería inventar. Solo datos reales.
 ANTIGUEDAD_MAX_FOTO_SEGUNDOS = 180
@@ -317,8 +378,9 @@ def _obtener_foto_feed(clave, url, familia, ttl_segundos, headers,
                        timeout, espera_frio):
     """Última foto buena del feed, sin descargar en esta petición.
 
-    La foto la alimenta el hilo registrador (tick cada 5 s) y los
-    refrescos en segundo plano. Si está caducada se devuelve igual
+    La foto la alimenta el hilo registrador (tick cada 60 s como
+    mucho, con backoff si el feed falla) y los refrescos bajo
+    demanda de las rutas de usuario. Si está caducada se devuelve igual
     (hasta ANTIGUEDAD_MAX_FOTO_SEGUNDOS) y se refresca detrás. Si
     aún no hay foto (arranque en frío) se lanza el refresco y se
     espera a la primera descarga hasta ``espera_frio`` segundos
@@ -368,6 +430,15 @@ def _obtener_foto_feed(clave, url, familia, ttl_segundos, headers,
             return SimpleNamespace(
                 status_code=0, content=b"",
                 antiguedad_segundos=antiguedad)
+        # En backoff sin foto: no tiene sentido esperar en frío
+        # más que el propio backoff; error ya y que el frontend
+        # reintente cuando toque, sin martillear la fuente.
+        en_backoff = backoff_restante_segundos(clave)
+        if en_backoff > restante:
+            return SimpleNamespace(
+                status_code=0, content=b"",
+                antiguedad_segundos=antiguedad,
+                backoff_segundos=en_backoff)
         with state.FOTO_GTFSRT_COND:
             state.FOTO_GTFSRT_COND.wait(timeout=min(restante, 0.5))
 
@@ -382,17 +453,34 @@ def obtener_respuesta_cacheada(url, familia, ttl_segundos, headers,
     lock para evitar descargas duplicadas concurrentes del mismo proveedor.
 
     Con ``permitir_obsoleta`` (rutas de usuario: vehículos, llegadas,
-    recorrido T05 hoy) NO se descarga en el camino de la petición:
-    se sirve la última foto buena que el registrador descarga cada
-    5 s (ver _obtener_foto_feed), refrescando en segundo plano si
-    caducó y esperando en frío hasta ``espera_frio`` a la primera
-    descarga. Sin ``permitir_obsoleta`` (registrador) se descarga
-    fresco con el lock del feed, como siempre.
+    recorrido T05 hoy) se descarga BAJO DEMANDA como en la v1: se
+    sirve la última foto buena con caché corta (TTL de 15 s en los
+    llamantes) y solo si caducó se refresca en segundo plano, una
+    sola descarga a la vez en todo el proceso, esperando en frío
+    hasta ``espera_frio`` a la primera descarga. Sin
+    ``permitir_obsoleta`` (registrador, cada 60 s como mucho) se
+    descarga fresco con el lock del feed. Si la fuente falló o se
+    colgó, hay backoff creciente (1, 2, 5, 10 min) en ambos
+    caminos: no se martillea GMV.
     """
     clave = (familia, url)
     if permitir_obsoleta:
         return _obtener_foto_feed(clave, url, familia, ttl_segundos,
                                   headers, timeout, espera_frio)
+
+    # En backoff no se descarga: se devuelve el error cacheado (o
+    # error vacío) hasta que toque reintentar.
+    en_backoff = backoff_restante_segundos(clave)
+    if en_backoff > 0:
+        with state.CACHE_GTFSRT_LOCK:
+            cacheada = state.CACHE_RESPUESTAS_GTFSRT.get(clave)
+        if cacheada and cacheada.get("status_code") == 200 \
+                and cacheada.get("content"):
+            return SimpleNamespace(
+                status_code=200, content=cacheada["content"],
+                backoff_segundos=en_backoff)
+        return SimpleNamespace(
+            status_code=0, content=b"", backoff_segundos=en_backoff)
 
     with state.CACHE_GTFSRT_LOCK:
         ahora_monotonic = time.monotonic()

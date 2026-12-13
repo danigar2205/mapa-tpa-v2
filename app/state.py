@@ -115,7 +115,8 @@ CACHE_GTFSRT_DESCARGANDO = set()
 
 # Última foto BUENA de cada feed (familia, url) -> {timestamp
 # (monotonic), epoch, content}. La alimenta quien descarga en
-# segundo plano (el hilo registrador cada 5 s y los refrescos) y la
+# segundo plano (el hilo registrador cada 60 s y los refrescos
+# bajo demanda) y la
 # sirven las rutas de usuario sin descargar en el camino de la
 # petición. Un error de descarga nunca la borra: en vivo
 # (2026-12-13 16:07) /api/v2/vehiculos devolvía 503 en ~4,5 s
@@ -128,6 +129,20 @@ FOTO_GTFSRT_COND = threading.Condition()
 # martillear la fuente si responde error al instante.
 FOTO_GTFSRT_ULTIMO_INTENTO = {}
 
+
+# Backoff por feed tras descargas fallidas/colgadas (familia, url) ->
+# {fallos, hasta_monotonic, hasta_epoch}. En vivo 2026-12-13 tras
+# ff4e56f: las descargas GMV se colgaban 34-52 s en Render mientras
+# la v1 (descarga solo bajo demanda) tardaba 1,6 s en el mismo
+# servicio: sondear cada 5 s sin parar probablemente hizo que GMV
+# limitara/colgara la IP de salida de la v2. Con backoff creciente
+# se deja de martillear y la fuente puede desbloquear.
+BACKOFF_GTFSRT = {}
+
+# Una sola descarga del feed a la vez en todo el proceso (como la
+# v1, que descarga poco y en serie): registrador, refrescos en
+# segundo plano y peticiones de usuario se serializan aquí.
+DESCARGA_GTFSRT_GLOBAL_LOCK = threading.Lock()
 
 # Buzón privado de sugerencias y quejas. Las credenciales SMTP viven solo
 # en variables de entorno del servidor (nunca se envían al navegador).

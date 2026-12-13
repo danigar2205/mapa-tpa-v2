@@ -2017,15 +2017,15 @@ class HorariosGTFSTests(unittest.TestCase):
         self.assertTrue(respuesta.get_json()["tiempo_real_disponible"])
         self.assertEqual(respuesta.get_json()["llegadas"], [])
         consulta.assert_called()
-        self.assertTrue(all(llamada.args[2] == 5 for llamada in consulta.call_args_list))
+        self.assertTrue(all(llamada.args[2] == 15 for llamada in consulta.call_args_list))
 
 
 
 class CacheGTFSRTTests(unittest.TestCase):
-    def test_predicciones_de_autobuses_usan_cache_tripupdates_de_cinco_segundos(self):
+    def test_predicciones_de_autobuses_usan_cache_tripupdates_de_quince_segundos(self):
         codigo = inspect.getsource(obtener_estimaciones_tripupdates)
         self.assertIn(
-            'obtener_respuesta_cacheada(url, "tripupdates", 5, headers, 8, permitir_obsoleta=True, espera_frio=0)',
+            'obtener_respuesta_cacheada(url, "tripupdates", 15, headers, 8, permitir_obsoleta=True, espera_frio=0)',
             codigo,
         )
 
@@ -2058,11 +2058,14 @@ class CacheGTFSRTTests(unittest.TestCase):
         self.assertEqual(get.call_count, 1)
         CACHE_RESPUESTAS_GTFSRT.pop(clave, None)
 
-    def test_descargas_de_urls_distintas_no_se_bloquean_entre_si(self):
+    def test_descargas_de_urls_distintas_van_en_serie(self):
+        # Modelo v1: una sola descarga del feed a la vez en todo
+        # el proceso, aunque sean URLs/familias distintas; el
+        # sondeo paralelo continuo colgó las descargas GMV en
+        # Render (2026-12-13) mientras la v1 tardaba 1,6 s.
+        import threading
         from concurrent.futures import ThreadPoolExecutor
-        from threading import Barrier
 
-        barrera = Barrier(2)
         urls = [
             "https://test.local/feed-concurrente-1",
             "https://test.local/feed-concurrente-2",
@@ -2071,12 +2074,21 @@ class CacheGTFSRTTests(unittest.TestCase):
             CACHE_RESPUESTAS_GTFSRT.pop(("unit-test", url), None)
 
         respuesta_falsa = Mock(status_code=200, content=b"feed")
+        en_curso = 0
+        maximo = 0
+        bloqueo = threading.Lock()
 
-        def obtener_simultaneamente(*args, **kwargs):
-            barrera.wait(timeout=2)
+        def obtener(*args, **kwargs):
+            nonlocal en_curso, maximo
+            with bloqueo:
+                en_curso += 1
+                maximo = max(maximo, en_curso)
+            time.sleep(0.2)
+            with bloqueo:
+                en_curso -= 1
             return respuesta_falsa
 
-        with patch("app.state.session.get", side_effect=obtener_simultaneamente) as get:
+        with patch("app.state.session.get", side_effect=obtener) as get:
             with ThreadPoolExecutor(max_workers=2) as pool:
                 resultados = list(pool.map(
                     lambda url: obtener_respuesta_cacheada(
@@ -2086,9 +2098,11 @@ class CacheGTFSRTTests(unittest.TestCase):
                 ))
 
         self.assertEqual(get.call_count, 2)
+        self.assertEqual(maximo, 1)
         self.assertTrue(all(resultado.status_code == 200 for resultado in resultados))
         for url in urls:
             CACHE_RESPUESTAS_GTFSRT.pop(("unit-test", url), None)
+
 
 
 class CapasMapaGTFSTests(unittest.TestCase):

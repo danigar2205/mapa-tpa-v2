@@ -7,10 +7,11 @@ descargaba TripUpdates en serie dentro de su presupuesto de 4 s y
 nunca llegaba a VehiclePositions, y los hilos abandonados por el
 presupuesto seguían ocupando el lock del feed.
 
-Ahora las rutas de usuario sirven la última foto buena que el
-registrador descarga cada 5 s, sin descargar en la petición; en
-frío esperan a la primera descarga en segundo plano y solo dan
-error si nunca hubo datos.
+Ahora las rutas de usuario descargan bajo demanda como la v1
+(caché corta de 15 s y foto compartida) y el registrador sondea
+como mucho cada 60 s con backoff creciente si el feed falla o se
+cuelga: nada de sondeo continuo cada 5 s, que en vivo colgó las
+descargas GMV 34-52 s en Render mientras la v1 tardaba 1,6 s.
 """
 import threading
 import time
@@ -34,6 +35,7 @@ def _limpiar():
     state.DESCARGA_GTFSRT_EN_CURSO.clear()
     state.CACHE_GTFSRT_REFRESCANDO.clear()
     state.FOTO_GTFSRT_ULTIMO_INTENTO.clear()
+    state.BACKOFF_GTFSRT.clear()
     with state.FOTO_GTFSRT_COND:
         state.FOTO_GTFSRT.clear()
 
@@ -182,7 +184,7 @@ class FotoFeedTests(unittest.TestCase):
         # con el 13443, mismas URLs GMV/cabeceras/timeout. La
         # descarga v2 elimina la diferencia de proceso: conexión
         # nueva por descarga (no reutilizar el keep-alive del pool
-        # compartido que el registrador usa cada 5 s), manteniendo
+        # compartido), manteniendo
         # trust_env por defecto como la v1 (sin el proxy del
         # entorno GMV muere con SSLError, reproducido en local).
         self.assertTrue(state.session.trust_env)
@@ -251,8 +253,10 @@ class FotoFeedTests(unittest.TestCase):
         self.assertEqual(fallo["status_code"], 0)
         self.assertIn("duracion_segundos", fallo)
         self.assertIn("hace_segundos", fallo)
-        # Al recuperarse el feed, el error deja de enseñarse.
+        # Al recuperarse el feed (pasado el backoff), el error
+        # deja de enseñarse.
         state.CACHE_RESPUESTAS_GTFSRT.clear()
+        state.BACKOFF_GTFSRT.clear()
         buena = SimpleNamespace(status_code=200, content=b"\n\x00feed")
         with mock.patch.object(state.session, "get", return_value=buena):
             cliente.obtener_respuesta_cacheada(
@@ -260,6 +264,112 @@ class FotoFeedTests(unittest.TestCase):
         r = app.test_client().get("/api/v2/estado")
         self.assertEqual(
             r.get_json()["feeds_rt"]["T05"]["ultimo_error"], {})
+
+
+    def test_backoff_creciente_y_puerta_sin_martillear(self):
+        # Modelo v1: si GMV falla/se cuelga, backoff 1, 2, 5, 10
+        # min y ninguna descarga más hasta que toque, venga del
+        # registrador o de una petición de usuario.
+        clave = ("vehiclepositions", URL_VP)
+        with mock.patch.object(
+                state.session, "get",
+                side_effect=requests.Timeout("colgado")) as get:
+            for espera in (60, 120, 300, 600, 600):
+                r = cliente.obtener_respuesta_cacheada(
+                    URL_VP, "vehiclepositions", 15, {}, 8)
+                self.assertEqual(r.status_code, 0)
+                restante = cliente.backoff_restante_segundos(clave)
+                self.assertGreater(restante, espera - 5)
+                self.assertLessEqual(restante, espera)
+                # En backoff: ni fresco ni bajo demanda descargan.
+                llamadas = get.call_count
+                r2 = cliente.obtener_respuesta_cacheada(
+                    URL_VP, "vehiclepositions", 15, {}, 8)
+                self.assertEqual(r2.status_code, 0)
+                self.assertGreater(r2.backoff_segundos, 0)
+                r3 = cliente.obtener_respuesta_cacheada(
+                    URL_VP, "vehiclepositions", 15, {}, 8,
+                    permitir_obsoleta=True, espera_frio=9)
+                self.assertEqual(r3.status_code, 0)
+                self.assertEqual(get.call_count, llamadas)
+                # Vence el backoff para el siguiente fallo.
+                state.BACKOFF_GTFSRT[clave]["hasta_monotonic"] = \
+                    time.monotonic() - 1
+                state.CACHE_RESPUESTAS_GTFSRT.clear()
+        # Al recuperarse, el backoff se limpia.
+        buena = SimpleNamespace(status_code=200, content=b"\n\x00feed")
+        with mock.patch.object(state.session, "get", return_value=buena):
+            r = cliente.obtener_respuesta_cacheada(
+                URL_VP, "vehiclepositions", 15, {}, 8)
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(cliente.backoff_restante_segundos(clave), 0)
+        self.assertNotIn(clave, state.BACKOFF_GTFSRT)
+
+    def test_una_sola_descarga_a_la_vez_en_todo_el_proceso(self):
+        # Registrador, refrescos y usuarios se serializan: nunca
+        # dos descargas del feed en paralelo contra GMV.
+        en_curso = 0
+        maximo = 0
+        bloqueo = threading.Lock()
+
+        def lento(*args, **kwargs):
+            nonlocal en_curso, maximo
+            with bloqueo:
+                en_curso += 1
+                maximo = max(maximo, en_curso)
+            time.sleep(0.25)
+            with bloqueo:
+                en_curso -= 1
+            return SimpleNamespace(status_code=200, content=b"\n\x00feed")
+
+        with mock.patch.object(state.session, "get", side_effect=lento):
+            hilos = [
+                threading.Thread(
+                    target=cliente.obtener_respuesta_cacheada,
+                    args=(URL_VP, "vehiclepositions", 15, {}, 8)),
+                threading.Thread(
+                    target=cliente.obtener_respuesta_cacheada,
+                    args=(URL_TU, "tripupdates", 15, {}, 8)),
+                threading.Thread(
+                    target=cliente.obtener_respuesta_cacheada,
+                    args=(URL_VP, "vehiclepositions", 15, {}, 8,
+                          True, 5)),
+            ]
+            for hilo in hilos:
+                hilo.start()
+            for hilo in hilos:
+                hilo.join(timeout=10)
+        self.assertEqual(maximo, 1)
+
+    def test_bajo_demanda_con_cache_corta(self):
+        # Como la v1: con foto fresca (<15 s) no se descarga;
+        # caducada, una petición de usuario dispara un solo
+        # refresco en segundo plano y sirve la foto mientras.
+        buena = SimpleNamespace(status_code=200, content=b"\n\x00feed")
+        with mock.patch.object(state.session, "get",
+                               return_value=buena) as get:
+            cliente.obtener_respuesta_cacheada(
+                URL_VP, "vehiclepositions", 15, {}, 8)
+            self.assertEqual(get.call_count, 1)
+            r = cliente.obtener_respuesta_cacheada(
+                URL_VP, "vehiclepositions", 15, {}, 8,
+                permitir_obsoleta=True, espera_frio=0)
+            self.assertEqual(r.status_code, 200)
+            self.assertEqual(get.call_count, 1)
+            # La foto caduca (>15 s): la siguiente petición sirve
+            # la foto y refresca una vez en segundo plano.
+            clave = ("vehiclepositions", URL_VP)
+            state.CACHE_RESPUESTAS_GTFSRT[clave]["timestamp"] -= 20
+            with state.FOTO_GTFSRT_COND:
+                state.FOTO_GTFSRT[clave]["timestamp"] -= 20
+            r = cliente.obtener_respuesta_cacheada(
+                URL_VP, "vehiclepositions", 15, {}, 8,
+                permitir_obsoleta=True, espera_frio=0)
+            self.assertEqual(r.status_code, 200)
+            limite = time.time() + 5
+            while get.call_count < 2 and time.time() < limite:
+                time.sleep(0.05)
+            self.assertEqual(get.call_count, 2)
 
 
 if __name__ == "__main__":

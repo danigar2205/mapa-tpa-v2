@@ -183,6 +183,9 @@ class RegistroVivoTests(unittest.TestCase):
         registro_mod.detener_registrador()
         registro_mod._ultimo_tick_epoch = None
         registro_mod._ultimo_tick_nuevos = 0
+        registro_mod._ultimo_tick_feed_ok = None
+        registro_mod._fallos_consecutivos_tick = 0
+        registro_mod._backoff_tick_hasta_epoch = None
         self._tmp = tempfile.TemporaryDirectory()
         self.ruta = Path(self._tmp.name) / "registro_vivo.json"
         self._parche_ruta = patch.object(
@@ -415,7 +418,7 @@ class RegistroVivoTests(unittest.TestCase):
         self.assertEqual(estado["ultimo_tick_nuevos"], 2)
         self.assertEqual(estado["pasos_registrados"], 2)
 
-    def test_asegurar_tick_no_repite_antes_de_20s_y_revive_hilo(self):
+    def test_asegurar_tick_no_repite_antes_de_60s_y_revive_hilo(self):
         contenido_tu = _feed_tripupdates()
 
         def fake_cache(url, familia, ttl, headers, timeout):
@@ -492,6 +495,51 @@ class RegistroVivoTests(unittest.TestCase):
             liberar.set()
             self.assertTrue(terminado.wait(timeout=5))
         registro_mod.detener_registrador()
+
+    def test_sin_sondeo_5s_intervalo_minimo_y_backoff(self):
+        # Modelo v1: nada de sondeo continuo cada 5 s. El tick es
+        # como mucho cada 60 s y, si el feed falla/se cuelga,
+        # backoff creciente 1, 2, 5, 10 min.
+        self.assertEqual(
+            registro_mod.INTERVALO_MINIMO_TICK_SEGUNDOS, 60)
+        self.assertEqual(registro_mod._espera_tras_tick(5), 60)
+        self.assertEqual(registro_mod._espera_tras_tick(3600), 3600)
+        for espera in (60, 120, 300, 600, 600):
+            registro_mod._registrar_resultado_tick(False)
+            self.assertEqual(registro_mod._espera_tras_tick(5), espera)
+            estado = registro_mod.estado_registrador()
+            self.assertFalse(estado["ultimo_tick_feed_ok"])
+            self.assertGreater(estado["backoff_restante_segundos"], 0)
+        registro_mod._registrar_resultado_tick(True)
+        self.assertEqual(registro_mod._espera_tras_tick(5), 60)
+        estado = registro_mod.estado_registrador()
+        self.assertTrue(estado["ultimo_tick_feed_ok"])
+        self.assertEqual(estado["fallos_consecutivos"], 0)
+        self.assertEqual(estado["backoff_restante_segundos"], 0)
+        self.assertEqual(estado["intervalo_minimo_segundos"], 60)
+
+    def test_asegurar_tick_no_martillea_en_backoff(self):
+        # En backoff, asegurar_tick no lanza tick de emergencia
+        # aunque el último tick sea viejo.
+        registro_mod._ultimo_tick_epoch = int(time.time()) - 3600
+        registro_mod._registrar_resultado_tick(False)
+        with patch.object(
+                registro_mod, "procesar_tick",
+                side_effect=AssertionError("no debe sondear")):
+            registro_mod.asegurar_tick()
+        registro_mod.detener_registrador()
+
+    def test_tick_fallido_cuenta_para_backoff(self):
+        with patch(
+            "app.gtfsrt.cliente.obtener_respuesta_cacheada",
+            return_value=SimpleNamespace(status_code=0, content=b""),
+        ):
+            self.assertEqual(registro_mod.procesar_tick(ahora=AHORA), 0)
+        self.assertFalse(registro_mod._ultimo_tick_feed_ok)
+        self.assertEqual(registro_mod._fallos_consecutivos_tick, 1)
+        self.assertGreater(
+            registro_mod.estado_registrador()[
+                "backoff_restante_segundos"], 0)
 
     def test_auto_ping_solo_en_horario_de_servicio_y_con_url(self):
         from datetime import datetime as _dt
