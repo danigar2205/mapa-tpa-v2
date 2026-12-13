@@ -8,8 +8,9 @@ from __future__ import annotations
 
 import math
 import re
+import time
 import unicodedata
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from flask import Blueprint, jsonify, request
 
@@ -20,6 +21,7 @@ from ..dominio import demanda as demanda
 from ..dominio import horarios as horarios
 from ..dominio import recorrido as recorrido
 from ..gtfsrt import llegadas as llegadas
+from ..gtfsrt import registro as registro_rt
 from .v2 import _construir_mapa, _error, obtener_horarios_parada
 
 bp_paradas = Blueprint("api_v2_paradas", __name__, url_prefix="/api/v2")
@@ -877,8 +879,13 @@ def _mezclar_tiempo_real(salidas, concesion, stop_id, stop_ids_texto):
         rt = futuro.result(timeout=1.5)
     except Exception:
         executor.shutdown(wait=False, cancel_futures=True)
-        return (False, None)
-    executor.shutdown(wait=False)
+        # Aunque el feed no responda en presupuesto, el registro de
+        # pasos observados sigue mandando: una expedición adelantada
+        # que ya pasó no debe reaparecer como programada.
+        rt = {"llegadas": [], "tiempo_real_disponible": False,
+              "actualizado": None}
+    else:
+        executor.shutdown(wait=False)
     rutas_por_nombre = {}
     ruta_id_por_nombre = {}
     for route_id, info in dataset["map"].get("routes", {}).items():
@@ -906,23 +913,107 @@ def _mezclar_tiempo_real(salidas, concesion, stop_id, stop_ids_texto):
             return []
         return tramos_por_ruta[route_id].get(direccion, [])
 
-    por_trip = {s["trip_id"]: s for s in salidas if s.get("trip_id")}
+    # Ocurrencias por viaje: una misma expedición puede pasar dos
+    # veces por la parada. Retirar «el trip_id» ocultaría también la
+    # segunda pasada futura; se retira solo la ocurrencia pasada.
+    candidatas_por_trip = {}
+    for salida in salidas:
+        trip_salida = salida.get("trip_id")
+        if not trip_salida:
+            continue
+        if salida.get("concesion") not in (None, concesion):
+            continue
+        candidatas_por_trip.setdefault(trip_salida, []).append(salida)
+    for candidatas in candidatas_por_trip.values():
+        candidatas.sort(key=lambda s: s.get("timestamp") or 0)
     retirar = set()
+
+    def _retirar_primera_ocurrencia(trip):
+        for candidata in candidatas_por_trip.get(trip, []):
+            if id(candidata) not in retirar:
+                retirar.add(id(candidata))
+                return candidata
+        return None
+
+    # Registro de pasos observados: si ya consta el paso, la salida
+    # programada futura (autobús adelantado) no reaparece aunque el
+    # feed ya no publique la parada o no responda en presupuesto.
+    ahora_epoch = time.time()
+    hoy = datetime.now(config.ZONA_HORARIA).date()
+    ocurrencias_programadas = {}
+    if candidatas_por_trip:
+        for registro_horario in dataset.get("schedule", {}).get(
+                "stop_times", []):
+            trip_registro = registro_horario.get("trip_id")
+            if trip_registro not in candidatas_por_trip:
+                continue
+            if str(registro_horario.get("stop_id")) not in ids:
+                continue
+            segundos = horarios.segundos_horario_gtfs(
+                registro_horario.get("departure_time")
+                or registro_horario.get("arrival_time"))
+            if segundos is None:
+                continue
+            base_dia = datetime.combine(
+                hoy, datetime.min.time(), tzinfo=config.ZONA_HORARIA)
+            for desplazamiento in (0, 1):
+                instante = base_dia + timedelta(
+                    days=desplazamiento, seconds=segundos)
+                ocurrencias_programadas.setdefault(
+                    trip_registro, []).append(int(instante.timestamp()))
+    for trip, candidatas in candidatas_por_trip.items():
+        epochs = []
+        for stop_id_registro in ids:
+            try:
+                epoch = registro_rt.hora_real_paso(
+                    trip, stop_id_registro)
+            except Exception:
+                epoch = None
+            if epoch is not None and epoch <= ahora_epoch:
+                epochs.append(int(epoch))
+        if not epochs:
+            continue
+        epoch_paso = min(epochs)
+        ocurrencias = ocurrencias_programadas.get(trip) or []
+        if ocurrencias:
+            programada_cercana = min(
+                ocurrencias, key=lambda ts: abs(ts - epoch_paso))
+            for candidata in candidatas:
+                if abs((candidata.get("timestamp") or 0)
+                       - programada_cercana) <= 120:
+                    retirar.add(id(candidata))
+                    break
+        else:
+            candidata = candidatas[0]
+            timestamp_candidata = candidata.get("timestamp") or 0
+            if epoch_paso <= timestamp_candidata \
+                    and timestamp_candidata - epoch_paso <= 3600:
+                retirar.add(id(candidata))
+
     for llegada in rt.get("llegadas", []):
         trip = llegada.get("trip_id")
         pasado = bool(llegada.get("pasado"))
         if pasado:
             # I11: un autobús adelantado que ya pasó por esta parada
-            # no se muestra como «Llegando»: se retira su salida
-            # programada (llegadas.py conserva pasado:true hasta
-            # 30 min justo para esto) y no se añade como llegada
-            # nueva. Pendiente de verificar en vivo en horario de
-            # servicio (de noche el feed viene vacío).
-            if trip and trip in por_trip:
-                retirar.add(trip)
+            # no se muestra como «Llegando» ni vuelve a salir con el
+            # horario programado. La marca puede venir del evento
+            # pasado o de que el feed ya solo publica paradas
+            # posteriores a esta.
+            if trip:
+                _retirar_primera_ocurrencia(trip)
             continue
-        if trip and trip in por_trip:
-            base = por_trip[trip]
+        candidatas = [
+            s for s in candidatas_por_trip.get(trip, [])
+            if id(s) not in retirar
+        ] if trip else []
+        if candidatas:
+            timestamp_llegada = llegada.get("timestamp")
+            base = (
+                min(candidatas,
+                    key=lambda s: abs(
+                        (s.get("timestamp") or 0)
+                        - timestamp_llegada))
+                if timestamp_llegada else candidatas[0])
             base["hora"] = llegada.get("hora") or base["hora"]
             base["minutos"] = llegada.get("minutos")
             base["timestamp"] = llegada.get("timestamp") or base["timestamp"]
@@ -976,8 +1067,7 @@ def _mezclar_tiempo_real(salidas, concesion, stop_id, stop_ids_texto):
                     llegada.get("linea"), direccion_rt),
             })
     if retirar:
-        salidas[:] = [s for s in salidas
-                      if s.get("trip_id") not in retirar]
+        salidas[:] = [s for s in salidas if id(s) not in retirar]
     return (bool(rt.get("tiempo_real_disponible")),
             rt.get("actualizado"))
 
@@ -1136,6 +1226,14 @@ def get_salidas_parada(stop_id):
             None)
         proxima = None
         proxima_salida = None
+    elif fecha == hoy and any(
+            pl.get("servicio_en_fecha") for pl in payloads):
+        # Hubo salidas hoy pero ya no queda ninguna pendiente: la
+        # última pudo pasar adelantada y retirarse por tiempo real
+        # o por el registro, aunque su hora programada fuera futura.
+        estado_servicio = "terminado_hoy"
+        mensaje = "El servicio de hoy ya ha terminado en esta parada."
+        motivo = None
     elif any(pl.get("estado_servicio") == "terminado_hoy"
              or pl.get("terminado_hoy") for pl in payloads):
         estado_servicio = "terminado_hoy"

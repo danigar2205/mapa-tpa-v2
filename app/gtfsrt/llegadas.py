@@ -335,21 +335,88 @@ def obtener_llegadas_en_tiempo_real(stop_id, concesion="T05", stop_ids=None):
                 if horarios.normalizar_nombre_parada_gtfs(destino) in nombres_parada_objetivo:
                     continue
 
-                for actualizacion_parada in actualizacion.stop_time_update:
-                    if actualizacion_parada.HasField("schedule_relationship") and actualizacion_parada.schedule_relationship == gtfs_realtime_pb2.TripUpdate.StopTimeUpdate.SKIPPED:
+                # GMV deja de publicar una parada cuando el autobús ya
+                # la ha pasado. Si el viaje sigue en el feed con paradas
+                # posteriores y la objetivo ya no está por delante, eso
+                # también es una marca de paso: sin ella, una expedición
+                # adelantada reaparecía con su hora programada futura.
+                secuencias_viaje = (
+                    lookup.get("trips", {}).get(trip_id, {})
+                    if trip_id else {})
+                secuencias_objetivo = []
+                secuencia_por_parada = {}
+                for texto_seq, stop_id_seq in secuencias_viaje.items():
+                    try:
+                        secuencia = int(texto_seq)
+                    except (TypeError, ValueError):
                         continue
+                    stop_id_seq = str(stop_id_seq or "")
+                    if not stop_id_seq:
+                        continue
+                    secuencia_por_parada.setdefault(
+                        stop_id_seq, secuencia)
+                    if stop_id_seq in ids_parada_objetivo:
+                        secuencias_objetivo.append(secuencia)
+                secuencias_restantes = []
+                objetivo_sin_datos = False
 
+                for actualizacion_parada in actualizacion.stop_time_update:
+                    relacion_parada = (
+                        actualizacion_parada.schedule_relationship
+                        if actualizacion_parada.HasField(
+                            "schedule_relationship") else None)
                     stop_id_actualizacion = (
                         str(actualizacion_parada.stop_id)
                         if actualizacion_parada.HasField("stop_id") and actualizacion_parada.stop_id
                         else ""
                     )
-                    if not stop_id_actualizacion and trip_id and actualizacion_parada.HasField("stop_sequence"):
+                    secuencia_actualizacion = (
+                        int(actualizacion_parada.stop_sequence)
+                        if actualizacion_parada.HasField("stop_sequence")
+                        else None)
+                    if not stop_id_actualizacion and trip_id \
+                            and secuencia_actualizacion is not None:
                         stop_id_actualizacion = str(
-                            lookup.get("trips", {})
-                            .get(trip_id, {})
-                            .get(str(int(actualizacion_parada.stop_sequence)), "")
-                        )
+                            secuencias_viaje.get(
+                                str(secuencia_actualizacion), ""))
+                    if secuencia_actualizacion is None \
+                            and stop_id_actualizacion:
+                        secuencia_actualizacion = (
+                            secuencia_por_parada.get(
+                                stop_id_actualizacion))
+
+                    if relacion_parada in (
+                            gtfs_realtime_pb2.TripUpdate.StopTimeUpdate.SKIPPED,
+                            gtfs_realtime_pb2.TripUpdate.StopTimeUpdate.NO_DATA):
+                        if (relacion_parada
+                                == gtfs_realtime_pb2.TripUpdate
+                                .StopTimeUpdate.NO_DATA
+                                and stop_id_actualizacion
+                                in ids_parada_objetivo):
+                            # Sin datos no es «ya pasó»: puede seguir
+                            # por delante sin predicción.
+                            objetivo_sin_datos = True
+                        continue
+
+                    # Solo cuentan como «por delante» las actualizaciones
+                    # que no son un evento ya pasado conservado por el
+                    # feed. Sin hora absoluta (solo delay) el feed la
+                    # sigue publicando como parada venidera.
+                    evento_crudo = None
+                    for nombre_evento in ("departure", "arrival"):
+                        if actualizacion_parada.HasField(nombre_evento):
+                            candidato = getattr(
+                                actualizacion_parada, nombre_evento)
+                            if candidato.HasField("time") \
+                                    or candidato.HasField("delay"):
+                                evento_crudo = candidato
+                                break
+                    if secuencia_actualizacion is not None and (
+                            evento_crudo is None
+                            or not evento_crudo.HasField("time")
+                            or int(evento_crudo.time) >= ahora - 60):
+                        secuencias_restantes.append(
+                            secuencia_actualizacion)
 
                     if stop_id_actualizacion not in ids_parada_objetivo:
                         continue
@@ -410,7 +477,7 @@ def obtener_llegadas_en_tiempo_real(stop_id, concesion="T05", stop_ids=None):
                     # hora oficial siga en el futuro. Se conserva durante 30 min
                     # como marca de paso, para retirar su salida teórica.
                     pasado = bool(
-                        instante < ahora - 60
+                        instante <= ahora
                         and retraso_segundos is not None
                         and retraso_segundos < 0
                     )
@@ -440,6 +507,45 @@ def obtener_llegadas_en_tiempo_real(stop_id, concesion="T05", stop_ids=None):
                         "entity_id": entity_id,
                         "stop_id": stop_id_actualizacion
                     })
+
+                if (not objetivo_sin_datos
+                        and secuencias_objetivo
+                        and secuencias_restantes
+                        and min(secuencias_restantes)
+                        > min(secuencias_objetivo)
+                        and min(secuencias_objetivo)
+                        not in secuencias_restantes):
+                    # La parada ya no está por delante y el viaje sigue
+                    # hacia paradas posteriores: pasó, aunque su hora
+                    # programada todavía sea futura. No se inventa la
+                    # hora real; el registro la aporta si la observó.
+                    stop_id_objetivo = str(secuencias_viaje.get(
+                        str(min(secuencias_objetivo)), "") or stop_id)
+                    sentido, headsign, direction_id_final = (
+                        horarios.resolver_sentido_llegada_gtfs(
+                            dataset, trip_id, direccion, destino,
+                            indice_viajes))
+                    llegadas.append({
+                        "linea": info_ruta.get("short_name", codigo),
+                        "destino": sentido,
+                        "sentido": sentido,
+                        "headsign": headsign,
+                        "direction_id": direction_id_final,
+                        "hora": datetime.fromtimestamp(
+                            ahora, config.ZONA_HORARIA).strftime("%H:%M"),
+                        "minutos": 0,
+                        "timestamp": int(ahora),
+                        "retraso_segundos": None,
+                        "pasado": True,
+                        "fuente": "Tiempo real",
+                        "trip_id": trip_id,
+                        "direccion": (
+                            str(direccion)
+                            if direccion is not None else ""),
+                        "vehicle_id": vehicle_id,
+                        "entity_id": entity_id,
+                        "stop_id": stop_id_objetivo,
+                    })
         except Exception as exc:
             print(f"[LLEGADAS GTFS-RT ERROR {url}]: {exc}")
 
@@ -458,6 +564,9 @@ def obtener_llegadas_en_tiempo_real(stop_id, concesion="T05", stop_ids=None):
                 identificador,
                 llegada["linea"],
                 llegada.get("stop_id", ""),
+                # Una primera pasada ya pasada y una segunda futura
+                # del mismo viaje/parada son dos hechos distintos.
+                bool(llegada.get("pasado")),
             )
             unicas_por_viaje.setdefault(clave, llegada)
         else:

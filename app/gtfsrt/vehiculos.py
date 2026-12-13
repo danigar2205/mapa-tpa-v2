@@ -557,7 +557,14 @@ def obtener_detalle_viaje(concesion, trip_id, fecha_texto=None):
         retraso_viaje = int(retraso_viaje) if retraso_viaje is not None else None
     except (TypeError, ValueError):
         retraso_viaje = None
-    for registro_horario in registros:
+    # Posiciones que el feed todavía publica: una parada anterior
+    # ausente, con una posterior presente, ya quedó atrás aunque su
+    # hora programada sea futura (autobús adelantado).
+    posiciones_actualizaciones = [
+        indice for indice, registro_horario in enumerate(registros)
+        if str(registro_horario.get("stop_id") or "") in actualizaciones
+    ]
+    for indice_registro, registro_horario in enumerate(registros):
         stop_id = str(registro_horario.get("stop_id") or "")
         parada = paradas_por_id.get(stop_id) or {}
         segundos = horarios.segundos_horario_gtfs(
@@ -585,7 +592,64 @@ def obtener_detalle_viaje(concesion, trip_id, fecha_texto=None):
         else:
             instante_referencia = None
 
-        if instante_referencia is None:
+        # Paso observado en el registro: manda sobre la hora
+        # programada futura de una expedición adelantada. Si el
+        # viaje pasa dos veces por la parada, el paso pertenece a
+        # la ocurrencia programada más cercana.
+        hora_real_epoch = None
+        paso_reg = None
+        if fecha == hoy and registro is not None:
+            try:
+                paso_reg = registro.paso_registrado(
+                    trip_id_texto, stop_id)
+            except Exception:
+                paso_reg = None
+            if paso_reg is not None:
+                hora_real_epoch = paso_reg.get("epoch")
+            else:
+                try:
+                    hora_real_epoch = registro.hora_real_paso(
+                        trip_id_texto, stop_id)
+                except Exception:
+                    hora_real_epoch = None
+            if hora_real_epoch is not None:
+                ocurrencias = [
+                    indice for indice, otro in enumerate(registros)
+                    if str(otro.get("stop_id") or "") == stop_id]
+                if len(ocurrencias) > 1 and segundos is not None:
+                    def _instante_ocurrencia(indice):
+                        otro = registros[indice]
+                        segundos_otro = horarios.segundos_horario_gtfs(
+                            otro.get("departure_time")
+                            or otro.get("arrival_time"))
+                        if segundos_otro is None:
+                            return float("inf")
+                        return abs((
+                            datetime.combine(
+                                fecha, datetime.min.time(),
+                                tzinfo=config.ZONA_HORARIA)
+                            + timedelta(seconds=int(segundos_otro))
+                        ).timestamp() - hora_real_epoch)
+                    if min(ocurrencias,
+                           key=_instante_ocurrencia) != indice_registro:
+                        hora_real_epoch = None
+                        paso_reg = None
+
+        paso_registrado = bool(
+            hora_real_epoch is not None
+            and hora_real_epoch <= ahora_epoch)
+        paso_detectado_rt = bool(
+            fecha == hoy
+            and stop_id not in actualizaciones
+            and any(posicion > indice_registro
+                    for posicion in posiciones_actualizaciones))
+        if paso_registrado or paso_detectado_rt:
+            estado = "pasada"
+        elif (estimada_epoch is not None
+                and estimada_epoch <= ahora_epoch
+                and retraso is not None and retraso < 0):
+            estado = "pasada"
+        elif instante_referencia is None:
             estado = "futura"
         elif instante_referencia < ahora_epoch - 60:
             estado = "pasada"
@@ -603,15 +667,10 @@ def obtener_detalle_viaje(concesion, trip_id, fecha_texto=None):
         # módulo registro falla, la hora real queda a None sin tumbar
         # el detalle.
         hora_real = None
-        hora_real_epoch = None
         hora_real_del_registro = False
         if fecha == hoy and estado == "pasada":
-            if registro is not None:
-                try:
-                    hora_real_epoch = registro.hora_real_paso(
-                        trip_id_texto, stop_id)
-                except Exception:
-                    hora_real_epoch = None
+            if not paso_registrado:
+                hora_real_epoch = None
             if hora_real_epoch is not None:
                 hora_real_del_registro = True
             elif (estimada_epoch is not None
@@ -643,6 +702,15 @@ def obtener_detalle_viaje(concesion, trip_id, fecha_texto=None):
             "programada": programada,
             "estimada": estimada,
             "hora_real": hora_real,
+            # Fuente de la hora real: «gps» = estimación de cruce
+            # por GPS (la web dice «pasó sobre las HH:MM · estimado
+            # por GPS»); sin paso del registro, None.
+            "fuente_hora_real": (
+                paso_reg.get("fuente")
+                if hora_real_del_registro and paso_reg else None),
+            "hora_real_estimada_gps": bool(
+                hora_real_del_registro and paso_reg
+                and paso_reg.get("estimado_gps")),
             "retraso_segundos": retraso,
             "estado": estado,
             "a_demanda": bool(demanda_linea or stop_id in paradas_a_demanda),

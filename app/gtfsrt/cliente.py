@@ -348,7 +348,7 @@ def diagnostico_red_gmv(url=None, timeout=5.0):
 
 
 def _descargar_y_cachear(clave, url, familia, ttl_segundos, headers,
-                         timeout):
+                         timeout, origen_usuario=False):
     """Una sola descarga del feed a la vez en todo el proceso.
 
     Registrador, refrescos en segundo plano y peticiones de usuario
@@ -357,11 +357,13 @@ def _descargar_y_cachear(clave, url, familia, ttl_segundos, headers,
     """
     with state.DESCARGA_GTFSRT_GLOBAL_LOCK:
         return _descargar_y_cachear_serial(
-            clave, url, familia, ttl_segundos, headers, timeout)
+            clave, url, familia, ttl_segundos, headers, timeout,
+            origen_usuario=origen_usuario)
 
 
 def _descargar_y_cachear_serial(clave, url, familia, ttl_segundos,
-                                headers, timeout):
+                                headers, timeout,
+                                origen_usuario=False):
     """Descarga un feed y lo deja en caché. Llamar con el lock del
     feed tomado (o desde el hilo de refresco, que lo toma).
 
@@ -453,6 +455,16 @@ def _descargar_y_cachear_serial(clave, url, familia, ttl_segundos,
         # foto buena), así un fallo transitorio no deja la v2 sin
         # autobuses teniendo datos de hace segundos.
         _guardar_foto(clave, resultado.content)
+        if origen_usuario:
+            # Primera descarga buena pedida por un usuario: el
+            # registrador puede empezar con calma (arranque como
+            # la v1, sin tormenta al arrancar el proceso).
+            try:
+                from . import registro as _registro
+
+                _registro.notificar_descarga_usuario_ok()
+            except Exception:
+                pass
     else:
         # Fallo o cuelgue: backoff creciente (1, 2, 5, 10 min)
         # antes del siguiente intento contra esta fuente, venga
@@ -466,7 +478,8 @@ def _descargar_y_cachear_serial(clave, url, familia, ttl_segundos,
 
 
 def _refrescar_en_segundo_plano(clave, url, familia, ttl_segundos,
-                                headers, timeout, lock_feed):
+                                headers, timeout, lock_feed,
+                                origen_usuario=False):
     try:
         with lock_feed:
             # Si mientras esperábamos el lock el registrador ya dejó
@@ -482,7 +495,8 @@ def _refrescar_en_segundo_plano(clave, url, familia, ttl_segundos,
                 state.CACHE_GTFSRT_DESCARGANDO.add(clave)
             try:
                 _descargar_y_cachear(clave, url, familia, ttl_segundos,
-                                     headers, timeout)
+                                     headers, timeout,
+                                     origen_usuario=origen_usuario)
             finally:
                 with state.CACHE_GTFSRT_LOCK:
                     state.CACHE_GTFSRT_DESCARGANDO.discard(clave)
@@ -495,7 +509,8 @@ def _refrescar_en_segundo_plano(clave, url, familia, ttl_segundos,
             state.FOTO_GTFSRT_COND.notify_all()
 
 
-def _lanzar_refresco(clave, url, familia, ttl_segundos, headers, timeout):
+def _lanzar_refresco(clave, url, familia, ttl_segundos, headers, timeout,
+                     origen_usuario=False):
     """Refresco en segundo plano single-flight. True si se lanzó.
 
     No se lanza si ya hay una descarga/refresco en curso, si el
@@ -519,7 +534,7 @@ def _lanzar_refresco(clave, url, familia, ttl_segundos, headers, timeout):
     threading.Thread(
         target=_refrescar_en_segundo_plano,
         args=(clave, url, familia, ttl_segundos, headers, timeout,
-              lock_feed),
+              lock_feed, origen_usuario),
         name="gtfsrt-refresco",
         daemon=True,
     ).start()
@@ -578,12 +593,12 @@ def _obtener_foto_feed(clave, url, familia, ttl_segundos, headers,
         if contenido is not None:
             if antiguedad > ttl_segundos:
                 _lanzar_refresco(clave, url, familia, ttl_segundos,
-                                 headers, timeout)
+                                 headers, timeout, origen_usuario=True)
             return SimpleNamespace(
                 status_code=200, content=contenido,
                 antiguedad_segundos=antiguedad)
         _lanzar_refresco(clave, url, familia, ttl_segundos, headers,
-                         timeout)
+                         timeout, origen_usuario=True)
         restante = limite - time.monotonic()
         if restante <= 0:
             return SimpleNamespace(

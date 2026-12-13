@@ -1321,6 +1321,18 @@
     if (!prog) return "";
     var real = normalizarHora(valorCampo(parada, CAMPOS_HORA_REAL));
     if (real) {
+      // Paso estimado por GPS: «pasó sobre las HH:MM · estimado
+      // por GPS», nunca como hora real observada.
+      var estimadoGPS = !!(parada.paso_estimado_gps ||
+        parada.hora_real_estimada_gps ||
+        parada.fuente_paso === "gps" ||
+        parada.fuente_hora_real === "gps");
+      if (estimadoGPS) {
+        return '<span class="horas-parada-detalle">Programada ' + esc(prog) +
+          ' · pasó sobre las ' + esc(real) +
+          textoDiferenciaHTML(diferenciaMinutos(prog, real, parada)) +
+          ' · estimado por GPS</span>';
+      }
       return '<span class="horas-parada-detalle">Programada ' + esc(prog) +
         ' · Pasó a las ' + esc(real) +
         textoDiferenciaHTML(diferenciaMinutos(prog, real, parada)) + '</span>';
@@ -4752,6 +4764,7 @@
         var llegadas = datos.llegadas || [];
         for (var j = 0; j < llegadas.length; j++) {
           var llegada = llegadas[j];
+          if (llegada.pasado) continue;
           var minutos = Number(llegada.minutos);
           if (!isFinite(minutos) || minutos < 0 || minutos > 10) continue;
           var sentido = String(llegada.sentido || llegada.destino || llegada.direccion || "");

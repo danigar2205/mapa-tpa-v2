@@ -491,6 +491,19 @@ def get_recorrido_linea(concesion, linea):
                         restante, {})
                     if restante > 0.05 else {})
             previsiones_rt = _previsiones_por_viaje[mostrada["trip_id"]]
+        # Posiciones que el feed todavía publica por delante. Si una
+        # parada anterior ya no viene y sí viene una posterior, el
+        # autobús ya la pasó aunque su hora programada sea futura
+        # (expedición adelantada: GMV retira las paradas pasadas).
+        posiciones_previsiones = []
+        posiciones_por_parada = {
+            sid_exp: list(posiciones)
+            for sid_exp, posiciones in ocurrencias.items()}
+        if es_t05_hoy:
+            for sid_prevision in previsiones_rt:
+                posiciones = ocurrencias.get(str(sid_prevision)) or []
+                if posiciones:
+                    posiciones_previsiones.append(min(posiciones))
         for parada in sentido.get("paradas", []):
             sid = str(parada.get("id") or "")
             info_parada = coordenadas.get(sid) or {}
@@ -551,16 +564,50 @@ def get_recorrido_linea(concesion, linea):
             if es_t05_hoy and parada["para_en_expedicion"]:
                 ahora_epoch = ahora.timestamp()
                 epoch_real = None
+                paso_reg = None
                 try:
-                    epoch_real = registro_rt.hora_real_paso(
+                    paso_reg = registro_rt.paso_registrado(
                         mostrada["trip_id"], sid)
                 except Exception:
-                    epoch_real = None
+                    paso_reg = None
+                if paso_reg is not None:
+                    epoch_real = paso_reg.get("epoch")
+                else:
+                    try:
+                        epoch_real = registro_rt.hora_real_paso(
+                            mostrada["trip_id"], sid)
+                    except Exception:
+                        epoch_real = None
+                if epoch_real is not None and posicion_exp is not None:
+                    # El registro guarda un paso por viaje/parada: si
+                    # la expedición pasa dos veces, pertenece a la
+                    # ocurrencia programada más cercana, no a ambas.
+                    posiciones_sid = posiciones_por_parada.get(sid) or []
+                    if len(posiciones_sid) > 1:
+                        cercana = min(
+                            posiciones_sid,
+                            key=lambda pos: abs(
+                                mostrada["instantes_ocurrencias"][pos]
+                                .timestamp() - epoch_real)
+                            if mostrada["instantes_ocurrencias"][pos]
+                            else float("inf"))
+                        if cercana != posicion_exp:
+                            epoch_real = None
                 if epoch_real is not None and epoch_real <= ahora_epoch:
+                    # Paso observado: pasada aunque la hora programada
+                    # todavía no haya llegado (iba adelantado).
+                    parada["ya_paso"] = True
                     parada["hora_real_paso"] = datetime.fromtimestamp(
                         int(epoch_real), config.ZONA_HORARIA
                     ).strftime("%H:%M")
                     parada["tiene_paso_registrado"] = True
+                    # Fuente del paso: observado o estimado por GPS
+                    # (la web lo rotula «pasó sobre las HH:MM ·
+                    # estimado por GPS», nunca como hora real).
+                    if paso_reg is not None:
+                        parada["fuente_paso"] = paso_reg.get("fuente")
+                        if paso_reg.get("estimado_gps"):
+                            parada["paso_estimado_gps"] = True
                     if instante is not None:
                         diferencia = int(
                             epoch_real - instante.timestamp())
@@ -571,6 +618,13 @@ def get_recorrido_linea(concesion, linea):
                     epoch_previsto = (
                         prevision[0] if prevision else None)
                     if (epoch_previsto is not None
+                            and epoch_previsto <= ahora_epoch):
+                        # La previsión ya quedó atrás: no se enseña
+                        # como pendiente programada ni se convierte en
+                        # hora real inventada.
+                        parada["ya_paso"] = True
+                        parada["paso_detectado_rt"] = True
+                    elif (epoch_previsto is not None
                             and epoch_previsto > ahora_epoch):
                         hora_prevista = datetime.fromtimestamp(
                             int(epoch_previsto), config.ZONA_HORARIA
@@ -583,6 +637,13 @@ def get_recorrido_linea(concesion, linea):
                             parada["diferencia_prevista_segundos"] = (
                                 diferencia)
                             parada["diferencia_segundos"] = diferencia
+                    elif (sid not in previsiones_rt
+                            and posicion_exp is not None
+                            and any(posicion > posicion_exp
+                                    for posicion
+                                    in posiciones_previsiones)):
+                        parada["ya_paso"] = True
+                        parada["paso_detectado_rt"] = True
         # Expediciones y estado de este sentido.
         sentido["expediciones"] = det.get("expediciones", [])
         sentido["expedicion_mostrada"] = det.get("expedicion_mostrada")

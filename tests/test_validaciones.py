@@ -1136,6 +1136,89 @@ class RetrasosGTFSRTTests(unittest.TestCase):
         self.assertEqual(llegadas[0]["timestamp"], int(salida_real.timestamp()))
         self.assertEqual(llegadas[0]["retraso_segundos"], -600)
 
+    def test_llegadas_marca_pasada_si_el_feed_ya_solo_trae_posteriores(self):
+        # GMV retira la parada al pasar: el viaje sigue en el feed
+        # con la parada siguiente, pero la objetivo ya no viene.
+        # Debe salir marca pasado:true para retirar la programada
+        # futura de una expedición adelantada.
+        from types import SimpleNamespace
+        from google.transit import gtfs_realtime_pb2
+
+        hoy = datetime.now(ZoneInfo("Europe/Madrid")).date()
+        ahora_dt = datetime.combine(
+            hoy, datetime.strptime("08:10", "%H:%M").time(),
+            tzinfo=ZoneInfo("Europe/Madrid"))
+        ahora = ahora_dt.timestamp()
+        route_id = next(iter(GTFS_DATASETS["T05"]["map"]["routes"]))
+        feed = gtfs_realtime_pb2.FeedMessage()
+        feed.header.gtfs_realtime_version = "2.0"
+        feed.header.incrementality = 0
+        feed.header.timestamp = int(ahora)
+        entidad = feed.entity.add()
+        entidad.id = "entidad-ya-paso"
+        actualizacion = entidad.trip_update
+        actualizacion.trip.route_id = route_id
+        actualizacion.trip.trip_id = "viaje-ya-paso"
+        actualizacion.trip.start_date = hoy.strftime("%Y%m%d")
+        posterior = actualizacion.stop_time_update.add()
+        posterior.stop_id = "parada-posterior"
+        posterior.stop_sequence = 3
+        posterior.departure.time = int(
+            (ahora_dt + timedelta(minutes=5)).timestamp())
+
+        horario = self._horario(hoy, ["viaje-ya-paso"])
+        horario["stop_times"][0].update({
+            "arrival_time": "08:15:00",
+            "departure_time": "08:15:00",
+            "stop_sequence": 2,
+        })
+        horario["stop_times"].append({
+            "trip_id": "viaje-ya-paso",
+            "stop_id": "parada-posterior",
+            "service_id": "servicio-prueba",
+            "arrival_time": "08:20:00",
+            "departure_time": "08:20:00",
+            "route_id": "ruta-prueba",
+            "stop_sequence": 3,
+        })
+        dataset = {
+            "map": {
+                "routes": {route_id: {
+                    "short_name": "T05-01",
+                    "long_name": "Origen - Destino",
+                }},
+                "stops": {"T05-01": [{"id": "parada-prueba"}]},
+            },
+            "lookup": {"trips": {"viaje-ya-paso": {
+                "2": "parada-prueba",
+                "3": "parada-posterior",
+            }}},
+            "schedule": horario,
+            "has_map": True,
+            "has_schedules": True,
+            "has_realtime": True,
+        }
+        respuesta_feed = SimpleNamespace(
+            status_code=200,
+            content=feed.SerializeToString(),
+        )
+        with (
+            patch("app.state.obtener_dataset_gtfs", return_value=dataset),
+            patch("app.gtfsrt.cliente.obtener_respuesta_cacheada",
+                  return_value=respuesta_feed),
+            patch("app.time.time", return_value=ahora),
+            patch("app.gtfsrt.cliente.resolver_destino_y_parada",
+                  return_value=("Destino", "Parada")),
+        ):
+            respuesta = app.test_client().get(
+                "/api/paradas/parada-prueba/llegadas?concesion=T05")
+
+        self.assertEqual(respuesta.status_code, 200)
+        llegadas = respuesta.get_json()["llegadas"]
+        self.assertEqual(len(llegadas), 1)
+        self.assertTrue(llegadas[0]["pasado"])
+        self.assertEqual(llegadas[0]["trip_id"], "viaje-ya-paso")
+
     def test_api_llegadas_reconstruye_hora_si_el_feed_solo_envia_delay(self):
         from types import SimpleNamespace
         from google.transit import gtfs_realtime_pb2

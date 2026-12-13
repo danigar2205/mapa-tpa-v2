@@ -189,6 +189,12 @@ class RegistroVivoTests(unittest.TestCase):
         registro_mod._ultimo_tick_entidades = 0
         registro_mod._ultimo_tick_duracion_segundos = None
         registro_mod._adaptativo_bloqueado_hasta_epoch = None
+        # Proceso caliente: pasada la espera de arranque como la v1
+        # (los tests de arranque en frío la fijan a ahora).
+        registro_mod._proceso_arrancado_epoch = time.time() - 3600
+        registro_mod._primera_descarga_usuario_ok_epoch = None
+        registro_mod._arranque_programado = False
+        registro_mod._ultimas_posiciones_gps.clear()
         self._tmp = tempfile.TemporaryDirectory()
         self.ruta = Path(self._tmp.name) / "registro_vivo.json"
         self._parche_ruta = patch.object(
@@ -312,7 +318,8 @@ class RegistroVivoTests(unittest.TestCase):
         datos = json.loads(self.ruta.read_text(encoding="utf-8"))
         self.assertEqual(datos["fecha"], _hoy_iso())
         self.assertEqual(
-            datos["pasos"][TRIP_T0501][STOP_FRAGA], AHORA - 300
+            datos["pasos"][TRIP_T0501][STOP_FRAGA],
+            {"epoch": AHORA - 300, "fuente": "tu"},
         )
         mtime = self.ruta.stat().st_mtime_ns
         with patch(
@@ -684,7 +691,8 @@ class RegistroVivoRedisTests(unittest.TestCase):
         crudo = self.fake.get(self._clave_redis())
         self.assertIsNotNone(crudo)
         self.assertEqual(
-            json.loads(crudo)["pasos"][TRIP_T0501][STOP_FRAGA], 1000
+            json.loads(crudo)["pasos"][TRIP_T0501][STOP_FRAGA],
+            {"epoch": 1000, "fuente": "tu"},
         )
         self.ruta.unlink()
         registro_mod.cargar_registro()
@@ -756,7 +764,7 @@ class RegistroVivoRedisTests(unittest.TestCase):
             json.loads(self.fake.get(self._clave_redis()))["pasos"][
                 TRIP_T0501
             ][STOP_FRAGA],
-            1000,
+            {"epoch": 1000, "fuente": "observado"},
         )
 
     def test_sin_url_de_redis_solo_fichero(self):
@@ -786,14 +794,19 @@ class RegistroVivoRedisTests(unittest.TestCase):
 
 
 class RegistroVivoWsgiTests(unittest.TestCase):
-    """El arranque en app/wsgi.py: con MAPA_TPA_REGISTRO_VIVO=0 no
-    se lanza el hilo; por defecto sí."""
+    """El arranque en app/wsgi.py es como la v1: al importar no se
+    descarga nada del feed ni arranca el registrador; solo se
+    programa su arranque con calma. Con MAPA_TPA_REGISTRO_VIVO=0
+    ni siquiera se programa."""
 
     def setUp(self):
         registro_mod.detener_registrador()
+        registro_mod._arranque_programado = False
+        registro_mod._primera_descarga_usuario_ok_epoch = None
 
     def tearDown(self):
         registro_mod.detener_registrador()
+        registro_mod._arranque_programado = False
 
     def test_wsgi_no_arranca_con_env_0(self):
         import importlib
@@ -803,23 +816,232 @@ class RegistroVivoWsgiTests(unittest.TestCase):
         with patch.dict(os.environ, {"MAPA_TPA_REGISTRO_VIVO": "0"}):
             importlib.reload(wsgi_mod)
         self.assertIsNone(registro_mod._hilo)
+        self.assertFalse(registro_mod._arranque_programado)
 
-    def test_wsgi_arranca_por_defecto(self):
+    def test_wsgi_arranque_como_v1_sin_descargar_nada(self):
         import importlib
 
         import app.wsgi as wsgi_mod
 
         entorno = dict(os.environ)
         entorno.pop("MAPA_TPA_REGISTRO_VIVO", None)
-        with patch.dict(os.environ, entorno, clear=True), patch(
+        # Espera larga para que el temporizador no dispare en la
+        # suite: lo que se comprueba es que al importar no hay hilo
+        # registrador ni ninguna descarga del feed.
+        with patch.dict(os.environ, entorno, clear=True), patch.object(
+            registro_mod, "ESPERA_ARRANQUE_REGISTRADOR_SEGUNDOS", 3600
+        ), patch(
             "app.gtfsrt.cliente.obtener_respuesta_cacheada",
-            return_value=SimpleNamespace(status_code=0, content=b""),
+            side_effect=AssertionError("no debe descargar al arrancar"),
         ):
             importlib.reload(wsgi_mod)
-        hilo = registro_mod._hilo
-        self.assertIsNotNone(hilo)
-        self.assertTrue(hilo.is_alive())
-        self.assertTrue(hilo.daemon)
+        self.assertIsNone(registro_mod._hilo)
+        self.assertTrue(registro_mod._arranque_programado)
+
+
+def _feed_posicion_gps(lat, lon, epoch, secuencia_actual=2):
+    """VehiclePositions con un vehículo en movimiento (IN_TRANSIT_TO)
+    en la posición/timestamp dados, expedición T05-01."""
+    from google.transit import gtfs_realtime_pb2
+
+    feed = gtfs_realtime_pb2.FeedMessage()
+    feed.header.gtfs_realtime_version = "2.0"
+    ent = feed.entity.add()
+    ent.id = "vp-gps"
+    ent.vehicle.trip.trip_id = TRIP_T0501
+    ent.vehicle.trip.route_id = ROUTE_T0501
+    ent.vehicle.vehicle.id = "veh-gps"
+    ent.vehicle.current_status = (
+        gtfs_realtime_pb2.VehiclePosition.IN_TRANSIT_TO)
+    ent.vehicle.current_stop_sequence = secuencia_actual
+    ent.vehicle.position.latitude = lat
+    ent.vehicle.position.longitude = lon
+    ent.vehicle.timestamp = epoch
+    return feed.SerializeToString()
+
+
+def _coords_parada(stop_id):
+    return registro_mod._coordenadas_paradas("T05")[stop_id]
+
+
+class RegistroPasosGpsTests(unittest.TestCase):
+    """Paso estimado por GPS: cruce claro entre dos posiciones."""
+
+    def setUp(self):
+        registro_mod.detener_registrador()
+        registro_mod._ultimas_posiciones_gps.clear()
+        self._tmp = tempfile.TemporaryDirectory()
+        self.ruta = Path(self._tmp.name) / "registro_vivo.json"
+        self._parche_ruta = patch.object(
+            registro_mod, "RUTA_REGISTRO", self.ruta)
+        self._parche_ruta.start()
+        registro_mod.cargar_registro()
+
+    def tearDown(self):
+        registro_mod.detener_registrador()
+        registro_mod._ultimas_posiciones_gps.clear()
+        self._parche_ruta.stop()
+        self._tmp.cleanup()
+        registro_mod.cargar_registro()
+
+    def test_cruce_claro_registra_paso_estimado_gps(self):
+        lat, lon = _coords_parada(STOP_CANDASNOS)
+        # Primera posición: sin anterior no hay segmento ni paso.
+        pasos = registro_mod.extraer_pasos_gps(
+            _feed_posicion_gps(lat - 0.005, lon - 0.005, AHORA - 60),
+            "T05", AHORA)
+        self.assertEqual(pasos, [])
+        # Segunda posición al otro lado de la parada: el segmento
+        # cruza Candásnos hacia la mitad -> paso sobre AHORA-30.
+        pasos = registro_mod.extraer_pasos_gps(
+            _feed_posicion_gps(lat + 0.005, lon + 0.005, AHORA),
+            "T05", AHORA)
+        self.assertEqual(len(pasos), 1)
+        trip_id, stop_id, epoch = pasos[0]
+        self.assertEqual((trip_id, stop_id), (TRIP_T0501, STOP_CANDASNOS))
+        self.assertAlmostEqual(epoch, AHORA - 30, delta=5)
+        self.assertTrue(registro_mod.registrar_paso(
+            trip_id, stop_id, epoch, fuente="gps"))
+        paso = registro_mod.paso_registrado(TRIP_T0501, STOP_CANDASNOS)
+        self.assertEqual(paso["fuente"], "gps")
+        self.assertTrue(paso["estimado_gps"])
+        self.assertEqual(
+            registro_mod.hora_real_paso(TRIP_T0501, STOP_CANDASNOS),
+            epoch)
+
+    def test_sin_cruce_claro_no_registra(self):
+        lat, lon = _coords_parada(STOP_CANDASNOS)
+        # Segmento paralelo a ~1,1 km de la parada: no hay cruce.
+        registro_mod.extraer_pasos_gps(
+            _feed_posicion_gps(lat + 0.01, lon - 0.005, AHORA - 60),
+            "T05", AHORA)
+        pasos = registro_mod.extraer_pasos_gps(
+            _feed_posicion_gps(lat + 0.01, lon + 0.005, AHORA),
+            "T05", AHORA)
+        self.assertEqual(pasos, [])
+
+    def test_hueco_grande_o_sin_timestamp_no_registra(self):
+        lat, lon = _coords_parada(STOP_CANDASNOS)
+        registro_mod.extraer_pasos_gps(
+            _feed_posicion_gps(lat - 0.005, lon - 0.005, AHORA - 3600),
+            "T05", AHORA)
+        # Hueco de una hora entre posiciones: cruce no claro.
+        pasos = registro_mod.extraer_pasos_gps(
+            _feed_posicion_gps(lat + 0.005, lon + 0.005, AHORA),
+            "T05", AHORA)
+        self.assertEqual(pasos, [])
+
+    def test_observado_gana_a_gps_y_al_reves_no(self):
+        self.assertTrue(registro_mod.registrar_paso(
+            TRIP_T0501, STOP_FRAGA, 1000, fuente="gps"))
+        # Llega el paso observado: sustituye a la estimación.
+        self.assertTrue(registro_mod.registrar_paso(
+            TRIP_T0501, STOP_FRAGA, 1100, fuente="tu"))
+        paso = registro_mod.paso_registrado(TRIP_T0501, STOP_FRAGA)
+        self.assertEqual(paso, {"epoch": 1100, "fuente": "tu",
+                                "estimado_gps": False})
+        # Y una estimación posterior no pisa el observado.
+        self.assertFalse(registro_mod.registrar_paso(
+            TRIP_T0501, STOP_FRAGA, 900, fuente="gps"))
+        self.assertEqual(
+            registro_mod.hora_real_paso(TRIP_T0501, STOP_FRAGA), 1100)
+
+    def test_formato_legado_solo_epoch_se_carga_como_observado(self):
+        self.ruta.write_text(
+            json.dumps({
+                "fecha": _hoy_iso(),
+                "pasos": {TRIP_T0501: {STOP_FRAGA: 1000}},
+            }),
+            encoding="utf-8",
+        )
+        registro_mod.cargar_registro()
+        paso = registro_mod.paso_registrado(TRIP_T0501, STOP_FRAGA)
+        self.assertEqual(paso, {"epoch": 1000, "fuente": "observado",
+                                "estimado_gps": False})
+
+    def test_tick_registra_paso_gps_desde_vehiclepositions(self):
+        lat, lon = _coords_parada(STOP_CANDASNOS)
+        contenidos = [
+            _feed_posicion_gps(lat - 0.005, lon - 0.005, AHORA - 60),
+            _feed_posicion_gps(lat + 0.005, lon + 0.005, AHORA),
+        ]
+
+        def fake_cache(url, familia, ttl, headers, timeout):
+            if familia == "vehiclepositions":
+                return SimpleNamespace(
+                    status_code=200, content=contenidos[0])
+            return SimpleNamespace(status_code=0, content=b"")
+
+        with patch(
+            "app.gtfsrt.cliente.obtener_respuesta_cacheada",
+            side_effect=fake_cache,
+        ):
+            self.assertEqual(registro_mod.procesar_tick(ahora=AHORA), 0)
+            contenidos.pop(0)
+            self.assertEqual(registro_mod.procesar_tick(ahora=AHORA), 1)
+        paso = registro_mod.paso_registrado(TRIP_T0501, STOP_CANDASNOS)
+        self.assertIsNotNone(paso)
+        self.assertTrue(paso["estimado_gps"])
+
+    def test_web_rotula_estimado_por_gps(self):
+        html = (Path(__file__).resolve().parents[1]
+                / "templates" / "index.html").read_text(encoding="utf-8")
+        self.assertIn("pasó sobre las", html)
+        self.assertIn("estimado por GPS", html)
+
+
+class ArranqueComoV1Tests(unittest.TestCase):
+    """Arranque en frío: nada descarga hasta que un usuario pide."""
+
+    def setUp(self):
+        registro_mod.detener_registrador()
+        registro_mod._proceso_arrancado_epoch = time.time()
+        registro_mod._primera_descarga_usuario_ok_epoch = None
+        registro_mod._arranque_programado = False
+        registro_mod._ultimo_tick_epoch = None
+
+    def tearDown(self):
+        registro_mod.detener_registrador()
+        registro_mod._proceso_arrancado_epoch = time.time() - 3600
+        registro_mod._primera_descarga_usuario_ok_epoch = None
+        registro_mod._arranque_programado = False
+
+    def test_en_frio_asegurar_tick_no_arranca_ni_descarga(self):
+        self.assertFalse(registro_mod.puede_arrancar_registrador())
+        with patch(
+            "app.gtfsrt.cliente.obtener_respuesta_cacheada",
+            side_effect=AssertionError("no debe descargar en frío"),
+        ):
+            registro_mod.asegurar_tick()
+        self.assertIsNone(registro_mod._hilo)
+        estado = registro_mod.estado_registrador()
+        self.assertFalse(estado["activo"])
+        self.assertGreater(
+            estado["arranque_registrador_en_segundos"], 0)
+        self.assertFalse(estado["primera_descarga_usuario_ok"])
+
+    def test_tras_espera_o_primera_descarga_usuario_puede_arrancar(self):
+        ahora = time.time()
+        self.assertTrue(registro_mod.puede_arrancar_registrador(
+            ahora + registro_mod.ESPERA_ARRANQUE_REGISTRADOR_SEGUNDOS))
+        registro_mod._primera_descarga_usuario_ok_epoch = ahora
+        self.assertFalse(registro_mod.puede_arrancar_registrador(ahora))
+        self.assertTrue(registro_mod.puede_arrancar_registrador(
+            ahora
+            + registro_mod.ESPERA_TRAS_PRIMERA_DESCARGA_USUARIO_SEGUNDOS))
+
+    def test_notificar_descarga_usuario_programa_arranque_calmo(self):
+        with patch.object(
+            registro_mod,
+            "ESPERA_TRAS_PRIMERA_DESCARGA_USUARIO_SEGUNDOS", 3600,
+        ):
+            registro_mod.notificar_descarga_usuario_ok()
+        self.assertIsNotNone(
+            registro_mod._primera_descarga_usuario_ok_epoch)
+        # No arranca al instante: empieza con calma.
+        self.assertIsNone(registro_mod._hilo)
+        # Segunda notificación: no reprograma ni rompe.
+        registro_mod.notificar_descarga_usuario_ok()
 
 
 if __name__ == "__main__":

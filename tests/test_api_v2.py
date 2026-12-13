@@ -851,6 +851,72 @@ class DetalleViajeHoraRealTests(unittest.TestCase):
         # Con hora del feed se conserva el retraso del feed.
         self.assertEqual(fraga["retraso_segundos"], 60)
 
+    def _detalle_adelantado_0720(self, actualizaciones):
+        fija = datetime(2026, 12, 10, 7, 20,
+                        tzinfo=ZoneInfo("Europe/Madrid"))
+        real_dt = datetime
+
+        class _Reloj(real_dt):
+            @classmethod
+            def now(cls, tz=None):
+                return fija
+
+            @classmethod
+            def strptime(cls, *args, **kwargs):
+                return real_dt.strptime(*args, **kwargs)
+
+            @classmethod
+            def combine(cls, *args, **kwargs):
+                return real_dt.combine(*args, **kwargs)
+
+            @classmethod
+            def fromtimestamp(cls, *args, **kwargs):
+                return real_dt.fromtimestamp(*args, **kwargs)
+
+        with patch("app.gtfsrt.vehiculos.datetime", _Reloj), patch(
+                "app.gtfsrt.vehiculos.time.time",
+                return_value=int(fija.timestamp())), patch(
+                "app.gtfsrt.vehiculos."
+                "obtener_actualizaciones_viaje_tripupdates",
+                return_value=actualizaciones):
+            return self._detalle()
+
+    def test_adelantado_con_registro_no_queda_pendiente_programado(self):
+        # Fraga programada 07:30; a las 07:20 ya consta el paso
+        # observado de las 07:18. Debe salir pasada con su hora real.
+        self.assertTrue(self.registro.registrar_paso(
+            self.TRIP, self.fraga_stop, self._epoch(7, 18)))
+        segunda = str(self.registros[1]["stop_id"])
+        d = self._detalle_adelantado_0720(
+            {segunda: (self._epoch(7, 45), -300)})
+        fraga = d["paradas"][0]
+        self.assertEqual(fraga["programada"], "07:30")
+        self.assertEqual(fraga["estado"], "pasada")
+        self.assertEqual(fraga["hora_real"], "07:18")
+        self.assertEqual(fraga["retraso_segundos"], -720)
+        self.assertNotEqual(d["paradas"][1]["estado"], "pasada")
+
+    def test_adelantado_sin_registro_feed_solo_posteriores(self):
+        tercera = str(self.registros[2]["stop_id"])
+        d = self._detalle_adelantado_0720(
+            {tercera: (self._epoch(8, 0), -600)})
+        self.assertEqual(d["paradas"][0]["estado"], "pasada")
+        self.assertEqual(d["paradas"][1]["estado"], "pasada")
+        self.assertIsNone(d["paradas"][0]["hora_real"])
+        self.assertNotEqual(d["paradas"][2]["estado"], "pasada")
+
+    def test_paso_estimado_gps_se_distigue_del_observado(self):
+        # Paso por GPS: misma hora en el detalle, pero rotulada
+        # como estimación, nunca como hora real observada.
+        self.assertTrue(self.registro.registrar_paso(
+            self.TRIP, self.fraga_stop, self._epoch(7, 31),
+            fuente="gps"))
+        d = self._detalle()
+        fraga = d["paradas"][0]
+        self.assertEqual(fraga["hora_real"], "07:31")
+        self.assertEqual(fraga["fuente_hora_real"], "gps")
+        self.assertTrue(fraga["hora_real_estimada_gps"])
+
     def test_endpoint_viaje_devuelve_hora_real(self):
         self.assertTrue(self.registro.registrar_paso(
             self.TRIP, self.fraga_stop, self._epoch(7, 31)))
@@ -1326,6 +1392,84 @@ class MezclaTiempoRealTests(unittest.TestCase):
         self.assertEqual([s["trip_id"] for s in salidas], ["trip-futuro"])
         self.assertEqual(salidas[0]["fuente"], "Tiempo real")
         self.assertFalse(salidas[0]["pasado"])
+
+    def test_paso_registrado_adelantado_retira_programada_sin_feed(self):
+        # El feed ya no publica la parada (o no responde): si el
+        # registro observó el paso antes de la hora programada, la
+        # salida no reaparece como «Horario oficial». La segunda
+        # pasada futura del mismo viaje se conserva.
+        import time
+        from unittest.mock import patch
+        from app.api.paradas import _mezclar_tiempo_real
+        ahora = int(time.time())
+        base = {
+            "linea": "T05-01", "concesion": "T05", "destino": "Fraga",
+            "sentido": "Fraga", "hora": "18:31",
+            "timestamp": ahora + 600, "a_demanda": False,
+            "telefono_reserva": "", "nota_reserva": "",
+            "tramo_a_demanda": [], "direccion": "1", "direction_id": 1,
+            "trip_id": "trip-adelantado", "fuente": "Horario oficial",
+        }
+        segunda = dict(base, hora="20:31", timestamp=ahora + 7800)
+        salidas = [dict(base), segunda]
+        rt = {"llegadas": [], "tiempo_real_disponible": False,
+              "actualizado": None}
+        with patch(
+                "app.gtfsrt.llegadas.obtener_llegadas_en_tiempo_real",
+                return_value=rt), patch(
+                "app.api.paradas.registro_rt.hora_real_paso",
+                return_value=ahora - 300):
+            _mezclar_tiempo_real(
+                salidas, "T05",
+                "8ddaeb32-d3d4-4d85-85b9-b553093d0507", "")
+        self.assertEqual(len(salidas), 1)
+        self.assertEqual(salidas[0]["timestamp"], ahora + 7800)
+        self.assertEqual(salidas[0]["fuente"], "Horario oficial")
+
+    def test_pasado_y_segunda_pasada_futura_mismo_viaje(self):
+        import time
+        from unittest.mock import patch
+        from app.api.paradas import _mezclar_tiempo_real
+        ahora = int(time.time())
+        base = {
+            "linea": "T05-01", "concesion": "T05", "destino": "Fraga",
+            "sentido": "Fraga", "hora": "18:31",
+            "timestamp": ahora + 600, "a_demanda": False,
+            "telefono_reserva": "", "nota_reserva": "",
+            "tramo_a_demanda": [], "direccion": "1", "direction_id": 1,
+            "trip_id": "trip-dos-pasadas", "fuente": "Horario oficial",
+        }
+        salidas = [dict(base),
+                   dict(base, hora="20:31", timestamp=ahora + 7800)]
+        rt = {
+            "llegadas": [
+                {"linea": "T05-01", "destino": "Fraga",
+                 "sentido": "Fraga", "hora": "18:25", "minutos": 0,
+                 "timestamp": ahora - 300, "retraso_segundos": -900,
+                 "pasado": True, "fuente": "Tiempo real",
+                 "trip_id": "trip-dos-pasadas", "direccion": "1",
+                 "direction_id": 1, "vehicle_id": "999"},
+                {"linea": "T05-01", "destino": "Fraga",
+                 "sentido": "Fraga", "hora": "20:29", "minutos": 120,
+                 "timestamp": ahora + 7680, "retraso_segundos": -120,
+                 "pasado": False, "fuente": "Tiempo real",
+                 "trip_id": "trip-dos-pasadas", "direccion": "1",
+                 "direction_id": 1, "vehicle_id": "999"},
+            ],
+            "tiempo_real_disponible": True,
+            "actualizado": "18:30:00",
+        }
+        with patch(
+                "app.gtfsrt.llegadas.obtener_llegadas_en_tiempo_real",
+                return_value=rt), patch(
+                "app.api.paradas.registro_rt.hora_real_paso",
+                return_value=None):
+            _mezclar_tiempo_real(
+                salidas, "T05",
+                "8ddaeb32-d3d4-4d85-85b9-b553093d0507", "")
+        self.assertEqual(len(salidas), 1)
+        self.assertEqual(salidas[0]["timestamp"], ahora + 7680)
+        self.assertEqual(salidas[0]["fuente"], "Tiempo real")
 
     def test_llegada_solo_rt_lleva_tramo_a_demanda(self):
         from unittest.mock import patch

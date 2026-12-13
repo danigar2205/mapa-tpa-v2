@@ -669,6 +669,7 @@ class Auditoria20261213Tests(unittest.TestCase):
                        == trip_id)
         por_id = {p["id"]: p for p in sentido["paradas"]}
         self.assertIn("hora_real_paso", por_id[id_real])
+        self.assertTrue(por_id[id_real]["ya_paso"])
         self.assertIn("diferencia_real_segundos", por_id[id_real])
         self.assertNotIn("hora_prevista_rt", por_id[id_real])
         self.assertIn("hora_prevista_rt", por_id[id_prevista])
@@ -680,6 +681,30 @@ class Auditoria20261213Tests(unittest.TestCase):
         self.assertTrue(all("hora_real_paso" not in p
                             and "hora_prevista_rt" not in p
                             for p in sin_datos))
+
+        # Sin registro y con el feed publicando solo una parada
+        # posterior, las anteriores ya pasaron aunque su hora
+        # programada sea futura (expedición adelantada).
+        with mock.patch.object(api_v2.registro_rt, "hora_real_paso",
+                               return_value=None), \
+                mock.patch.object(
+                    api_v2.vehiculos,
+                    "obtener_actualizaciones_viaje_tripupdates",
+                    lambda cod, trip: {
+                        id_prevista: (ahora_epoch + 900, -600)}):
+            datos = self.client.get(
+                "/api/v2/lineas/T05/T05-01/recorrido",
+                query_string={"fecha": hoy,
+                              "expedicion": trip_id}).get_json()
+        sentido = next(s for s in datos["sentidos"]
+                       if s["expedicion_mostrada"]
+                       and s["expedicion_mostrada"]["trip_id"]
+                       == trip_id)
+        por_id = {p["id"]: p for p in sentido["paradas"]}
+        self.assertTrue(por_id[id_real]["ya_paso"])
+        self.assertTrue(por_id[id_real].get("paso_detectado_rt"))
+        self.assertNotIn("hora_real_paso", por_id[id_real])
+        self.assertIn("hora_prevista_rt", por_id[id_prevista])
 
     def test_t05_otro_dia_y_otra_concesion_sin_campos_rt(self):
         datos = self.client.get(

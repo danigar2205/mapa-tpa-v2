@@ -22,12 +22,24 @@ Reglas:
 - De TripUpdates solo se registran eventos (arrival o departure, con
   departure primero) cuya hora absoluta ya haya pasado. SKIPPED y
   NO_DATA se ignoran.
-- De VehiclePositions solo aportan horas los vehículos con
+- De VehiclePositions aportan horas observadas los vehículos con
   ``current_status == STOPPED_AT``: la parada de
-  ``current_stop_sequence`` con el timestamp del vehículo. Los
-  vehículos IN_TRANSIT_TO o INCOMING_AT no aportan horas: no se
-  puede saber a qué hora pasaron por las paradas anteriores y nunca
-  se inventan horas.
+  ``current_stop_sequence`` con el timestamp del vehículo.
+- Paso estimado por GPS (aceptado por Daniel el 2026-12-13): con
+  dos posiciones consecutivas del mismo vehículo/expedición, si el
+  segmento entre ambas cruza claramente la ubicación de una parada
+  de esa expedición, se registra el paso con la hora estimada de
+  cruce, rotulado con fuente «gps» (en la web «pasó sobre las
+  HH:MM · estimado por GPS»). Sin cruce claro no se registra nada:
+  nunca se inventan pasos sin posiciones que lo respalden. Un paso
+  observado (TripUpdates o STOPPED_AT) siempre gana a uno estimado
+  por GPS del mismo par viaje/parada.
+- Arranque como la v1 (que funciona incluso reiniciada): al
+  arrancar el proceso no se descarga nada del feed, sin tick
+  inicial, sin calentamiento y sin auto-ping inmediato. La primera
+  descarga ocurre solo cuando un usuario pide vehículos/llegadas/
+  recorrido; el registrador empieza después, con calma (tras la
+  primera descarga buena de un usuario o pasados unos minutos).
 - El fichero es de runtime y NO se versiona (ver ``.gitignore``).
 - Persistencia: el almacén principal es Redis (la misma instancia
   gratuita que Avanza, clave ``mapa-tpa:registro-vivo``), que
@@ -48,6 +60,7 @@ from __future__ import annotations
 
 import gzip
 import json
+import math
 import os
 import tempfile
 import threading
@@ -142,6 +155,36 @@ _ultimo_tick_entidades: int = 0
 _ultimo_tick_duracion_segundos: float | None = None
 _adaptativo_bloqueado_hasta_epoch: int | None = None
 
+# Arranque como la v1: el proceso recién arrancado no descarga
+# nada del feed. La v1 al reiniciar no hace nada hasta que alguien
+# pide los autobuses y funciona; la v2 lanzaba registrador +
+# calentamiento + auto-ping a la vez y esa tormenta de arranque
+# dejaba la primera descarga GMV colgada en frío (2026-12-13).
+# El registrador empieza con calma: 30 s después de la primera
+# descarga buena pedida por un usuario, o a los 3 min de arrancar
+# el proceso si nadie ha pedido nada (el toque de mantenimiento
+# cada 13 min también lo despierta pasado ese plazo).
+ESPERA_ARRANQUE_REGISTRADOR_SEGUNDOS = 180
+ESPERA_TRAS_PRIMERA_DESCARGA_USUARIO_SEGUNDOS = 30
+_proceso_arrancado_epoch: float = time.time()
+_primera_descarga_usuario_ok_epoch: float | None = None
+_arranque_programado = False
+_bloqueo_arranque = threading.Lock()
+
+# Paso estimado por GPS: cruce claro del segmento entre dos
+# posiciones consecutivas del mismo vehículo/expedición sobre la
+# ubicación de una parada de esa expedición. Umbrales conservadores:
+# sin cruce claro no se registra.
+DISTANCIA_MAX_CRUCE_GPS_METROS = 100.0
+DT_MAX_CRUCE_GPS_SEGUNDOS = 240
+SEGMENTO_MIN_CRUCE_GPS_METROS = 30.0
+VELOCIDAD_MAX_CRUCE_GPS_MPS = 45.0
+# Última posición vista por (trip_id, vehículo): {lat, lon, epoch}.
+_ultimas_posiciones_gps: dict = {}
+_bloqueo_posiciones_gps = threading.Lock()
+# Índice stop_id -> (lat, lon) por concesión, construido una vez.
+_indice_coordenadas_paradas: dict = {}
+
 
 def _hoy_iso() -> str:
     return datetime.now(config.ZONA_HORARIA).date().isoformat()
@@ -168,8 +211,36 @@ def _asegurar_hoy_bloqueado() -> None:
         _sucio = False
 
 
+# Fuentes de un paso registrado: «tu» TripUpdates y «vp»
+# VehiclePositions STOPPED_AT son observadas; «gps» es la hora
+# estimada de cruce por la parada; «observado» es el formato
+# legado (solo epoch, sin fuente guardada).
+FUENTES_PASO_OBSERVADO = ("tu", "vp", "observado")
+
+
+def _normalizar_paso(valor) -> dict | None:
+    """Paso limpio {epoch, fuente} desde el formato guardado.
+
+    Acepta el formato legado (epoch entero, paso observado) y el
+    actual ({epoch, fuente}). None si no es válido."""
+    if isinstance(valor, dict):
+        try:
+            epoch = int(valor.get("epoch"))
+        except (TypeError, ValueError):
+            return None
+        fuente = str(valor.get("fuente") or "observado")
+        if fuente not in FUENTES_PASO_OBSERVADO + ("gps",):
+            fuente = "observado"
+        return {"epoch": epoch, "fuente": fuente}
+    try:
+        return {"epoch": int(valor), "fuente": "observado"}
+    except (TypeError, ValueError):
+        return None
+
+
 def _validar_pasos(datos) -> dict | None:
-    """Pasos limpios {trip_id: {stop_id: epoch}} de un dict cargado
+    """Pasos limpios {trip_id: {stop_id: {epoch, fuente}}} de un
+    dict cargado
     (fichero o Redis), o None si la fecha no es hoy o no es válido."""
     if not isinstance(datos, dict):
         return None
@@ -178,16 +249,15 @@ def _validar_pasos(datos) -> dict | None:
     pasos = datos.get("pasos")
     if not isinstance(pasos, dict):
         return None
-    limpios: dict[str, dict[str, int]] = {}
+    limpios: dict[str, dict[str, dict]] = {}
     for trip_id, por_parada in pasos.items():
         if not isinstance(por_parada, dict):
             continue
         entradas = {}
-        for stop_id, epoch in por_parada.items():
-            try:
-                entradas[str(stop_id)] = int(epoch)
-            except (TypeError, ValueError):
-                continue
+        for stop_id, valor in por_parada.items():
+            paso = _normalizar_paso(valor)
+            if paso is not None:
+                entradas[str(stop_id)] = paso
         if entradas:
             limpios[str(trip_id)] = entradas
     return limpios
@@ -363,24 +433,47 @@ def guardar_registro() -> bool:
         return ok_fichero or ok_redis
 
 
+def paso_registrado(trip_id, stop_id) -> dict | None:
+    """Paso registrado hoy para (trip_id, stop_id), o None.
+
+    Devuelve {epoch, fuente, estimado_gps}: ``estimado_gps`` True
+    solo si la hora es la estimación de cruce por GPS, para que la
+    web la rotule como tal y nunca como hora real observada."""
+    with _BLOQUEO:
+        if _store.get("fecha") != _hoy_iso():
+            return None
+        paso = _normalizar_paso(
+            _store.get("pasos", {}).get(str(trip_id), {})
+            .get(str(stop_id)))
+    if paso is None:
+        return None
+    return {
+        "epoch": paso["epoch"],
+        "fuente": paso["fuente"],
+        "estimado_gps": paso["fuente"] == "gps",
+    }
+
+
 def hora_real_paso(trip_id, stop_id) -> int | None:
     """Epoch registrado para hoy de (trip_id, stop_id), o None.
 
     Lee del store en memoria; si el fichero cambió en disco no hace
-    falta re-leerlo en caliente.
+    falta re-leerlo en caliente. La fuente (observada o estimada
+    por GPS) se consulta con :func:`paso_registrado`.
     """
-    with _BLOQUEO:
-        if _store.get("fecha") != _hoy_iso():
-            return None
-        return _store.get("pasos", {}).get(str(trip_id), {}).get(str(stop_id))
+    paso = paso_registrado(trip_id, stop_id)
+    return paso["epoch"] if paso is not None else None
 
 
 def registrar_paso(trip_id, stop_id, epoch, fuente="tu") -> bool:
-    """Registra un paso; si ya existe uno para ese par, queda el PRIMERO.
+    """Registra un paso de (trip_id, stop_id) con su fuente.
 
-    Devuelve True si el paso es nuevo (el store queda marcado como
-    modificado), False si ya existía uno. ``fuente`` es informativa
-    («tu» TripUpdates, «vp» VehiclePositions).
+    Precedencia: un paso observado («tu»/«vp») gana siempre a uno
+    estimado por GPS («gps») del mismo par, llegue antes o después;
+    entre pasos de la misma clase queda el PRIMERO (la primera
+    observación es la más cercana a la hora real). Devuelve True
+    si el store cambió (paso nuevo o estimación sustituida por un
+    paso observado).
     """
     global _sucio
     try:
@@ -391,12 +484,20 @@ def registrar_paso(trip_id, stop_id, epoch, fuente="tu") -> bool:
     stop_id = str(stop_id or "")
     if not trip_id or not stop_id:
         return False
+    fuente = str(fuente or "tu")
+    if fuente not in FUENTES_PASO_OBSERVADO + ("gps",):
+        fuente = "tu"
     with _BLOQUEO:
         _asegurar_hoy_bloqueado()
         por_viaje = _store["pasos"].setdefault(trip_id, {})
-        if stop_id in por_viaje:
+        existente = _normalizar_paso(por_viaje.get(stop_id))
+        if existente is not None:
+            if existente["fuente"] == "gps" and fuente != "gps":
+                por_viaje[stop_id] = {"epoch": epoch, "fuente": fuente}
+                _sucio = True
+                return True
             return False
-        por_viaje[stop_id] = epoch
+        por_viaje[stop_id] = {"epoch": epoch, "fuente": fuente}
         _sucio = True
         return True
 
@@ -561,6 +662,203 @@ def extraer_pasos_vehiclepositions(contenido, concesion, ahora_epoch) -> list:
     return pasos
 
 
+def _coordenadas_paradas(concesion) -> dict:
+    """Índice stop_id -> (lat, lon) de la concesión (cacheado)."""
+    codigo = str(concesion or "").upper()
+    indice = _indice_coordenadas_paradas.get(codigo)
+    if indice is not None:
+        return indice
+    indice = {}
+    try:
+        dataset = state.obtener_dataset_gtfs(codigo)
+        for paradas_linea in dataset.get("map", {}).get(
+                "stops", {}).values():
+            for parada in paradas_linea or []:
+                try:
+                    lat = float(parada.get("lat"))
+                    lon = float(parada.get("lon"))
+                except (TypeError, ValueError):
+                    continue
+                if not (math.isfinite(lat) and math.isfinite(lon)):
+                    continue
+                ids = parada.get("stop_ids") or [
+                    parada.get("id") or parada.get("stop_id") or ""]
+                for stop_id in ids:
+                    if stop_id:
+                        indice.setdefault(str(stop_id), (lat, lon))
+    except Exception:
+        indice = {}
+    _indice_coordenadas_paradas[codigo] = indice
+    return indice
+
+
+def _paradas_ordenadas_viaje(dataset, trip_id) -> list:
+    """[(secuencia, stop_id)] de la expedición en orden de recorrido."""
+    por_secuencia = (
+        dataset.get("lookup", {}).get("trips", {}).get(str(trip_id), {}))
+    ordenadas = []
+    for secuencia, stop_id in por_secuencia.items():
+        try:
+            ordenadas.append((int(secuencia), str(stop_id)))
+        except (TypeError, ValueError):
+            continue
+    ordenadas.sort()
+    return ordenadas
+
+
+def _cruce_gps(pos_a, pos_b, lat_parada, lon_parada):
+    """Fracción del segmento A->B en el punto más cercano a la
+    parada, o None si no hay cruce claro.
+
+    Cruce claro: la parada queda a <= DISTANCIA_MAX_CRUCE_GPS_METROS
+    del segmento y su proyección cae dentro del segmento (entre las
+    dos posiciones, no antes ni después). Sin eso no se registra:
+    no se inventan pasos sin posiciones que lo respalden."""
+    lat0 = math.radians((pos_a[0] + pos_b[0]) / 2.0)
+    metros_por_grado_lon = 111320.0 * math.cos(lat0)
+    metros_por_grado_lat = 110540.0
+
+    def _xy(lat, lon):
+        return ((lon - pos_a[1]) * metros_por_grado_lon,
+                (lat - pos_a[0]) * metros_por_grado_lat)
+
+    bx, by = _xy(pos_b[0], pos_b[1])
+    sx, sy = _xy(lat_parada, lon_parada)
+    longitud2 = bx * bx + by * by
+    if longitud2 <= 0:
+        return None
+    fraccion = (sx * bx + sy * by) / longitud2
+    if fraccion < 0.0 or fraccion > 1.0:
+        return None
+    cercano_x = fraccion * bx
+    cercano_y = fraccion * by
+    distancia = math.hypot(sx - cercano_x, sy - cercano_y)
+    if distancia > DISTANCIA_MAX_CRUCE_GPS_METROS:
+        return None
+    return fraccion
+
+
+def extraer_pasos_gps(contenido, concesion, ahora_epoch) -> list:
+    """Pasos estimados por GPS de un FeedMessage VehiclePositions.
+
+    Con memoria entre sondeos: para cada vehículo/expedición se
+    guarda su última posición (lat, lon, timestamp del vehículo) y,
+    al llegar una posición nueva, se mira si el segmento entre
+    ambas cruza claramente alguna parada de esa expedición (ver
+    _cruce_gps). La hora registrada es la estimada de cruce,
+    interpolada entre los dos timestamps; la fuente «gps» la
+    distingue del paso observado. Sin dos posiciones con timestamp,
+    con un hueco demasiado grande o con velocidad implausible, no
+    se registra nada. Devuelve [(trip_id, stop_id, epoch)].
+    """
+    try:
+        from google.transit import gtfs_realtime_pb2
+    except Exception:
+        return []
+    try:
+        feed = gtfs_realtime_pb2.FeedMessage()
+        feed.ParseFromString(_descomprimir(contenido))
+    except Exception:
+        return []
+    try:
+        dataset = state.obtener_dataset_gtfs(concesion)
+    except Exception:
+        return []
+    rutas_validas = set(dataset.get("map", {}).get("routes", {}).keys())
+    coordenadas = _coordenadas_paradas(concesion)
+    pasos = []
+    try:
+        for entidad in feed.entity:
+            if not entidad.HasField("vehicle"):
+                continue
+            v = entidad.vehicle
+            if not v.HasField("trip") or not v.HasField("position"):
+                continue
+            trip_id = str(v.trip.trip_id or "")
+            if not trip_id:
+                continue
+            route_id = str(v.trip.route_id or "")
+            if route_id and route_id not in rutas_validas:
+                continue
+            # Sin timestamp del vehículo no hay hora de cruce que
+            # estimar sin inventar: se ignora la posición.
+            if not _tiene_campo(v, "timestamp"):
+                continue
+            try:
+                lat = float(v.position.latitude)
+                lon = float(v.position.longitude)
+                epoch = int(v.timestamp)
+            except (TypeError, ValueError):
+                continue
+            if not (math.isfinite(lat) and math.isfinite(lon)
+                    and -90 <= lat <= 90 and -180 <= lon <= 180):
+                continue
+            vehiculo = ""
+            if v.HasField("vehicle"):
+                vehiculo = str(v.vehicle.id or v.vehicle.label or "")
+            clave = (trip_id, vehiculo or str(entidad.id or ""))
+            with _bloqueo_posiciones_gps:
+                anterior = _ultimas_posiciones_gps.get(clave)
+                # Poda de posiciones viejas (expediciones terminadas).
+                if len(_ultimas_posiciones_gps) > 200:
+                    limite = int(ahora_epoch) - 3600
+                    for clave_vieja in [
+                            c for c, pos in
+                            _ultimas_posiciones_gps.items()
+                            if pos[2] < limite]:
+                        _ultimas_posiciones_gps.pop(clave_vieja, None)
+                if anterior is not None and epoch <= anterior[2]:
+                    # Misma posición repetida (caché) o más vieja:
+                    # sin segmento nuevo no hay cruce que estimar.
+                    continue
+                _ultimas_posiciones_gps[clave] = (lat, lon, epoch)
+            if anterior is None:
+                continue
+            dt = epoch - anterior[2]
+            if dt <= 0 or dt > DT_MAX_CRUCE_GPS_SEGUNDOS:
+                continue
+            lat0 = math.radians((anterior[0] + lat) / 2.0)
+            distancia = math.hypot(
+                (lon - anterior[1]) * 111320.0 * math.cos(lat0),
+                (lat - anterior[0]) * 110540.0)
+            if distancia < SEGMENTO_MIN_CRUCE_GPS_METROS:
+                continue
+            if distancia / dt > VELOCIDAD_MAX_CRUCE_GPS_MPS:
+                continue
+            secuencia_actual = None
+            if _tiene_campo(v, "current_stop_sequence"):
+                try:
+                    secuencia_actual = int(v.current_stop_sequence)
+                except (TypeError, ValueError):
+                    secuencia_actual = None
+            cruces = []
+            for secuencia, stop_id in _paradas_ordenadas_viaje(
+                    dataset, trip_id):
+                # Si el feed dice cuál es la próxima parada, una
+                # parada posterior a esa no puede haberse cruzado
+                # ya: sería un falso positivo geométrico.
+                if (secuencia_actual is not None
+                        and secuencia > secuencia_actual):
+                    continue
+                coords = coordenadas.get(stop_id)
+                if coords is None:
+                    continue
+                fraccion = _cruce_gps(
+                    anterior, (lat, lon), coords[0], coords[1])
+                if fraccion is None:
+                    continue
+                cruces.append((
+                    fraccion, stop_id,
+                    int(round(anterior[2] + fraccion * dt))))
+            cruces.sort()
+            pasos.extend(
+                (trip_id, stop_id, epoch_cruce)
+                for _fraccion, stop_id, epoch_cruce in cruces)
+    except Exception:
+        return []
+    return pasos
+
+
 def _registrar_error_hilo(exc) -> None:
     """Último error del hilo/tick, observable en estado. Nunca lanza."""
     global _ultimo_error_hilo
@@ -672,9 +970,12 @@ def procesar_tick(ahora=None) -> int:
         tareas = []
         for concesion in sorted(datasets.CONCESIONES_CON_TIEMPO_REAL):
             fuentes = config.FUENTES_GTFSRT_POR_CONCESION.get(concesion, {})
+            # VehiclePositions primero: mapa y registro de pasos
+            # (observado STOPPED_AT + estimado por GPS) dependen
+            # principalmente de ese enlace; TripUpdates después.
             for familia, extractor in (
-                ("tripupdates", extraer_pasos_tripupdates),
                 ("vehiclepositions", extraer_pasos_vehiclepositions),
+                ("tripupdates", extraer_pasos_tripupdates),
             ):
                 for url in cliente.urls_sin_duplicadas(
                         fuentes.get(familia, [])):
@@ -688,12 +989,28 @@ def procesar_tick(ahora=None) -> int:
                 )
                 if res.status_code != 200 or not res.content:
                     return 0, False, 0
-                fuente = "tu" if familia == "tripupdates" else "vp"
-                return sum(
-                    1 for trip_id, stop_id, epoch in extractor(
-                        res.content, concesion, ahora_epoch)
-                    if registrar_paso(trip_id, stop_id, epoch,
-                                      fuente=fuente)), True, \
+                if familia == "vehiclepositions":
+                    # Observado (STOPPED_AT) primero y estimado por
+                    # GPS después: la precedencia de registrar_paso
+                    # deja el observado aunque el GPS llegue luego.
+                    nuevos_sondeo = sum(
+                        1 for trip_id, stop_id, epoch in extractor(
+                            res.content, concesion, ahora_epoch)
+                        if registrar_paso(trip_id, stop_id, epoch,
+                                          fuente="vp"))
+                    nuevos_sondeo += sum(
+                        1 for trip_id, stop_id, epoch in
+                        extraer_pasos_gps(
+                            res.content, concesion, ahora_epoch)
+                        if registrar_paso(trip_id, stop_id, epoch,
+                                          fuente="gps"))
+                else:
+                    nuevos_sondeo = sum(
+                        1 for trip_id, stop_id, epoch in extractor(
+                            res.content, concesion, ahora_epoch)
+                        if registrar_paso(trip_id, stop_id, epoch,
+                                          fuente="tu"))
+                return nuevos_sondeo, True, \
                     _contar_entidades(res.content)
             except Exception as exc:
                 print(f"[REGISTRO VIVO ERROR {familia} {url}]: {exc}")
@@ -798,6 +1115,14 @@ def asegurar_tick(
     global _tick_emergencia_en_curso, _tick_emergencia_desde_epoch
     try:
         ahora = int(time.time())
+        # Arranque como la v1: en los primeros minutos del proceso
+        # no se arranca el registrador ni se sondea nada; la
+        # primera descarga del feed es la que pida un usuario.
+        # Pasada la espera (o tras la primera descarga buena de un
+        # usuario) el registrador empieza con calma.
+        if (_hilo is None or not _hilo.is_alive()) \
+                and not puede_arrancar_registrador(ahora):
+            return
         # Revivir el hilo SIEMPRE que esté muerto, aunque el último
         # tick sea reciente: visto en vivo el 2026-12-11, el estado
         # marcaba «activo: false» con un tick de hacía 14 s porque
@@ -885,6 +1210,13 @@ def estado_registrador() -> dict:
         # Modelo v1: tick como mucho cada 60 s y backoff creciente
         # si el feed falla/se cuelga, observable sin mirar logs.
         "intervalo_minimo_segundos": INTERVALO_MINIMO_TICK_SEGUNDOS,
+        # Arranque como la v1: cuánto falta para que el registrador
+        # empiece a sondear (0 si ya puede) y si ya hubo una
+        # descarga buena pedida por un usuario.
+        "arranque_registrador_en_segundos": round(
+            _segundos_para_arrancar_registrador(), 1),
+        "primera_descarga_usuario_ok": (
+            _primera_descarga_usuario_ok_epoch is not None),
         "sondeo_activo": _modo_activo(),
         "intervalo_activo_segundos": INTERVALO_ACTIVO_TICK_SEGUNDOS,
         "ultimo_tick_entidades": _ultimo_tick_entidades,
@@ -962,7 +1294,9 @@ def _auto_ping() -> None:
 
 def _bucle_registrador(intervalo_segundos: float) -> None:
     global _ultimo_latido_epoch
-    ultimo_ping = 0.0
+    # Sin auto-ping inmediato al arrancar (arranque como la v1):
+    # el primero toca a los ~10 min de bucle.
+    ultimo_ping = time.monotonic()
     while not _parada.is_set():
         # Latido antes del tick: si el tick se cuelga, estado
         # enseña latido viejo + tick_en_curso_desde en vez de
@@ -980,6 +1314,106 @@ def _bucle_registrador(intervalo_segundos: float) -> None:
         # (1, 2, 5, 10 min) si el feed falla o se cuelga: dejar
         # de martillear GMV para que pueda desbloquear.
         _parada.wait(timeout=_espera_tras_tick(intervalo_segundos))
+
+
+def puede_arrancar_registrador(ahora=None) -> bool:
+    """True si ya toca que el registrador empiece a sondear.
+
+    Arranque como la v1: recién arrancado el proceso no se descarga
+    nada del feed. Toca cuando pasaron
+    ESPERA_ARRANQUE_REGISTRADOR_SEGUNDOS desde el arranque, o
+    ESPERA_TRAS_PRIMERA_DESCARGA_USUARIO_SEGUNDOS desde la primera
+    descarga buena pedida por un usuario (la que demuestra que el
+    feed responde en este proceso)."""
+    momento = float(ahora if ahora is not None else time.time())
+    if momento - _proceso_arrancado_epoch \
+            >= ESPERA_ARRANQUE_REGISTRADOR_SEGUNDOS:
+        return True
+    if _primera_descarga_usuario_ok_epoch is not None and (
+            momento - _primera_descarga_usuario_ok_epoch
+            >= ESPERA_TRAS_PRIMERA_DESCARGA_USUARIO_SEGUNDOS):
+        return True
+    return False
+
+
+def _segundos_para_arrancar_registrador(ahora=None) -> float:
+    momento = float(ahora if ahora is not None else time.time())
+    esperas = [ESPERA_ARRANQUE_REGISTRADOR_SEGUNDOS
+               - (momento - _proceso_arrancado_epoch)]
+    if _primera_descarga_usuario_ok_epoch is not None:
+        esperas.append(
+            ESPERA_TRAS_PRIMERA_DESCARGA_USUARIO_SEGUNDOS
+            - (momento - _primera_descarga_usuario_ok_epoch))
+    return max(0.0, min(esperas))
+
+
+def programar_arranque_registrador(retraso_segundos=None) -> None:
+    """Programa el arranque del registrador con calma.
+
+    Hilo temporizador que duerme y luego llama a
+    iniciar_registrador; mientras duerme no descarga nada ni
+    compite con las primeras peticiones (arranque como la v1).
+    Idempotente: solo se programa una vez por proceso. Con
+    MAPA_TPA_REGISTRO_VIVO=0 no se programa (tests)."""
+    global _arranque_programado
+    if os.environ.get("MAPA_TPA_REGISTRO_VIVO") == "0":
+        return
+    with _bloqueo_arranque:
+        if _arranque_programado:
+            return
+        _arranque_programado = True
+    retraso = (ESPERA_ARRANQUE_REGISTRADOR_SEGUNDOS
+               if retraso_segundos is None
+               else max(0.0, float(retraso_segundos)))
+
+    def _arrancar_tras_espera():
+        if retraso > 0:
+            time.sleep(retraso)
+        # Si la primera descarga de un usuario adelantó el
+        # arranque, el hilo ya puede estar vivo: iniciar es
+        # idempotente.
+        try:
+            iniciar_registrador()
+        except Exception as exc:
+            _registrar_error_hilo(exc)
+
+    threading.Thread(
+        target=_arrancar_tras_espera,
+        name="registro-vivo-arranque",
+        daemon=True,
+    ).start()
+
+
+def notificar_descarga_usuario_ok() -> None:
+    """Primera descarga buena pedida por un usuario en este proceso.
+
+    Adelanta el arranque del registrador: empieza con calma
+    ESPERA_TRAS_PRIMERA_DESCARGA_USUARIO_SEGUNDOS después, cuando
+    el feed ya ha demostrado responder sin la tormenta de
+    arranque. Las siguientes descargas no hacen nada."""
+    global _primera_descarga_usuario_ok_epoch, _arranque_programado
+    if os.environ.get("MAPA_TPA_REGISTRO_VIVO") == "0":
+        return
+    with _bloqueo_arranque:
+        if _primera_descarga_usuario_ok_epoch is not None:
+            return
+        _primera_descarga_usuario_ok_epoch = time.time()
+        _arranque_programado = True
+    if _hilo is not None and _hilo.is_alive():
+        return
+
+    def _arrancar_tras_descarga():
+        time.sleep(ESPERA_TRAS_PRIMERA_DESCARGA_USUARIO_SEGUNDOS)
+        try:
+            iniciar_registrador()
+        except Exception as exc:
+            _registrar_error_hilo(exc)
+
+    threading.Thread(
+        target=_arrancar_tras_descarga,
+        name="registro-vivo-arranque",
+        daemon=True,
+    ).start()
 
 
 def iniciar_registrador(
