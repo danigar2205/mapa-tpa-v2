@@ -578,6 +578,27 @@ class AuditoriaFrontend20261213Tests(unittest.TestCase):
         self.assertIn(r"!/^\/bus\//.test(window.location.pathname)) return;",
                       self.html)
 
+    def test_proximo_servicio_no_crea_entrada_de_historial(self):
+        # Daniel 2026-12-13: mapa T05 -> parada sin servicio hoy ->
+        # «Ver próximo servicio» (jueves 17) -> Atrás caía otra vez
+        # en la misma parada con solo su marcador en el mapa, y
+        # hacían falta varios Atrás para ver todas las paradas.
+        # Cambiar la fecha dentro de la parada (botón de próximo
+        # servicio y selector) usa replaceState: la URL sigue
+        # compartible con ?fecha= y Atrás vuelve a la vista
+        # anterior, donde onNavegar restaura todos los marcadores.
+        self.assertNotIn(
+            'window.history.pushState({ vista: "parada" }', self.html)
+        self.assertEqual(
+            self.html.count(
+                "window.history.replaceState(window.history.state"),
+            2)
+        btn = self.html[self.html.index("stop-next-service-button"):]
+        btn = btn[btn.index('addEventListener("click"'):]
+        btn = btn[:btn.index("renderParadaContenido();")]
+        self.assertIn("replaceState", btn)
+        self.assertNotIn("pushState", btn)
+
     def test_visual_planificador_buzon_inicio(self):
         self.assertIn("YA SALIÓ", self.html)
         self.assertIn("data-saltar-fecha", self.html)

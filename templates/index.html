@@ -3408,10 +3408,16 @@
       estado.paradaFecha = selectorFecha.value;
       guardarScrollActual();
       try {
-        window.history.pushState({ vista: "parada" }, "",
+        // Cambiar la fecha dentro de la misma parada no crea una
+        // entrada de historial: si la creara, Atrás caería otra vez
+        // en la misma parada (hoy) con el resto de marcadores
+        // ocultos, y harían falta varios Atrás para ver todo el
+        // mapa (Daniel, 2026-12-13). replaceState deja la URL
+        // compartible con la fecha y Atrás vuelve a la vista
+        // anterior (el mapa, con todas las paradas).
+        window.history.replaceState(window.history.state, "",
           window.location.pathname + "?fecha=" +
           encodeURIComponent(selectorFecha.value));
-        estado.hayHistorialInterno = true;
         estado.rutaActualClave = claveRutaActual();
       } catch (e) { /* sin historial: la fecha se pinta igual */ }
       renderParadaContenido();
@@ -3574,10 +3580,13 @@
             estado.paradaFecha = fechaSiguiente;
             guardarScrollActual();
             try {
-              window.history.pushState({ vista: "parada" }, "",
+              // «Ver próximo servicio» tampoco crea entrada de
+              // historial (ver selector de fecha): Atrás debe
+              // volver al mapa con todas las paradas, no a la
+              // misma parada de hoy con solo su marcador.
+              window.history.replaceState(window.history.state, "",
                 window.location.pathname + "?fecha=" +
                 encodeURIComponent(fechaSiguiente));
-              estado.hayHistorialInterno = true;
               estado.rutaActualClave = claveRutaActual();
             } catch (e) { /* sin historial */ }
             renderParadaContenido();
