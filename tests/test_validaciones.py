@@ -4625,12 +4625,14 @@ class MapaEnVivoInterfazTests(unittest.TestCase):
         with open(ruta, encoding="utf-8") as fichero:
             self.html = fichero.read()
 
-    def test_pagina_principal_responde_y_muestra_leyenda_en_vivo(self):
+    def test_pagina_principal_responde_sin_rotulo_en_vivo(self):
+        # Daniel pidió quitar el rótulo «EN VIVO · Solo T05» de la
+        # cabecera (2026-12-13); no debe reaparecer.
         respuesta = self.client.get("/")
         self.assertEqual(respuesta.status_code, 200)
         cuerpo = respuesta.get_data(as_text=True)
-        self.assertIn("EN VIVO", cuerpo)
-        self.assertIn("Solo T05", cuerpo)
+        self.assertNotIn("EN VIVO · Solo T05", cuerpo)
+        self.assertNotIn("insignia-vivo", cuerpo)
 
     def test_pagina_contiene_controles_del_mapa_en_vivo(self):
         self.assertIn("Centrar en los buses", self.html)

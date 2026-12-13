@@ -81,19 +81,6 @@
       width: 36px; height: 36px; border-radius: 10px; flex: 0 0 auto;
       box-shadow: 0 2px 10px rgba(0, 0, 0, .4);
     }
-    #insignia-vivo {
-      display: none; align-items: center; gap: 7px; white-space: nowrap;
-      background: var(--coral-oscuro); color: #fff; font-size: 12px; font-weight: 800;
-      border-radius: 999px; padding: 7px 12px; letter-spacing: .4px;
-      box-shadow: 0 4px 14px rgba(255, 74, 45, .45);
-    }
-    #insignia-vivo.visible { display: inline-flex; }
-    #insignia-vivo .punto {
-      width: 8px; height: 8px; border-radius: 50%; background: #fff;
-      animation: parpadeo 1.6s ease-in-out infinite;
-    }
-    @keyframes parpadeo { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
-
     /* ── Barra de estado (en flujo, nunca sobre el mapa) ── */
     #barra-estado {
       flex: 0 0 auto; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
@@ -933,7 +920,6 @@
 <body{% if shell_vista != "mapa" %} class="sin-mapa"{% endif %}>
   <header>
     <h1><a href="/" id="titulo-inicio"><img class="logo-marca" src="/static/mapa-tpa-mark.svg" alt="" width="36" height="36">Mapa <b>TPA</b></a></h1>
-    <span id="insignia-vivo" role="status"><span class="punto"></span>EN VIVO · Solo T05</span>
   </header>
 
   <div id="barra-estado">
@@ -1725,16 +1711,9 @@
     var texto = $("estado-texto");
     var detalle = $("estado-detalle");
     var actualizacion = $("estado-actualizacion");
-    var insignia = $("insignia-vivo");
     var nBuses = 0;
     estado.buses.forEach(function (b) { if (lineaVisible(b.datos.linea)) nBuses++; });
 
-    // «En vivo» solo si hay autobuses de verdad.
-    if (estado.tieneTiempoReal && nBuses > 0 && !estado.feedError) {
-      insignia.classList.add("visible");
-    } else {
-      insignia.classList.remove("visible");
-    }
     var btnCentrar = $("btn-centrar");
     if (btnCentrar) {
       btnCentrar.hidden = estado.tieneTiempoReal && nBuses === 0;
