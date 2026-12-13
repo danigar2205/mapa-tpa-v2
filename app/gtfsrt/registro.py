@@ -739,6 +739,15 @@ def asegurar_tick(
         # hasta la siguiente petición pasados 20 s nadie lo revivía.
         if _hilo is None or not _hilo.is_alive():
             iniciar_registrador()
+        elif _hilo.is_alive():
+            # El hilo registrador ya sondea cada 60 s: lanzar además
+            # un tick de emergencia desde cada petición compite por
+            # el lock global de descarga y acumula hilos colgados
+            # en el worker sync único (en vivo 2026-12-13: descargas
+            # GMV de 50-170 s con la v1 descargando en 1,6 s). El
+            # tick de emergencia solo tiene sentido si el hilo murió
+            # y no se pudo revivir.
+            return
         if (
             _ultimo_tick_epoch is not None
             and ahora - _ultimo_tick_epoch < intervalo_min_segundos

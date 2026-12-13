@@ -374,3 +374,25 @@ class FotoFeedTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestDiagnosticoRed(unittest.TestCase):
+    def test_diag_red_reporta_fases_y_proceso_sin_lanzar(self):
+        # Host inexistente: cada fase falla acotada y el
+        # diagnóstico devuelve estructura completa sin lanzar.
+        r = cliente.diagnostico_red_gmv(
+            "https://no-existe-mapa-tpa.invalid/feed", timeout=1)
+        self.assertIn("dns", r["fases"])
+        self.assertIn("tcp_tls_primer_byte", r["fases"])
+        self.assertEqual(
+            set(r["descargas"]),
+            {"urllib", "requests_nueva", "requests_compartida"})
+        self.assertGreaterEqual(r["proceso"]["hilos_total"], 1)
+
+    def test_diag_red_ruta(self):
+        with mock.patch.object(
+                cliente, "diagnostico_red_gmv",
+                return_value={"ok": True}):
+            respuesta = app.test_client().get("/api/v2/diag-red")
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(respuesta.get_json(), {"ok": True})

@@ -80,6 +80,18 @@ def obtener_dataset_gtfs(concesion):
 # válidos: GMV devuelve 200 y Sintram 200 con el User-Agent de la app.
 # No hay adaptador permisivo ni verify=False en ningún sitio.
 session = requests.Session()
+# Pool pequeño y sin reintentos: una sola descarga a la vez en todo
+# el proceso (lock global en cliente.py), así que un pool grande
+# solo acumula conexiones/hilos abandonados de descargas colgadas.
+try:
+    from requests.adapters import HTTPAdapter
+
+    _adaptador = HTTPAdapter(pool_connections=1, pool_maxsize=2,
+                             max_retries=0)
+    session.mount("https://", _adaptador)
+    session.mount("http://", _adaptador)
+except Exception:
+    pass
 # OJO: no poner trust_env=False. Reproducido en local el
 # 2026-12-13: sin el proxy del entorno la conexión directa a
 # GMV muere con SSLError WRONG_VERSION_NUMBER; la v1 descarga

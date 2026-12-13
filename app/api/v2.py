@@ -1959,6 +1959,18 @@ def get_estado():
     })
 
 
+@bp.route("/diag-red", methods=["GET"])
+def diag_red():
+    """Diagnóstico temporal de red hacia GMV desde este proceso.
+
+    Descargas GMV colgadas 50-170 s en Render (2026-12-13) sin
+    error observable: mide DNS/TCP/TLS/primer byte y descarga con
+    urllib/requests nueva/compartida. Quitar cuando el feed
+    funcione en vivo como en la v1.
+    """
+    return jsonify(cliente.diagnostico_red_gmv())
+
+
 @bp.route("/concesiones/<codigo>", methods=["GET"])
 def get_concesion(codigo):
     """Detalle de una concesion: catalogo + numero de lineas y paradas."""

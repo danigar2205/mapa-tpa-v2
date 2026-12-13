@@ -188,6 +188,165 @@ def _descargar_con_limite_total(url, cabeceras, timeout):
     return resultado["respuesta"]
 
 
+def diagnostico_red_gmv(url=None, timeout=5.0):
+    """Diagnóstico temporal de red hacia GMV, por fases.
+
+    En vivo (2026-12-13 ~16:50) las descargas GMV desde el proceso
+    v2 en Render se colgaban 50-170 s sin error observable, con la
+    v1 descargando en 1,6 s en el mismo Render y la v2 en ~1 s en
+    local. Esto mide desde el propio proceso dónde se cuelga:
+    DNS, TCP, TLS y primer byte con socket crudo, y descarga
+    completa con urllib, con requests sesión nueva y con la sesión
+    compartida. Cada prueba acotada a ``timeout`` s; nunca lanza.
+    Sin secretos: solo tiempos, tamaños y tipos de error.
+    """
+    import socket
+    import urllib.request
+    from urllib.parse import urlparse
+
+    if not url:
+        fuentes = config.FUENTES_GTFSRT_POR_CONCESION.get("T05", {})
+        urls = fuentes.get("vehiclepositions") or []
+        url = urls[0] if urls else (
+            "https://tpaits.gmv.com/gtfsrtapi/api/vehiclepositions")
+    partes = urlparse(url)
+    host = partes.hostname or ""
+    puerto = partes.port or 443
+    ruta = partes.path or "/"
+    if partes.query:
+        ruta += "?" + partes.query
+    resultado = {"url": url, "host": host, "fases": {}, "descargas": {}}
+
+    def _fase(nombre, funcion):
+        inicio = time.monotonic()
+        try:
+            detalle = funcion()
+            resultado["fases"][nombre] = {
+                "ok": True,
+                "segundos": round(time.monotonic() - inicio, 3),
+                "detalle": str(detalle)[:120],
+            }
+            return detalle
+        except Exception as exc:
+            resultado["fases"][nombre] = {
+                "ok": False,
+                "segundos": round(time.monotonic() - inicio, 3),
+                "error_tipo": type(exc).__name__,
+                "error": str(exc)[:200],
+            }
+            return None
+
+    infos = _fase("dns", lambda: socket.getaddrinfo(
+        host, puerto, proto=socket.IPPROTO_TCP))
+    ip = None
+    if infos:
+        ip = infos[0][4][0]
+        resultado["fases"]["dns"]["detalle"] = (
+            f"{len(infos)} direcciones, primera {ip}")
+
+    def _tcp_tls_primer_byte():
+        # TCP + TLS + primer byte en una sola conexión cruda, con
+        # el tiempo de cada tramo anotado en el detalle.
+        tiempos = {}
+        t0 = time.monotonic()
+        sock = socket.create_connection((ip or host, puerto),
+                                        timeout=timeout)
+        tiempos["tcp"] = round(time.monotonic() - t0, 3)
+        try:
+            sock.settimeout(timeout)
+            t1 = time.monotonic()
+            contexto = ssl.create_default_context()
+            seguro = contexto.wrap_socket(sock, server_hostname=host)
+            tiempos["tls"] = round(time.monotonic() - t1, 3)
+            try:
+                peticion = (
+                    f"GET {ruta} HTTP/1.1\r\nHost: {host}\r\n"
+                    "User-Agent: mapa-tpa-diag\r\n"
+                    "Accept: */*\r\nConnection: close\r\n\r\n")
+                t2 = time.monotonic()
+                seguro.sendall(peticion.encode("ascii"))
+                primer = seguro.recv(4096)
+                tiempos["primer_byte"] = round(
+                    time.monotonic() - t2, 3)
+                linea = primer.split(b"\r\n", 1)[0].decode(
+                    "latin-1", "replace")
+                return f"{tiempos} {linea} ({len(primer)} B)"
+            finally:
+                seguro.close()
+        except Exception:
+            try:
+                sock.close()
+            except Exception:
+                pass
+            raise
+
+    _fase("tcp_tls_primer_byte", _tcp_tls_primer_byte)
+
+    cabeceras = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; "
+                               "Win64; x64) mapa-tpa-diag",
+                 "Accept": "*/*", "Connection": "close"}
+
+    def _descarga(nombre, funcion):
+        inicio = time.monotonic()
+        try:
+            status, nbytes = funcion()
+            resultado["descargas"][nombre] = {
+                "ok": status == 200 and nbytes > 0,
+                "segundos": round(time.monotonic() - inicio, 3),
+                "status_code": status, "bytes": nbytes,
+            }
+        except Exception as exc:
+            resultado["descargas"][nombre] = {
+                "ok": False,
+                "segundos": round(time.monotonic() - inicio, 3),
+                "error_tipo": type(exc).__name__,
+                "error": str(exc)[:200],
+            }
+
+    def _con_urllib():
+        peticion = urllib.request.Request(url, headers=cabeceras)
+        with urllib.request.urlopen(peticion, timeout=timeout) as r:
+            return r.status, len(r.read())
+
+    def _con_requests_nueva():
+        with requests.Session() as sesion:
+            r = sesion.get(url, headers=cabeceras,
+                           timeout=(3.05, timeout))
+            return r.status_code, len(r.content)
+
+    def _con_sesion_compartida():
+        r = state.session.get(url, headers=cabeceras,
+                              timeout=(3.05, timeout))
+        return r.status_code, len(r.content)
+
+    _descarga("urllib", _con_urllib)
+    _descarga("requests_nueva", _con_requests_nueva)
+    _descarga("requests_compartida", _con_sesion_compartida)
+
+    # Foto del proceso: hilos (incluidos abandonados de descargas
+    # colgadas), carga y memoria, para ver saturación de CPU/hilos
+    # en el worker sync único de Render.
+    hilos = {}
+    for hilo in threading.enumerate():
+        hilos[hilo.name] = hilos.get(hilo.name, 0) + 1
+    proceso = {"hilos_total": threading.active_count(),
+               "hilos_por_nombre": hilos}
+    try:
+        proceso["loadavg"] = [round(x, 2) for x in os.getloadavg()]
+    except Exception:
+        pass
+    try:
+        with open("/proc/self/status", encoding="utf-8") as f:
+            for linea in f:
+                if linea.startswith("VmRSS:"):
+                    proceso["rss_kb"] = int(linea.split()[1])
+                    break
+    except Exception:
+        pass
+    resultado["proceso"] = proceso
+    return resultado
+
+
 def _descargar_y_cachear(clave, url, familia, ttl_segundos, headers,
                          timeout):
     """Una sola descarga del feed a la vez en todo el proceso.

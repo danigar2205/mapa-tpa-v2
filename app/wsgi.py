@@ -51,23 +51,24 @@ def _tick_registro_vivo():
         except Exception:
             pass
 
-# Calentamiento ligero en segundo plano: shell de cada vista,
-# catálogo, mapas de concesión y estado quedan cacheados como bytes
-# antes de la primera visita, para que el primer usuario tras un
-# despliegue o despertar no pague renderizar/comprimir/construir
-# en la CPU gratuita de Render. No se calientan recorridos: son
-# 352 líneas y competirían con las primeras peticiones.
+# Calentamiento ligero en segundo plano, RETRASADO y mínimo: solo
+# shell y estado, 90 s después de arrancar. Antes calentaba además
+# los mapas de las 15 concesiones (decodificar datasets + gzip en
+# la CPU gratuita) compitiendo con el primer tick del registrador
+# y las primeras descargas GMV en el worker sync único; en vivo
+# (2026-12-13) las descargas se colgaban 50-170 s mientras la v1,
+# sin calentamiento, descargaba en 1,6 s. Los mapas se cachean
+# bajo demanda al primer uso, como en la v1.
 if os.environ.get("MAPA_TPA_SIN_CALENTAR") != "1":
     def _calentar():
         try:
-            from app import state as _state
+            import time as _time
+
+            _time.sleep(90)
             cliente = app.test_client()
             cabeceras = {"Accept-Encoding": "gzip"}
-            for ruta in ("/", "/mapa/T05", "/linea/T05/T05-01",
-                         "/api/concesiones", "/api/v2/estado"):
+            for ruta in ("/", "/api/v2/estado"):
                 cliente.get(ruta, headers=cabeceras)
-            for codigo in sorted(_state.GTFS_DATASETS):
-                cliente.get("/api/mapa/" + codigo, headers=cabeceras)
         except Exception:
             pass
 
