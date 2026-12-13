@@ -31,7 +31,13 @@ services:
     # /api/v2/estado: 30,7 s, HTTP 500). OJO: si el servicio no se
     # sincroniza desde este blueprint, hay que poner el mismo
     # comando de arranque en el Dashboard de Render.
-    startCommand: gunicorn app.wsgi:app --timeout 60
+    # --threads 4: con un solo hilo síncrono, una petición lenta
+    # (feed en vivo, planificador, arranque en frío) encolaba todas
+    # las demás y la vista de línea se quedaba «Actualizando el
+    # recorrido…» muchísimo tiempo (visto el 2026-12-13 en la
+    # T01-01; en local el endpoint responde en ~0,05 s). Cuatro
+    # hilos en el mismo worker no cambian datos ni horarios.
+    startCommand: gunicorn app.wsgi:app --timeout 60 --workers 1 --threads 4
     envVars:
       # Sesiones Flask (obligatorio en producción).
       - key: FLASK_SECRET_KEY

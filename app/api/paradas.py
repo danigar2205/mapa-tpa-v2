@@ -859,7 +859,26 @@ def _mezclar_tiempo_real(salidas, concesion, stop_id, stop_ids_texto):
     ids_param = {v.strip() for v in
                  (stop_ids_texto or "").split(",") if v.strip()}
     ids |= ids_param
-    rt = llegadas.obtener_llegadas_en_tiempo_real(stop_id, concesion, ids)
+    # Presupuesto de tiempo real: las salidas programadas no pueden
+    # quedarse esperando al feed. Medido el 2026-12-13 en la
+    # Intermodal (grupo de 9 concesiones, hoy): 3,5 s en local en
+    # frío por la descarga GTFS-RT (una fuente devuelve HTML y se
+    # reintenta), y en el servidor gratuito eso pasa del timeout de
+    # 20 s del navegador y la parada enseñaba «No se pudieron
+    # cargar las salidas» con Reintentar. Como en el planificador:
+    # si el feed no responde en 1,5 s, salen las programadas tal
+    # cual (nunca se inventa un retraso) y el tiempo real llegará
+    # en la siguiente carga, ya con la caché del feed caliente.
+    from concurrent.futures import ThreadPoolExecutor
+    executor = ThreadPoolExecutor(max_workers=1)
+    futuro = executor.submit(
+        llegadas.obtener_llegadas_en_tiempo_real, stop_id, concesion, ids)
+    try:
+        rt = futuro.result(timeout=1.5)
+    except Exception:
+        executor.shutdown(wait=False, cancel_futures=True)
+        return (False, None)
+    executor.shutdown(wait=False)
     rutas_por_nombre = {}
     ruta_id_por_nombre = {}
     for route_id, info in dataset["map"].get("routes", {}).items():

@@ -238,12 +238,17 @@ class ApiV2EstadoConcesionesTests(unittest.TestCase):
         síncrono en before_request (ver test_registro_vivo), pero
         además el handler debe degradar por partes y responder
         siempre 200: es el endpoint de salud."""
+        # Vigencia/versión se cachean por despliegue (2026-12-13):
+        # limpiar la caché para simular el primer cálculo fallando.
+        from app.api import v2 as v2_mod
+        v2_mod._CACHE_ESTADO_DATOS = None
         with patch("app.api.v2.correcciones.cargar_correcciones",
                    side_effect=RuntimeError("boom")):
             r = self.client.get("/api/v2/estado")
         self.assertEqual(r.status_code, 200)
         self.assertIn("version_datos", r.get_json())
 
+        v2_mod._CACHE_ESTADO_DATOS = None
         with patch("app.api.v2.horarios.obtener_vigencia_gtfs",
                    side_effect=RuntimeError("boom")):
             r = self.client.get("/api/v2/estado")

@@ -25,7 +25,7 @@ import time
 from datetime import timedelta
 from pathlib import Path
 
-from flask import Flask, jsonify, render_template
+from flask import Flask, jsonify, render_template, request
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 from . import config as _config  # noqa: F401  (configuracion por entorno)
@@ -211,6 +211,27 @@ def create_app():
         respuesta.headers.setdefault("X-Content-Type-Options", "nosniff")
         respuesta.headers.setdefault(
             "Referrer-Policy", "strict-origin-when-cross-origin")
+        # Gzip de texto/JSON: la shell pesa ~360 KB sin comprimir y
+        # las salidas agrupadas de la Intermodal ~72 KB; en el móvil
+        # eso era espera pura (auditoría de carga 2026-12-13). Solo
+        # si el navegador lo acepta y la respuesta es grande.
+        try:
+            if (respuesta.status_code == 200
+                    and "gzip" in (request.headers.get(
+                        "Accept-Encoding") or "")
+                    and not respuesta.headers.get("Content-Encoding")
+                    and (respuesta.mimetype or "").split("/")[0]
+                    in ("text", "application")
+                    and respuesta.content_length is not None
+                    and respuesta.content_length > 1024):
+                import gzip as _gzip
+                datos = _gzip.compress(respuesta.get_data(), compresslevel=6)
+                respuesta.set_data(datos)
+                respuesta.headers["Content-Encoding"] = "gzip"
+                respuesta.headers["Content-Length"] = str(len(datos))
+                respuesta.headers.add("Vary", "Accept-Encoding")
+        except Exception:
+            pass
         return respuesta
 
     # Blueprints: API v2, buzon, Avanza (sin versionar) y shim v1.

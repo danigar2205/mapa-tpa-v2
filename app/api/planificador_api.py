@@ -6,6 +6,10 @@ ruta queda programada (nunca se inventa un retraso).
 """
 from __future__ import annotations
 
+import copy
+import json
+import threading
+import time
 from datetime import datetime, timedelta
 
 from flask import Blueprint, jsonify, request
@@ -19,6 +23,9 @@ from ..gtfsrt import llegadas as llegadas
 from .v2 import _error
 
 bp_planificador = Blueprint("api_v2_rutas", __name__, url_prefix="/api/v2")
+
+_CACHE_PLAN = {}
+_BLOQUEO_CACHE_PLAN = threading.Lock()
 
 
 def _estimaciones_t05_si_hoy(fecha, opciones):
@@ -61,7 +68,19 @@ def _estimaciones_t05_si_hoy(fecha, opciones):
     return retrasos or None
 
 
+_CACHE_VIGENCIA_RED = None
+
+
 def _vigencia_red():
+    global _CACHE_VIGENCIA_RED
+    if _CACHE_VIGENCIA_RED is not None:
+        return _CACHE_VIGENCIA_RED
+    resultado = _vigencia_red_sin_cache()
+    _CACHE_VIGENCIA_RED = resultado
+    return resultado
+
+
+def _vigencia_red_sin_cache():
     """(inicio, fin) de la vigencia GTFS en las concesiones revisadas.
 
     El inicio es la primera fecha cubierta por algún calendario o
@@ -142,6 +161,27 @@ def planificar_ruta():
     # (transbordos_detalle) y detalle con fecha y paradas_detalle
     # con su hora de paso. Con hora se preserva lo anterior.
     criterios = datos.get("criterios")
+    # Caché de la búsqueda programada (sin tiempo real, que se
+    # mezcla después): planificar Zaragoza-Jaca tardaba ~1 s en
+    # local en cada petición idéntica (auditoría 2026-12-13) y en
+    # el servidor gratuito mucho más. La clave lleva la hora, así
+    # «desde ahora» de hoy se renueva cada minuto; fechas futuras
+    # se guardan 10 min. Los datos no cambian entre despliegues.
+    clave_cache = None
+    try:
+        clave_cache = json.dumps(
+            [origen, destino, fecha.isoformat(), hora, criterios],
+            sort_keys=True, ensure_ascii=False)
+    except (TypeError, ValueError):
+        clave_cache = None
+    if clave_cache:
+        with _BLOQUEO_CACHE_PLAN:
+            entrada = _CACHE_PLAN.get(clave_cache)
+            if entrada and time.monotonic() - entrada[0] < entrada[1]:
+                resultado = copy.deepcopy(entrada[2])
+                return _responder_planificacion(
+                    resultado, fecha, hora, todo_el_dia, ahora)
+            _CACHE_PLAN.pop(clave_cache, None)
     if criterios is not None and not isinstance(criterios, dict):
         return _error("criterios no válidos", 400)
     try:
@@ -152,6 +192,18 @@ def planificar_ruta():
         return _error(str(exc), 404)
     except planificador.EntradaNoValida as exc:
         return _error(str(exc), 400)
+    if clave_cache:
+        ttl = 600 if fecha > ahora.date() else 120
+        with _BLOQUEO_CACHE_PLAN:
+            if len(_CACHE_PLAN) >= 128:
+                _CACHE_PLAN.clear()
+            _CACHE_PLAN[clave_cache] = (
+                time.monotonic(), ttl, copy.deepcopy(resultado))
+    return _responder_planificacion(
+        resultado, fecha, hora, todo_el_dia, ahora)
+
+
+def _responder_planificacion(resultado, fecha, hora, todo_el_dia, ahora):
     # Tiempo real T05 (solo hoy): se re-evalua la conexion con la hora
     # ajustada; si un transbordo se pierde, se busca la siguiente opcion.
     estimaciones = _estimaciones_t05_si_hoy(fecha, resultado["opciones"])

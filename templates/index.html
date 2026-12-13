@@ -453,7 +453,26 @@
 
     .leaflet-container { font-family: inherit; background: #e9e6dc; }
     .leaflet-control-attribution { font-size: 10px !important; }
-    .cargando { color: var(--texto-sec); font-size: 13px; padding: 16px 4px; text-align: center; }
+    /* Carga: ruleta girando junto al texto, nunca solo «Cargando…»
+       (petición de Daniel, 2026-12-13). Coral sobre papel, como el
+       resto de la identidad; el texto sigue ahí para lectores de
+       pantalla (role="status") y la ruleta es decorativa. */
+    .cargando {
+      color: var(--texto-sec); font-size: 13px; padding: 16px 4px;
+      display: flex; align-items: center; justify-content: center;
+      gap: 10px; text-align: center; flex-wrap: wrap;
+    }
+    .ruleta-carga {
+      display: inline-block; vertical-align: -5px;
+      flex: 0 0 auto; width: 22px; height: 22px; border-radius: 50%;
+      border: 3px solid #f3d9d2; border-top-color: var(--coral);
+      animation: girar-ruleta .8s linear infinite;
+    }
+    .ruleta-carga.pequena { width: 15px; height: 15px; border-width: 2px; }
+    @keyframes girar-ruleta { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) {
+      .ruleta-carga { animation: none; border-top-color: #f3d9d2; }
+    }
 
     /* ── Vistas a pantalla completa (Inicio, Planificador, Detalle de ruta):
        el mapa se oculta y el contenido ocupa todo el espacio. ── */
@@ -857,6 +876,19 @@
     .horas-parada-detalle .dif-hora { color: #0b7a3e; font-weight: 800; }
 
 
+    /* Compartir trayecto: botón y aviso en resultados y detalle.
+       En móvil (360-430 px) el aviso baja a su línea y el enlace de
+       reserva se parte sin desbordar. */
+    .fila-compartir {
+      display: flex; flex-wrap: wrap; align-items: center;
+      gap: 6px 10px; margin: 8px 0 12px;
+    }
+    .fila-compartir .btn { min-height: 44px; }
+    .fila-compartir .aviso-enlace {
+      font-size: 13px; font-weight: 600; color: var(--texto-sec);
+      overflow-wrap: anywhere; min-width: 0;
+    }
+
     /* Móvil 360-430 px: sin desplazamiento horizontal, texto legible
        sin zoom y campos que no disparan el zoom automático de iOS
        (font-size < 16 px en inputs). */
@@ -905,7 +937,7 @@
   </header>
 
   <div id="barra-estado">
-    <span id="estado-texto" class="estado">Cargando…</span>
+    <span id="estado-texto" class="estado"><span class="ruleta-carga pequena" aria-hidden="true"></span> Cargando…</span>
     <span class="sep">·</span>
     <span id="estado-detalle">{% if shell_vista == "mapa" %}Cargando paradas y líneas…{% else %}Cargando Mapa TPA…{% endif %}</span>
     <span id="estado-actualizacion" class="actualizacion"></span>
@@ -1011,6 +1043,10 @@
     planDetalle: null,    // índice de la opción en detalle (P5b)
     planMeta: null,       // mejor_opcion_indice/criterio/avisos del servidor
     planObsoleto: false,  // resultados de una búsqueda anterior (formulario editado)
+    planFirma: null,      // parámetros URL de la búsqueda de planOpciones
+    recorridoCache: {},   // url -> {cuando, promesa} del recorrido de línea
+    recorridoToken: 0,    // solo la última petición de recorrido pinta
+    grupoParadaComprobado: null, // id de parada cuyo grupo ya se comprobó
     favoritoDeshacer: null, // {favorito, indice} recién borrado, con Deshacer
     timerDeshacer: null,
     planCargando: false,
@@ -1057,6 +1093,16 @@
     return String(texto == null ? "" : texto).replace(/[&<>"']/g, function (c) {
       return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
     });
+  }
+  // Estado de carga con ruleta girando y texto accesible: se usa en
+  // recorrido, salidas, buscador, planificador y mapa en vivo.
+  function htmlCargando(texto) {
+    return '<p class="cargando" role="status">' +
+      '<span class="ruleta-carga" aria-hidden="true"></span>' +
+      '<span>' + esc(texto) + '</span></p>';
+  }
+  function htmlRuletaPequena() {
+    return '<span class="ruleta-carga pequena" aria-hidden="true"></span> ';
   }
   function horaHHMM(fecha) {
     if (!fecha) return "";
@@ -1839,7 +1885,7 @@
     // asegurarConcesion carga en segundo plano para parada/línea y
     // no debe borrar su contenido.
     if (estado.vista === "lista" || estado.vista === "detalle") {
-      $("contenido").innerHTML = '<p class="cargando">Cargando paradas y líneas de la ' + esc(concesionCarga) + '…</p>';
+      $("contenido").innerHTML = htmlCargando("Cargando paradas y líneas de la " + concesionCarga + "…");
     }
     // Sin límite, una carga colgada dejaba el «Cargando…» inicial para
     // siempre: a los 30 s se aborta y se enseña el error con reintento.
@@ -2296,7 +2342,7 @@
     tituloVista("Autobús " + concesion);
     cont.innerHTML = '<div class="cabecera-contenido">' + botonVolver() +
       '<h2>Detalle del autobús</h2></div><div id="bus-sin-vivo">' +
-      '<p class="cargando">Cargando recorrido programado…</p></div>';
+      htmlCargando("Cargando recorrido programado…") + '</div>';
     cont.querySelector('[data-accion="volver"]').addEventListener("click", function () { volverAtras(); });
     fetchConTimeout("/api/v2/viaje/" + encodeURIComponent(concesion) + "/" + encodeURIComponent(tripId), {}, 20000)
       .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
@@ -2442,6 +2488,10 @@
         var hayReserva = (p.demanda_por_linea || []).some(function (e) {
           return e.telefono || e.nota;
         });
+        // Marcar ANTES de repintar: si no, la vista nueva volvía a
+        // pintar «Comprobando líneas de otras concesiones…» y ya
+        // nadie lo quitaba (visto en la Intermodal, 2026-12-13).
+        estado.grupoParadaComprobado = String(stopId);
         if (esGrupo || p.a_demanda_exclusiva || hayReserva || localidadNueva) {
           renderParadaContenido();
         } else {
@@ -2451,7 +2501,19 @@
       })
       .catch(function () {
         var indicador = $("cargando-chips-parada");
-        if (indicador) indicador.remove();
+        if (indicador && estado.vista === "parada") {
+          indicador.innerHTML = "No se pudieron comprobar las líneas " +
+            "de otras concesiones. " +
+            '<button class="btn" type="button" data-accion="reintentar-grupo">Reintentar</button>';
+          var btnGrupo = indicador.querySelector('[data-accion="reintentar-grupo"]');
+          if (btnGrupo) {
+            btnGrupo.addEventListener("click", function () {
+              indicador.innerHTML = htmlRuletaPequena() +
+                "Comprobando líneas de otras concesiones…";
+              completarGrupoParada(stopId, codigo);
+            });
+          }
+        }
       });
   }
 
@@ -2755,7 +2817,7 @@
 
     html += '<h3 style="font-size:14px;margin-bottom:6px;">Recorrido del viaje</h3>' +
       '<div id="recorrido-viaje">' +
-      (estado.detalleRecorridoHTML || '<p class="cargando">Cargando recorrido…</p>') +
+      (estado.detalleRecorridoHTML || htmlCargando("Cargando recorrido…")) +
       '</div>';
     cont.innerHTML = html;
 
@@ -3095,8 +3157,7 @@
       '<h2>' + (elegir
         ? "Elige una parada de " + esc(nombre) + " como " + esc(elegir)
         : "Todas las paradas de " + esc(nombre)) + '</h2></div>' +
-      '<div id="lista-localidad"><p class="cargando">Cargando paradas de ' +
-      esc(nombre) + '…</p></div>';
+      '<div id="lista-localidad">' + htmlCargando("Cargando paradas de " + nombre + "…") + '</div>';
     cont.querySelector('[data-accion="volver"]').addEventListener("click", function () {
       volverAtras("/");
     });
@@ -3238,7 +3299,10 @@
             : esc(p.localidad)) + '</p>'
         : '') +
       '<div class="chips-lineas-parada">' + chips +
-      '<span class="nota" id="cargando-chips-parada">Comprobando líneas de otras concesiones…</span></div>' +
+      (estado.grupoParadaComprobado === String(p.id)
+        ? ""
+        : '<span class="nota" id="cargando-chips-parada" role="status">' + htmlRuletaPequena() + 'Comprobando líneas de otras concesiones…</span>') +
+      '</div>' +
       '<div class="fila-acciones">' +
       '<button class="btn' + (favActual ? " guardado" : "") + '" type="button" data-accion="favorito-parada">' +
       '<i class="fa-' + (favActual ? "solid" : "regular") + ' fa-star"></i>' +
@@ -3262,7 +3326,7 @@
       '" min="' + esc(fechaMadridISO()) + '">' +
       '<span class="vigencia" id="vigencia-horarios"></span>' +
       '<p class="nota" id="aviso-fecha-parada" role="status" hidden></p></div>' +
-      '<div id="salidas-parada"><p class="cargando">Cargando próximas salidas…</p></div>';
+      '<div id="salidas-parada">' + htmlCargando("Cargando próximas salidas…") + '</div>';
     cont.querySelector('[data-accion="volver"]').addEventListener("click", function () { volverAtras(); });
     var btnFavParada = cont.querySelector('[data-accion="favorito-parada"]');
     if (btnFavParada) {
@@ -3355,7 +3419,7 @@
 
   // Salidas unificadas (API v2): el backend fusiona tiempo real y
   // programado y solo mezcla tiempo real cuando la fecha es hoy.
-  function cargarSalidasParada(p, fecha) {
+  function cargarSalidasParada(p, fecha, reintentoAutomatico) {
     if (!p || estado.vista !== "parada") return;
     var stopIds = (p.stop_ids || []).join(",");
     // Parada fusionada (misma marquesina en varias concesiones):
@@ -3535,6 +3599,20 @@
           // Si ya había salidas pintadas, un fallo del refresco no
           // las borra: se conserva lo último bueno.
           if (zona.querySelector(".salida")) return;
+          if (!reintentoAutomatico) {
+            // Un fallo suelto (servidor despertando, red del móvil)
+            // se reintenta solo una vez con la ruleta puesta, antes
+            // de enseñar el error con Reintentar.
+            zona.innerHTML = htmlCargando("Cargando próximas salidas…");
+            setTimeout(function () {
+              if (estado.vista === "parada" && estado.paradaSeleccionada &&
+                  String(estado.paradaSeleccionada.id) === paradaCarga &&
+                  estado.paradaFecha === fecha) {
+                cargarSalidasParada(p, fecha, true);
+              }
+            }, 1500);
+            return;
+          }
           zona.innerHTML = vacioErrorHTML(
             "No se pudieron cargar las salidas de esta parada. " +
             mensajeErrorAmable(err));
@@ -3559,10 +3637,10 @@
     cont.innerHTML = '<div class="cabecera-contenido">' + botonVolver() +
       '<h2>' + esc(sel.linea) + ' · ' + esc(fechaLarga(fecha)) + '</h2></div>' +
       (previoHTML
-        ? '<p class="nota" role="status">Actualizando el recorrido…</p>' +
+        ? '<p class="nota" role="status" id="aviso-actualizando-recorrido">' + htmlRuletaPequena() + 'Actualizando el recorrido…</p>' +
           '<div id="recorrido-linea" class="actualizando" aria-busy="true">' +
           previoHTML + '</div>'
-        : '<div id="recorrido-linea"><p class="cargando">Cargando recorrido…</p></div>');
+        : '<div id="recorrido-linea">' + htmlCargando("Cargando recorrido…") + '</div>');
     cont.querySelector('[data-accion="volver"]').addEventListener("click", function () { volverAtras(); });
     mostrarRecorridoLinea(sel.concesion, sel.linea, fecha);
   }
@@ -3649,20 +3727,40 @@
     var url = "/api/v2/lineas/" + encodeURIComponent(concesion) + "/" +
       encodeURIComponent(linea) + "/recorrido?fecha=" + encodeURIComponent(fecha) +
       (expedicion ? "&expedicion=" + encodeURIComponent(expedicion) : "");
-    fetchConTimeout(url, {}, 20000)
-      .then(function (r) {
-        return r.json().then(function (d) {
-          return { ok: r.ok, status: r.status, data: d };
+    // Caché breve + deduplicación: volver a la misma línea/fecha o
+    // tocar dos veces una expedición no repite la petición (en el
+    // servidor gratuito cada petición encolada se nota muchísimo).
+    // Solo se cachea 60 s y solo respuestas buenas; los horarios no
+    // cambian en ese minuto y el tiempo real de la T05 se refresca
+    // en el mapa, no aquí.
+    var token = ++estado.recorridoToken;
+    var cache = estado.recorridoCache[url];
+    var promesa;
+    if (cache && Date.now() - cache.cuando < 60000) {
+      promesa = cache.promesa;
+    } else {
+      promesa = fetchConTimeout(url, {}, 20000)
+        .then(function (r) {
+          return r.json().then(function (d) {
+            return { ok: r.ok, status: r.status, data: d };
+          });
         });
-      })
+      estado.recorridoCache[url] = { cuando: Date.now(), promesa: promesa };
+      promesa.then(function (res) {
+        if (!res.ok) delete estado.recorridoCache[url];
+      }, function () { delete estado.recorridoCache[url]; });
+    }
+    promesa
       .then(function (res) {
+        // Solo pinta la última petición pedida: una respuesta vieja
+        // (otra fecha/expedición) no pisa la vista ni la deja
+        // «Actualizando…» para siempre, porque la última sí pinta.
+        if (token !== estado.recorridoToken) return;
         var zonaRecorrido = $("recorrido-linea");
         if (!zonaRecorrido || estado.vista !== "linea" ||
             !estado.lineaSeleccionada ||
             estado.lineaSeleccionada.concesion !== concesion ||
-            estado.lineaSeleccionada.linea !== linea ||
-            estado.lineaFecha !== fecha ||
-            String(estado.lineaExpedicion || "") !== String(expedicion || "")) return;
+            estado.lineaSeleccionada.linea !== linea) return;
         var datos = res.data || {};
         if (!res.ok) {
           var esFecha = res.status === 400;
@@ -3687,6 +3785,10 @@
               " Pulsa Reintentar o vuelve atrás.";
           }
           var vigError = vigenciaTexto(datos.vigencia, datos.vigencia_gtfs_hasta);
+          zonaRecorrido.classList.remove("actualizando");
+          zonaRecorrido.removeAttribute("aria-busy");
+          var avisoAct3 = $("aviso-actualizando-recorrido");
+          if (avisoAct3) avisoAct3.remove();
           zonaRecorrido.innerHTML = '<div class="vacio"><i class="fa-solid fa-route"></i>' +
             '<p><strong>' + esc(tituloError) + '</strong></p><p>' + esc(textoError) + '</p>' +
             (vigError ? '<p>' + esc(vigError) + '</p>' : "") +
@@ -4004,6 +4106,10 @@
           html += '</ul></div>';
         });
         zonaRecorrido.innerHTML = html;
+        zonaRecorrido.classList.remove("actualizando");
+        zonaRecorrido.removeAttribute("aria-busy");
+        var avisoAct = $("aviso-actualizando-recorrido");
+        if (avisoAct) avisoAct.remove();
         if (!vigenciaLinea) {
           fetchConTimeout("/api/v2/estado", {}, 15000).then(function (r) {
             if (!r.ok) throw new Error("HTTP " + r.status);
@@ -4066,10 +4172,29 @@
           });
         });
       }).catch(function (err) {
+        if (token !== estado.recorridoToken) return;
         var zonaRecorrido = $("recorrido-linea");
         if (zonaRecorrido && estado.vista === "linea" &&
             estado.lineaSeleccionada &&
             estado.lineaSeleccionada.linea === linea) {
+          zonaRecorrido.classList.remove("actualizando");
+          zonaRecorrido.removeAttribute("aria-busy");
+          var avisoAct2 = $("aviso-actualizando-recorrido");
+          if (zonaRecorrido.querySelector(".sentido-recorrido")) {
+            // Ya había recorrido pintado: un fallo al actualizar no
+            // lo borra; se avisa encima con Reintentar.
+            if (avisoAct2) {
+              avisoAct2.innerHTML = "No se pudo actualizar el recorrido. " +
+                esc(mensajeErrorAmable(err)) +
+                ' <button class="btn" type="button" data-accion="reintentar">Reintentar</button>';
+              conectarReintento(avisoAct2, function () {
+                mostrarRecorridoLinea(concesion, linea,
+                  estado.lineaFecha || fechaMadridISO());
+              });
+            }
+            return;
+          }
+          if (avisoAct2) avisoAct2.remove();
           zonaRecorrido.innerHTML = vacioErrorHTML(
             "No se pudo cargar el recorrido de la línea " + linea + ". " +
             mensajeErrorAmable(err));
@@ -4113,7 +4238,7 @@
     tituloVista("Buzón");
     cont.innerHTML = '<div class="cabecera-contenido">' + botonVolver() +
       '<h2>Buzón de sugerencias y quejas</h2></div>' +
-      '<div id="buzon-contenido"><p class="cargando">Comprobando si el buzón está disponible…</p></div>';
+      '<div id="buzon-contenido">' + htmlCargando("Comprobando si el buzón está disponible…") + '</div>';
     cont.querySelector('[data-accion="volver"]').addEventListener("click", function () { volverAtras(); });
     fetchConTimeout("/api/v2/buzon/estado", {}, 15000)
       .then(function (r) {
@@ -5365,7 +5490,7 @@
     if (!cont) return;
     var lista = estado.concesiones || [];
     if (!lista.length) {
-      cont.innerHTML = '<p class="nota">Cargando concesiones…</p>';
+      cont.innerHTML = htmlCargando("Cargando concesiones…");
       return;
     }
     var avisoCatalogo = estado.catalogoReal ? "" :
@@ -5440,8 +5565,15 @@
     if (zona.querySelector(".resultado")) {
       zona.classList.add("actualizando");
       zona.setAttribute("aria-busy", "true");
+      if (!zona.querySelector(".actualizando-buscador")) {
+        var avisoAct = document.createElement("p");
+        avisoAct.className = "nota actualizando-buscador";
+        avisoAct.setAttribute("role", "status");
+        avisoAct.innerHTML = htmlRuletaPequena() + "Actualizando resultados…";
+        zona.insertBefore(avisoAct, zona.firstChild);
+      }
     } else {
-      zona.innerHTML = '<p class="cargando">Buscando…</p>';
+      zona.innerHTML = htmlCargando("Buscando…");
     }
     var q = encodeURIComponent(texto);
     // La API capa limite a 50 en silencio: pedir 100 era mentir.
@@ -5697,7 +5829,7 @@
         'Puedes buscar por nombre en el buscador de arriba.</p>';
       return;
     }
-    zona.innerHTML = '<p class="cargando">Buscando tu ubicación…</p>';
+    zona.innerHTML = htmlCargando("Buscando tu ubicación…");
     navigator.geolocation.getCurrentPosition(function (pos) {
       var lat = pos.coords.latitude, lon = pos.coords.longitude;
       fetchConTimeout("/api/v2/paradas?cerca=" + lat + "," + lon + "&radio_m=2000&limite=8", {}, 20000)
@@ -5775,6 +5907,137 @@
       zona.classList.add("resultados-obsoletos");
     }
   }
+  /* ----- Enlace compartible del trayecto -----
+     La búsqueda vive en la URL: /planificar?o=…&d=…&fecha=… y el
+     detalle en /planificar/ruta/:i con los mismos parámetros, así
+     copiar el enlace en otro dispositivo restaura origen, destino,
+     fecha, criterios y la opción abierta. Los enlaces antiguos
+     (solo o/d/fecha, del botón «Copiar enlace») siguen valiendo. */
+  function parametrosTrayecto(form) {
+    if (!form || !form.origen || !form.destino) return "";
+    var p = new URLSearchParams();
+    function punto(prefijo, valor) {
+      if (valor.lat != null && valor.lon != null) {
+        p.set(prefijo + "lat", String(valor.lat));
+        p.set(prefijo + "lon", String(valor.lon));
+      } else {
+        p.set(prefijo, String(valor.stop_id || valor.id || ""));
+        if (valor.concesion) p.set(prefijo + "c", String(valor.concesion));
+      }
+      if (valor.name) p.set(prefijo + "n", String(valor.name));
+    }
+    punto("o", form.origen);
+    punto("d", form.destino);
+    if (form.fecha) p.set("fecha", String(form.fecha));
+    if (String(form.maxTransbordos || "2") !== "2") {
+      p.set("mt", String(form.maxTransbordos));
+    }
+    if (form.evitarDemanda) p.set("ed", "1");
+    return p.toString();
+  }
+  function urlTrayecto(form, indice) {
+    var qs = parametrosTrayecto(form);
+    var base = (indice == null)
+      ? "/planificar" : "/planificar/ruta/" + Number(indice);
+    return qs ? base + "?" + qs : base;
+  }
+  // Lee la búsqueda de la URL. Devuelve null si no hay parámetros de
+  // trayecto; si los hay pero están mal (fecha imposible, falta un
+  // extremo), {error} con mensaje claro; si la fecha ya pasó,
+  // {form, aviso} con la fecha cambiada a hoy. Nunca rompe la vista.
+  function formDesdeParametrosTrayecto(params, hoyISO) {
+    function punto(prefijo) {
+      var lat = params.get(prefijo + "lat"), lon = params.get(prefijo + "lon");
+      if (lat != null && lon != null && lat !== "" && lon !== "") {
+        var la = Number(lat), lo = Number(lon);
+        if (!isFinite(la) || !isFinite(lo)) return null;
+        return { lat: la, lon: lo,
+                 name: params.get(prefijo + "n") || "Punto del mapa" };
+      }
+      var id = params.get(prefijo);
+      if (!id) return null;
+      return { stop_id: id, concesion: params.get(prefijo + "c") || "",
+               name: params.get(prefijo + "n") || id };
+    }
+    var hayAlgo = ["o", "d", "olat", "dlat", "fecha"].some(function (k) {
+      return params.get(k);
+    });
+    if (!hayAlgo) return null;
+    var origen = punto("o"), destino = punto("d");
+    if (!origen || !destino) {
+      return { error: "Este enlace de trayecto está incompleto: " +
+        "elige origen y destino para buscar rutas." };
+    }
+    var fecha = params.get("fecha") || hoyISO;
+    if (!fechaValidaISO(fecha)) {
+      return { error: "Este enlace trae una fecha que no se entiende: " +
+        "elige la fecha y pulsa «Buscar rutas»." };
+    }
+    var aviso = null;
+    if (fecha < hoyISO) {
+      aviso = "El enlace era para el " + fechaLarga(fecha) +
+        ", que ya pasó: te muestro las rutas de hoy.";
+      fecha = hoyISO;
+    }
+    var mt = params.get("mt");
+    return {
+      aviso: aviso,
+      form: {
+        origen: origen, destino: destino, fecha: fecha,
+        maxTransbordos: (mt === "0" || mt === "1" || mt === "2") ? mt : "2",
+        evitarDemanda: params.get("ed") === "1"
+      }
+    };
+  }
+  function leerEnlaceTrayecto() {
+    try {
+      return formDesdeParametrosTrayecto(
+        new URLSearchParams(window.location.search), fechaMadridISO());
+    } catch (e) { return null; }
+  }
+  // Botón «Compartir trayecto»: menú de compartir del móvil si
+  // existe; si no, copia el enlace y lo confirma en pantalla. Si
+  // tampoco se puede copiar, enseña el enlace para copiarlo a mano.
+  function conectarCompartirTrayecto(boton, aviso, indice) {
+    if (!boton) return;
+    boton.addEventListener("click", function () {
+      var form = estado.planForm;
+      if (!form || !form.origen || !form.destino) return;
+      var enlace = window.location.origin + urlTrayecto(form, indice);
+      var titulo = (form.origen.name || "Origen") + " → " +
+        (form.destino.name || "Destino");
+      function mostrarEnlace() {
+        if (aviso) aviso.textContent = enlace;
+      }
+      function copiar() {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(enlace).then(function () {
+            if (aviso) aviso.textContent = "Enlace copiado.";
+          }).catch(mostrarEnlace);
+        } else {
+          mostrarEnlace();
+        }
+      }
+      if (navigator.share) {
+        navigator.share({ title: "Trayecto · Mapa TPA",
+                          text: titulo, url: enlace })
+          .catch(function (err) {
+            // Cancelar el menú no es un error: no copiar nada.
+            if (!err || err.name !== "AbortError") copiar();
+          });
+      } else {
+        copiar();
+      }
+    });
+  }
+  function htmlCompartirTrayecto(avisoId) {
+    return '<p class="fila-compartir">' +
+      '<button class="btn" type="button" data-accion="compartir-trayecto">' +
+      '<i class="fa-solid fa-share-nodes" aria-hidden="true"></i>' +
+      'Compartir trayecto</button>' +
+      '<span class="aviso-enlace" id="' + avisoId + '" role="status"></span></p>';
+  }
+
   function renderPlanificadorContenido() {
     var cont = $("contenido");
     dejarDeSeguir(false);
@@ -5784,23 +6047,28 @@
       fecha: fechaMadridISO(),
       maxTransbordos: "2", evitarDemanda: false
     };
-    try {
-      var paramsPlan = new URLSearchParams(window.location.search);
-      if (paramsPlan.get("o") && paramsPlan.get("d")) {
-        form = {
-          origen: { stop_id: paramsPlan.get("o"),
-                    concesion: paramsPlan.get("oc") || "",
-                    name: paramsPlan.get("on") || paramsPlan.get("o") },
-          destino: { stop_id: paramsPlan.get("d"),
-                     concesion: paramsPlan.get("dc") || "",
-                     name: paramsPlan.get("dn") || paramsPlan.get("d") },
-          fecha: paramsPlan.get("fecha") || fechaMadridISO(),
-          maxTransbordos: form.maxTransbordos || "2",
-          evitarDemanda: !!form.evitarDemanda
-        };
-        if (form.fecha < fechaMadridISO()) form.fecha = fechaMadridISO();
+    // Enlace compartido: la URL manda sobre el formulario guardado.
+    // Si trae una búsqueda distinta de la que ya hay en memoria (o
+    // aún no hay resultados), se restaura y se busca sola; si es la
+    // misma (volver atrás desde el detalle), se repintan los
+    // resultados que ya están.
+    var enlace = leerEnlaceTrayecto();
+    var restaurarBusqueda = false;
+    var avisoEnlace = null;
+    if (enlace && enlace.error) {
+      avisoEnlace = enlace.error;
+    } else if (enlace && enlace.form) {
+      avisoEnlace = enlace.aviso;
+      if (parametrosTrayecto(enlace.form) !== parametrosTrayecto(form) ||
+          !estado.planOpciones) {
+        form = enlace.form;
+        restaurarBusqueda = true;
+        estado.planOpciones = null;
+        estado.planMotivo = null;
+        estado.planMeta = null;
+        estado.planObsoleto = false;
       }
-    } catch (e) { /* sin parámetros: formulario normal */ }
+    }
     estado.planForm = form;
     var favoritos = leerFavoritos().filter(function (f) {
       return (f.tipo || "parada") === "parada";
@@ -5921,6 +6189,15 @@
     });
     // Si ya hay opciones de una búsqueda anterior, repintarlas.
     if (estado.planOpciones) pintarOpcionesRuta(estado.planOpciones, estado.planMotivo);
+    if (avisoEnlace) {
+      var zonaAviso = $("planificador-resultado");
+      if (zonaAviso) {
+        zonaAviso.textContent = avisoEnlace;
+        zonaAviso.className = "resultado-formulario";
+      }
+    }
+    // Enlace compartido en otro dispositivo: buscar sin pedir nada.
+    if (restaurarBusqueda) enviarPlanificacion(true, avisoEnlace);
     cargarVigenciaInicio();
   }
 
@@ -5931,6 +6208,9 @@
     if (!zona) return;
     texto = String(texto || "").trim();
     if (texto.length < 2) { zona.innerHTML = ""; return; }
+    if (!zona.querySelector(".resultado")) {
+      zona.innerHTML = htmlCargando("Buscando paradas…");
+    }
     fetchConTimeout("/api/v2/paradas?q=" + encodeURIComponent(texto) + "&limite=6",
                     {}, 20000)
       .then(function (r) {
@@ -6014,7 +6294,7 @@
       if (resultado) resultado.textContent = "Este navegador no permite usar la ubicación.";
       return;
     }
-    if (resultado) resultado.textContent = "Buscando tu ubicación…";
+    if (resultado) resultado.innerHTML = htmlRuletaPequena() + "Buscando tu ubicación…";
     navigator.geolocation.getCurrentPosition(function (pos) {
       var lat = pos.coords.latitude, lon = pos.coords.longitude;
       fetchConTimeout("/api/v2/paradas?cerca=" + lat + "," + lon + "&radio_m=400&limite=1", {}, 20000)
@@ -6045,7 +6325,11 @@
     }, { timeout: 10000 });
   }
 
-  function enviarPlanificacion() {
+  // desdeEnlace: la búsqueda viene de un enlace compartido y la URL
+  // ya la refleja; no se añade otra entrada al historial. En una
+  // búsqueda manual la URL pasa a guardar origen, destino y fecha
+  // (pushState: Atrás vuelve a la búsqueda anterior).
+  function enviarPlanificacion(desdeEnlace, avisoPrevio) {
     if (estado.planCargando) return;
     var resultado = $("planificador-resultado");
     var form = estado.planForm;
@@ -6079,8 +6363,15 @@
     form.fecha = $("campo-fecha").value;
     form.maxTransbordos = $("campo-transbordos").value || "2";
     form.evitarDemanda = !!$("campo-evitar-demanda").checked;
+    if (!desdeEnlace) {
+      var urlBusqueda = urlTrayecto(form, null);
+      if (window.location.pathname + window.location.search !== urlBusqueda) {
+        window.history.pushState({ vista: "planificar" }, "", urlBusqueda);
+        estado.hayHistorialInterno = true;
+      }
+    }
     if (resultado) {
-      resultado.textContent = "Buscando rutas…";
+      resultado.innerHTML = htmlRuletaPequena() + "Buscando rutas…";
       resultado.className = "resultado-formulario";
     }
     // Sin hora: el servidor devuelve todas las salidas del día; si la
@@ -6118,8 +6409,9 @@
         avisos: datos.avisos || []
       };
       estado.planObsoleto = false;
+      estado.planFirma = parametrosTrayecto(estado.planForm);
       guardarUltimaPlanificacion();
-      if (zonaResultado) zonaResultado.textContent = "";
+      if (zonaResultado) zonaResultado.textContent = avisoPrevio || "";
       pintarOpcionesRuta(estado.planOpciones, estado.planMotivo, true);
     }).catch(function (err) {
       estado.planCargando = false;
@@ -6179,8 +6471,13 @@
           ? '<p><button class="btn primario" type="button" data-saltar-fecha="' +
             esc(fechaSugeridaPlan(motivo)) + '">Ver rutas del ' +
             esc(fechaLarga(fechaSugeridaPlan(motivo))) + '</button></p>' : "") +
-        '</div>';
+        '</div>' +
+        (estado.planForm && estado.planForm.origen && estado.planForm.destino
+          ? htmlCompartirTrayecto("aviso-enlace-resultados") : "");
       var btnSaltar = zona.querySelector("[data-saltar-fecha]");
+      conectarCompartirTrayecto(
+        zona.querySelector('[data-accion="compartir-trayecto"]'),
+        $("aviso-enlace-resultados"), null);
       if (btnSaltar) {
         btnSaltar.addEventListener("click", function () {
           var f = btnSaltar.getAttribute("data-saltar-fecha");
@@ -6208,6 +6505,9 @@
     ((estado.planMeta && estado.planMeta.avisos) || []).forEach(function (aviso) {
       html += '<p class="aviso-transbordo">' + esc(sinJerga(aviso)) + '</p>';
     });
+    if (estado.planForm && estado.planForm.origen && estado.planForm.destino) {
+      html += htmlCompartirTrayecto("aviso-enlace-resultados");
+    }
     opciones.forEach(function (op, i) {
       var lineas = [];
       (op.tramos || []).forEach(function (t) {
@@ -6262,6 +6562,9 @@
     });
     html += '</div>';
     zona.innerHTML = html;
+    conectarCompartirTrayecto(
+      zona.querySelector('[data-accion="compartir-trayecto"]'),
+      $("aviso-enlace-resultados"), null);
     zona.querySelectorAll("[data-opcion]").forEach(function (el) {
       el.addEventListener("click", function () {
         mostrarDetalleRuta(Number(el.getAttribute("data-opcion")));
@@ -6275,7 +6578,9 @@
   function mostrarDetalleRuta(indice) {
     estado.planDetalle = indice;
     if (window.MapaTPARouter) {
-      MapaTPARouter.navegar("/planificar/ruta/" + indice);
+      // La URL del detalle lleva la búsqueda entera: el enlace se
+      // puede compartir y restaura esta misma opción en otro móvil.
+      MapaTPARouter.navegar(urlTrayecto(estado.planForm, indice));
       return;
     }
     estado.vista = "ruta";
@@ -6320,10 +6625,10 @@
       }
     };
   }
-  // Re-ejecuta la última búsqueda guardada y, al tener las opciones,
-  // enseña el detalle pedido (enlace directo a /planificar/ruta/:i).
-  function reejecutarPlanificacionGuardada(indice) {
-    var form = leerUltimaPlanificacion();
+  // Re-ejecuta una búsqueda (la del enlace compartido o la última
+  // guardada) y, al tener las opciones, enseña el detalle pedido.
+  function reejecutarPlanificacionGuardada(indice, formEnlace) {
+    var form = formEnlace || leerUltimaPlanificacion();
     // Búsqueda guardada de un día anterior: se repite para hoy, no
     // para una fecha ya pasada.
     if (form && (!fechaValidaISO(form.fecha) || form.fecha < fechaMadridISO())) {
@@ -6333,6 +6638,7 @@
     if (!cuerpo) return false;
     estado.planForm = form;
     estado.planRutaReintentada = indice;
+    estado.planFirmaReintentada = parametrosTrayecto(form);
     fetchConTimeout("/api/v2/rutas/planificar", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -6350,7 +6656,17 @@
           avisos: (res.data || {}).avisos || []
         };
         estado.planObsoleto = false;
+        estado.planFirma = parametrosTrayecto(estado.planForm);
         guardarUltimaPlanificacion();
+      } else {
+        // Parada que ya no existe o fecha imposible: el detalle
+        // enseña el motivo en vez de quedarse buscando.
+        estado.planOpciones = [];
+        estado.planMotivo = {
+          motivo: mensajeErrorAmable((res.data && res.data.error) ||
+            "No se pudo recuperar este trayecto.")
+        };
+        estado.planFirma = parametrosTrayecto(estado.planForm);
       }
       renderContenido();
     }).catch(function () {
@@ -6365,25 +6681,47 @@
     tituloVista("Detalle de la ruta");
     cont.scrollTop = 0; // el detalle empieza arriba, no hereda scroll
     var indice = estado.planDetalle;
+    // Enlace compartido: si la URL trae una búsqueda distinta de la
+    // de las opciones en memoria, esas opciones no son de este
+    // enlace (otro dispositivo, o Atrás/Adelante entre detalles).
+    var enlace = leerEnlaceTrayecto();
+    var formEnlace = (enlace && enlace.form) ? enlace.form : null;
+    var firmaEnlace = formEnlace ? parametrosTrayecto(formEnlace) : null;
     var opcion = (estado.planOpciones || [])[indice];
+    if (opcion && firmaEnlace && estado.planFirma !== firmaEnlace) {
+      opcion = null;
+      estado.planRutaReintentada = null;
+    }
     if (!opcion) {
-      if (estado.planRutaReintentada !== indice && leerUltimaPlanificacion()) {
-        reejecutarPlanificacionGuardada(indice);
+      var yaReintentada = estado.planRutaReintentada === indice &&
+        (!firmaEnlace || estado.planFirmaReintentada === firmaEnlace);
+      if (!yaReintentada && (formEnlace || leerUltimaPlanificacion())) {
+        reejecutarPlanificacionGuardada(indice, formEnlace);
         cont.innerHTML = '<div class="cabecera-contenido">' + botonVolver() +
           '<h2>Detalle de la ruta</h2></div>' +
-          '<p class="cargando">Buscando la ruta de nuevo…</p>';
+          (enlace && enlace.aviso
+            ? '<p class="nota">' + esc(enlace.aviso) + '</p>' : "") +
+          htmlCargando("Buscando la ruta de nuevo…");
         cont.querySelector('[data-accion="volver"]').addEventListener("click", function () {
           volverAtras("/planificar");
         });
         return;
       }
+      // Sin opción que enseñar: enlace incompleto, parada que ya no
+      // existe, o esa salida ya no está entre las opciones del día.
+      var motivoRuta = (enlace && enlace.error) ||
+        (estado.planMotivo && estado.planMotivo.motivo) ||
+        "Esa opción ya no aparece entre las rutas de ese día.";
       cont.innerHTML = '<div class="cabecera-contenido">' + botonVolver() +
         '<h2>Detalle de la ruta</h2></div>' +
         '<div class="vacio"><i class="fa-solid fa-route"></i>' +
-        '<p><strong>Este detalle de ruta no se puede compartir.</strong></p>' +
-        '<p>El enlace no guarda el trayecto: vuelve al planificador y busca la ruta de nuevo.</p>' +
-        '<p><button class="btn primario" type="button" data-accion="ir-planificador">Ir al planificador</button></p>' +
-        (leerUltimaPlanificacion()
+        '<p><strong>No se ha podido recuperar este trayecto.</strong></p>' +
+        '<p>' + esc(textoConFechas(motivoRuta)) + '</p>' +
+        (formEnlace
+          ? '<p><button class="btn primario" type="button" data-accion="ver-todas-rutas">' +
+            'Ver todas las rutas de ese día</button></p>' : "") +
+        '<p><button class="btn" type="button" data-accion="ir-planificador">Ir al planificador</button></p>' +
+        (leerUltimaPlanificacion() || formEnlace
           ? '<p><button class="btn" type="button" data-accion="reintentar-ruta">Reintentar</button></p>'
           : "") +
         '</div>';
@@ -6393,10 +6731,19 @@
       cont.querySelector('[data-accion="ir-planificador"]').addEventListener("click", function () {
         if (window.MapaTPARouter) MapaTPARouter.navegar("/planificar");
       });
+      var btnTodasRutas = cont.querySelector('[data-accion="ver-todas-rutas"]');
+      if (btnTodasRutas && formEnlace) {
+        btnTodasRutas.addEventListener("click", function () {
+          if (window.MapaTPARouter) {
+            MapaTPARouter.navegar(urlTrayecto(formEnlace, null));
+          }
+        });
+      }
       var btnReintentarRuta = cont.querySelector('[data-accion="reintentar-ruta"]');
       if (btnReintentarRuta) {
         btnReintentarRuta.addEventListener("click", function () {
           estado.planRutaReintentada = null;
+          estado.planFirma = null;
           renderContenido();
         });
       }
@@ -6413,11 +6760,10 @@
       '<h2>' + esc((form.origen && form.origen.name) || "Origen") + ' → ' +
       esc((form.destino && form.destino.name) || "Destino") + '</h2></div>' +
       (fechaRuta ? '<p class="fecha-detalle">' + esc(fechaLarga(fechaRuta)) + '</p>' : "") +
+      (enlace && enlace.aviso
+        ? '<p class="nota">' + esc(enlace.aviso) + '</p>' : "") +
       (form.origen && form.destino
-        ? '<p class="fila-botones"><button class="btn" type="button" ' +
-          'data-accion="copiar-enlace-ruta">Copiar enlace de este trayecto</button>' +
-          '<span class="nota" id="aviso-enlace-ruta" role="status"></span></p>'
-        : "") +
+        ? htmlCompartirTrayecto("aviso-enlace-ruta") : "") +
       '<div class="ficha-detalle">' +
       (esMejor ? '<span class="insignia-mejor">MEJOR OPCIÓN</span>' : "") +
       '<div class="linea-destino">' +
@@ -6538,30 +6884,9 @@
     cont.querySelector('[data-accion="volver"]').addEventListener("click", function () {
       volverAtras("/planificar");
     });
-    var btnCopiarRuta = cont.querySelector('[data-accion="copiar-enlace-ruta"]');
-    if (btnCopiarRuta && form.origen && form.destino) {
-      btnCopiarRuta.addEventListener("click", function () {
-        var enlace = window.location.origin + "/planificar?o=" +
-          encodeURIComponent(form.origen.stop_id || form.origen.id || "") +
-          "&oc=" + encodeURIComponent(form.origen.concesion || "") +
-          "&on=" + encodeURIComponent(form.origen.name || "") +
-          "&d=" + encodeURIComponent(form.destino.stop_id || form.destino.id || "") +
-          "&dc=" + encodeURIComponent(form.destino.concesion || "") +
-          "&dn=" + encodeURIComponent(form.destino.name || "") +
-          "&fecha=" + encodeURIComponent(fechaRuta || fechaMadridISO());
-        var avisoEnlace = $("aviso-enlace-ruta");
-        function copiado() {
-          if (avisoEnlace) avisoEnlace.textContent = "Enlace copiado.";
-        }
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(enlace).then(copiado).catch(function () {
-            if (avisoEnlace) avisoEnlace.textContent = enlace;
-          });
-        } else if (avisoEnlace) {
-          avisoEnlace.textContent = enlace;
-        }
-      });
-    }
+    conectarCompartirTrayecto(
+      cont.querySelector('[data-accion="compartir-trayecto"]'),
+      $("aviso-enlace-ruta"), indice);
     cont.querySelectorAll("[data-linea-tramo]").forEach(function (el) {
       el.addEventListener("click", function () {
         if (window.MapaTPARouter) {
@@ -6737,6 +7062,7 @@
           "?concesion=" + encodeURIComponent(codigoParada), {}, 20000)
           .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
           .then(function (d) {
+            estado.grupoParadaComprobado = String(stopId);
             mostrarParada({
               id: d.stop_id, stop_ids: d.stop_ids, name: d.name,
               localidad: d.localidad, lat: d.lat, lon: d.lon,

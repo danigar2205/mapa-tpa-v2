@@ -56,6 +56,7 @@ bp = Blueprint("api_v2", __name__, url_prefix="/api/v2")
 # Caché de recorridos de fechas futuras: datos estáticos del
 # dataset, sin RT ni registro (hoy nunca se cachea).
 _CACHE_RECORRIDO_FUTURO = {}
+_CACHE_ESTADO_DATOS = None  # (vigencia_hasta, version) estáticos por despliegue
 
 def _construir_mapa(dataset, codigo):
     """Rutas y paradas fusionadas de una codigo (logica de /api/mapa v1).
@@ -1687,22 +1688,30 @@ def get_estado():
     «error» / null) y el resto como siempre. No descarga feeds:
     solo lee la caché que llenan el hilo registrador y las rutas de
     vehículos."""
-    try:
-        correc = correcciones.cargar_correcciones(state.DATA_DIR)
-        resumen = correcciones.resumen_correcciones(correc)
-    except Exception:
-        resumen = {}
-    vigencias = []
-    for codigo in datasets.CONCESIONES_REVISADAS:
+    # Vigencia y versión son estáticas por despliegue: leer las
+    # correcciones (2,6 MB) en cada /estado costaba ~40 ms en local
+    # y segundos en el servidor gratuito (auditoría 2026-12-13).
+    global _CACHE_ESTADO_DATOS
+    if _CACHE_ESTADO_DATOS is None:
         try:
-            dataset = state.obtener_dataset_gtfs(codigo)
-            vigencia = horarios.obtener_vigencia_gtfs(
-                dataset.get("schedule", {}))
+            correc = correcciones.cargar_correcciones(state.DATA_DIR)
+            resumen = correcciones.resumen_correcciones(correc)
         except Exception:
-            vigencia = None
-        if vigencia:
-            vigencias.append(vigencia)
-    vigencia_hasta = max(vigencias).isoformat() if vigencias else None
+            resumen = {}
+        vigencias = []
+        for codigo in datasets.CONCESIONES_REVISADAS:
+            try:
+                dataset = state.obtener_dataset_gtfs(codigo)
+                vigencia = horarios.obtener_vigencia_gtfs(
+                    dataset.get("schedule", {}))
+            except Exception:
+                vigencia = None
+            if vigencia:
+                vigencias.append(vigencia)
+        _CACHE_ESTADO_DATOS = (
+            max(vigencias).isoformat() if vigencias else None,
+            resumen.get("version") or 1)
+    vigencia_hasta, version_datos_num = _CACHE_ESTADO_DATOS
     feeds_rt = {}
     for codigo in sorted(datasets.CONCESIONES_CON_TIEMPO_REAL):
         estado_feed = {"vehiclepositions": "sin datos",
@@ -1739,7 +1748,7 @@ def get_estado():
         "feeds_rt": feeds_rt,
         "version_datos": (
             "2026-12-03+correcciones v"
-            f"{resumen.get('version') or 1}"
+            f"{version_datos_num}"
         ),
     })
 

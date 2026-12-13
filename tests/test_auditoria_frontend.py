@@ -141,7 +141,7 @@ class AuditoriaFrontendTests(unittest.TestCase):
         for texto in ("Esta dirección no existe", "Ir a Inicio",
                       "Esta concesión no existe", "concesionNoExiste",
                       "está en preparación",
-                      "Este detalle de ruta no se puede compartir",
+                      "No se ha podido recuperar este trayecto.",
                       "function tituloVista(", "document.title",
                       "estado.catalogoReal"):
             self.assertIn(texto, self.html)
@@ -564,8 +564,8 @@ class AuditoriaFrontend20261213Tests(unittest.TestCase):
         self.assertIn("el correo solo se usa", self.html)
         self.assertIn("Paradas (' +", self.html)
         self.assertIn('class="actualizando"', self.html)
-        self.assertIn("copiar-enlace-ruta", self.html)
-        self.assertIn('paramsPlan.get("o")', self.html)
+        self.assertIn("compartir-trayecto", self.html)
+        self.assertIn("formDesdeParametrosTrayecto", self.html)
 
 
 class IntegracionFinal20261213Tests(unittest.TestCase):
