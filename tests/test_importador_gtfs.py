@@ -896,8 +896,8 @@ class ImportadorGTFSTests(unittest.TestCase):
             self.assertEqual(
                 p_bus["name"],
                 "Huesca. P. Bus / frente estación de autobuses")
-            self.assertAlmostEqual(p_bus["lat"], 42.1337222, places=5)
-            self.assertAlmostEqual(p_bus["lon"], -0.4096834, places=5)
+            self.assertAlmostEqual(p_bus["lat"], 42.133684, places=5)
+            self.assertAlmostEqual(p_bus["lon"], -0.409711, places=5)
             # Primeras salidas por línea y sentido según el PDF.
             salidas = {}
             por_trip = {}

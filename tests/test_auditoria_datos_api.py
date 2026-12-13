@@ -378,11 +378,50 @@ class Auditoria20261213Tests(unittest.TestCase):
             for td in opcion["transbordos_detalle"]))
 
     def test_casetas_localidad_propia_fuera_de_la_prohibicion(self):
+        # Daniel confirmó el 2026-12-13: Casetas y Cartuja Baja
+        # quedan fuera de Zaragoza para la prohibición de
+        # trayectos internos; se permiten.
         casetas = self.parada("Casetas")
         self.assertEqual(casetas["localidad"], "Casetas")
         intermodal = self.parada("Zaragoza Intermodal")
         self.assertTrue(self.planificar(casetas, intermodal)
                         ["opciones"])
+
+    def test_cartuja_baja_fuera_de_la_prohibicion(self):
+        cartuja = self.parada("Cartuja Baja")
+        self.assertEqual(cartuja["localidad"], "Cartuja Baja")
+        intermodal = self.parada("Zaragoza Intermodal")
+        self.assertTrue(self.planificar(cartuja, intermodal)
+                        ["opciones"])
+
+    # -- Grande Covián T04 = T15 (Daniel, 2026-12-13) --------------
+    def test_grande_covian_una_sola_parada_t04_t15(self):
+        filas = [p for p in self.buscar("Grande Covian")["paradas"]
+                 if p["name"].endswith("115 - Grande Covián")]
+        self.assertEqual(len(filas), 1)
+        self.assertEqual(filas[0]["concesiones"], ["T04", "T15"])
+        self.assertEqual(sorted(filas[0]["lineas"]),
+                         ["T04-50", "T15-20"])
+        # Salidas agrupadas (grupo=1): ambas concesiones y sus
+        # líneas en la misma lista.
+        respuesta = self.client.get(
+            f"/api/v2/paradas/{filas[0]['stop_id']}/salidas",
+            query_string={"concesion": "T04", "grupo": "1",
+                          "fecha": "2026-12-14"})
+        self.assertEqual(respuesta.status_code, 200)
+        datos = respuesta.get_json()
+        self.assertEqual(datos["concesiones"], ["T04", "T15"])
+        self.assertEqual(
+            sorted((s["concesion"], s["linea"])
+                   for s in datos["salidas"]),
+            [("T04", "T04-50"), ("T15", "T15-20")])
+        # Planificador: el registro T04 y el corr-* T15 son la
+        # misma parada física.
+        datos = self.planificar(
+            {"stop_id": "c627e5ee-1ac3-4895-a33d-dd20fbfb9275"},
+            {"stop_id": "corr-t15-zaragoza-avd-cataluna-grande-covian"})
+        self.assertEqual(datos["opciones"], [])
+        self.assertIn("misma parada", datos["motivo"])
 
     # -- Buscador: estación principal, AND, total ------------------
     def test_buscar_zaragoza_intermodal_primera(self):

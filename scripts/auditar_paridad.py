@@ -448,6 +448,32 @@ COORDENADAS_SOLO_V2 = {
         "Asín de Broto. Parada Bus",
         (42.5331451, -0.13259), (42.5339375, -0.1299276)),
 }
+# Renombres de paradas NUEVAS solo en la v2 (confirmado por Daniel
+# el 2026-12-13): la parada no existe en la v1 (es «corr-*» de
+# paradas_nuevas en una concesión solo-v2), así que no hay nombre
+# antiguo que revertir ni verificar en la v1; el nombre vive en
+# paradas_nuevas.stop_name y se verifica servido en la v2. Es el
+# mecanismo para fusionar una parada nueva con la homóloga de otra
+# concesión (misma parada física, mismo nombre y coordenadas).
+# stop_id -> (nombre anterior en la v2, nombre actual en la v2).
+# Misma lista que en tests/test_auditoria.py.
+RENOMBRES_PARADAS_NUEVAS_SOLO_V2 = {
+    # Grande Covián (T15): misma parada física que la «Zaragoza.
+    # Av. Cataluña 115 - Grande Covián» de la T04 (coordenadas
+    # idénticas, 0 m); se renombra como la de la T04 para que la
+    # fusión las trate como una con líneas T04+T15.
+    "corr-t15-zaragoza-avd-cataluna-grande-covian": (
+        "Zaragoza. Avd. Cataluña (Grande Covian)",
+        "Zaragoza. Av. Cataluña 115 - Grande Covián"),
+    # Nuevo Hospital (T07): el PDF lo nombra «Nuevo Hospital
+    # Teruel» y la localidad salía mal extraída; con la localidad
+    # delante como el resto, y coordenadas investigadas el
+    # 2026-12-13 (aparcamiento norte del nuevo hospital en El
+    # Planizar; ver descripcion de correcciones).
+    "corr-t07-nuevo-hospital-teruel": (
+        "Nuevo Hospital Teruel", "Teruel. Nuevo Hospital"),
+}
+
 def _revertir_renombres_solo_v2(obj, clave=None):
     """Copia con los nombres renombrados solo en la v2 revertidos a
     su nombre de la v1 y las coordenadas corregidas solo en la v2
@@ -1312,6 +1338,14 @@ def _casos_nombrados(aud: Auditoria, v1: dict, v2: dict) -> None:
             c["paradas_lookup"].get(stop_id) == viejo
             for c in v1["concesiones"].values())
         renombres_ok.append(en_v2 and en_v1)
+    # Paradas nuevas solo-v2 renombradas para fusionar con la
+    # homóloga de otra concesión (Grande Covián T15 = T04): no
+    # existen en la v1, solo se verifica el nombre servido en v2.
+    for stop_id, (_, nuevo) in \
+            RENOMBRES_PARADAS_NUEVAS_SOLO_V2.items():
+        renombres_ok.append(any(
+            c["paradas_lookup"].get(stop_id) == nuevo
+            for c in v2["concesiones"].values()))
     coordenadas_ok = []
     for stop_id, (_, coords_v1, coords_v2) in \
             COORDENADAS_SOLO_V2.items():
@@ -1329,10 +1363,10 @@ def _casos_nombrados(aud: Auditoria, v1: dict, v2: dict) -> None:
             for c in v1["concesiones"].values())
         coordenadas_ok.append(en_v2 and en_v1)
     aud.caso(f"Renombres y coordenadas solo-v2 "
-             f"({len(RENOMBRES_SOLO_V2)} nombres, "
+             f"({len(RENOMBRES_SOLO_V2) + len(RENOMBRES_PARADAS_NUEVAS_SOLO_V2)} nombres, "
              f"{len(COORDENADAS_SOLO_V2)} coordenadas)",
              all(renombres_ok) and all(coordenadas_ok),
-             f"{sum(renombres_ok)}/{len(RENOMBRES_SOLO_V2)} paradas "
+             f"{sum(renombres_ok)}/{len(RENOMBRES_SOLO_V2) + len(RENOMBRES_PARADAS_NUEVAS_SOLO_V2)} paradas "
              f"renombradas en v2 y originales en v1; "
              f"{sum(coordenadas_ok)}/{len(COORDENADAS_SOLO_V2)} "
              f"coordenadas corregidas en v2 y originales en v1")

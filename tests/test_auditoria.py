@@ -466,6 +466,32 @@ COORDENADAS_SOLO_V2 = {
         (42.5331451, -0.13259), (42.5339375, -0.1299276)),
 }
 
+# Renombres de paradas NUEVAS solo en la v2 (confirmado por Daniel
+# el 2026-12-13): la parada no existe en la v1 (es «corr-*» de
+# paradas_nuevas en una concesión solo-v2), así que no hay nombre
+# antiguo que revertir ni verificar en la v1; el nombre vive en
+# paradas_nuevas.stop_name y se verifica servido en la v2. Es el
+# mecanismo para fusionar una parada nueva con la homóloga de otra
+# concesión (misma parada física, mismo nombre y coordenadas).
+# stop_id -> (nombre anterior en la v2, nombre actual en la v2).
+# Misma lista que en scripts/auditar_paridad.py.
+RENOMBRES_PARADAS_NUEVAS_SOLO_V2 = {
+    # Grande Covián (T15): misma parada física que la «Zaragoza.
+    # Av. Cataluña 115 - Grande Covián» de la T04 (coordenadas
+    # idénticas, 0 m); se renombra como la de la T04 para que la
+    # fusión las trate como una con líneas T04+T15.
+    "corr-t15-zaragoza-avd-cataluna-grande-covian": (
+        "Zaragoza. Avd. Cataluña (Grande Covian)",
+        "Zaragoza. Av. Cataluña 115 - Grande Covián"),
+    # Nuevo Hospital (T07): el PDF lo nombra «Nuevo Hospital
+    # Teruel» y la localidad salía mal extraída; con la localidad
+    # delante como el resto, y coordenadas investigadas el
+    # 2026-12-13 (aparcamiento norte del nuevo hospital en El
+    # Planizar; ver descripcion de correcciones).
+    "corr-t07-nuevo-hospital-teruel": (
+        "Nuevo Hospital Teruel", "Teruel. Nuevo Hospital"),
+}
+
 # Datasets que difieren de la v1 solo por esos renombres (map y
 # lookup llevan los nombres; timetable no).
 FICHEROS_CON_RENOMBRES_SOLO_V2 = {
@@ -665,6 +691,31 @@ class FicherosDeDatosTests(unittest.TestCase):
         self.assertEqual(
             parada_nueva.get("stop_name"),
             RENOMBRES_SOLO_V2["corr-t01-av-ejercito"][1])
+        # Paradas nuevas solo-v2 renombradas para fusionar con la
+        # homóloga de otra concesión (Grande Covián T15 = T04,
+        # confirmado por Daniel el 2026-12-13): no existen en la
+        # v1; el nombre declarado vive en paradas_nuevas y se
+        # sirve así en los datasets de su concesión.
+        for sid, (_, nombre_nuevo) in \
+                RENOMBRES_PARADAS_NUEVAS_SOLO_V2.items():
+            parada = next(
+                q for q in c2.get("paradas_nuevas") or []
+                if q.get("stop_id") == sid)
+            self.assertEqual(parada.get("stop_name"), nombre_nuevo)
+            codigo = sid.split("-")[1]  # corr-t15-... -> t15
+            for tipo in ("map", "lookup"):
+                datos = json.loads(gzip.decompress(base64.b64decode(
+                    (RAIZ / "data" /
+                     f"gtfs_{codigo}_{tipo}.json.gz.b64")
+                    .read_text(encoding="utf-8"))))
+                paradas = datos.get("stops") or {}
+                if tipo == "lookup":
+                    self.assertEqual(paradas.get(sid), nombre_nuevo)
+                else:
+                    self.assertTrue(any(
+                        q.get("id") == sid
+                        and q.get("name") == nombre_nuevo
+                        for lista in paradas.values() for q in lista))
         desc1, desc2 = c1["descripcion"], c2["descripcion"]
         self.assertTrue(
             desc2.startswith(desc1),
@@ -830,16 +881,17 @@ class DiasDeCirculacionTests(unittest.TestCase):
 
     def test_t04_25_parada_nueva_p_bus(self):
         # «Huesca. P. Bus / frente estación de autobuses» (T04-25
-        # dir. 0) no está en el GTFS: se añade con las coordenadas de
-        # la Estación de Autobuses, pendientes de confirmar.
+        # dir. 0) no está en el GTFS: parada urbana «Estación
+        # Intermodal (I)» 75045 de la C2, en José Gil Cávez frente
+        # a la puerta de la estación (investigado el 2026-12-13).
         dataset = state.obtener_dataset_gtfs("T04")
         parada = next(
             p for lista in (dataset.get("map") or {}).get("stops", {}).values()
             for p in lista if p.get("id") == "corr-t04-huesca-p-bus")
         self.assertEqual(
             parada["name"], "Huesca. P. Bus / frente estación de autobuses")
-        self.assertAlmostEqual(parada["lat"], 42.1337222, places=5)
-        self.assertAlmostEqual(parada["lon"], -0.4096834, places=5)
+        self.assertAlmostEqual(parada["lat"], 42.133684, places=5)
+        self.assertAlmostEqual(parada["lon"], -0.409711, places=5)
 
     def test_t13_01_22h_y_2030_son_lmxjv(self):
         # PR #64: 22:00 Zaragoza -> Calatayud y 20:30 Calatayud ->

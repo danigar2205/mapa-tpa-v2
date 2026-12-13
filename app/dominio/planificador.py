@@ -1805,7 +1805,10 @@ def planificar(origen, destino, fecha, hora=None, criterios=None,
         # estación es para los urbanos). Criterio: localidad
         # «Zaragoza» de la parada o de algún registro de su grupo
         # fusionado; los barrios rurales con localidad propia en los
-        # datos (Casetas, Cartuja Baja) quedan fuera. Entrar, salir
+        # datos (Casetas, Cartuja Baja) quedan fuera: Daniel lo
+        # confirmó el 2026-12-13, quedan fuera de Zaragoza a estos
+        # efectos y los trayectos desde/hacia ellos se permiten.
+        # Entrar, salir
         # y transbordar en Zaragoza viniendo de un pueblo y yendo a
         # otro sigue permitido: solo se corta origen+destino dentro.
         return {**base, "opciones": [],

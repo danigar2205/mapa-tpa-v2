@@ -96,7 +96,7 @@ Ficheros de datos brutos comparados (decodificados): 46 (idénticos).
 - ✅ **Menu: las 15 concesiones seleccionables**: v2=['T01', 'T02', 'T03', 'T04', 'T05', 'T06', 'T07', 'T08', 'T09', 'T10', 'T11', 'T12', 'T13', 'T14', 'T15']
 - ✅ **Menu: resto bloqueado «En preparación»**: bloqueadas: []
 - ✅ **Tiempo real solo T05**: v1=['T05'] v2=['T05']
-- ✅ **Renombres y coordenadas solo-v2 (275 nombres, 2 coordenadas)**: 275/275 paradas renombradas en v2 y originales en v1; 2/2 coordenadas corregidas en v2 y originales en v1
+- ✅ **Renombres y coordenadas solo-v2 (278 nombres, 2 coordenadas)**: 278/278 paradas renombradas en v2 y originales en v1; 2/2 coordenadas corregidas en v2 y originales en v1
 
 ## Caso Delicias (T01)
 
