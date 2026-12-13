@@ -54,16 +54,19 @@ AVANZA_LOGIN_CREDENCIALES_INICIALES = ("user", "busero")
 ZONA_HORARIA = ZoneInfo('Europe/Madrid')
 
 
+# Solo GMV: las URLs de Sintram dejaron de ser un feed (comprobado
+# el 2026-12-13: responden 301 a la portada de www.ctaz.es, 313 KB
+# de HTML). Descargar esa portada en cada familia y cada tick
+# saturaba la CPU gratuita de Render y la v2 dejó de localizar
+# autobuses que la v1 sí veía. Si Sintram vuelve a publicar GTFS-RT,
+# basta reañadir sus URLs aquí.
 VEHICLES_ENDPOINTS = [
     "https://tpaits.gmv.com/gtfsrtapi/api/vehiclepositions",
-    "https://sintram.consorciozaragoza.es/api/gtfs-rt/vehicle-positions"
 ]
 
 
 TRIPUPDATES_ENDPOINTS = [
     "https://tpaits.gmv.com/gtfsrtapi/api/tripupdates/",
-    "https://tpaits.gmv.com/gtfsrtapi/api/tripupdates",
-    "https://sintram.consorciozaragoza.es/api/gtfs-rt/trip-updates"
 ]
 
 

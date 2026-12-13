@@ -107,7 +107,11 @@ class TelegramBotServiceTests(unittest.TestCase):
             SimpleNamespace(status_code=200, content=feed_vacio.SerializeToString()),
             SimpleNamespace(status_code=200, content=feed_con_bus.SerializeToString()),
         ]
-        with patch("bot_worker.mapa.obtener_respuesta_cacheada", side_effect=respuestas) as consulta:
+        with (
+            patch("bot_worker.mapa.VEHICLES_ENDPOINTS",
+                  ["https://a.example/vp", "https://b.example/vp"]),
+            patch("bot_worker.mapa.obtener_respuesta_cacheada", side_effect=respuestas) as consulta,
+        ):
             servicios = obtener_servicios_t05()
 
         self.assertEqual(len(servicios), 1)

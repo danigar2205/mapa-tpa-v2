@@ -54,7 +54,7 @@ class FeedSinBloqueoTests(unittest.TestCase):
             ["https://x/feed/", "https://x/feed", "https://y/feed"])
         self.assertEqual(urls, ["https://x/feed/", "https://y/feed"])
 
-    def test_html_es_error_con_cache_negativa_larga(self):
+    def test_html_es_error_con_cache_negativa_corta(self):
         html = b"<!doctype html><html>" + b"x" * 313000
         respuesta = SimpleNamespace(status_code=200, content=html)
         with mock.patch.object(state.session, "get",
@@ -63,23 +63,65 @@ class FeedSinBloqueoTests(unittest.TestCase):
                 "https://sintram.example/feed", "tripupdates", 5, {}, 8)
             self.assertEqual(r.status_code, 0)
             self.assertEqual(r.content, b"")
-            # Segunda vez: ni se descarga (caché negativa de 600 s).
+            # Segunda vez: ni se descarga (caché negativa de 60 s:
+            # suficiente contra el bucle, sin dejar el feed muerto
+            # 10 minutos si la fuente se recupera).
             r2 = cliente.obtener_respuesta_cacheada(
                 "https://sintram.example/feed", "tripupdates", 5, {}, 8)
             self.assertEqual(r2.status_code, 0)
             self.assertEqual(get.call_count, 1)
         entrada = state.CACHE_RESPUESTAS_GTFSRT[
             ("tripupdates", "https://sintram.example/feed")]
-        self.assertGreaterEqual(entrada["ttl"], 600)
+        self.assertEqual(entrada["ttl"], 60)
 
-    def test_obsoleta_no_espera_descarga_en_curso(self):
+    def test_obsoleta_sin_cache_espera_descarga_en_curso(self):
+        # Arranque en frío: otro hilo descarga y aún no hay caché.
+        # Devolver error al instante dejaba la v2 sin autobuses
+        # (2026-12-13); debe esperar a que llegue la respuesta.
+        import threading
         clave = ("tripupdates", "https://x.example/feed")
         state.CACHE_GTFSRT_DESCARGANDO.add(clave)
-        t0 = time.time()
+
+        def llega():
+            time.sleep(0.3)
+            with state.CACHE_GTFSRT_LOCK:
+                state.CACHE_RESPUESTAS_GTFSRT[clave] = {
+                    "timestamp": time.monotonic(), "ttl": 5,
+                    "status_code": 200, "content": b"feed"}
+                state.CACHE_GTFSRT_DESCARGANDO.discard(clave)
+
+        threading.Thread(target=llega, daemon=True).start()
         r = cliente.obtener_respuesta_cacheada(
             clave[1], clave[0], 5, {}, 8, permitir_obsoleta=True)
-        self.assertLess(time.time() - t0, 0.5)
-        self.assertEqual(r.status_code, 0)
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.content, b"feed")
+
+    def test_sintram_fuera_de_las_fuentes(self):
+        # Sintram redirige a la portada de ctaz.es: no es un feed.
+        for urls in (config.VEHICLES_ENDPOINTS,
+                      config.TRIPUPDATES_ENDPOINTS):
+            self.assertTrue(urls)
+            for url in urls:
+                self.assertNotIn("sintram", url)
+
+    def test_error_transitorio_se_recupera(self):
+        respuestas = [
+            SimpleNamespace(status_code=503, content=b""),
+            SimpleNamespace(status_code=200, content=b"\n\x00feed"),
+        ]
+        with mock.patch.object(state.session, "get",
+                               side_effect=respuestas):
+            r = cliente.obtener_respuesta_cacheada(
+                "https://gmv.example/feed", "vehiclepositions",
+                5, {}, 8)
+            self.assertEqual(r.status_code, 503)
+            # Caducada la caché de error, reintenta y se recupera.
+            clave = ("vehiclepositions", "https://gmv.example/feed")
+            state.CACHE_RESPUESTAS_GTFSRT[clave]["timestamp"] -= 10
+            r2 = cliente.obtener_respuesta_cacheada(
+                "https://gmv.example/feed", "vehiclepositions",
+                5, {}, 8)
+            self.assertEqual(r2.status_code, 200)
 
     def test_obsoleta_devuelve_cache_y_refresca_fondo(self):
         clave = ("tripupdates", "https://x.example/feed2")

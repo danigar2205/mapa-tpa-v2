@@ -558,8 +558,17 @@ class OcupacionYVelocidadGTFSRTTests(unittest.TestCase):
                 content=feed.SerializeToString(),
             ))
 
+        # Dos proveedores inyectados: en config solo queda GMV
+        # (Sintram dejó de ser un feed el 2026-12-13), pero la
+        # fusión de proveedores se conserva.
+        fuentes = {"T05": {
+            "vehiclepositions": ["https://a.example/vp",
+                                 "https://b.example/vp"],
+            "tripupdates": [],
+        }}
         with (
             patch("app.gtfsrt.llegadas.obtener_estimaciones_tripupdates", return_value={}),
+            patch("app.config.FUENTES_GTFSRT_POR_CONCESION", fuentes),
             patch("app.gtfsrt.cliente.obtener_respuesta_cacheada", side_effect=respuestas),
         ):
             respuesta = app.test_client().get("/api/buses/t05")

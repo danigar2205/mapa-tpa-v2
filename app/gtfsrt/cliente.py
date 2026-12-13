@@ -88,10 +88,12 @@ def _descargar_y_cachear(clave, url, familia, ttl_segundos, headers,
         resultado = SimpleNamespace(status_code=0, content=b"")
 
     if resultado.status_code == 200 and _es_html(resultado.content):
-        # No es un feed: error con caché negativa de 10 min para no
-        # volver a descargar 313 KB de HTML cada 5 s.
+        # No es un feed: error con caché negativa corta para no
+        # volver a descargar HTML en bucle, pero sin dejar el feed
+        # muerto 10 minutos si la fuente se recupera o fue un
+        # error transitorio de la fuente buena.
         resultado = SimpleNamespace(status_code=0, content=b"")
-        ttl_cache = 600
+        ttl_cache = 60
     elif resultado.status_code == 200 and resultado.content:
         ttl_cache = ttl_segundos
     else:
@@ -143,6 +145,7 @@ def obtener_respuesta_cacheada(url, familia, ttl_segundos, headers,
     cargar» por timeout. El registrador sigue pidiendo fresco.
     """
     clave = (familia, url)
+    esperar_descarga = False
 
     with state.CACHE_GTFSRT_LOCK:
         ahora_monotonic = time.monotonic()
@@ -160,7 +163,12 @@ def obtener_respuesta_cacheada(url, familia, ttl_segundos, headers,
                 return SimpleNamespace(
                     status_code=cacheada["status_code"],
                     content=cacheada["content"])
-            return SimpleNamespace(status_code=0, content=b"")
+            # Sin nada cacheado todavía (arranque en frío): devolver
+            # error al instante dejaba la v2 sin autobuses aunque el
+            # feed respondiera (2026-12-13, coche 13443 visible en
+            # v1 y no en v2). Esperar fuera del lock global a que la
+            # descarga en curso deje la respuesta en caché.
+            esperar_descarga = True
         if permitir_obsoleta and cacheada is not None:
             if clave not in state.CACHE_GTFSRT_REFRESCANDO:
                 state.CACHE_GTFSRT_REFRESCANDO.add(clave)
@@ -175,6 +183,20 @@ def obtener_respuesta_cacheada(url, familia, ttl_segundos, headers,
                 status_code=cacheada["status_code"],
                 content=cacheada["content"]
             )
+
+    if esperar_descarga:
+        limite = time.monotonic() + 2.5
+        while time.monotonic() < limite:
+            time.sleep(0.1)
+            with state.CACHE_GTFSRT_LOCK:
+                cacheada = state.CACHE_RESPUESTAS_GTFSRT.get(clave)
+                if cacheada is not None:
+                    return SimpleNamespace(
+                        status_code=cacheada["status_code"],
+                        content=cacheada["content"])
+                if clave not in state.CACHE_GTFSRT_DESCARGANDO:
+                    break
+        return SimpleNamespace(status_code=0, content=b"")
 
     with lock_feed:
         with state.CACHE_GTFSRT_LOCK:
