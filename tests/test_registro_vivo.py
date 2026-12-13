@@ -186,6 +186,9 @@ class RegistroVivoTests(unittest.TestCase):
         registro_mod._ultimo_tick_feed_ok = None
         registro_mod._fallos_consecutivos_tick = 0
         registro_mod._backoff_tick_hasta_epoch = None
+        registro_mod._ultimo_tick_entidades = 0
+        registro_mod._ultimo_tick_duracion_segundos = None
+        registro_mod._adaptativo_bloqueado_hasta_epoch = None
         self._tmp = tempfile.TemporaryDirectory()
         self.ruta = Path(self._tmp.name) / "registro_vivo.json"
         self._parche_ruta = patch.object(
@@ -517,6 +520,40 @@ class RegistroVivoTests(unittest.TestCase):
         self.assertEqual(estado["fallos_consecutivos"], 0)
         self.assertEqual(estado["backoff_restante_segundos"], 0)
         self.assertEqual(estado["intervalo_minimo_segundos"], 60)
+
+    def test_sondeo_adaptativo_solo_con_vehiculos_y_feed_sano(self):
+        # Sin vehículos: 60 s. Con vehículos, tick ok y rápido:
+        # 25 s. Lento o con cortocircuito: vuelta a 60 s.
+        registro_mod._registrar_resultado_tick(True)
+        registro_mod._ultimo_tick_entidades = 0
+        registro_mod._ultimo_tick_duracion_segundos = 1.0
+        self.assertEqual(registro_mod._espera_tras_tick(60), 60)
+        registro_mod._ultimo_tick_entidades = 2
+        self.assertEqual(registro_mod._espera_tras_tick(60), 25)
+        self.assertTrue(
+            registro_mod.estado_registrador()["sondeo_activo"])
+        registro_mod._ultimo_tick_duracion_segundos = 30.0
+        self.assertEqual(registro_mod._espera_tras_tick(60), 60)
+        registro_mod._ultimo_tick_duracion_segundos = 1.0
+        registro_mod._adaptativo_bloqueado_hasta_epoch = (
+            int(time.time()) + 1800)
+        self.assertEqual(registro_mod._espera_tras_tick(60), 60)
+        self.assertFalse(
+            registro_mod.estado_registrador()["sondeo_activo"])
+        registro_mod._adaptativo_bloqueado_hasta_epoch = None
+        registro_mod._registrar_resultado_tick(False)
+        self.assertEqual(registro_mod._espera_tras_tick(60), 60)
+
+    def test_tick_fallido_abre_cortocircuito_adaptativo(self):
+        with patch(
+            "app.gtfsrt.cliente.obtener_respuesta_cacheada",
+            return_value=SimpleNamespace(status_code=0, content=b""),
+        ):
+            registro_mod.procesar_tick(ahora=AHORA)
+        estado = registro_mod.estado_registrador()
+        self.assertGreater(
+            estado["adaptativo_bloqueado_restante_segundos"], 0)
+        self.assertFalse(estado["sondeo_activo"])
 
     def test_asegurar_tick_no_martillea_en_backoff(self):
         # En backoff, asegurar_tick no lanza tick de emergencia

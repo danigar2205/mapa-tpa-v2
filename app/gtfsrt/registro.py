@@ -128,6 +128,20 @@ _ultimo_tick_feed_ok: bool | None = None
 _fallos_consecutivos_tick: int = 0
 _backoff_tick_hasta_epoch: int | None = None
 
+# Sondeo adaptativo (Daniel, 2026-12-13: pillar más paradas sin
+# que se cuelgue ni bloquee la web). Solo se acorta a 25 s cuando
+# el último tick descargó bien, rápido y con vehículos en el feed;
+# sin servicio se queda en 60 s. Cortocircuito: cualquier tick
+# fallido o lento (>10 s) desactiva el modo adaptativo 30 min y
+# vuelve a 60 s+ con el backoff de siempre. Las peticiones de
+# usuario nunca esperan al registrador: leen la foto compartida.
+INTERVALO_ACTIVO_TICK_SEGUNDOS = 25
+DURACION_MAXIMA_TICK_ACTIVO_SEGUNDOS = 10
+BLOQUEO_ADAPTATIVO_SEGUNDOS = 1800
+_ultimo_tick_entidades: int = 0
+_ultimo_tick_duracion_segundos: float | None = None
+_adaptativo_bloqueado_hasta_epoch: int | None = None
+
 
 def _hoy_iso() -> str:
     return datetime.now(config.ZONA_HORARIA).date().isoformat()
@@ -581,17 +595,51 @@ def _registrar_resultado_tick(feed_ok: bool) -> None:
         _backoff_tick_hasta_epoch = int(time.time()) + espera
 
 
+def _modo_activo() -> bool:
+    """True si toca sondeo corto: último tick ok, rápido, con
+    vehículos en el feed y sin cortocircuito vigente."""
+    if _fallos_consecutivos_tick or not _ultimo_tick_feed_ok:
+        return False
+    if _ultimo_tick_entidades <= 0:
+        return False
+    if (_ultimo_tick_duracion_segundos is None
+            or _ultimo_tick_duracion_segundos
+            > DURACION_MAXIMA_TICK_ACTIVO_SEGUNDOS):
+        return False
+    if (_adaptativo_bloqueado_hasta_epoch is not None
+            and time.time() < _adaptativo_bloqueado_hasta_epoch):
+        return False
+    return True
+
+
 def _espera_tras_tick(intervalo_segundos: float) -> float:
-    """Espera hasta el siguiente tick: nunca menos de 60 s, y con
-    backoff creciente si el feed está fallando/colgándose."""
-    base = max(float(INTERVALO_MINIMO_TICK_SEGUNDOS),
-               float(intervalo_segundos or 0))
+    """Espera hasta el siguiente tick: 25 s en modo activo (con
+    vehículos y feed sano), 60 s en reposo, y backoff creciente
+    si el feed está fallando/colgándose."""
     if _fallos_consecutivos_tick:
+        base = max(float(INTERVALO_MINIMO_TICK_SEGUNDOS),
+                   float(intervalo_segundos or 0))
         espera = BACKOFF_TICK_SEGUNDOS[
             min(_fallos_consecutivos_tick - 1,
                 len(BACKOFF_TICK_SEGUNDOS) - 1)]
         return max(base, float(espera))
-    return base
+    if _modo_activo():
+        return float(INTERVALO_ACTIVO_TICK_SEGUNDOS)
+    return max(float(INTERVALO_MINIMO_TICK_SEGUNDOS),
+               float(intervalo_segundos or 0))
+
+
+def _contar_entidades(contenido) -> int:
+    """Entidades del FeedMessage (vehículos/viajes en servicio).
+    0 si no se puede parsear; nunca lanza."""
+    try:
+        from google.transit import gtfs_realtime_pb2
+
+        feed = gtfs_realtime_pb2.FeedMessage()
+        feed.ParseFromString(_descomprimir(contenido))
+        return len(feed.entity)
+    except Exception:
+        return 0
 
 
 def procesar_tick(ahora=None) -> int:
@@ -608,6 +656,9 @@ def procesar_tick(ahora=None) -> int:
         ahora_epoch = int(time.time())
     nuevos = 0
     global _tick_en_curso_desde_epoch, _ultimo_latido_epoch
+    global _ultimo_tick_entidades, _ultimo_tick_duracion_segundos
+    global _adaptativo_bloqueado_hasta_epoch
+    _inicio_tick = time.monotonic()
     _tick_en_curso_desde_epoch = int(time.time())
     _ultimo_latido_epoch = _tick_en_curso_desde_epoch
     try:
@@ -636,16 +687,17 @@ def procesar_tick(ahora=None) -> int:
                     url, familia, 15, _HEADERS, 8
                 )
                 if res.status_code != 200 or not res.content:
-                    return 0, False
+                    return 0, False, 0
                 fuente = "tu" if familia == "tripupdates" else "vp"
                 return sum(
                     1 for trip_id, stop_id, epoch in extractor(
                         res.content, concesion, ahora_epoch)
                     if registrar_paso(trip_id, stop_id, epoch,
-                                      fuente=fuente)), True
+                                      fuente=fuente)), True, \
+                    _contar_entidades(res.content)
             except Exception as exc:
                 print(f"[REGISTRO VIVO ERROR {familia} {url}]: {exc}")
-                return 0, False
+                return 0, False, 0
 
         # Un solo trabajador: los sondeos van en serie (una
         # descarga a la vez) pero la espera del tick sigue acotada
@@ -668,11 +720,23 @@ def procesar_tick(ahora=None) -> int:
                     f"({len(pendientes)} sondeos colgados)"))
         finally:
             pool.shutdown(wait=False, cancel_futures=True)
-        nuevos = sum(n for n, _ok in resultados)
+        nuevos = sum(n for n, _ok, _e in resultados)
         # Feed ok si al menos una descarga respondió: si ninguna,
         # el bucle aplica backoff creciente y cliente.py también.
-        feed_ok = any(ok for _n, ok in resultados) if resultados else True
+        feed_ok = any(ok for _n, ok, _e in resultados) \
+            if resultados else True
         _registrar_resultado_tick(feed_ok)
+        # Modo activo solo con vehículos en el feed y tick rápido;
+        # fallo o lentitud abren el cortocircuito 30 min.
+        _ultimo_tick_entidades = max(
+            (e for _n, _ok, e in resultados), default=0)
+        _ultimo_tick_duracion_segundos = \
+            time.monotonic() - _inicio_tick
+        if (not feed_ok or pendientes
+                or _ultimo_tick_duracion_segundos
+                > DURACION_MAXIMA_TICK_ACTIVO_SEGUNDOS):
+            _adaptativo_bloqueado_hasta_epoch = (
+                int(time.time()) + BLOQUEO_ADAPTATIVO_SEGUNDOS)
         with _BLOQUEO:
             hay_cambios = _sucio
         if hay_cambios:
@@ -680,6 +744,8 @@ def procesar_tick(ahora=None) -> int:
     except Exception as exc:
         _registrar_error_hilo(exc)
         _registrar_resultado_tick(False)
+        _adaptativo_bloqueado_hasta_epoch = (
+            int(time.time()) + BLOQUEO_ADAPTATIVO_SEGUNDOS)
         _marcar_tick(ahora_epoch, 0)
         return 0
     finally:
@@ -819,6 +885,16 @@ def estado_registrador() -> dict:
         # Modelo v1: tick como mucho cada 60 s y backoff creciente
         # si el feed falla/se cuelga, observable sin mirar logs.
         "intervalo_minimo_segundos": INTERVALO_MINIMO_TICK_SEGUNDOS,
+        "sondeo_activo": _modo_activo(),
+        "intervalo_activo_segundos": INTERVALO_ACTIVO_TICK_SEGUNDOS,
+        "ultimo_tick_entidades": _ultimo_tick_entidades,
+        "ultimo_tick_duracion_segundos": (
+            round(_ultimo_tick_duracion_segundos, 2)
+            if _ultimo_tick_duracion_segundos is not None else None),
+        "adaptativo_bloqueado_restante_segundos": (
+            max(0, _adaptativo_bloqueado_hasta_epoch
+                - int(time.time()))
+            if _adaptativo_bloqueado_hasta_epoch else 0),
         "ultimo_tick_feed_ok": _ultimo_tick_feed_ok,
         "fallos_consecutivos": _fallos_consecutivos_tick,
         "backoff_restante_segundos": (
