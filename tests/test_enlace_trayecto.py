@@ -193,6 +193,36 @@ class RendimientoCargasTests(unittest.TestCase):
                          r2.get_json()["opciones"])
         self.assertLess(time.time() - t0, 0.5)
 
+    def test_alias_lineas_en_plural(self):
+        # Enlace roto detectado el 2026-12-13: /lineas/T05 devolvía
+        # «Esta dirección no existe». El alias en plural debe abrir
+        # la concesión (vista mapa) y la línea si viene dada.
+        if not shutil.which("node"):
+            self.skipTest("sin node")
+        router = (RAIZ / "static" / "js" / "router.js").read_text(
+            encoding="utf-8")
+        script = (
+            "global.window = {addEventListener(){}};\n" + router + """
+console.log(JSON.stringify([
+  window.MapaTPARouter.resolverRuta("/lineas/T05"),
+  window.MapaTPARouter.resolverRuta("/lineas/T05/T05-01"),
+  window.MapaTPARouter.resolverRuta("/mapa/T05"),
+  window.MapaTPARouter.resolverRuta("/linea/T05/T05-01"),
+]));
+""")
+        salida = subprocess.run(
+            ["node", "-e", script], capture_output=True, text=True,
+            timeout=30)
+        self.assertEqual(salida.returncode, 0, salida.stderr)
+        alias_conc, alias_linea, mapa, linea = json.loads(
+            salida.stdout.strip())
+        self.assertEqual(alias_conc["vista"], "mapa")
+        self.assertEqual(alias_conc["params"], ["T05"])
+        self.assertEqual(alias_linea["vista"], "linea")
+        self.assertEqual(alias_linea["params"], ["T05", "T05-01"])
+        self.assertEqual(mapa["vista"], "mapa")
+        self.assertEqual(linea["vista"], "linea")
+
     def test_shell_y_json_con_gzip(self):
         r = self.client.get("/", headers={"Accept-Encoding": "gzip"})
         self.assertEqual(r.headers.get("Content-Encoding"), "gzip")

@@ -27,6 +27,10 @@
   var RUTAS = [
     { nombre: "inicio", patron: /^\/$/ },
     { nombre: "mapa", patron: /^\/mapa\/([A-Za-z0-9]+)\/?$/ },
+    // Alias en plural: enlaces a /lineas/T05 (o /lineas/T05/T05-01)
+    // deben abrir la concesion/linea, no «Esta direccion no existe».
+    { nombre: "mapa", patron: /^\/lineas\/([A-Za-z0-9]+)\/?$/ },
+    { nombre: "linea", patron: /^\/lineas\/([A-Za-z0-9]+)\/([^/]+)\/?$/ },
     { nombre: "parada", patron: /^\/parada\/([A-Za-z0-9]+)\/([^/]+)\/?$/ },
     { nombre: "linea", patron: /^\/linea\/([A-Za-z0-9]+)\/([^/]+)\/?$/ },
     { nombre: "bus", patron: /^\/bus\/([A-Za-z0-9]+)\/([^/]+)\/?$/ },
