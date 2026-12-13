@@ -29,6 +29,7 @@ URL_TU = config.TRIPUPDATES_ENDPOINTS[0]
 
 def _limpiar():
     state.CACHE_RESPUESTAS_GTFSRT.clear()
+    state.ULTIMO_ERROR_GTFSRT.clear()
     state.CACHE_GTFSRT_DESCARGANDO.clear()
     state.CACHE_GTFSRT_REFRESCANDO.clear()
     state.FOTO_GTFSRT_ULTIMO_INTENTO.clear()
@@ -174,6 +175,51 @@ class FotoFeedTests(unittest.TestCase):
         self.assertEqual(r.status_code, 200)
         buses = r.get_json()
         self.assertEqual([b["coche"] for b in buses], ["13443"])
+
+    def test_descarga_como_v1_conexion_nueva(self):
+        # En vivo 2026-12-13 16:16: v2 503 tras ~9,5 s y v1 1,6 s
+        # con el 13443, mismas URLs GMV/cabeceras/timeout. La
+        # descarga v2 elimina la diferencia de proceso: conexión
+        # nueva por descarga (no reutilizar el keep-alive del pool
+        # compartido que el registrador usa cada 5 s), manteniendo
+        # trust_env por defecto como la v1 (sin el proxy del
+        # entorno GMV muere con SSLError, reproducido en local).
+        self.assertTrue(state.session.trust_env)
+        buena = SimpleNamespace(status_code=200, content=b"\n\x00feed")
+        with mock.patch.object(state.session, "get",
+                               return_value=buena) as get:
+            cliente.obtener_respuesta_cacheada(
+                URL_VP, "vehiclepositions", 5,
+                {"User-Agent": "Mozilla/5.0"}, 8)
+        cabeceras = get.call_args.kwargs["headers"]
+        self.assertEqual(cabeceras["Connection"], "close")
+        self.assertEqual(cabeceras["User-Agent"], "Mozilla/5.0")
+        self.assertEqual(get.call_args.kwargs["timeout"], 8)
+
+    def test_ultimo_error_visible_en_estado_y_se_limpia(self):
+        with mock.patch.object(
+                state.session, "get",
+                side_effect=requests.ConnectTimeout("sin respuesta")):
+            cliente.obtener_respuesta_cacheada(
+                URL_VP, "vehiclepositions", 5, {}, 8)
+        r = app.test_client().get("/api/v2/estado")
+        self.assertEqual(r.status_code, 200)
+        fallo = r.get_json()["feeds_rt"]["T05"]["ultimo_error"][
+            "vehiclepositions"]
+        self.assertEqual(fallo["tipo"], "ConnectTimeout")
+        self.assertIn("sin respuesta", fallo["mensaje"])
+        self.assertEqual(fallo["status_code"], 0)
+        self.assertIn("duracion_segundos", fallo)
+        self.assertIn("hace_segundos", fallo)
+        # Al recuperarse el feed, el error deja de enseñarse.
+        state.CACHE_RESPUESTAS_GTFSRT.clear()
+        buena = SimpleNamespace(status_code=200, content=b"\n\x00feed")
+        with mock.patch.object(state.session, "get", return_value=buena):
+            cliente.obtener_respuesta_cacheada(
+                URL_VP, "vehiclepositions", 5, {}, 8)
+        r = app.test_client().get("/api/v2/estado")
+        self.assertEqual(
+            r.get_json()["feeds_rt"]["T05"]["ultimo_error"], {})
 
 
 if __name__ == "__main__":

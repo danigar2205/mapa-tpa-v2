@@ -80,6 +80,16 @@ def obtener_dataset_gtfs(concesion):
 # válidos: GMV devuelve 200 y Sintram 200 con el User-Agent de la app.
 # No hay adaptador permisivo ni verify=False en ningún sitio.
 session = requests.Session()
+# OJO: no poner trust_env=False. Reproducido en local el
+# 2026-12-13: sin el proxy del entorno la conexión directa a
+# GMV muere con SSLError WRONG_VERSION_NUMBER; la v1 descarga
+# con trust_env por defecto y funciona en Render.
+
+# Último error de descarga de cada feed (familia, url) ->
+# {epoch, tipo, mensaje, status_code, duracion_segundos}. Lo
+# expone /api/v2/estado para no diagnosticar a ciegas en Render:
+# sin esto, un feed caído solo se veía como «sin datos».
+ULTIMO_ERROR_GTFSRT = {}
 
 
 # Caché compartida por las rutas Flask dentro de cada proceso Gunicorn.

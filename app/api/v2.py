@@ -1867,9 +1867,27 @@ def get_estado():
     feeds_rt = {}
     for codigo in sorted(datasets.CONCESIONES_CON_TIEMPO_REAL):
         estado_feed = {"vehiclepositions": "sin datos",
-                       "tripupdates": "sin datos", "actualizado": None}
+                       "tripupdates": "sin datos", "actualizado": None,
+                       "ultimo_error": {}}
         for familia, clave in (("vehiclepositions", "vehiclepositions"),
                                ("tripupdates", "tripupdates")):
+            # Diagnóstico observable: último error de descarga del
+            # feed (tipo y mensaje corto, sin secretos) para no ir
+            # a ciegas cuando en Render solo se ve «sin datos».
+            for url in (config.FUENTES_GTFSRT_POR_CONCESION
+                        .get(codigo, {}).get(familia, [])):
+                fallo = state.ULTIMO_ERROR_GTFSRT.get((familia, url))
+                if fallo:
+                    estado_feed["ultimo_error"][clave] = {
+                        "tipo": fallo.get("tipo"),
+                        "mensaje": fallo.get("mensaje"),
+                        "status_code": fallo.get("status_code"),
+                        "duracion_segundos": fallo.get(
+                            "duracion_segundos"),
+                        "hace_segundos": max(
+                            0, int(time.time() - fallo.get("epoch", 0))),
+                    }
+                break
             for url in (config.FUENTES_GTFSRT_POR_CONCESION
                         .get(codigo, {}).get(familia, [])):
                 try:

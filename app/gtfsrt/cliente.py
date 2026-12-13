@@ -85,12 +85,46 @@ def _guardar_foto(clave, contenido):
         state.FOTO_GTFSRT_COND.notify_all()
 
 
+def _registrar_error_feed(clave, tipo, mensaje, status_code, duracion):
+    """Deja el último error de descarga observable en /api/v2/estado
+    (tipo y mensaje corto, sin secretos)."""
+    with state.CACHE_GTFSRT_LOCK:
+        state.ULTIMO_ERROR_GTFSRT[clave] = {
+            "epoch": time.time(),
+            "tipo": str(tipo)[:60],
+            "mensaje": str(mensaje)[:200],
+            "status_code": int(status_code or 0),
+            "duracion_segundos": round(float(duracion), 2),
+        }
+
+
 def _descargar_y_cachear(clave, url, familia, ttl_segundos, headers,
                          timeout):
     """Descarga un feed y lo deja en caché. Llamar con el lock del
-    feed tomado (o desde el hilo de refresco, que lo toma)."""
+    feed tomado (o desde el hilo de refresco, que lo toma).
+
+    Descarga equivalente a la de la v1 que funciona en el mismo
+    Render (mismas URLs GMV, cabeceras, sesión con trust_env por
+    defecto y timeout), eliminando la diferencia de proceso tras
+    el fallo en vivo del 2026-12-13 16:16 (v2 503 tras ~9,5 s,
+    v1 1,6 s con el coche 13443): cada descarga pide conexión
+    nueva (``Connection: close``) en vez de reutilizar la
+    conexión keep-alive del pool compartido entre registrador,
+    refrescos y peticiones, que en el servidor Kestrel de GMV
+    puede quedar colgada hasta agotar el timeout. La v1 descarga
+    poco y casi siempre con conexión fresca; la v2 sondea cada
+    5 s. (Descartado trust_env=False: reproducido en local que
+    sin el proxy del entorno GMV muere con SSLError
+    WRONG_VERSION_NUMBER.) El último error queda observable en
+    /api/v2/estado por si en Render persiste otra causa.
+    """
+    cabeceras = dict(headers or {})
+    cabeceras["Connection"] = "close"
+    inicio = time.monotonic()
+    error = None
     try:
-        respuesta = state.session.get(url, headers=headers, timeout=timeout)
+        respuesta = state.session.get(url, headers=cabeceras,
+                                      timeout=timeout)
         resultado = SimpleNamespace(
             status_code=respuesta.status_code,
             content=respuesta.content
@@ -98,8 +132,13 @@ def _descargar_y_cachear(clave, url, familia, ttl_segundos, headers,
     except requests.RequestException as exc:
         print(f"[GTFS-RT {familia.upper()} ERROR {url}]: {exc}")
         resultado = SimpleNamespace(status_code=0, content=b"")
+        error = (type(exc).__name__, str(exc))
+    duracion = time.monotonic() - inicio
 
     if resultado.status_code == 200 and _es_html(resultado.content):
+        _registrar_error_feed(clave, "html_no_feed",
+                              "la fuente devolvió HTML, no protobuf",
+                              200, duracion)
         # No es un feed: error con caché negativa corta para no
         # volver a descargar HTML en bucle, pero sin dejar el feed
         # muerto 10 minutos si la fuente se recupera o fue un
@@ -108,7 +147,16 @@ def _descargar_y_cachear(clave, url, familia, ttl_segundos, headers,
         ttl_cache = 60
     elif resultado.status_code == 200 and resultado.content:
         ttl_cache = ttl_segundos
+        with state.CACHE_GTFSRT_LOCK:
+            state.ULTIMO_ERROR_GTFSRT.pop(clave, None)
     else:
+        if error is not None:
+            _registrar_error_feed(clave, error[0], error[1], 0, duracion)
+        else:
+            _registrar_error_feed(
+                clave, "http",
+                f"HTTP {resultado.status_code} sin contenido útil",
+                resultado.status_code, duracion)
         # Los errores se conservan unos segundos para que muchas
         # consultas simultáneas no repitan el mismo timeout.
         ttl_cache = min(max(int(ttl_segundos), 1), 3)
