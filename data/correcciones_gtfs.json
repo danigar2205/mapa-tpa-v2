@@ -1,6 +1,6 @@
 {
  "version": 1,
- "descripcion": "Horarios oficiales en PDF frente al GTFS 2026-12-03. En caso de discrepancia manda el PDF oficial. T13-25 y T13-59 no estan en el PDF oficial y se eliminan (eliminadas). En la T01 la demanda es por linea (a_demanda). En la T13 la demanda es por parada: solo son a la demanda las paradas con punto rojo en el esquema del PDF (a_demanda_paradas); ninguna linea T13 es a la demanda entera. En la T12 la demanda es por parada: solo Blesa en la T12-53 (punto rojo en la tabla Blesa - Muniesa; el resto de paradas y la vuelta son puntos amarillos). T12-04, T12-21, T12-22, T12-52, T12-54 y T12-55 no estan en el PDF oficial y se eliminan. La T12-53 exige reservar hasta las 13:00 h del miércoles anterior, no 24 h genéricas (notas_reserva, con sus dos teléfonos y el correo TAD del PDF). El nombre GTFS \"Vía Hispanidad, 80\" no existe como parada; el PDF oficial la llama \"Zaragoza. Vía Hispanidad (NII - CEIP Hispanidad)\" (renombres_paradas). En la T14 la demanda es por linea (a_demanda) en T14-50, T14-51, T14-58, T14-59 y T14-60; en la T14-53 solo es a la demanda la expedición de las 6:23 desde Añón de Moncayo (notas_reserva), y la T14-60 exige reservar los Domingos y Festivos antes del jueves a las 20:00 h (notas_reserva). La parada «Pradilla de Ebro. Marquesina C/Costa» no esta en los viajes GTFS de la T14 y se añade como parada nueva (paradas_nuevas). En la T04 la demanda es por parada (a_demanda_paradas): solo son a la demanda las paradas con * en el PDF (Venta de Ballerías, Usón, Piracés, Cantalobos, Orillena, Senés de Alcubierre, Vicién, Lanaja, Novales, Buñales y Tabernas del Isuela); las líneas T04-51, T04-52 y T04-53 son a la demanda enteras (a_demanda). Lanaja solo se sirve en la expedición de las 17:00 de la T04-20. La T04 tiene variantes lectivas y no lectivas (lectivo por viaje): las no lectivas de T04-21, T04-25 y T04-26 no existen en el GTFS y se añaden; la T04-25 tiene además una segunda expedición de las 7:25 desde Orillena que tampoco está en el GTFS. La parada «Huesca. P. Bus / frente estación de autobuses» de la T04-25 no está en el GTFS y se añade como parada nueva (paradas_nuevas) con las coordenadas de la Estación de Autobuses de Huesca, pendientes de confirmar. Errata del PDF: en la T04-25 sentido Huesca-Orillena no lectiva, Vicién figura a las 15:36, la misma hora que Cantalobos, pero va entre Tabernas del Isuela (14:27) y Sangarrén (14:32); se conserva el valor impreso. En la T02 la demanda es por parada con punto rojo en el PDF: 32 líneas son a la demanda enteras (a_demanda) y en 8 líneas solo algunas paradas (a_demanda_paradas); la parada de Parzán de la T02-22 solo es a la demanda en la ida y Laspuña en la T02-21 lo es en todas las expediciones salvo la de lunes y viernes, donde el PDF la marca en amarillo. La T02-83 no está en el GTFS y se añade entera desde el PDF. Las columnas «Julio y Agosto» de la T02-01 y la T02-20 se guardan con verano por viaje: con el GTFS de diciembre no se crean, para que no circulen en invierno; la columna «Julio y Agosto (D) y Festivos (todo el año)» de la T02-20 va en el servicio DF, así que también aparece los domingos fuera de julio y agosto. En la T03 la demanda es por parada con punto rojo: la T03-57 y la T03-58 son a la demanda enteras y en 7 líneas solo algunas paradas. La T03-11 no está en el PDF oficial y se elimina. La T03 tiene variantes lectivas y no lectivas (lectivo por viaje). Paradas nuevas de la T02 y la T03 que no están en el GTFS (paradas_nuevas) con coordenadas interpoladas entre las paradas vecinas, pendientes de confirmar. Erratas del PDF conservadas: en la T02-77 la hora de Pociello se imprime «14.00» con punto y se guarda como 14:00; las horas no monótonas de la T02-62, la T02-66, la T02-79 y la T02-83 se conservan tal cual se imprimen. T06 reconstruida desde Horarios_T06.pdf (horarios oficiales a 23 de noviembre de 2026, Hife): 24 rutas y 141 expediciones. T06-23 y T06-62 no están en el PDF oficial y se eliminan. Demanda según punto rojo del PDF: enteras T06-57 y T06-61; en T06-22 solo Miraflores, en ambos sentidos. Teléfono 976 229 886; sin notas_reserva porque el PDF solo imprime el aviso genérico «Servicio a la demanda T. 976 229 886 · hife.es». Variantes lectivas/no lectivas en T06-21 y T06-22 (lectivo por viaje). Parada nueva sin confirmar: Alcañiz. Nuevo Hospital (41.0470963, -0.1357113), interpolada entre Senante y Avda. Aragón/Maestrazgo. Erratas impresas conservadas: horas con punto 09.11 y 20.03 (T06-01), 10.45 (T06-05), 12.50 (T06-06) y 19.00 (T06-07), guardadas con dos puntos; «Av. Cesáreo Aliena, 15» en T06-06; en la vuelta de T06-57 Poblado de Pescadores figura a las 16:04 entre Caspe 16:30 y Playas de Chacón 16:50; nota de enlace de T06-20 con «08:80 h»; códigos impresos T6-7 y T6-61. «Sástago. Marquesina Cemento» se empareja por posición con Cementerio Sástago y «Beceite. Explanada Oficina Turismo» con Beceite. Plaza Santa Ana; en T06-57 el PDF manda Joaquín Costa/Rot. Pl. Aragón frente a Bar Los Labradores del GTFS. Duplicadas señaladas sin tocar: Zaragoza. Estación Intermodal tiene dos clusters a unos 198 m (T06-09 usa el de 41.6597844,-0.911852 y el resto de T06 el de 41.659593,-0.9094765) y Cartuja Baja T06/T12 dista unos 404 m con el mismo nombre. T07 reconstruida desde Horarios_T07.pdf (horarios oficiales a 14 de diciembre de 2026, Hife): 20 rutas y 72 expediciones. T07-04, T07-61 y T07-62 no están en el GTFS y se añaden enteras desde el PDF; ninguna ruta GTFS se elimina. Demanda según punto rojo del PDF: enteras T07-50, T07-51, T07-52, T07-53, T07-54, T07-56, T07-57, T07-58, T07-59 y T07-60; sin demanda por parada suelta. Teléfono 976 229 886; sin notas_reserva porque el PDF solo imprime el aviso genérico «Servicio a la demanda T. 976 229 886 · hife.es» (en T07-60 no se ve el banner, pero todos los puntos son rojos). Variantes lectivas/no lectivas en los sábados de T07-01 y en T07-21 (lectivo por viaje). Paradas nuevas sin confirmar: Alcañiz. Nuevo Hospital (41.0470963, -0.1357113), Nuevo Hospital Teruel (40.3736598, -1.0887514), Estercuel (40.8183478, -0.6108817) y La Zoma (dentro del pueblo) (40.8017162, -0.6388469), interpoladas entre vecinas salvo La Zoma, que toma provisionalmente las de La Zoma. Entrada N-211. Erratas impresas conservadas: «Utrilllas» con triple l en la vuelta de T07-51, «Orrios. Carretera N-240» en T07-58 y hora «13.30» con punto en la vuelta de T07-58, guardada como 13:30. Duplicadas señaladas sin tocar: Alcorisa tiene dos stop_id a unos 689 m dentro de T07 (ida T07-01 frente a vuelta T07-01/T07-03/T07-61) y el mismo nombre dista unos 241 m en Camarillas T07/T08, 224 m en Aguilar del Alfambra T07/T08 y 217 m en Montalbán T07/T12. En la T08 (horarios oficiales a 21 de febrero de 2025, Aragón Sur Bus) la demanda es por parada con punto rojo: son a la demanda enteras T08-50, T08-51, T08-52, T08-53, T08-56 y T08-57, y en T08-02 (Tronchón y Luco de Bordón), T08-03 (La Cuba y Luco de Bordón), T08-20 (Crivillén), T08-54 (El Castellar) y T08-55 (El Castellar y Valdecebro) solo esas paradas, con la nota impresa de retraso de 15 a 20 minutos en las paradas posteriores (notas_reserva); teléfono 978 84 35 38. Ninguna línea del GTFS falta en el PDF ni ninguna del PDF falta en el GTFS: 13 rutas y 26 expediciones reconstruidas viaje a viaje. Paradas nuevas que no están en el GTFS (paradas_nuevas) con coordenadas interpoladas entre las vecinas según la hora impresa, pendientes de confirmar: «Teruel. Estación de autobuses / Torreón» y «Teruel. Parada de bus estación de autobuses» de la T08-01 (el GTFS las fundía con la Estación de autobuses, que aparecía dos veces en el mismo viaje). «Hospital Obispo Polanco» pasa a «Teruel. Hospital Obispo Polanco» (renombres_paradas). Cedrillas y Fortanete tenían dos stop_id GTFS con el mismo nombre; se usa uno solo por parada, como en el PDF. Erratas del PDF conservadas: en la T08-01 la cabecera dice LMXJV y el pie LMJV (se guarda LMXJV, como el GTFS); en la T08-51 la cabecera dice M y el pie «M: Miércoles» (se guarda martes, como el GTFS y como la T08-56); las horas no monótonas impresas de la T08-02 y la T08-03 (Los Alagones después de Las Planas con hora anterior) y de la T08-54 y la T08-55 (El Castellar antes que Cedrillas con hora posterior) se conservan tal cual. En la T09 (horarios oficiales a 15 de junio de 2026, Monbus) la demanda es por parada con punto rojo y aviso genérico de reserva con 24h de antelación (tel. 976 21 93 20): son a la demanda enteras T09-52, T09-53, T09-54, T09-55, T09-56, T09-57 y T09-58, y en T09-01 (Olba), T09-02 (Valdelinares), T09-03 (Valdelinares), T09-20 (Puertomingalvo, solo martes, miércoles y jueves; fijo lunes y viernes, con su nota literal en notas_reserva) y T09-22 (Alhambras y Olmos de Manzanera) solo esas paradas; T09-21, T09-50 y T09-51 no tienen ninguna parada a la demanda. Ninguna línea del GTFS falta en el PDF ni ninguna del PDF falta en el GTFS: 15 rutas y 41 expediciones reconstruidas viaje a viaje, incluidas las que el GTFS no traía (p. ej. la segunda y tercera expedición de la T09-01 o la de domingo de la T09-02). La columna «D» (domingo) de la T09-02 se guarda en el servicio DF, así que también aparece los festivos, y con el GTFS de diciembre de 2026 no se crea por no haber servicio DF en la concesión. La T09-22 circula solo los miércoles no lectivos (lectivo: false); los miércoles lectivos no hay expedición Arcos de las Salinas-Teruel en el PDF (la T09-21 es LMJV). Las columnas «Laborables» de la T09-01 (vuelta de las 14:45) y la T09-50 se guardan con nota_periodo, frente a las «Todo el año» del resto. Parada nueva que no está en el GTFS (paradas_nuevas) con coordenadas interpoladas entre las vecinas, pendiente de confirmar: «Estación Mora de Rubielos» (el GTFS la fundía con Mora de Rubielos, que aparecía dos veces en el mismo viaje). «Avda. Sagunto, 56» pasa a «Teruel. Avda. Sagunto, 56» (renombres_paradas). Formiche Bajo tenía dos stop_id GTFS con el mismo nombre; se usa uno solo. Las paradas a la demanda sin hora impresa («--» en rojo: Valdelinares en la T09-03 y Alhambras/Olmos de Manzanera en la T09-22) se guardan en las correcciones con hora nula y en a_demanda_paradas, sin inventarles una hora; el dataset crea su paso con la hora vacía para que la parada aparezca en recorrido, mapa y buscador como a la demanda sin hora publicada (Alhambras y Olmos de Manzanera se recuperan en paradas_nuevas con su stop_id y coordenadas del GTFS original, que se habían perdido al regenerar). Erratas del PDF conservadas: la vuelta de la T09-21 dice «Tofo el año» y la vuelta de la T09-58 no lleva cabecera de días (se guarda L como la ida). En la T10 (Horarios oficiales a 2 de Febrero de 2026, Albarracín Movilidad) la demanda es por parada con punto rojo: Monterde de Albarracín y Celadas en la T10-01, Celadas en la T10-02, Griegos y Noguera en la T10-53, todas salvo Royuela y Albarracín en la T10-54 y Tramacastiel en la T10-58; las líneas T10-55, T10-59, T10-60 y T10-61 son a la demanda enteras (a_demanda), teléfono 628 617 310 con atención de lunes a viernes de 10:00 a 13:30 (notas_reserva). No se elimina ni se añade ninguna línea: el PDF trae las 16 del GTFS, aunque los nombres largos GTFS de T10-21 (Riodeva - Teruel), T10-58 (Mas de la Cabrera - Teruel) y T10-59 (Riodeva - Villel) no coinciden con el PDF (Camarena de la Sierra - Teruel, Riodeva - Teruel y Camarena de la Sierra - Villel). Variantes lectivas/no lectivas (lectivo por viaje) en T10-01/T10-02, T10-20, T10-21 y T10-58; en la T10-58 la ida es LXJ con servicio los jueves solo lectivos. Sin paradas nuevas. Erratas del PDF conservadas: en la T10-53 ida de las 11:45 Tramacastilla figura a las 12:29 antes que Noguera (12:25) y Torres de Albarracín (12:27), y en la vuelta de las 13:50 Cella figura a las 16:16 entre Teruel (13:50) y Gea de Albarracín (14:28); en la T10-54 ida Masegoso figura a las 07:37 antes que Toril (07:30) y a la misma hora que Villarejo; en la T10-20 ida El Campo y Villel figuran ambos a las 09:35 y en la T10-21 ida Villaspesa y Teruel ambos a las 09:20. En la T11 (Horarios oficiales a 16 de noviembre de 2026, Teruel - Zaragoza por Calamocha, Jiménez Movilidad) se añade entera la T11-81 Santa Cruz de Grío - Cariñena, ausente del GTFS, y no se elimina ninguna línea. Demanda con teléfono 976 505 032: enteras T11-54, T11-55, T11-56, T11-67, T11-77 y T11-80; por parada Concud en la T11-01, Villarroya del Campo en la T11-03, Anento y Villahermosa del Campo en la circular T11-58, Vistabella en la T11-62 (en la vuelta el PDF la rotula «A demanda sólo en periodo no lectivo») y Aguatón, Singra y Almohaja en la T11-73. Dos expediciones concretas van enteras en rojo y el fragmento no puede expresar demanda por expedición: la vuelta LXV de las 6:35 de la T11-71 desde Calamocha y la ida J de las 8:05 de la T11-73; quedan en notas_reserva y pendientes de a_demanda_expediciones en runtime. Lectivo/no lectivo en T11-57 (lunes no lectivo), T11-65 y T11-66. Paradas nuevas sin confirmar: Teruel Hospital y Teruel Universidad con las coordenadas de la T08, Santa Cruz de Grío y Tobed con las de la T13, Codos Ibercaja y Codos Marquesina con las de las dos paradas Codos de la T13 sin confirmar la correspondencia, y Zaragoza Las Menades y Zaragoza Argualas interpoladas por tiempo entre la Estación Intermodal y Cariñena. Erratas del PDF conservadas: en la T11-05 vuelta Cariñena Alto y Calamocha figuran 37 y 3 minutos después de Cariñena Bajo (0:03 y 0:06 tras el 23:26 en laborables), como si las horas de Alto y Calamocha estuvieran intercambiadas; en la T11-80 vuelta Cariñena Bajo figura 12 minutos después de Alto y Encinacorba solo 3 después de Bajo; en la T11-01 vuelta dos expediciones llegan a Teruel a las 0:00. El nombre largo GTFS de la T11-68 (Villar del Salz - Monreal del Campo) no coincide con el PDF (Villar del Salz - Calamocha). En la T15 manda el PDF oficial a 1 de junio de 2026 (Área de las Cinco Villas con Zaragoza, Autobuses Cinco Villas S.A.): 19 rutas y 83 expediciones, las mismas 19 rutas que el GTFS, sin rutas eliminadas ni añadidas. La demanda es por línea entera en T15-51, T15-53, T15-54 y T15-55 («Servicio a la demanda», todas las paradas con punto rojo) y por parada en T15-04 (Alera) y T15-06 (Santa Engracia. C/ Mayor), con la nota literal de reserva de 48 horas en el teléfono 976660980 en horario de L-V, de 9:00 a 12:30 (notas_reserva); la T15-56 no lleva demanda en el PDF y no se marca. La T15-57 opera solo en periodo lectivo (lectivo por viaje). Paradas que no están en los viajes GTFS de la T15 y se añaden como paradas nuevas (paradas_nuevas), con coordenadas sin confirmar: «Gallur. Colonia San Antonio» de la T15-02, con las coordenadas de la parada homónima «Gallur - Colonia San Antonio» de la T14 para que la fusión de parada física las trate como una, y «Zaragoza. Avd. Cataluña (Grande Covian)» de la T15-20, con las coordenadas de «Zaragoza. Av. Cataluña 115 - Grande Covián» de la T04 (sentido Zaragoza; la acera exacta está sin confirmar). La parada «Rotonda Maz» de la T15-20 se renombra a «Zaragoza. Rotonda Maz» (renombres_paradas), misma parada física que la de la T01. Duplicadas internas del GTFS unificadas en un solo stop_id: Ejea de los Caballeros. Estación de Autobuses (dos ids a 146 m; se usa el mayoritario), Pedrosas (Las) (dos ids a 248 m, T15-20/T15-22) y Tauste. Marquesina frente Urb. Las Rozas (dos ids a 23 m); la ubicación exacta del poste queda sin confirmar. Erratas o valores sospechosos del PDF conservados tal cual se imprimen: en la T15-05 nocturna de S/DF, Bardenas figura a las 21:52 (Biota 21:46, Ejea 22:10) frente al patrón diurno; en la T15-01 vuelta de las 6:30, Alagón. Marquesina y Alagón. Plaza Fueros de Aragón figuran ambas a las 6:52; en la T15-03, Biota-Barrio Venta y Biota figuran a la misma hora en tres expediciones; en la T15-54 ida, Urries 7:07 y Navardún 7:10 (3 min) frente a 13 min en la vuelta; y en la T15-56 vuelta, Campo Real. Carretera 19:13 a Undués de Lerda 19:40 (27 min) frente a 16 min en la ida. Discrepancias GTFS corregidas por el PDF: la T15-06 no incluía Santa Engracia (a la demanda) en el GTFS; la T15-07 ordenaba Pradilla/Tauste al revés; la T15-20 no incluía Avd. Cataluña (Grande Covian) y servía el Intercambiador Actur en la vuelta, donde el PDF pone «-»; la T15-22 del GTFS seguía otro recorrido (Marracos como origen y Sierra de Luna dos veces); la T15-50 del GTFS hacía el bucle en sentido contrario en una dirección, mientras el PDF imprime el mismo orden Ejea-Bardenas-El Bayo-Pinsoro-Valareña-El Sabinar-Santa Anastasia-Ejea en ambas; y la T15-57 del GTFS incluía Orés, que no está en el PDF. Quedan señaladas sin tocar: Lacorvilla. La Balsa figura en la T01 y en la T15 con el mismo nombre a 3,3 km de distancia, sin confirmar cuál de las dos ubicaciones es la correcta; Pradilla de Ebro. Marquesina C/Costa (T14, coordenadas sin confirmar) y Pradilla de Ebro. Marquesina C/ San Sebastian (T15) están a unos 60 m con nombres distintos y podrían ser la misma parada; y Zaragoza. Estación Intermodal tiene dos ubicaciones GTFS a unos 200 m (la de la T15 coincide con T05/T12/T13/T14; la de T01/T04 está al oeste).",
+ "descripcion": "Horarios oficiales en PDF frente al GTFS 2026-12-03. En caso de discrepancia manda el PDF oficial. T13-25 y T13-59 no estan en el PDF oficial y se eliminan (eliminadas). En la T01 la demanda es por linea (a_demanda). En la T13 la demanda es por parada: solo son a la demanda las paradas con punto rojo en el esquema del PDF (a_demanda_paradas); ninguna linea T13 es a la demanda entera. En la T12 la demanda es por parada: solo Blesa en la T12-53 (punto rojo en la tabla Blesa - Muniesa; el resto de paradas y la vuelta son puntos amarillos). T12-04, T12-21, T12-22, T12-52, T12-54 y T12-55 no estan en el PDF oficial y se eliminan. La T12-53 exige reservar hasta las 13:00 h del miércoles anterior, no 24 h genéricas (notas_reserva, con sus dos teléfonos y el correo TAD del PDF). El nombre GTFS \"Vía Hispanidad, 80\" no existe como parada; el PDF oficial la llama \"Zaragoza. Vía Hispanidad (NII - CEIP Hispanidad)\" (renombres_paradas). En la T14 la demanda es por linea (a_demanda) en T14-50, T14-51, T14-58, T14-59 y T14-60; en la T14-53 solo es a la demanda la expedición de las 6:23 desde Añón de Moncayo (notas_reserva), y la T14-60 exige reservar los Domingos y Festivos antes del jueves a las 20:00 h (notas_reserva). La parada «Pradilla de Ebro. Marquesina C/Costa» no esta en los viajes GTFS de la T14 y se añade como parada nueva (paradas_nuevas). En la T04 la demanda es por parada (a_demanda_paradas): solo son a la demanda las paradas con * en el PDF (Venta de Ballerías, Usón, Piracés, Cantalobos, Orillena, Senés de Alcubierre, Vicién, Lanaja, Novales, Buñales y Tabernas del Isuela); las líneas T04-51, T04-52 y T04-53 son a la demanda enteras (a_demanda). Lanaja solo se sirve en la expedición de las 17:00 de la T04-20. La T04 tiene variantes lectivas y no lectivas (lectivo por viaje): las no lectivas de T04-21, T04-25 y T04-26 no existen en el GTFS y se añaden; la T04-25 tiene además una segunda expedición de las 7:25 desde Orillena que tampoco está en el GTFS. La parada «Huesca. P. Bus / frente estación de autobuses» de la T04-25 no está en el GTFS y se añade como parada nueva (paradas_nuevas) con las coordenadas de la Estación de Autobuses de Huesca, pendientes de confirmar. Errata del PDF: en la T04-25 sentido Huesca-Orillena no lectiva, Vicién figura a las 15:36, la misma hora que Cantalobos, pero va entre Tabernas del Isuela (14:27) y Sangarrén (14:32); se conserva el valor impreso. En la T02 la demanda es por parada con punto rojo en el PDF: 32 líneas son a la demanda enteras (a_demanda) y en 8 líneas solo algunas paradas (a_demanda_paradas); la parada de Parzán de la T02-22 solo es a la demanda en la ida y Laspuña en la T02-21 lo es en todas las expediciones salvo la de lunes y viernes, donde el PDF la marca en amarillo. La T02-83 no está en el GTFS y se añade entera desde el PDF. Las columnas «Julio y Agosto» de la T02-01 y la T02-20 se guardan con verano por viaje: con el GTFS de diciembre no se crean, para que no circulen en invierno; la columna «Julio y Agosto (D) y Festivos (todo el año)» de la T02-20 va en el servicio DF, así que también aparece los domingos fuera de julio y agosto. En la T03 la demanda es por parada con punto rojo: la T03-57 y la T03-58 son a la demanda enteras y en 7 líneas solo algunas paradas. La T03-11 no está en el PDF oficial y se elimina. La T03 tiene variantes lectivas y no lectivas (lectivo por viaje). Paradas nuevas de la T02 y la T03 que no están en el GTFS (paradas_nuevas) con coordenadas interpoladas entre las paradas vecinas, pendientes de confirmar. Erratas del PDF conservadas: en la T02-77 la hora de Pociello se imprime «14.00» con punto y se guarda como 14:00; las horas no monótonas de la T02-62, la T02-66, la T02-79 y la T02-83 se conservan tal cual se imprimen. T06 reconstruida desde Horarios_T06.pdf (horarios oficiales a 23 de noviembre de 2026, Hife): 24 rutas y 141 expediciones. T06-23 y T06-62 no están en el PDF oficial y se eliminan. Demanda según punto rojo del PDF: enteras T06-57 y T06-61; en T06-22 solo Miraflores, en ambos sentidos. Teléfono 976 229 886; sin notas_reserva porque el PDF solo imprime el aviso genérico «Servicio a la demanda T. 976 229 886 · hife.es». Variantes lectivas/no lectivas en T06-21 y T06-22 (lectivo por viaje). Parada nueva sin confirmar: Alcañiz. Nuevo Hospital (41.0470963, -0.1357113), interpolada entre Senante y Avda. Aragón/Maestrazgo. Erratas impresas conservadas: horas con punto 09.11 y 20.03 (T06-01), 10.45 (T06-05), 12.50 (T06-06) y 19.00 (T06-07), guardadas con dos puntos; «Av. Cesáreo Aliena, 15» en T06-06; en la vuelta de T06-57 Poblado de Pescadores figura a las 16:04 entre Caspe 16:30 y Playas de Chacón 16:50; nota de enlace de T06-20 con «08:80 h»; códigos impresos T6-7 y T6-61. «Sástago. Marquesina Cemento» se empareja por posición con Cementerio Sástago y «Beceite. Explanada Oficina Turismo» con Beceite. Plaza Santa Ana; en T06-57 el PDF manda Joaquín Costa/Rot. Pl. Aragón frente a Bar Los Labradores del GTFS. Duplicadas señaladas sin tocar: Zaragoza. Estación Intermodal tiene dos clusters a unos 198 m (T06-09 usa el de 41.6597844,-0.911852 y el resto de T06 el de 41.659593,-0.9094765) y Cartuja Baja T06/T12 dista unos 404 m con el mismo nombre. T07 reconstruida desde Horarios_T07.pdf (horarios oficiales a 14 de diciembre de 2026, Hife): 20 rutas y 72 expediciones. T07-04, T07-61 y T07-62 no están en el GTFS y se añaden enteras desde el PDF; ninguna ruta GTFS se elimina. Demanda según punto rojo del PDF: enteras T07-50, T07-51, T07-52, T07-53, T07-54, T07-56, T07-57, T07-58, T07-59 y T07-60; sin demanda por parada suelta. Teléfono 976 229 886; sin notas_reserva porque el PDF solo imprime el aviso genérico «Servicio a la demanda T. 976 229 886 · hife.es» (en T07-60 no se ve el banner, pero todos los puntos son rojos). Variantes lectivas/no lectivas en los sábados de T07-01 y en T07-21 (lectivo por viaje). Paradas nuevas sin confirmar: Alcañiz. Nuevo Hospital (41.0470963, -0.1357113), Nuevo Hospital Teruel (40.3736598, -1.0887514), Estercuel (40.8183478, -0.6108817) y La Zoma (dentro del pueblo) (40.8017162, -0.6388469), interpoladas entre vecinas salvo La Zoma, que toma provisionalmente las de La Zoma. Entrada N-211. Erratas impresas conservadas: «Utrilllas» con triple l en la vuelta de T07-51, «Orrios. Carretera N-240» en T07-58 y hora «13.30» con punto en la vuelta de T07-58, guardada como 13:30. Duplicadas señaladas sin tocar: Alcorisa tiene dos stop_id a unos 689 m dentro de T07 (ida T07-01 frente a vuelta T07-01/T07-03/T07-61) y el mismo nombre dista unos 241 m en Camarillas T07/T08, 224 m en Aguilar del Alfambra T07/T08 y 217 m en Montalbán T07/T12. En la T08 (horarios oficiales a 21 de febrero de 2025, Aragón Sur Bus) la demanda es por parada con punto rojo: son a la demanda enteras T08-50, T08-51, T08-52, T08-53, T08-56 y T08-57, y en T08-02 (Tronchón y Luco de Bordón), T08-03 (La Cuba y Luco de Bordón), T08-20 (Crivillén), T08-54 (El Castellar) y T08-55 (El Castellar y Valdecebro) solo esas paradas, con la nota impresa de retraso de 15 a 20 minutos en las paradas posteriores (notas_reserva); teléfono 978 84 35 38. Ninguna línea del GTFS falta en el PDF ni ninguna del PDF falta en el GTFS: 13 rutas y 26 expediciones reconstruidas viaje a viaje. Paradas nuevas que no están en el GTFS (paradas_nuevas) con coordenadas interpoladas entre las vecinas según la hora impresa, pendientes de confirmar: «Teruel. Estación de autobuses / Torreón» y «Teruel. Parada de bus estación de autobuses» de la T08-01 (el GTFS las fundía con la Estación de autobuses, que aparecía dos veces en el mismo viaje). «Hospital Obispo Polanco» pasa a «Teruel. Hospital Obispo Polanco» (renombres_paradas). Cedrillas y Fortanete tenían dos stop_id GTFS con el mismo nombre; se usa uno solo por parada, como en el PDF. Erratas del PDF conservadas: en la T08-01 la cabecera dice LMXJV y el pie LMJV (se guarda LMXJV, como el GTFS); en la T08-51 la cabecera dice M y el pie «M: Miércoles» (se guarda martes, como el GTFS y como la T08-56); las horas no monótonas impresas de la T08-02 y la T08-03 (Los Alagones después de Las Planas con hora anterior) y de la T08-54 y la T08-55 (El Castellar antes que Cedrillas con hora posterior) se conservan tal cual. En la T09 (horarios oficiales a 15 de junio de 2026, Monbus) la demanda es por parada con punto rojo y aviso genérico de reserva con 24h de antelación (tel. 976 21 93 20): son a la demanda enteras T09-52, T09-53, T09-54, T09-55, T09-56, T09-57 y T09-58, y en T09-01 (Olba), T09-02 (Valdelinares), T09-03 (Valdelinares), T09-20 (Puertomingalvo, solo martes, miércoles y jueves; fijo lunes y viernes, con su nota literal en notas_reserva) y T09-22 (Alhambras y Olmos de Manzanera) solo esas paradas; T09-21, T09-50 y T09-51 no tienen ninguna parada a la demanda. Ninguna línea del GTFS falta en el PDF ni ninguna del PDF falta en el GTFS: 15 rutas y 41 expediciones reconstruidas viaje a viaje, incluidas las que el GTFS no traía (p. ej. la segunda y tercera expedición de la T09-01 o la de domingo de la T09-02). La columna «D» (domingo) de la T09-02 se guarda en el servicio DF, así que también aparece los festivos, y con el GTFS de diciembre de 2026 no se crea por no haber servicio DF en la concesión. La T09-22 circula solo los miércoles no lectivos (lectivo: false); los miércoles lectivos no hay expedición Arcos de las Salinas-Teruel en el PDF (la T09-21 es LMJV). Las columnas «Laborables» de la T09-01 (vuelta de las 14:45) y la T09-50 se guardan con nota_periodo, frente a las «Todo el año» del resto. Parada nueva que no está en el GTFS (paradas_nuevas) con coordenadas interpoladas entre las vecinas, pendiente de confirmar: «Estación Mora de Rubielos» (el GTFS la fundía con Mora de Rubielos, que aparecía dos veces en el mismo viaje). «Avda. Sagunto, 56» pasa a «Teruel. Avda. Sagunto, 56» (renombres_paradas). Formiche Bajo tenía dos stop_id GTFS con el mismo nombre; se usa uno solo. Las paradas a la demanda sin hora impresa («--» en rojo: Valdelinares en la T09-03 y Alhambras/Olmos de Manzanera en la T09-22) se guardan en las correcciones con hora nula y en a_demanda_paradas, sin inventarles una hora; el dataset crea su paso con la hora vacía para que la parada aparezca en recorrido, mapa y buscador como a la demanda sin hora publicada (Alhambras y Olmos de Manzanera se recuperan en paradas_nuevas con su stop_id y coordenadas del GTFS original, que se habían perdido al regenerar). Erratas del PDF conservadas: la vuelta de la T09-21 dice «Tofo el año» y la vuelta de la T09-58 no lleva cabecera de días (se guarda L como la ida). En la T10 (Horarios oficiales a 2 de Febrero de 2026, Albarracín Movilidad) la demanda es por parada con punto rojo: Monterde de Albarracín y Celadas en la T10-01, Celadas en la T10-02, Griegos y Noguera en la T10-53, todas salvo Royuela y Albarracín en la T10-54 y Tramacastiel en la T10-58; las líneas T10-55, T10-59, T10-60 y T10-61 son a la demanda enteras (a_demanda), teléfono 628 617 310 con atención de lunes a viernes de 10:00 a 13:30 (notas_reserva). No se elimina ni se añade ninguna línea: el PDF trae las 16 del GTFS, aunque los nombres largos GTFS de T10-21 (Riodeva - Teruel), T10-58 (Mas de la Cabrera - Teruel) y T10-59 (Riodeva - Villel) no coinciden con el PDF (Camarena de la Sierra - Teruel, Riodeva - Teruel y Camarena de la Sierra - Villel). Variantes lectivas/no lectivas (lectivo por viaje) en T10-01/T10-02, T10-20, T10-21 y T10-58; en la T10-58 la ida es LXJ con servicio los jueves solo lectivos. Sin paradas nuevas. Erratas del PDF conservadas: en la T10-53 ida de las 11:45 Tramacastilla figura a las 12:29 antes que Noguera (12:25) y Torres de Albarracín (12:27), y en la vuelta de las 13:50 Cella figura a las 16:16 entre Teruel (13:50) y Gea de Albarracín (14:28); en la T10-54 ida Masegoso figura a las 07:37 antes que Toril (07:30) y a la misma hora que Villarejo; en la T10-20 ida El Campo y Villel figuran ambos a las 09:35 y en la T10-21 ida Villaspesa y Teruel ambos a las 09:20. En la T11 (Horarios oficiales a 16 de noviembre de 2026, Teruel - Zaragoza por Calamocha, Jiménez Movilidad) se añade entera la T11-81 Santa Cruz de Grío - Cariñena, ausente del GTFS, y no se elimina ninguna línea. Demanda con teléfono 976 505 032: enteras T11-54, T11-55, T11-56, T11-67, T11-77 y T11-80; por parada Concud en la T11-01, Villarroya del Campo en la T11-03, Anento y Villahermosa del Campo en la circular T11-58, Vistabella en la T11-62 (en la vuelta el PDF la rotula «A demanda sólo en periodo no lectivo») y Aguatón, Singra y Almohaja en la T11-73. Dos expediciones concretas van enteras en rojo y el fragmento no puede expresar demanda por expedición: la vuelta LXV de las 6:35 de la T11-71 desde Calamocha y la ida J de las 8:05 de la T11-73; quedan en notas_reserva y pendientes de a_demanda_expediciones en runtime. Lectivo/no lectivo en T11-57 (lunes no lectivo), T11-65 y T11-66. Paradas nuevas sin confirmar: Teruel Hospital y Teruel Universidad con las coordenadas de la T08, Santa Cruz de Grío y Tobed con las de la T13, Codos Ibercaja y Codos Marquesina con las de las dos paradas Codos de la T13 sin confirmar la correspondencia, y Zaragoza Las Menades y Zaragoza Argualas interpoladas por tiempo entre la Estación Intermodal y Cariñena. Erratas del PDF conservadas: en la T11-05 vuelta Cariñena Alto y Calamocha figuran 37 y 3 minutos después de Cariñena Bajo (0:03 y 0:06 tras el 23:26 en laborables), como si las horas de Alto y Calamocha estuvieran intercambiadas; en la T11-80 vuelta Cariñena Bajo figura 12 minutos después de Alto y Encinacorba solo 3 después de Bajo; en la T11-01 vuelta dos expediciones llegan a Teruel a las 0:00. El nombre largo GTFS de la T11-68 (Villar del Salz - Monreal del Campo) no coincide con el PDF (Villar del Salz - Calamocha). En la T15 manda el PDF oficial a 1 de junio de 2026 (Área de las Cinco Villas con Zaragoza, Autobuses Cinco Villas S.A.): 19 rutas y 83 expediciones, las mismas 19 rutas que el GTFS, sin rutas eliminadas ni añadidas. La demanda es por línea entera en T15-51, T15-53, T15-54 y T15-55 («Servicio a la demanda», todas las paradas con punto rojo) y por parada en T15-04 (Alera) y T15-06 (Santa Engracia. C/ Mayor), con la nota literal de reserva de 48 horas en el teléfono 976660980 en horario de L-V, de 9:00 a 12:30 (notas_reserva); la T15-56 no lleva demanda en el PDF y no se marca. La T15-57 opera solo en periodo lectivo (lectivo por viaje). Paradas que no están en los viajes GTFS de la T15 y se añaden como paradas nuevas (paradas_nuevas), con coordenadas sin confirmar: «Gallur. Colonia San Antonio» de la T15-02, con las coordenadas de la parada homónima «Gallur - Colonia San Antonio» de la T14 para que la fusión de parada física las trate como una, y «Zaragoza. Avd. Cataluña (Grande Covian)» de la T15-20, con las coordenadas de «Zaragoza. Av. Cataluña 115 - Grande Covián» de la T04 (sentido Zaragoza; la acera exacta está sin confirmar). La parada «Rotonda Maz» de la T15-20 se renombra a «Zaragoza. Rotonda Maz» (renombres_paradas), misma parada física que la de la T01. Duplicadas internas del GTFS unificadas en un solo stop_id: Ejea de los Caballeros. Estación de Autobuses (dos ids a 146 m; se usa el mayoritario), Pedrosas (Las) (dos ids a 248 m, T15-20/T15-22) y Tauste. Marquesina frente Urb. Las Rozas (dos ids a 23 m); la ubicación exacta del poste queda sin confirmar. Erratas o valores sospechosos del PDF conservados tal cual se imprimen: en la T15-05 nocturna de S/DF, Bardenas figura a las 21:52 (Biota 21:46, Ejea 22:10) frente al patrón diurno; en la T15-01 vuelta de las 6:30, Alagón. Marquesina y Alagón. Plaza Fueros de Aragón figuran ambas a las 6:52; en la T15-03, Biota-Barrio Venta y Biota figuran a la misma hora en tres expediciones; en la T15-54 ida, Urries 7:07 y Navardún 7:10 (3 min) frente a 13 min en la vuelta; y en la T15-56 vuelta, Campo Real. Carretera 19:13 a Undués de Lerda 19:40 (27 min) frente a 16 min en la ida. Discrepancias GTFS corregidas por el PDF: la T15-06 no incluía Santa Engracia (a la demanda) en el GTFS; la T15-07 ordenaba Pradilla/Tauste al revés; la T15-20 no incluía Avd. Cataluña (Grande Covian) y servía el Intercambiador Actur en la vuelta, donde el PDF pone «-»; la T15-22 del GTFS seguía otro recorrido (Marracos como origen y Sierra de Luna dos veces); la T15-50 del GTFS hacía el bucle en sentido contrario en una dirección, mientras el PDF imprime el mismo orden Ejea-Bardenas-El Bayo-Pinsoro-Valareña-El Sabinar-Santa Anastasia-Ejea en ambas; y la T15-57 del GTFS incluía Orés, que no está en el PDF. Quedan señaladas sin tocar: Lacorvilla. La Balsa figura en la T01 y en la T15 con el mismo nombre a 3,3 km de distancia, sin confirmar cuál de las dos ubicaciones es la correcta; Pradilla de Ebro. Marquesina C/Costa (T14, coordenadas sin confirmar) y Pradilla de Ebro. Marquesina C/ San Sebastian (T15) están a unos 60 m con nombres distintos y podrían ser la misma parada; y Zaragoza. Estación Intermodal tiene dos ubicaciones GTFS a unos 200 m (la de la T15 coincide con T05/T12/T13/T14; la de T01/T04 está al oeste). Auditoría de nombres 2026-12-13: 134 stop_id corregidos solo en la v2 (doble espacio y espacios junto al punto de localidad, tildes inequívocas, localidad delante cuando faltaba o iba mal separada y erratas de escritura como «Crtra.» o «Ctra_esquina»); entre ellos «Zaragoza.  Estación Intermodal» pasa a un solo espacio en T04/T05/T06/T11/T12/T13/T14/T15 sin forzar la fusión de los dos clusters a unos 198 m, «Gallur - Colonia San Antonio» de la T14 pasa a «Gallur. Colonia San Antonio» para fusionar con la homónima de la T15 y «Colungo . Cruce» pasa a «Colungo. Cruce» para fusionar con la otra parada de Colungo a unos 7 m. Horarios, días, demanda y coordenadas no se tocan. Pasada visual y caso Sariñena del 2026-12-13: se quita el punto final tras el nombre en 113 paradas de T01/T02/T03/T04/T06/T07/T08/T11/T13/T14/T15 (incluida «Castejón de Monegros.» de la T05 en la integración final, actualizando a la vez la configuración del tiempo real que la referenciaba), «Pza.» pasa a «Plaza» en Canfranc-Estación, Bielsa y Valjunquera, «Estación (La)» pasa a «La Puebla de Híjar. La Estación» como dice el PDF T06, «Miraflores» pasa a «Caspe. Miraflores», la «Sariñena» de la T03 pasa a «Sariñena. Ayuntamiento» para fusionar con la homónima de la T04 a 0 m, y en Zuera Av. Zaragoza, 20/21 se añade el sentido de circulación. Horarios, días, demanda y coordenadas no se tocan.",
  "fuentes": {
   "T01": {
    "pdf": "Horarios_T01_0_hour.pdf",
@@ -897,15 +897,15 @@
   },
   {
    "stop_id": "aa9131d5-20a5-4d5c-b8bc-cea1f04ec1e6",
-   "nombre": "Zuera. Av. Zaragoza, 20",
+   "nombre": "Zuera. Av. Zaragoza, 20 (sentido Zaragoza)",
    "nombre_anterior_gtfs": "Av. Zaragoza, 20",
-   "fuente": "Parada nombrada en el GTFS solo con la calle, sin localidad (como el Consorcio/CTAZ): el buscador no la encontraba por pueblo y la localidad salía vacía. Es de Zuera (confirmado por Daniel el 2026-12-12; en las mismas líneas T01-02/06/20/21 que Zuera. El Portazgo). Solo se antepone la localidad; horarios y coordenadas no se tocan."
+   "fuente": "Parada nombrada en el GTFS solo con la calle, sin localidad (como el Consorcio/CTAZ): el buscador no la encontraba por pueblo y la localidad salía vacía. Es de Zuera (confirmado por Daniel el 2026-12-12; en las mismas líneas T01-02/06/20/21 que Zuera. El Portazgo). Solo se antepone la localidad; horarios y coordenadas no se tocan. Pasada visual 2026-12-13: además se quita el punto final / se añade el sentido / se expande «Pza.» a «Plaza», según el caso; el sentido en Zuera sale de los viajes (Av. Zaragoza, 20 solo circula hacia Zaragoza y Av. Zaragoza, 21 solo desde Zaragoza hacia Huesca)."
   },
   {
    "stop_id": "bf5751b8-24cc-462a-a1ce-42933450ea45",
-   "nombre": "Zuera. Av. Zaragoza, 21",
+   "nombre": "Zuera. Av. Zaragoza, 21 (sentido Huesca)",
    "nombre_anterior_gtfs": "Av. Zaragoza, 21",
-   "fuente": "Parada nombrada en el GTFS solo con la calle, sin localidad (como el Consorcio/CTAZ): el buscador no la encontraba por pueblo y la localidad salía vacía. Es de Zuera (confirmado por Daniel el 2026-12-12; en las mismas líneas T01-02/06/20/21 que Zuera. El Portazgo). Solo se antepone la localidad; horarios y coordenadas no se tocan."
+   "fuente": "Parada nombrada en el GTFS solo con la calle, sin localidad (como el Consorcio/CTAZ): el buscador no la encontraba por pueblo y la localidad salía vacía. Es de Zuera (confirmado por Daniel el 2026-12-12; en las mismas líneas T01-02/06/20/21 que Zuera. El Portazgo). Solo se antepone la localidad; horarios y coordenadas no se tocan. Pasada visual 2026-12-13: además se quita el punto final / se añade el sentido / se expande «Pza.» a «Plaza», según el caso; el sentido en Zuera sale de los viajes (Av. Zaragoza, 20 solo circula hacia Zaragoza y Av. Zaragoza, 21 solo desde Zaragoza hacia Huesca)."
   },
   {
    "stop_id": "5b2e82ff-8b06-4c08-b993-ab2f65b571dd",
@@ -999,15 +999,15 @@
   },
   {
    "stop_id": "bc435794-168d-41c7-8499-77774804f112",
-   "nombre": "Zaragoza. Gomez Laguna,15",
+   "nombre": "Zaragoza. Gómez Laguna, 15",
    "nombre_anterior_gtfs": "Gomez Laguna,15",
-   "fuente": "Parada nombrada en el GTFS solo con la calle, sin localidad (como el Consorcio/CTAZ): el buscador no la encontraba por pueblo y la localidad salía vacía o era la propia calle. Está en Zaragoza ciudad (coordenadas y paradas vecinas). Solo se antepone la localidad; horarios y coordenadas no se tocan."
+   "fuente": "Parada nombrada en el GTFS solo con la calle, sin localidad (como el Consorcio/CTAZ): el buscador no la encontraba por pueblo y la localidad salía vacía o era la propia calle. Está en Zaragoza ciudad (coordenadas y paradas vecinas). Solo se antepone la localidad; horarios y coordenadas no se tocan. Auditoría de nombres 2026-12-13: además se corrigen la tilde y el espacio tras la coma («Gómez Laguna, 15»)."
   },
   {
    "stop_id": "de7f6af5-57cb-4574-a6cf-ace68237c31c",
-   "nombre": "Zaragoza. Gomez Laguna,15",
+   "nombre": "Zaragoza. Gómez Laguna, 15",
    "nombre_anterior_gtfs": "Gomez Laguna,15",
-   "fuente": "Parada nombrada en el GTFS solo con la calle, sin localidad (como el Consorcio/CTAZ): el buscador no la encontraba por pueblo y la localidad salía vacía o era la propia calle. Está en Zaragoza ciudad (coordenadas y paradas vecinas). Solo se antepone la localidad; horarios y coordenadas no se tocan."
+   "fuente": "Parada nombrada en el GTFS solo con la calle, sin localidad (como el Consorcio/CTAZ): el buscador no la encontraba por pueblo y la localidad salía vacía o era la propia calle. Está en Zaragoza ciudad (coordenadas y paradas vecinas). Solo se antepone la localidad; horarios y coordenadas no se tocan. Auditoría de nombres 2026-12-13: además se corrigen la tilde y el espacio tras la coma («Gómez Laguna, 15»)."
   },
   {
    "stop_id": "b3dae25e-287f-43ed-a52b-62bb3c9bad79",
@@ -1110,6 +1110,1464 @@
    "nombre": "Zaragoza. C/ Violante De Hungría (Escuela de Idiomas)",
    "nombre_anterior_gtfs": "C/ Violante De Hungría (Escuela de Idiomas)",
    "fuente": "Parada nombrada en el GTFS solo con la calle, sin localidad: el buscador no la encontraba por pueblo y la localidad salía vacía. Es de Zaragoza ciudad (coordenadas 41.642076, -0.905206, junto a la Estación Intermodal). Solo se antepone la localidad; horarios y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "584310e3-f522-4289-a07c-a1cf5d56e8e1",
+   "nombre": "Anzánigo. Casco urbano",
+   "nombre_anterior_gtfs": "Anzánigo.Casco urbano",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T01): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "6c335882-a6f0-4ff0-a48e-93ec560d6d4f",
+   "nombre": "Anzánigo. Casco urbano (vuelta)",
+   "nombre_anterior_gtfs": "Anzánigo.Casco urbano (vuelta)",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T01): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "e6a3b762-a2d3-4d4c-9761-39501c01a1c4",
+   "nombre": "Ardisa. Marquesina A-125 (vuelta)",
+   "nombre_anterior_gtfs": "Ardisa. Marquesina A-125 (Vuelta)",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T01): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "6c0b4171-8483-403f-bd8d-df8230f5f55c",
+   "nombre": "Aísa (vuelta)",
+   "nombre_anterior_gtfs": "Aísa.(vuelta)",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T01): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "849e26e6-1fec-4d1b-9225-0cde60a2a3ca",
+   "nombre": "Aísa. Candanchú. Rioseta",
+   "nombre_anterior_gtfs": "Aísa.Candanchú. Rioseta",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T01): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "56e5822a-15b6-457c-b228-b5f780409cf1",
+   "nombre": "Belsué. Carretera",
+   "nombre_anterior_gtfs": "Belsué Carretera",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T01): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "7c770b50-6063-4d43-82bc-b7cedc02ca86",
+   "nombre": "Bernués. Casco urbano",
+   "nombre_anterior_gtfs": "Bernués.Casco urbano",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T01): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "8ff73ab0-faf4-429b-9024-d804dbb95c02",
+   "nombre": "Botaya. Casco urbano",
+   "nombre_anterior_gtfs": "Botaya .Casco urbano",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T01): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "d1ff487e-51fc-4cac-beae-577ff761fe98",
+   "nombre": "Canfranc. Santa Cristina",
+   "nombre_anterior_gtfs": "Canfranc . Santa Cristina",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T01): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "f4203f77-2058-43d6-aef2-527a776afb29",
+   "nombre": "Canfranc-Estación. Plaza Farmacia",
+   "nombre_anterior_gtfs": "Canfranc-Estación.Pza. Farmacia",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T01): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan. Pasada visual 2026-12-13: además se quita el punto final / se añade el sentido / se expande «Pza.» a «Plaza», según el caso; el sentido en Zuera sale de los viajes (Av. Zaragoza, 20 solo circula hacia Zaragoza y Av. Zaragoza, 21 solo desde Zaragoza hacia Huesca)."
+  },
+  {
+   "stop_id": "7e805376-b3db-489b-ae6c-bc6090b2299b",
+   "nombre": "Centenero. Casco urbano",
+   "nombre_anterior_gtfs": "Centenero .Casco urbano",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T01): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "2e97b309-505a-457d-8506-6b208b26ef3b",
+   "nombre": "Ena. Casco urbano",
+   "nombre_anterior_gtfs": "Ena . Casco urbano",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T01): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "04fbfbf4-f2ec-44b6-b45b-596c1928a943",
+   "nombre": "Gurrea de Gállego. C/ Mayor, nº 75",
+   "nombre_anterior_gtfs": "Gurrea de Gállego, C/Mayor, nº 75",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T01): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "dd875a8c-32e8-4e92-a2f7-cb9fc48aba0d",
+   "nombre": "Jaca. IES Domingo Miral",
+   "nombre_anterior_gtfs": "IES Domingo Miral",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T01): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "70fac294-f1ce-4ee9-b0e1-34da07f481a0",
+   "nombre": "Jaca. IES Domingo Miral (vuelta)",
+   "nombre_anterior_gtfs": "IES Domingo Miral (vuelta)",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T01): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "dca7cf2e-ea05-4189-989b-184405262c70",
+   "nombre": "La Paúl. Marquesina C/ Zaragoza Nº 1 (vuelta)",
+   "nombre_anterior_gtfs": "La Paúl. Marquesina C/ Zaragoza Nº 1 (Vuelta)",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T01): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "f2bd5fc9-33a0-496e-a4b5-cc78bc889ebe",
+   "nombre": "Osia. Casco urbano",
+   "nombre_anterior_gtfs": "Osia . Casco urbano",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T01): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "6aea61b0-ab20-4f16-a2e9-a80799f0963a",
+   "nombre": "Patraco. Desvío (vuelta)",
+   "nombre_anterior_gtfs": "Patraco. Desvío (Vuelta)",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T01): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "859cfc63-8fd5-4fa6-839f-1d1a1cc5d2c7",
+   "nombre": "Quinzano. Cruce-Marquesina A-132",
+   "nombre_anterior_gtfs": "Quinzano . Cruce-Marquesina A-132",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T01): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "40b4c478-3558-4a49-aee5-d6cb629731f5",
+   "nombre": "Rasal. Casco urbano",
+   "nombre_anterior_gtfs": "Rasal . Casco urbano",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T01): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "be58e263-3b9a-4045-af92-b9f818070be2",
+   "nombre": "San Jorge. N-330 PK 545+600 (Cruce)",
+   "nombre_anterior_gtfs": "San Jorge.N-330 PK 545+600 (Cruce)",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T01): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "2161eb0a-3112-4e56-934d-c8ba112aa1a6",
+   "nombre": "Villanueva de Gállego. Avda. Gómez Acebo, 120",
+   "nombre_anterior_gtfs": "Villanueva de Gállego, Avda. Gómez Acebo, 120",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T01): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "ae087407-07f6-4b2f-b675-8143def00d47",
+   "nombre": "Villanueva de Gállego. Avda. Gómez Acebo, 65",
+   "nombre_anterior_gtfs": "Villanueva de Gállego, Avda. Gómez Acebo, 65",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T01): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "404faf45-7b05-4469-877a-2e3dc0ac470e",
+   "nombre": "Campo. Rte Cotella",
+   "nombre_anterior_gtfs": "Campo.  Rte Cotella",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T02): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "4a6ca407-2066-4842-b956-d6949d441f8c",
+   "nombre": "Las Ventas de Santa Lucía. Restaurante Las Ventas",
+   "nombre_anterior_gtfs": "Las Ventas de Santa Lucía.  Restaurante Las Ventas",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T02): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "18d83c4d-af32-4cb2-bfbb-18f6081e6006",
+   "nombre": "Montañana. A-123 P.K. 7+300",
+   "nombre_anterior_gtfs": "Montañana. A-123 P.K 7+300",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T02): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "a6a8bbb5-5b1d-4f17-9ed1-b8fb61a22c18",
+   "nombre": "Purroy de la Solana. Marquesina N-230",
+   "nombre_anterior_gtfs": "Purroy de la Solana.  Marquesina  N-230",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T02): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "9c02159a-2b45-49ac-9582-da196e5de68b",
+   "nombre": "Saganta. Cruce-Marquesina N-230",
+   "nombre_anterior_gtfs": "Saganta . Cruce-Marquesina N-230",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T02): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "292fd6de-05ba-4786-9af9-be9cc2363098",
+   "nombre": "Santaliestra y San Quílez. Marquesina A-139",
+   "nombre_anterior_gtfs": "Santaliestra y San quílez.  Marquesina A-139",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T02): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "fc1d4f9b-c6f0-4280-a799-28ed201475dd",
+   "nombre": "Villanova. Marquesina Bus A-139",
+   "nombre_anterior_gtfs": "Villanova.  Marquesina Bus A-139",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T02): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "0ecf151e-80ae-4d6e-8ec0-e26aadc34b77",
+   "nombre": "Alcalá del Obispo",
+   "nombre_anterior_gtfs": "Alcala del Obispo",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T03): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "e87475a0-f9ff-4c0f-ac51-66315f270acf",
+   "nombre": "Alcampell. Marquesina. Plaza España",
+   "nombre_anterior_gtfs": "Alcampell.  Marquesina. Plaza España",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T03): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "4c8555f6-4e2a-4aa5-9957-bad2f10c1482",
+   "nombre": "Azanuy. Marquesina",
+   "nombre_anterior_gtfs": "Azanuy.   Marquesina",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T03): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "18b556fd-18e4-417a-b219-2b6962e5062a",
+   "nombre": "Baells. Marquesina N-230",
+   "nombre_anterior_gtfs": "Baells.  Marquesina  N-230",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T03): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "755ffc0d-e2b5-403d-8b22-25006c78ad20",
+   "nombre": "Baldellou. Marquesina A-2218. Báscula",
+   "nombre_anterior_gtfs": "Baldellou. Marquesina A-2218. Bascula",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T03): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "14367d34-8d5a-4d5e-820e-1cdbe52ac110",
+   "nombre": "Bandalíes",
+   "nombre_anterior_gtfs": "Bandalies",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T03): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "02c79a63-a8ab-4107-b1a0-14aa0978e2f8",
+   "nombre": "Barbastro. Colegio San Vicente de Paúl",
+   "nombre_anterior_gtfs": "Barbastro . Colegio San Vicente de Paul",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T03): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "4a78bcca-c95f-4102-9c58-5d1d6467e8ef",
+   "nombre": "Barbastro. Polígono Industrial",
+   "nombre_anterior_gtfs": "Barbastro. Poligono Industrial",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T03): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "36300582-f7be-423f-af46-c7e7cfbd23a1",
+   "nombre": "Binéfar. I.E.S. Sierra de San Quílez",
+   "nombre_anterior_gtfs": "Binéfar.  I.E.S. SIERRA DE SAN QUILEZ",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T03): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "b0c9fde0-2897-4033-b9b2-8f5091146f8f",
+   "nombre": "Castejón de Arbaniés",
+   "nombre_anterior_gtfs": "Castejon de Arbaniés.",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T03): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan. Pasada visual 2026-12-13: además se quita el punto final / se añade el sentido / se expande «Pza.» a «Plaza», según el caso; el sentido en Zuera sale de los viajes (Av. Zaragoza, 20 solo circula hacia Zaragoza y Av. Zaragoza, 21 solo desde Zaragoza hacia Huesca)."
+  },
+  {
+   "stop_id": "0a274c3b-8645-4188-8c11-8b972a7f7a79",
+   "nombre": "Castejón del Puente",
+   "nombre_anterior_gtfs": "Castejon del Puente",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T03): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "cf79ad7c-c301-459c-8474-84bb118b5591",
+   "nombre": "Colungo. Cruce",
+   "nombre_anterior_gtfs": "Colungo . Cruce",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T03): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "cb1b4215-8d75-46e0-9ac4-730b94aa6916",
+   "nombre": "Coscullano",
+   "nombre_anterior_gtfs": "Coscullano .",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T03): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan. Pasada visual 2026-12-13: además se quita el punto final / se añade el sentido / se expande «Pza.» a «Plaza», según el caso; el sentido en Zuera sale de los viajes (Av. Zaragoza, 20 solo circula hacia Zaragoza y Av. Zaragoza, 21 solo desde Zaragoza hacia Huesca)."
+  },
+  {
+   "stop_id": "fa010ee6-e3bc-48cf-87df-67c67f0ddecd",
+   "nombre": "Cruce Calasanz. Ctra. A-2215 - Cruce Calasanz",
+   "nombre_anterior_gtfs": "Cruce Calasanz. Crtra. A2215-Cruce Calasanz",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T03): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "19eb6348-2cc0-4327-aed0-b0df10dfc7d6",
+   "nombre": "Barbastro. Hospital",
+   "nombre_anterior_gtfs": "Hospital de Barbastro",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T03): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "d80501bf-106e-47db-ba6b-0a7a33b04ab0",
+   "nombre": "Barbastro. IES Hermanos Argensola",
+   "nombre_anterior_gtfs": "IES Hermanos Argensola",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T03): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "fc28763f-327a-413c-9f79-b4a32e00eeb1",
+   "nombre": "Barbastro. IES Martínez Vargas",
+   "nombre_anterior_gtfs": "IES Martínez Vargas",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T03): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "66f3c04d-317f-46d1-a277-c1d7974eb525",
+   "nombre": "Monzón. I.E.S. José Mor de Fuentes",
+   "nombre_anterior_gtfs": "Monzón.  I.E.S. José Mor de Fuentes",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T03): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "c3705c12-e14b-432b-bbb4-841fa71389e1",
+   "nombre": "Monzón. I.E.S. Salesianos",
+   "nombre_anterior_gtfs": "Monzón.  I.E.S. Salesianos",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T03): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "6d94a1f2-4202-45a7-91b7-3d0f73cb733b",
+   "nombre": "Peralta de Calasanz. Marquesina Plaza Escuelas Pías",
+   "nombre_anterior_gtfs": "Peralta de Calasanz. Marquesina Plaza Escuelas Pias.",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T03): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan. Pasada visual 2026-12-13: además se quita el punto final / se añade el sentido / se expande «Pza.» a «Plaza», según el caso; el sentido en Zuera sale de los viajes (Av. Zaragoza, 20 solo circula hacia Zaragoza y Av. Zaragoza, 21 solo desde Zaragoza hacia Huesca)."
+  },
+  {
+   "stop_id": "32af02d2-99a7-4157-8211-dae2e1bdb163",
+   "nombre": "Purroy de la Solana. Marquesina N-230",
+   "nombre_anterior_gtfs": "Purroy de la Solana.  Marquesina  N-230",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T03): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "14a4e0fd-cca4-4e4a-9aa0-db2a00b10970",
+   "nombre": "Radiquero. Marquesina carretera A-1233",
+   "nombre_anterior_gtfs": "Radiquero. Marquesina carretera  A-1233",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T03): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "3c71a272-4bd0-4aea-b0ec-f1bbfb912766",
+   "nombre": "San Esteban de Litera. Marquesina C/ Molino 43",
+   "nombre_anterior_gtfs": "San Esteban de Litera.   Marquesina C/ Molino 43",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T03): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "8d51ef18-a4ef-4d0b-b996-63753db96c12",
+   "nombre": "Tamarite de Litera. IES",
+   "nombre_anterior_gtfs": "Tamarite de Litera.  IES",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T03): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "4335066e-f9a9-4cad-b537-1dd82f04457d",
+   "nombre": "Tamarite de Litera. Marquesina Avenida San Vicente de Paúl",
+   "nombre_anterior_gtfs": "Tamarite de Litera.  Marquesina  Avenida San Vicente de Paul",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T03): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "c2c40312-ff7b-4608-80c0-153aba2cbd82",
+   "nombre": "Alcubierre. Marquesina Plaza Mayor nº 21",
+   "nombre_anterior_gtfs": "Alcubierre.  Marquesina Plaza Mayor nº 21",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T04): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "b27c7f72-a598-4d79-a308-52beef7a3f3d",
+   "nombre": "Almuniente. Marquesina Ctra. Sangarrén a Grañén",
+   "nombre_anterior_gtfs": "Almuniente. Marquesina Ctra. Sangarren a Grañén.",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T04): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan. Pasada visual 2026-12-13: además se quita el punto final / se añade el sentido / se expande «Pza.» a «Plaza», según el caso; el sentido en Zuera sale de los viajes (Av. Zaragoza, 20 solo circula hacia Zaragoza y Av. Zaragoza, 21 solo desde Zaragoza hacia Huesca)."
+  },
+  {
+   "stop_id": "d39a392b-caeb-4a63-a933-cda9ee821ecd",
+   "nombre": "Farlete. Marquesina Avenida de los Caídos 12",
+   "nombre_anterior_gtfs": "Farlete. Marquesina Avenida de Los Caidos 12",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T04): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "2b0054a4-a544-41bf-b47a-e3425bed92df",
+   "nombre": "Grañén. Marquesina Ramón y Cajal nº 5",
+   "nombre_anterior_gtfs": "Grañén. Marquesina  Ramón y Cajal nº 5",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T04): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "3dfaac40-0750-4c4f-ac1a-6eb19452fe9f",
+   "nombre": "Huesca. Hospital San Jorge y Colegio Alcoraz",
+   "nombre_anterior_gtfs": "Hospital San Jorge y Colegio Alcoraz",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T04): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "f834e0e6-2822-4f4c-b58a-223ba1af3c32",
+   "nombre": "Huesca. Hospital San Jorge y Colegio Alcoraz",
+   "nombre_anterior_gtfs": "Hospital San Jorge y Colegio Alcoraz",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T04): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "93c0b44f-b67d-4bfe-a8e1-b98e93454672",
+   "nombre": "Sangarrén. Marquesina C/ Buenos Aires",
+   "nombre_anterior_gtfs": "Sangarrén. Marquesina C/ Buenos aires",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T04): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "870bbe81-0cd1-43e2-bb25-574ae29fde6c",
+   "nombre": "Zaragoza. Estación Intermodal",
+   "nombre_anterior_gtfs": "Zaragoza.  Estación Intermodal",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T04): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "8ddaeb32-d3d4-4d85-85b9-b553093d0507",
+   "nombre": "Zaragoza. Estación Intermodal",
+   "nombre_anterior_gtfs": "Zaragoza.  Estación Intermodal",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T05): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "bab3d1a0-c8ed-464c-a944-377fb3deab61",
+   "nombre": "Caspe. Polígono Los Arcos",
+   "nombre_anterior_gtfs": "Caspe. Poligono Los Arcos",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T06): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "a35de985-fb2d-4399-b9b5-c4e889f1c10e",
+   "nombre": "Gelsa. Plaza",
+   "nombre_anterior_gtfs": "Gelsa Plaza",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T06): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "c474a9aa-b3c4-4294-959c-918929ecc2b1",
+   "nombre": "La Zaida. Marquesina",
+   "nombre_anterior_gtfs": "La Zaida Marquesina",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T06): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "8361c3ef-8696-4092-b8c3-fa5d8477d763",
+   "nombre": "Muniesa. Marquesina C/Los Muros 35",
+   "nombre_anterior_gtfs": "Muniesa.  Marquesina C/Los Muros 35",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T06): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "055b4f74-7f5e-432d-a96e-e0028c5fed46",
+   "nombre": "Vinaceite. Plaza",
+   "nombre_anterior_gtfs": "Vinaceite . Plaza",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T06): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "61b93163-92e4-4a72-a9cb-3f724fa69085",
+   "nombre": "Zaragoza. Estación Intermodal",
+   "nombre_anterior_gtfs": "Zaragoza.  Estación Intermodal",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T06): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "321af1c6-cd43-4f03-96d0-675c75666304",
+   "nombre": "Zaragoza. Estación Intermodal",
+   "nombre_anterior_gtfs": "Zaragoza.  Estación Intermodal",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T06): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "65dc8c55-79db-42d6-b8b6-8b4c4def8415",
+   "nombre": "Muniesa. Marquesina C/Los Muros 35",
+   "nombre_anterior_gtfs": "Muniesa.  Marquesina C/Los Muros 35",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T07): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "697e79b9-93fb-4b12-9249-9443efde6659",
+   "nombre": "Utrillas. C/ San Vicente de Paúl",
+   "nombre_anterior_gtfs": "Utrillas. C/ San Vicente de Paul",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T07): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "edc053ba-4f2c-497a-8d1a-f681bd185c14",
+   "nombre": "Teruel. Estación de tren",
+   "nombre_anterior_gtfs": "Teruel. Estacion de tren",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T08): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "402b1943-21c5-47b8-b82c-58e6412a9264",
+   "nombre": "Albarracín. IES",
+   "nombre_anterior_gtfs": "Albarracín IES",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T10): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "34c7af75-3058-437d-91ab-2e74c620b25a",
+   "nombre": "Bronchales. Marquesina",
+   "nombre_anterior_gtfs": "Bronchales.  Marquesina",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T10): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "aded52ce-3b46-4ee3-9fb0-dea7025d0d05",
+   "nombre": "Gea de Albarracín. Parada bus C/ González Palencia 27",
+   "nombre_anterior_gtfs": "Gea de Albarracín. Parada bus C/ Gonzalez Palencia 27",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T10): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "ea851b78-4458-416e-8d49-253685bac37f",
+   "nombre": "Tramacastilla. Plaza del lavadero",
+   "nombre_anterior_gtfs": "Tramacastilla . Plaza del lavadero",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T10): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "09d262c0-f93e-43b6-9acf-332d816199b2",
+   "nombre": "Bello. Marquesina Plaza Mayor",
+   "nombre_anterior_gtfs": "Bello.  Marquesina  Plaza Mayor",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T11): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "592604ec-2ada-434f-91a5-4146e7acf7de",
+   "nombre": "Blancas. Marquesina",
+   "nombre_anterior_gtfs": "Blancas.  Marquesina",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T11): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "bb448d7e-a51f-4e6e-8018-da34b18327b7",
+   "nombre": "Botorrita. Marquesina C/ Zaragoza S/N",
+   "nombre_anterior_gtfs": "Botorrita.  Marquesina C/ Zaragoza S/N",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T11): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "5e381bd6-15de-411a-aadc-cd71f49fdeb7",
+   "nombre": "Burbáguena. Marquesina DGA C/ García Esteban 26",
+   "nombre_anterior_gtfs": "Burbáguena. Marquesina DGA  C/ García Esteban 26.",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T11): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan. Pasada visual 2026-12-13: además se quita el punto final / se añade el sentido / se expande «Pza.» a «Plaza», según el caso; el sentido en Zuera sale de los viajes (Av. Zaragoza, 20 solo circula hacia Zaragoza y Av. Zaragoza, 21 solo desde Zaragoza hacia Huesca)."
+  },
+  {
+   "stop_id": "ab04c442-5fe9-4736-9cf0-ebd59cbbfeb9",
+   "nombre": "Cella. Marquesina N-234",
+   "nombre_anterior_gtfs": "Cella.  Marquesina  N-234",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T11): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "d4338dfa-69ba-44c4-892f-1b01cfe4b000",
+   "nombre": "Longares. Marquesina Carretera de Valencia Nº 7",
+   "nombre_anterior_gtfs": "Longares.  Marquesina Carretera de valencia Nº 7",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T11): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "d0ec58d0-5571-4b20-825c-8c8d906cc12d",
+   "nombre": "Luco de Jiloca. Marquesina C/ Real 16",
+   "nombre_anterior_gtfs": "Luco de Jiloca.  Marquesina C/ Real 16",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T11): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "65441a82-9bcd-442c-bf24-0923572747d9",
+   "nombre": "Monreal del Campo. Centro de salud (N-211)",
+   "nombre_anterior_gtfs": "Monreal del Campo Centro de salud (N-211)",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T11): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "366f4acf-d557-4920-bdf5-d336636c19fb",
+   "nombre": "Monreal del Campo. Marquesina. Avda de Madrid, Nº 37",
+   "nombre_anterior_gtfs": "Monreal del Campo.  Marquesina. Avda de Madrid, Nº 37",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T11): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "3f57a8ed-44af-4fd0-a1c7-224e2ee7eabf",
+   "nombre": "Odón. Marquesina Plaza Iglesia",
+   "nombre_anterior_gtfs": "Odón.  Marquesina Plaza iglesia",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T11): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "fbc8e971-61ed-48b7-a84b-6afdca9a4b09",
+   "nombre": "Ojos Negros. Marquesina Plaza Escultor Kpis",
+   "nombre_anterior_gtfs": "Ojos Negros.  Marquesina Plaza escultor Kpis",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T11): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "255ffa3e-72c5-40c9-9579-1b66cad7edbc",
+   "nombre": "Paniza. Marquesina. Cooperativa vinícola N-330",
+   "nombre_anterior_gtfs": "Paniza.  Marquesina. Cooperativa vinicola N-330",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T11): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "e0360ae5-7387-4498-baa2-b566fb3594f6",
+   "nombre": "San Martín del Río. Marquesina N-234",
+   "nombre_anterior_gtfs": "San Martín del Río. Marquesina  N-234",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T11): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "9bf3376a-183f-48e2-990c-b133370cbf86",
+   "nombre": "Santa Eulalia. Centro salud",
+   "nombre_anterior_gtfs": "Santa Eulalia (Centro salud)",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T11): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "ae90fccf-9887-475b-96e7-8836ba4e07fc",
+   "nombre": "Sierra Menera. Marquesina",
+   "nombre_anterior_gtfs": "Sierra Menera.  Marquesina",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T11): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "49a64c3d-f37d-40c1-8896-bf502c209b0e",
+   "nombre": "Singra. Marquesina",
+   "nombre_anterior_gtfs": "Singra.  Marquesina",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T11): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "e2a26671-f560-4e93-bdfc-b1bbec0e28b0",
+   "nombre": "Torralba de los Sisones. Marquesina Con de bello S/N",
+   "nombre_anterior_gtfs": "Torralba de los Sisones.  Marquesina  Con de bello S/N",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T11): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "cbfd9720-7738-4fb9-aff1-516f78588bab",
+   "nombre": "Torrecilla del Rebollar. Carretera Nº 1",
+   "nombre_anterior_gtfs": "Torrecilla del rebollar. Carretera Nº 1",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T11): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "293b048e-d281-4a71-8bfc-a7ab8049a2de",
+   "nombre": "Torremocha de Jiloca. Marquesina Carretera N-234",
+   "nombre_anterior_gtfs": "Torremocha de Jiloca.  Marquesina  Carretera N-234",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T11): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "36af5b99-f70c-430f-98de-cb61483d8038",
+   "nombre": "Val de San Martín. Carretera A-211 P.k. 9+401",
+   "nombre_anterior_gtfs": "Val de san Martín. Carretera A-211 P.k. 9+401",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T11): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "89c656f2-c109-4550-abff-ea7b72a7e83e",
+   "nombre": "Villafranca del Campo. Marquesina. Avda. La Virgen 1",
+   "nombre_anterior_gtfs": "Villafranca del Campo.  Marquesina. Avda. La Virgen 1",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T11): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "646e36a1-427a-4612-be25-f272d8f3dc48",
+   "nombre": "Villar del Salz. Marquesina",
+   "nombre_anterior_gtfs": "Villar del Salz.  Marquesina",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T11): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "43d6e3a6-b89d-4776-8e50-546d013041d9",
+   "nombre": "Zaragoza. Vía Ibérica (Hospital Militar)",
+   "nombre_anterior_gtfs": "Zaragoza Vía Ibérica (Hospital Militar)",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T11): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "556d02af-04bf-4d14-8ed9-031f2f45cf38",
+   "nombre": "Zaragoza. Estación Intermodal",
+   "nombre_anterior_gtfs": "Zaragoza.  Estación Intermodal",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T11): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "c14e5c9f-4afa-4072-9ce3-84140df2c9c8",
+   "nombre": "Aguarón. Ctra. esquina Marin Bosqued",
+   "nombre_anterior_gtfs": "Aguarón. Ctra_esquina Marin Bosqued",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T11/T13): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "4ef7cfc8-1b8d-4eba-a109-165e7a581946",
+   "nombre": "Botorrita. Marquesina C/ Zaragoza S/N",
+   "nombre_anterior_gtfs": "Botorrita.  Marquesina C/ Zaragoza S/N",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T12): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "d1ee03fb-0cd4-4a30-aaa2-e74eceb6f70c",
+   "nombre": "Mediana de Aragón. Calle Mayor",
+   "nombre_anterior_gtfs": "Mediana de Aragon. Calle Mayor",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T12): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "a2beda4c-a111-48f0-840c-527a9ca63f4f",
+   "nombre": "Muniesa. Marquesina C/Los Muros 35",
+   "nombre_anterior_gtfs": "Muniesa.  Marquesina C/Los Muros 35",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T12): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "36d884ce-3db7-449a-993f-a692a5f77e87",
+   "nombre": "Utrillas. C/ San Vicente de Paúl",
+   "nombre_anterior_gtfs": "Utrillas. C/ San Vicente de Paul",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T12): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "33c439d3-2da6-4575-b5b1-4a9df9e36d8c",
+   "nombre": "Zaragoza. Estación Intermodal",
+   "nombre_anterior_gtfs": "Zaragoza.  Estación Intermodal",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T12): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "299433fa-77ca-4396-b354-190c54442375",
+   "nombre": "Zaragoza. Estación Intermodal",
+   "nombre_anterior_gtfs": "Zaragoza.  Estación Intermodal",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T12): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "a053b47a-6f69-474d-ad7c-cc02b838c788",
+   "nombre": "Alagón. Marquesina Esq. C/ Mayor con C/ Fernando el Católico",
+   "nombre_anterior_gtfs": "Alagón. Marquesina Esq. C/ Mayor  con C/ Fernando el Católico.",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T13): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan. Pasada visual 2026-12-13: además se quita el punto final / se añade el sentido / se expande «Pza.» a «Plaza», según el caso; el sentido en Zuera sale de los viajes (Av. Zaragoza, 20 solo circula hacia Zaragoza y Av. Zaragoza, 21 solo desde Zaragoza hacia Huesca)."
+  },
+  {
+   "stop_id": "b1a0b6c8-491b-4a18-856a-c704188f4550",
+   "nombre": "Ariza. Marquesina C/ del Pilar",
+   "nombre_anterior_gtfs": "Ariza. Marquesina  C/ del Pilar",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T13): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "8225f89b-4847-4e5c-b02d-08f06e5800a3",
+   "nombre": "Arándiga. C/ del Arrabal",
+   "nombre_anterior_gtfs": "Arándiga.  C/ del Arrabal",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T13): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "76c87d2f-118d-4850-8bc6-12499f2c4c45",
+   "nombre": "Campillo de Aragón. Plaza",
+   "nombre_anterior_gtfs": "Campillo de Aragón . Plaza",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T13): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "8afb7971-66a9-4840-8517-ad9422b5b081",
+   "nombre": "Contamina. Marquesina Diputación C/ Real",
+   "nombre_anterior_gtfs": "Contamina.   Marquesina Diputación C/ Real",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T13): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "a8dad8c8-94dd-414a-8c19-eb66737ec91e",
+   "nombre": "Illueca. Marquesina Avenida Diagonal 1L",
+   "nombre_anterior_gtfs": "Illueca.  Marquesina Avenida Diagonal 1L",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T13): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "e01dfe70-e84b-4e5b-baec-88eb161461b1",
+   "nombre": "Jaraba. Marquesina C/ San Vicente",
+   "nombre_anterior_gtfs": "Jaraba . Marquesina C/ San Vicente",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T13): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "e7855852-f39f-46fb-891e-982b0a89aba6",
+   "nombre": "Maluenda. Marquesina Avenida José Antonio Nº 110",
+   "nombre_anterior_gtfs": "Maluenda. Marquesina Avenida Jose Antonio Nº 110",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T13): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "b23f9658-44fb-4519-99ff-1e9d3ec73ac5",
+   "nombre": "Nigüella. A-2302 P.K. 59",
+   "nombre_anterior_gtfs": "Nigüella. A-2302 P.K.59",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T13): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "0b291231-f435-4bf6-8cf5-1ba10cab0e78",
+   "nombre": "Zaragoza. Estación Intermodal",
+   "nombre_anterior_gtfs": "Zaragoza.  Estación Intermodal",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T13): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "530c250e-cfbd-49a9-a2f9-4b631527cdbb",
+   "nombre": "Alagón. Marquesina Esq. C/ Mayor con C/ Fernando el Católico",
+   "nombre_anterior_gtfs": "Alagón. Marquesina Esq. C/ Mayor  con C/ Fernando el Católico.",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T14): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan. Pasada visual 2026-12-13: además se quita el punto final / se añade el sentido / se expande «Pza.» a «Plaza», según el caso; el sentido en Zuera sale de los viajes (Av. Zaragoza, 20 solo circula hacia Zaragoza y Av. Zaragoza, 21 solo desde Zaragoza hacia Huesca)."
+  },
+  {
+   "stop_id": "34cd3303-f1f0-4161-aa3a-96a6ad838e35",
+   "nombre": "Cabañas de Ebro. Marquesina C/ Joaquín Costa S/N esquina C/ Diputación",
+   "nombre_anterior_gtfs": "Cabañas de Ebro. Marquesina C/ Joaquín Costa S/N  esquina C/ Diputación",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T14): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "d77b8064-8c4a-4ec8-8770-24953308cec6",
+   "nombre": "Gallur. Colonia San Antonio",
+   "nombre_anterior_gtfs": "Gallur - Colonia San Antonio",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T14): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "ec38688e-1814-4323-a1d9-1063e734143e",
+   "nombre": "Tarazona. Avenida de Ciudad de Teruel",
+   "nombre_anterior_gtfs": "Tarazona Avenida de Ciudad de Teruel",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T14): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "a8eb32fe-9a1f-4e51-8662-e96f944853bd",
+   "nombre": "Zaragoza. Estación Intermodal",
+   "nombre_anterior_gtfs": "Zaragoza.  Estación Intermodal",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T14): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "c7535fb1-a0e5-49ee-82d0-60197036212c",
+   "nombre": "Alagón. Marquesina Esq. C/ Mayor con C/ Fernando el Católico",
+   "nombre_anterior_gtfs": "Alagón. Marquesina Esq. C/ Mayor  con C/ Fernando el Católico.",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T15): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan. Pasada visual 2026-12-13: además se quita el punto final / se añade el sentido / se expande «Pza.» a «Plaza», según el caso; el sentido en Zuera sale de los viajes (Av. Zaragoza, 20 solo circula hacia Zaragoza y Av. Zaragoza, 21 solo desde Zaragoza hacia Huesca)."
+  },
+  {
+   "stop_id": "490c9bd0-82d3-4564-a8b5-2569dd522101",
+   "nombre": "Biota. Barrio Venta",
+   "nombre_anterior_gtfs": "Biota-Barrio Venta",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T15): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "8105646d-b4a9-4045-8c53-1db54893bc73",
+   "nombre": "Ejea de los Caballeros. IES Reyes Católicos",
+   "nombre_anterior_gtfs": "Ejea de los Caballeros. IES Reyes católicos",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T15): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "0da9bc7f-ef50-4833-9dfd-429b3c6f0a8b",
+   "nombre": "Pradilla de Ebro. Marquesina C/ San Sebastián",
+   "nombre_anterior_gtfs": "Pradilla de Ebro. Marquesina C/ San Sebastian",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T15): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "a99c1269-cc80-483a-a149-ef7a9ba76eed",
+   "nombre": "Tauste. Parque La Rosaleda",
+   "nombre_anterior_gtfs": "Tauste - Parque La Rosaleda",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T15): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "14be5346-4b64-4fb2-855a-f0c144a55dba",
+   "nombre": "Undués-Pintano. Marquesina",
+   "nombre_anterior_gtfs": "Undues-Pintano. Marquesina",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T15): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "d319c8cc-f5d5-4247-9642-7e9b01ddc6f5",
+   "nombre": "Zaragoza. Estación Intermodal",
+   "nombre_anterior_gtfs": "Zaragoza.  Estación Intermodal",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T15): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "42456162-021d-4ef1-b4fb-78df6b874fd3",
+   "nombre": "Zaragoza. Vía Universitas, 4 / H. Clínico (vuelta)",
+   "nombre_anterior_gtfs": "Zaragoza. Via Universitas, 4  / H.Clinico (vuelta)",
+   "fuente": "Auditoría de nombres v2 2026-12-13 (T15): nombre GTFS sucio (doble espacio o espacio junto al punto, tilde inequívoca ausente, localidad ausente o mal separada, o errata de escritura); se corrige solo el nombre visible. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "8f1ab662-b29f-45b5-9406-58eb9d2894c4",
+   "nombre": "Abay",
+   "nombre_anterior_gtfs": "Abay.",
+   "fuente": "(T01) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "78f0bf6f-5090-4363-9856-77f0e0f0ae32",
+   "nombre": "Villalangua",
+   "nombre_anterior_gtfs": "Villalangua.",
+   "fuente": "(T01) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "e7276709-bc5f-472d-bb41-96c9ff5e5592",
+   "nombre": "Esposa",
+   "nombre_anterior_gtfs": "Esposa.",
+   "fuente": "(T01) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "4445ad00-4b2f-4dac-ac96-ee37ceee58b6",
+   "nombre": "Murillo de Gállego",
+   "nombre_anterior_gtfs": "Murillo de Gállego.",
+   "fuente": "(T01) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "027ec3c6-9906-44d7-9ee2-0bdcd3266e4f",
+   "nombre": "Salinas de Jaca",
+   "nombre_anterior_gtfs": "Salinas de Jaca.",
+   "fuente": "(T01) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "79e57ed6-2333-48fe-8491-fb18b64a0c37",
+   "nombre": "Huesca. I.E.S. Pirámide",
+   "nombre_anterior_gtfs": "Huesca. I.E.S. Pirámide.",
+   "fuente": "(T01) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "c389336f-1af1-455f-91ba-025f98f02c96",
+   "nombre": "Aísa",
+   "nombre_anterior_gtfs": "Aísa.",
+   "fuente": "(T01) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "314a2708-e0d4-4cb9-b51a-5686a775a1b0",
+   "nombre": "Alcalá de Gurrea. Marquesina Avda. San Jorge nº 2",
+   "nombre_anterior_gtfs": "Alcalá de Gurrea. Marquesina Avda. San Jorge nº 2.",
+   "fuente": "(T01) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "d7f6aa60-c895-432f-b7fa-0af08e502c47",
+   "nombre": "Jaca. Estación de autobuses",
+   "nombre_anterior_gtfs": "Jaca. Estación de autobuses.",
+   "fuente": "(T01) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "1a67b7b3-987c-49ce-81c9-a9a9fac099ad",
+   "nombre": "Aragüés del Puerto. Plaza del Consistorio",
+   "nombre_anterior_gtfs": "Aragüés del Puerto. Plaza del Consistorio.",
+   "fuente": "(T01) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "bc267fc9-2d60-438c-9fd1-d815b65ee927",
+   "nombre": "Mediano",
+   "nombre_anterior_gtfs": "Mediano.",
+   "fuente": "(T02) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "e97e667e-0fcf-422a-b736-3471bc899cf8",
+   "nombre": "Benasque",
+   "nombre_anterior_gtfs": "Benasque.",
+   "fuente": "(T02) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "c5cb3c79-e34c-4b7d-9ab0-11d5fa8f298a",
+   "nombre": "Puente de Montañana",
+   "nombre_anterior_gtfs": "Puente de Montañana.",
+   "fuente": "(T02) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "a0bcccb0-1afe-403d-ae63-6987ae3c9465",
+   "nombre": "Morillo de Liena. Marquesina",
+   "nombre_anterior_gtfs": "Morillo de Liena. Marquesina.",
+   "fuente": "(T02) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "9132461e-3a8d-4aba-b23a-da2e24b18743",
+   "nombre": "Ibieca",
+   "nombre_anterior_gtfs": "Ibieca.",
+   "fuente": "(T03) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "5ad161f6-5f4f-4678-8fb6-805554fe97d5",
+   "nombre": "Argavieso. C/ Callizo",
+   "nombre_anterior_gtfs": "Argavieso. C/ Callizo.",
+   "fuente": "(T03) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "154bf5ef-6068-4087-87cd-aca0a1930117",
+   "nombre": "Loporzano",
+   "nombre_anterior_gtfs": "Loporzano.",
+   "fuente": "(T03) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "bc473503-4ebb-41b9-9261-6388854979e7",
+   "nombre": "Salas Altas",
+   "nombre_anterior_gtfs": "Salas Altas.",
+   "fuente": "(T03) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "d1145f8c-d957-4440-992b-375caf485ca8",
+   "nombre": "Ola",
+   "nombre_anterior_gtfs": "Ola.",
+   "fuente": "(T03) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "0a9e982e-3d75-4281-b57f-c081ba184b3f",
+   "nombre": "Sipán",
+   "nombre_anterior_gtfs": "Sipán.",
+   "fuente": "(T03) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "85edb810-c32c-434b-b854-bb3e071f39e0",
+   "nombre": "Bespén",
+   "nombre_anterior_gtfs": "Bespén.",
+   "fuente": "(T03) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "4432493c-34d6-4905-a92b-28c3df3c5298",
+   "nombre": "Arbaniés",
+   "nombre_anterior_gtfs": "Arbaniés.",
+   "fuente": "(T03) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "6bd67e06-4355-4869-80c5-bf836b3b1f25",
+   "nombre": "Aguas",
+   "nombre_anterior_gtfs": "Aguas.",
+   "fuente": "(T03) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "7cb06c42-a787-4b31-8ab4-274f012f4ea0",
+   "nombre": "Lascellas",
+   "nombre_anterior_gtfs": "Lascellas.",
+   "fuente": "(T03) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "a2d47edb-cb01-40bd-ad96-70e24f75d81c",
+   "nombre": "Naval",
+   "nombre_anterior_gtfs": "Naval.",
+   "fuente": "(T03) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "0c890488-34e1-49f7-b585-e879234bcb1a",
+   "nombre": "Salinas de Hoz",
+   "nombre_anterior_gtfs": "Salinas de Hoz.",
+   "fuente": "(T03) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "d60e8871-cca1-4891-b1e8-47f35069f4f8",
+   "nombre": "Binéfar. Estación de Autobuses",
+   "nombre_anterior_gtfs": "Binéfar. Estación de Autobuses.",
+   "fuente": "(T03) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "b1a9d6ff-07f0-4ed6-89fb-cfd977449a15",
+   "nombre": "Morrano",
+   "nombre_anterior_gtfs": "Morrano.",
+   "fuente": "(T03) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "83e16e98-2b9d-47f1-a66f-7039327b33f4",
+   "nombre": "Sena",
+   "nombre_anterior_gtfs": "Sena.",
+   "fuente": "(T04) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "ef04c662-5164-4c55-b2fc-ae4a9c714c8b",
+   "nombre": "Alberuela del Tubo. Marquesina. C/ Sodeto",
+   "nombre_anterior_gtfs": "Alberuela del Tubo. Marquesina. C/ Sodeto.",
+   "fuente": "(T04) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "e1384158-9752-473e-8ad2-7950aea5db71",
+   "nombre": "Mazaleón",
+   "nombre_anterior_gtfs": "Mazaleón.",
+   "fuente": "(T06) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "20aa76d7-768f-45d5-befd-964223e6ffac",
+   "nombre": "Arens de Lledó",
+   "nombre_anterior_gtfs": "Arens de Lledó.",
+   "fuente": "(T06) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "1aadc532-47b6-4066-972a-4b505bab46f8",
+   "nombre": "Jatiel. Marquesina entrada Pueblo",
+   "nombre_anterior_gtfs": "Jatiel. Marquesina entrada Pueblo.",
+   "fuente": "(T06) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "3c49feaa-164a-4b99-a43f-531841c5d24b",
+   "nombre": "Cretas. Ctra. Valderrobres, Nº6",
+   "nombre_anterior_gtfs": "Cretas. Ctra. Valderrobres, Nº6.",
+   "fuente": "(T06) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "e278d9b2-0b01-4577-a6e7-e2b208c7dcd9",
+   "nombre": "Lledó",
+   "nombre_anterior_gtfs": "Lledó.",
+   "fuente": "(T06) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "72a53a9d-a2a5-418c-b750-ccf4601c956f",
+   "nombre": "Mequinenza",
+   "nombre_anterior_gtfs": "Mequinenza.",
+   "fuente": "(T06) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "cb2b7d8b-0f81-4185-9270-00fab4471087",
+   "nombre": "Calanda. Parada bus",
+   "nombre_anterior_gtfs": "Calanda. Parada bus.",
+   "fuente": "(T06) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "31eab762-953a-4ce7-806a-03eca317a782",
+   "nombre": "Alcorisa",
+   "nombre_anterior_gtfs": "Alcorisa.",
+   "fuente": "(T07) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "4d7b9377-e0f7-42c4-b1a4-59e803fccf58",
+   "nombre": "Alloza",
+   "nombre_anterior_gtfs": "Alloza.",
+   "fuente": "(T07) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "f40e26f5-b28c-4e7f-814a-1d8fac7c8495",
+   "nombre": "Barriada Obrera del Sur",
+   "nombre_anterior_gtfs": "Barriada Obrera del Sur.",
+   "fuente": "(T07) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "4829db32-bffe-46ec-8979-b4f3eb0d763e",
+   "nombre": "Josa",
+   "nombre_anterior_gtfs": "Josa.",
+   "fuente": "(T07) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "bf3c1ac4-f358-46af-82fb-ad0913de202c",
+   "nombre": "Maicas",
+   "nombre_anterior_gtfs": "Maicas.",
+   "fuente": "(T07) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "6b7ba8e2-c941-49e6-ad99-21afe4ac511e",
+   "nombre": "Segura de los Baños",
+   "nombre_anterior_gtfs": "Segura de los Baños.",
+   "fuente": "(T07) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "43cccc94-5801-41d2-8cdd-ff11254c7a57",
+   "nombre": "Palomar de Arroyos",
+   "nombre_anterior_gtfs": "Palomar de Arroyos.",
+   "fuente": "(T07) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "96081379-62eb-4ed8-bf16-0c1930ef4a41",
+   "nombre": "Galve",
+   "nombre_anterior_gtfs": "Galve.",
+   "fuente": "(T07) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "fae92b75-0412-491e-bb2c-6db42f83e2d7",
+   "nombre": "Alcaine",
+   "nombre_anterior_gtfs": "Alcaine.",
+   "fuente": "(T07) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "c4a8d8db-b856-4b3a-a532-5cdf8eb89ff0",
+   "nombre": "Obón",
+   "nombre_anterior_gtfs": "Obón.",
+   "fuente": "(T07) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "6da9f93d-9452-4c6f-9a90-bae23105d4d7",
+   "nombre": "Calanda. Parada bus",
+   "nombre_anterior_gtfs": "Calanda. Parada bus.",
+   "fuente": "(T07) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "c10c6c55-b737-49d5-8fd4-6b673e18ed98",
+   "nombre": "Mezquita de Jarque",
+   "nombre_anterior_gtfs": "Mezquita de Jarque.",
+   "fuente": "(T07) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "959a5bde-355c-4e61-95de-de47123eaa14",
+   "nombre": "Castel de Cabra. Cruce de entrada al pueblo",
+   "nombre_anterior_gtfs": "Castel de Cabra. Cruce de entrada al pueblo.",
+   "fuente": "(T07) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "61467e14-73cf-4e05-9d4a-4108f6bc80c0",
+   "nombre": "Alfambra. Cruce de entrada al pueblo",
+   "nombre_anterior_gtfs": "Alfambra. Cruce de entrada al pueblo.",
+   "fuente": "(T07) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "3b23c0e5-4ecf-403a-8fba-35152a55db72",
+   "nombre": "Escucha",
+   "nombre_anterior_gtfs": "Escucha.",
+   "fuente": "(T07) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "8a7cb734-47fe-420a-86ae-fa1f8deaacc4",
+   "nombre": "Tortajada",
+   "nombre_anterior_gtfs": "Tortajada.",
+   "fuente": "(T07) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "a7a920a7-8aea-42b3-9020-5550ea696203",
+   "nombre": "El Pobo",
+   "nombre_anterior_gtfs": "El Pobo.",
+   "fuente": "(T08) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "12f6bb83-3662-4657-acf8-47842a5daa4e",
+   "nombre": "Monteagudo del Castillo",
+   "nombre_anterior_gtfs": "Monteagudo del Castillo.",
+   "fuente": "(T08) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "fcf1ccb0-a494-47ba-9af5-40e77ddc511a",
+   "nombre": "Calanda. Parada bus",
+   "nombre_anterior_gtfs": "Calanda. Parada bus.",
+   "fuente": "(T08) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "91b20f7c-3b08-4ac4-8b21-9d8b06ab6b06",
+   "nombre": "Jorcas",
+   "nombre_anterior_gtfs": "Jorcas.",
+   "fuente": "(T08) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "ebd63fdb-c5c5-4b28-acb8-c3aa778a083d",
+   "nombre": "Romanos",
+   "nombre_anterior_gtfs": "Romanos.",
+   "fuente": "(T11) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "02fa602c-d99c-4396-acbf-a2e4b325e9dd",
+   "nombre": "Badules",
+   "nombre_anterior_gtfs": "Badules.",
+   "fuente": "(T11) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "483e6f2e-2ea5-40df-8b4f-dcaaab1df6bc",
+   "nombre": "Used",
+   "nombre_anterior_gtfs": "Used.",
+   "fuente": "(T11) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "b42fa489-754c-450d-8640-ec4845b0ed69",
+   "nombre": "Calamocha. Estación de autobuses",
+   "nombre_anterior_gtfs": "Calamocha. Estación de autobuses.",
+   "fuente": "(T11) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "368fd6dc-ffc7-496a-83c0-fd433e401460",
+   "nombre": "Olalla. Parada bus",
+   "nombre_anterior_gtfs": "Olalla. Parada bus.",
+   "fuente": "(T11) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "39683116-d875-4c96-8a85-f565ce582559",
+   "nombre": "Torralbilla",
+   "nombre_anterior_gtfs": "Torralbilla.",
+   "fuente": "(T11) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "9012d8d4-593d-4914-a2d8-ecad02459af7",
+   "nombre": "Villadoz",
+   "nombre_anterior_gtfs": "Villadoz.",
+   "fuente": "(T11) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "2bace3cc-8b7a-4b1e-ab79-3bf10a4cd261",
+   "nombre": "Langa del Castillo",
+   "nombre_anterior_gtfs": "Langa del Castillo.",
+   "fuente": "(T11) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "01d01e50-25d0-4432-9aa9-c001edf2f19c",
+   "nombre": "Lechón",
+   "nombre_anterior_gtfs": "Lechón.",
+   "fuente": "(T11) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "e31dc282-6bf6-42ea-a259-1ae39bd9eae9",
+   "nombre": "Balconchán",
+   "nombre_anterior_gtfs": "Balconchán.",
+   "fuente": "(T11) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "7c6b8544-c084-41c8-8300-ab4644ffd924",
+   "nombre": "Anento",
+   "nombre_anterior_gtfs": "Anento.",
+   "fuente": "(T11) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "cbea5bec-7d5b-4393-b142-119314ae890b",
+   "nombre": "Valdehorna",
+   "nombre_anterior_gtfs": "Valdehorna.",
+   "fuente": "(T11) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "014d94eb-60f7-46d1-a573-0ecc1f69f28a",
+   "nombre": "Daroca",
+   "nombre_anterior_gtfs": "Daroca.",
+   "fuente": "(T11) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "1e503471-e2b3-4d32-8262-ba2b5ece3549",
+   "nombre": "Aguilón. Calle Barranco",
+   "nombre_anterior_gtfs": "Aguilón. Calle Barranco.",
+   "fuente": "(T11) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "0e63adc9-8cf0-441b-b77d-fdaa81227c61",
+   "nombre": "Berrueco",
+   "nombre_anterior_gtfs": "Berrueco.",
+   "fuente": "(T11) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "dbee01d6-512d-4dcd-9a95-2b53dc1c73e1",
+   "nombre": "Orcajo",
+   "nombre_anterior_gtfs": "Orcajo.",
+   "fuente": "(T11) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "fa92ccee-a694-420e-8c52-a5f8850af8b5",
+   "nombre": "Nogueras",
+   "nombre_anterior_gtfs": "Nogueras.",
+   "fuente": "(T11) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "40a7a133-79c7-4374-9e6a-334b20e2818f",
+   "nombre": "Mainar",
+   "nombre_anterior_gtfs": "Mainar.",
+   "fuente": "(T11) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "6bf5dd40-0158-4291-aef7-0c53bf0f8561",
+   "nombre": "Purroy",
+   "nombre_anterior_gtfs": "Purroy.",
+   "fuente": "(T13) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "62e0cf2d-f8c6-4b6d-b209-16881e86a070",
+   "nombre": "Cubel",
+   "nombre_anterior_gtfs": "Cubel.",
+   "fuente": "(T13) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "1b1ef1d0-9513-4c10-889a-6b137a18aba5",
+   "nombre": "Atea",
+   "nombre_anterior_gtfs": "Atea.",
+   "fuente": "(T13) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "61f142c2-edef-443f-b82b-a90a8530c1d8",
+   "nombre": "Monterde",
+   "nombre_anterior_gtfs": "Monterde.",
+   "fuente": "(T13) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "585f2b30-80b6-448a-9309-431379c5b706",
+   "nombre": "Abanto",
+   "nombre_anterior_gtfs": "Abanto.",
+   "fuente": "(T13) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "74bd0907-4c82-413f-a9f6-af762ae0b81b",
+   "nombre": "Torrijo de la Cañada. Marquesina carretera",
+   "nombre_anterior_gtfs": "Torrijo de la Cañada. Marquesina carretera.",
+   "fuente": "(T13) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "98082ee1-0991-4ace-9cb3-45c2e92c420d",
+   "nombre": "Alarba",
+   "nombre_anterior_gtfs": "Alarba.",
+   "fuente": "(T13) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "85d2f43b-e10f-4f76-b6a0-159b2099603f",
+   "nombre": "Castejón de Alarba",
+   "nombre_anterior_gtfs": "Castejón de Alarba.",
+   "fuente": "(T13) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "06fcf772-7581-4a4a-a012-c639db53f935",
+   "nombre": "Aniñón. Marquesina Avenida de la Constitución",
+   "nombre_anterior_gtfs": "Aniñón. Marquesina Avenida de la Constitución.",
+   "fuente": "(T13) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "7afd3526-f6f6-4d11-a7eb-c2f58616d86e",
+   "nombre": "Belmonte de Gracián",
+   "nombre_anterior_gtfs": "Belmonte de Gracián.",
+   "fuente": "(T13) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "49872899-9401-41b3-a90f-af71bb69ebe9",
+   "nombre": "Moros. Marquesina barrio San José",
+   "nombre_anterior_gtfs": "Moros. Marquesina barrio San José.",
+   "fuente": "(T13) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "26b35463-6033-4275-94e1-26773beaa424",
+   "nombre": "Embid de Ariza. Plaza Mayor",
+   "nombre_anterior_gtfs": "Embid de Ariza. Plaza Mayor.",
+   "fuente": "(T13) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "55fa72b2-36a8-4815-8110-1a54d88598c5",
+   "nombre": "Pomer",
+   "nombre_anterior_gtfs": "Pomer.",
+   "fuente": "(T13) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "44b53eb9-869d-4d77-882b-141c1ac033ce",
+   "nombre": "Litago",
+   "nombre_anterior_gtfs": "Litago.",
+   "fuente": "(T14) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "10b478e0-690d-4103-8e51-580041ac3a4a",
+   "nombre": "Mallén",
+   "nombre_anterior_gtfs": "Mallén.",
+   "fuente": "(T14) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "06916c57-cc6b-49c3-8e77-007d2a38674c",
+   "nombre": "Añón de Moncayo. Plaza de la Cochera",
+   "nombre_anterior_gtfs": "Añón de Moncayo. Plaza de la Cochera.",
+   "fuente": "(T14) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "9bf9e252-b0b9-40f2-9217-e2ddc441073a",
+   "nombre": "San Martín de la Virgen Moncayo",
+   "nombre_anterior_gtfs": "San Martín de la Virgen Moncayo.",
+   "fuente": "(T14) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "581a1e19-2bed-4dda-9ede-08aefaf3632a",
+   "nombre": "Agón",
+   "nombre_anterior_gtfs": "Agón.",
+   "fuente": "(T14) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "aee4a99e-73f2-441a-95a1-58e0d7767b3b",
+   "nombre": "El Buste",
+   "nombre_anterior_gtfs": "El Buste.",
+   "fuente": "(T14) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "5a633dc0-8945-4a44-a6c0-a5eb2ddca51e",
+   "nombre": "Ambel. Carretera",
+   "nombre_anterior_gtfs": "Ambel. Carretera.",
+   "fuente": "(T14) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "0420aa39-3969-4508-ae91-3c96889cecc2",
+   "nombre": "Trasmoz",
+   "nombre_anterior_gtfs": "Trasmoz.",
+   "fuente": "(T14) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "9b2e589c-47b8-448d-bb0d-5f43c8ce81eb",
+   "nombre": "Santa Cruz de Moncayo",
+   "nombre_anterior_gtfs": "Santa Cruz de Moncayo.",
+   "fuente": "(T14) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "1f4147d9-3f95-48b2-bbec-4f70bde2110c",
+   "nombre": "Fréscano",
+   "nombre_anterior_gtfs": "Fréscano.",
+   "fuente": "(T14) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "59c3e235-9588-4598-be4b-70ad2ab50558",
+   "nombre": "Valareña",
+   "nombre_anterior_gtfs": "Valareña.",
+   "fuente": "(T15) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "a9f61340-9031-4ede-bfd2-ed87a3467c9c",
+   "nombre": "El Sabinar",
+   "nombre_anterior_gtfs": "El Sabinar.",
+   "fuente": "(T15) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "515d948f-67a6-4fcd-898a-82a6eb23da85",
+   "nombre": "Ejea de los Caballeros. Estación de Autobuses",
+   "nombre_anterior_gtfs": "Ejea de los Caballeros. Estación de Autobuses.",
+   "fuente": "(T15) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "2ddd5b29-895c-45b5-a800-99057dd0d66c",
+   "nombre": "El Bayo",
+   "nombre_anterior_gtfs": "El Bayo.",
+   "fuente": "(T15) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "0bce75cd-3bac-498d-bb2c-9c7d2ebcac5d",
+   "nombre": "Pinsoro",
+   "nombre_anterior_gtfs": "Pinsoro.",
+   "fuente": "(T15) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "c0909713-f336-43be-9f46-6ca0f293611a",
+   "nombre": "Santa Anastasia",
+   "nombre_anterior_gtfs": "Santa Anastasia.",
+   "fuente": "(T15) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "9e0c3aea-b857-498e-8a73-c5c04fcbbbf3",
+   "nombre": "Biel. C/ Mayor",
+   "nombre_anterior_gtfs": "Biel. C/ Mayor.",
+   "fuente": "(T15) Auditoría de nombres v2 2026-12-13, pasada visual: punto final tras el nombre de la parada (en la interfaz salía «Alcorisa..»); se quita solo ese punto. Horarios, días, demanda y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "e512c52b-a50c-46e6-9534-ac4abc53db1b",
+   "nombre": "Bielsa. Plaza Mayor",
+   "nombre_anterior_gtfs": "Bielsa. Pza. Mayor",
+   "fuente": "(T02) Auditoría de nombres v2 2026-12-13, pasada visual: se expande la abreviatura «Pza.» a «Plaza» por coherencia con el resto de paradas. Horarios y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "6b8d784d-c96e-40da-bd1c-0fa183ee25f9",
+   "nombre": "Sariñena. Ayuntamiento",
+   "nombre_anterior_gtfs": "Sariñena",
+   "fuente": "(T03) Confirmado por Daniel el 2026-12-13: es la misma parada física que «Sariñena. Ayuntamiento» de la T04 (coordenadas idénticas, 0 m) y el PDF oficial T03-14 la nombra «Sariñena. Ayuntamiento»; se renombra para que la fusión de parada física las trate como una con todas sus líneas T03+T04. Horarios y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "bbcf6935-c364-4fd1-afb1-52218b58f4f6",
+   "nombre": "La Puebla de Híjar. La Estación",
+   "nombre_anterior_gtfs": "Estación (La)",
+   "fuente": "(T06) PDF oficial T06-55/T06-56: la parada es «La Puebla de Hijar. La Estación»; el GTFS la nombraba «Estación (La)», sin localidad. Se renombra con la localidad y la tilde de Híjar. Horarios y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "a0342bbd-4761-4aed-8c10-028d9506d4f1",
+   "nombre": "Caspe. Miraflores",
+   "nombre_anterior_gtfs": "Miraflores",
+   "fuente": "(T06) Miraflores es pedanía de Caspe (entidad singular del municipio de Caspe; en la T06-22 entre Maella y Caspe, a unos 7,6 km de Caspe); el PDF la nombra solo «Miraflores», sin localidad. Se antepone Caspe para encontrarla por pueblo. Horarios y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "41d2be54-d461-4a81-86fc-50c4e2faa9a2",
+   "nombre": "Valjunquera. Plaza inauguración",
+   "nombre_anterior_gtfs": "Valjunquera. Pza. inauguración",
+   "fuente": "(T06) Auditoría de nombres v2 2026-12-13, pasada visual: se expande la abreviatura «Pza.» a «Plaza» por coherencia con el resto de paradas. Horarios y coordenadas no se tocan."
+  },
+  {
+   "stop_id": "c1b2fb25-531c-4bdd-8773-b3c0ddbed193",
+   "nombre": "Castejón de Monegros",
+   "nombre_anterior_gtfs": "Castejón de Monegros.",
+   "fuente": "(T05) Auditoría de nombres v2 2026-12-13, integración final: se quita el punto final tras el nombre, como en las 113 paradas de la pasada visual; era la única que quedaba por estar referenciada tal cual en la configuración del tiempo real (app/config.py), que se actualiza a la vez. Horarios y coordenadas no se tocan."
   }
  ],
  "horarios": {
