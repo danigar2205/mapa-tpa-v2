@@ -98,6 +98,57 @@ def _registrar_error_feed(clave, tipo, mensaje, status_code, duracion):
         }
 
 
+class _TimeoutTotalFeed(Exception):
+    """La descarga superó su límite duro total (ver
+    _descargar_con_limite_total)."""
+
+
+def _descargar_con_limite_total(url, cabeceras, timeout):
+    """GET del feed con límite duro TOTAL de ``timeout + 4`` s.
+
+    El ``timeout`` escalar de requests NO acota la descarga entera:
+    es timeout de conexión y de hueco entre bytes; la resolución
+    DNS queda fuera y un servidor que gotea bytes puede colgar la
+    descarga indefinidamente. En vivo (2026-12-13 16:20, Render)
+    el hilo registrador estaba vivo pero el primer tick nunca
+    completaba ni registraba error: la descarga no volvía nunca,
+    el lock del feed quedaba tomado y /api/v2/vehiculos daba 503
+    tras su espera en frío, mientras la v1 en el mismo Render
+    descargaba GMV en 1,6 s. Por eso el GET va en un hilo demonio
+    con join acotado: pase lo
+    que pase (DNS, TLS, goteo), a los ``timeout + 4`` s se da por
+    fallida, se registra el error y los locks se liberan. El hilo
+    abandonado es demonio y la caché negativa de este error es
+    larga (ver _descargar_y_cachear) para no acumularlos.
+    """
+    limite_total = float(timeout or 8) + 4.0
+    resultado = {}
+
+    def _get():
+        try:
+            respuesta = state.session.get(
+                url, headers=cabeceras,
+                timeout=(min(3.05, float(timeout or 8)),
+                         float(timeout or 8)))
+            resultado["respuesta"] = SimpleNamespace(
+                status_code=respuesta.status_code,
+                content=respuesta.content)
+        except BaseException as exc:  # se relanza en el hilo llamante
+            resultado["error"] = exc
+
+    hilo = threading.Thread(target=_get, name="gtfsrt-descarga",
+                            daemon=True)
+    hilo.start()
+    hilo.join(timeout=limite_total)
+    if hilo.is_alive():
+        raise _TimeoutTotalFeed(
+            f"descarga sin terminar en {limite_total:.0f} s "
+            "(DNS/conexión/TLS/lectura colgados)")
+    if "error" in resultado:
+        raise resultado["error"]
+    return resultado["respuesta"]
+
+
 def _descargar_y_cachear(clave, url, familia, ttl_segundos, headers,
                          timeout):
     """Descarga un feed y lo deja en caché. Llamar con el lock del
@@ -122,17 +173,29 @@ def _descargar_y_cachear(clave, url, familia, ttl_segundos, headers,
     cabeceras["Connection"] = "close"
     inicio = time.monotonic()
     error = None
+    timeout_total = False
+    # Descarga en curso observable: si algo se cuelga, /estado dice
+    # desde cuándo en vez de un «sin datos» sin error.
+    with state.CACHE_GTFSRT_LOCK:
+        state.DESCARGA_GTFSRT_EN_CURSO[clave] = time.time()
     try:
-        respuesta = state.session.get(url, headers=cabeceras,
-                                      timeout=timeout)
-        resultado = SimpleNamespace(
-            status_code=respuesta.status_code,
-            content=respuesta.content
-        )
+        resultado = _descargar_con_limite_total(url, cabeceras, timeout)
+    except _TimeoutTotalFeed as exc:
+        print(f"[GTFS-RT {familia.upper()} ERROR {url}]: {exc}")
+        resultado = SimpleNamespace(status_code=0, content=b"")
+        error = ("TimeoutTotal", str(exc))
+        timeout_total = True
     except requests.RequestException as exc:
         print(f"[GTFS-RT {familia.upper()} ERROR {url}]: {exc}")
         resultado = SimpleNamespace(status_code=0, content=b"")
         error = (type(exc).__name__, str(exc))
+    except Exception as exc:  # nunca dejar el tick sin error visible
+        print(f"[GTFS-RT {familia.upper()} ERROR {url}]: {exc}")
+        resultado = SimpleNamespace(status_code=0, content=b"")
+        error = (type(exc).__name__, str(exc))
+    finally:
+        with state.CACHE_GTFSRT_LOCK:
+            state.DESCARGA_GTFSRT_EN_CURSO.pop(clave, None)
     duracion = time.monotonic() - inicio
 
     if resultado.status_code == 200 and _es_html(resultado.content):
@@ -158,8 +221,12 @@ def _descargar_y_cachear(clave, url, familia, ttl_segundos, headers,
                 f"HTTP {resultado.status_code} sin contenido útil",
                 resultado.status_code, duracion)
         # Los errores se conservan unos segundos para que muchas
-        # consultas simultáneas no repitan el mismo timeout.
-        ttl_cache = min(max(int(ttl_segundos), 1), 3)
+        # consultas simultáneas no repitan el mismo timeout. El
+        # timeout duro total se cachea más: cada reintento puede
+        # dejar un hilo de descarga abandonado y no hay que
+        # acumularlos cada tick si la fuente sigue colgada.
+        ttl_cache = 45 if timeout_total else min(
+            max(int(ttl_segundos), 1), 3)
     with state.CACHE_GTFSRT_LOCK:
         state.CACHE_RESPUESTAS_GTFSRT[clave] = {
             "timestamp": time.monotonic(),

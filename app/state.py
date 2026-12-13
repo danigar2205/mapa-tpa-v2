@@ -91,6 +91,12 @@ session = requests.Session()
 # sin esto, un feed caído solo se veía como «sin datos».
 ULTIMO_ERROR_GTFSRT = {}
 
+# Descargas GTFS-RT en curso (familia, url) -> epoch de inicio. Si
+# una descarga se cuelga en Render, /api/v2/estado enseña desde
+# cuándo en vez de «sin datos» sin error (visto el 2026-12-13
+# 16:20: hilo vivo, ultimo_tick null y ultimo_error vacío).
+DESCARGA_GTFSRT_EN_CURSO = {}
+
 
 # Caché compartida por las rutas Flask dentro de cada proceso Gunicorn.
 # Evita descargar los mismos feeds por cada navegador y cada parada abierta.

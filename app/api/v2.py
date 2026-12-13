@@ -1868,9 +1868,19 @@ def get_estado():
     for codigo in sorted(datasets.CONCESIONES_CON_TIEMPO_REAL):
         estado_feed = {"vehiclepositions": "sin datos",
                        "tripupdates": "sin datos", "actualizado": None,
-                       "ultimo_error": {}}
+                       "ultimo_error": {}, "descargando_hace_segundos": {}}
         for familia, clave in (("vehiclepositions", "vehiclepositions"),
                                ("tripupdates", "tripupdates")):
+            # Descarga en curso: si se cuelga, se ve desde cuándo
+            # (2026-12-13 16:20: «sin datos» y ultimo_error vacío
+            # con el hilo vivo y el tick sin completar nunca).
+            for url in (config.FUENTES_GTFSRT_POR_CONCESION
+                        .get(codigo, {}).get(familia, [])):
+                desde = state.DESCARGA_GTFSRT_EN_CURSO.get((familia, url))
+                if desde:
+                    estado_feed["descargando_hace_segundos"][clave] = max(
+                        0, int(time.time() - desde))
+                break
             # Diagnóstico observable: último error de descarga del
             # feed (tipo y mensaje corto, sin secretos) para no ir
             # a ciegas cuando en Render solo se ve «sin datos».

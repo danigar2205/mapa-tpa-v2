@@ -91,6 +91,23 @@ _parada = threading.Event()
 _ultimo_tick_epoch: int | None = None
 _ultimo_tick_nuevos: int = 0
 
+# Observabilidad del hilo (2026-12-13 16:20 en vivo: activo true,
+# ultimo_tick null y ningún error: el primer tick nunca completaba
+# y no había forma de saber si el hilo había arrancado, en qué
+# estaba o si había muerto con una excepción tragada).
+_hilo_arrancado_epoch: int | None = None
+_ultimo_latido_epoch: int | None = None
+_tick_en_curso_desde_epoch: int | None = None
+_ticks_completados: int = 0
+_ultimo_error_hilo: dict | None = None
+
+# Límite duro de un tick: las descargas ya tienen timeout duro
+# total en cliente.py, pero el tick entero tampoco puede quedarse
+# esperando para siempre a un sondeo colgado (lock, extractor,
+# guardado): pasado este límite el tick se marca igualmente y el
+# error queda en estado.
+LIMITE_TICK_SEGUNDOS = 25
+
 
 def _hoy_iso() -> str:
     return datetime.now(config.ZONA_HORARIA).date().isoformat()
@@ -510,6 +527,20 @@ def extraer_pasos_vehiclepositions(contenido, concesion, ahora_epoch) -> list:
     return pasos
 
 
+def _registrar_error_hilo(exc) -> None:
+    """Último error del hilo/tick, observable en estado. Nunca lanza."""
+    global _ultimo_error_hilo
+    try:
+        _ultimo_error_hilo = {
+            "epoch": int(time.time()),
+            "tipo": type(exc).__name__[:60],
+            "mensaje": str(exc)[:200],
+        }
+        print(f"[REGISTRO VIVO ERROR hilo]: {exc}")
+    except Exception:
+        pass
+
+
 def procesar_tick(ahora=None) -> int:
     """Un ciclo de sondeo: descarga ambos feeds por concesión con
     tiempo real, extrae los pasos ya pasados, los registra, poda las
@@ -523,6 +554,9 @@ def procesar_tick(ahora=None) -> int:
     except (TypeError, ValueError):
         ahora_epoch = int(time.time())
     nuevos = 0
+    global _tick_en_curso_desde_epoch, _ultimo_latido_epoch
+    _tick_en_curso_desde_epoch = int(time.time())
+    _ultimo_latido_epoch = _tick_en_curso_desde_epoch
     try:
         with _BLOQUEO:
             _asegurar_hoy_bloqueado()
@@ -560,19 +594,40 @@ def procesar_tick(ahora=None) -> int:
                 return 0
 
         if tareas:
-            from concurrent.futures import ThreadPoolExecutor
-            with ThreadPoolExecutor(
-                    max_workers=min(5, len(tareas)),
-                    thread_name_prefix="registro-feed") as pool:
-                nuevos = sum(pool.map(_sondear, tareas))
+            from concurrent.futures import ThreadPoolExecutor, wait
+            # Espera acotada: pool.map esperaba para siempre a un
+            # sondeo colgado y el tick nunca se marcaba (en vivo
+            # 2026-12-13 16:20: ultimo_tick null con el hilo vivo).
+            # Pasado el límite el tick se marca igualmente, el
+            # error queda en estado y el bucle sigue; las
+            # descargas tienen su propio timeout duro total.
+            pool = ThreadPoolExecutor(
+                max_workers=min(5, len(tareas)),
+                thread_name_prefix="registro-feed")
+            try:
+                futuros = [pool.submit(_sondear, t) for t in tareas]
+                hechos, pendientes = wait(
+                    futuros, timeout=LIMITE_TICK_SEGUNDOS)
+                nuevos = sum(f.result() for f in hechos
+                             if not f.cancelled()
+                             and f.exception() is None)
+                if pendientes:
+                    _registrar_error_hilo(TimeoutError(
+                        f"tick sin completar en "
+                        f"{LIMITE_TICK_SEGUNDOS} s "
+                        f"({len(pendientes)} sondeos colgados)"))
+            finally:
+                pool.shutdown(wait=False, cancel_futures=True)
         with _BLOQUEO:
             hay_cambios = _sucio
         if hay_cambios:
             guardar_registro()
     except Exception as exc:
-        print(f"[REGISTRO VIVO ERROR tick]: {exc}")
+        _registrar_error_hilo(exc)
         _marcar_tick(ahora_epoch, 0)
         return 0
+    finally:
+        _tick_en_curso_desde_epoch = None
     _marcar_tick(ahora_epoch, nuevos)
     return nuevos
 
@@ -582,15 +637,19 @@ def procesar_tick(ahora=None) -> int:
 # muchas peticiones mientras el tick tarda.
 _bloqueo_tick_emergencia = threading.Lock()
 _tick_emergencia_en_curso = False
+_tick_emergencia_desde_epoch: int | None = None
 
 
 def _tick_emergencia(ahora: int) -> None:
-    global _tick_emergencia_en_curso
+    global _tick_emergencia_en_curso, _tick_emergencia_desde_epoch
     try:
         procesar_tick(ahora=ahora)
+    except Exception as exc:  # procesar_tick no debería lanzar
+        _registrar_error_hilo(exc)
     finally:
         with _bloqueo_tick_emergencia:
             _tick_emergencia_en_curso = False
+            _tick_emergencia_desde_epoch = None
 
 
 def asegurar_tick(intervalo_min_segundos=20) -> None:
@@ -613,7 +672,7 @@ def asegurar_tick(intervalo_min_segundos=20) -> None:
     visto en vivo el 2026-12-12, la primera petición a
     /api/v2/estado tras dormirse el servicio tardó 30,7 s y
     devolvió HTTP 500."""
-    global _tick_emergencia_en_curso
+    global _tick_emergencia_en_curso, _tick_emergencia_desde_epoch
     try:
         ahora = int(time.time())
         # Revivir el hilo SIEMPRE que esté muerto, aunque el último
@@ -630,22 +689,41 @@ def asegurar_tick(intervalo_min_segundos=20) -> None:
             return
         with _bloqueo_tick_emergencia:
             if _tick_emergencia_en_curso:
-                return
+                # Un tick de emergencia colgado no puede bloquear
+                # todos los siguientes para siempre: pasado el
+                # límite del tick se permite relanzar (las
+                # descargas tienen timeout duro y lock por feed).
+                desde = _tick_emergencia_desde_epoch or 0
+                if ahora - desde < LIMITE_TICK_SEGUNDOS + 10:
+                    return
+                _registrar_error_hilo(TimeoutError(
+                    "tick de emergencia colgado, se relanza"))
             _tick_emergencia_en_curso = True
+            _tick_emergencia_desde_epoch = ahora
         threading.Thread(
             target=_tick_emergencia,
             args=(ahora,),
             name="registro-vivo-tick",
             daemon=True,
         ).start()
-    except Exception:
-        pass
+    except Exception as exc:
+        _registrar_error_hilo(exc)
 
 
 def _marcar_tick(ahora_epoch: int, nuevos: int) -> None:
-    global _ultimo_tick_epoch, _ultimo_tick_nuevos
+    global _ultimo_tick_epoch, _ultimo_tick_nuevos, _ticks_completados
+    global _ultimo_latido_epoch
     _ultimo_tick_epoch = ahora_epoch
     _ultimo_tick_nuevos = nuevos
+    _ticks_completados += 1
+    _ultimo_latido_epoch = int(time.time())
+
+
+def _iso(epoch):
+    return (
+        datetime.fromtimestamp(epoch, config.ZONA_HORARIA).isoformat()
+        if epoch else None
+    )
 
 
 def estado_registrador() -> dict:
@@ -657,15 +735,26 @@ def estado_registrador() -> dict:
     return {
         "activo": _hilo is not None and _hilo.is_alive(),
         "fecha": fecha,
-        "ultimo_tick": (
-            datetime.fromtimestamp(
-                _ultimo_tick_epoch, config.ZONA_HORARIA
-            ).isoformat()
-            if _ultimo_tick_epoch
-            else None
-        ),
+        "ultimo_tick": _iso(_ultimo_tick_epoch),
         "ultimo_tick_nuevos": _ultimo_tick_nuevos,
         "pasos_registrados": total,
+        # Observabilidad del arranque/bucle: distinguir «hilo no
+        # arrancó» de «tick colgado» de «hilo muerto con error»
+        # sin mirar logs (2026-12-13 16:20 en vivo no se podía).
+        "hilo_arrancado": _iso(_hilo_arrancado_epoch),
+        "ultimo_latido": _iso(_ultimo_latido_epoch),
+        "tick_en_curso_desde": _iso(_tick_en_curso_desde_epoch),
+        "ticks_completados": _ticks_completados,
+        "ultimo_error_hilo": (
+            {
+                "tipo": _ultimo_error_hilo.get("tipo"),
+                "mensaje": _ultimo_error_hilo.get("mensaje"),
+                "hace_segundos": max(
+                    0, int(time.time()
+                           - _ultimo_error_hilo.get("epoch", 0))),
+            }
+            if _ultimo_error_hilo else None
+        ),
         # Redis: configurado (hay URL) y si la última operación fue
         # bien. Sin Redis el registro vive solo en el fichero local.
         "redis_configurado": _obtener_cliente_redis() is not None,
@@ -717,12 +806,17 @@ def _auto_ping() -> None:
 
 
 def _bucle_registrador(intervalo_segundos: float) -> None:
+    global _ultimo_latido_epoch
     ultimo_ping = 0.0
     while not _parada.is_set():
+        # Latido antes del tick: si el tick se cuelga, estado
+        # enseña latido viejo + tick_en_curso_desde en vez de
+        # parecer que el hilo nunca arrancó.
+        _ultimo_latido_epoch = int(time.time())
         try:
             procesar_tick()
         except Exception as exc:  # pragma: no cover - doble red
-            print(f"[REGISTRO VIVO ERROR tick]: {exc}")
+            _registrar_error_hilo(exc)
         # Auto-ping cada ~10 min (< 15 min de inactividad de Render).
         if time.monotonic() - ultimo_ping >= 600:
             ultimo_ping = time.monotonic()
@@ -741,18 +835,26 @@ def iniciar_registrador(intervalo_segundos=5) -> threading.Thread | None:
     feed ya se cachea 5 s en cliente.py, así que sondear más
     seguido no añade descargas).
     """
-    global _hilo
+    global _hilo, _hilo_arrancado_epoch, _ultimo_latido_epoch
     with _bloqueo_hilo:
         if _hilo is not None and _hilo.is_alive():
             return _hilo
         _parada.clear()
-        _hilo = threading.Thread(
+        hilo = threading.Thread(
             target=_bucle_registrador,
             args=(intervalo_segundos,),
             name="registro-vivo",
             daemon=True,
         )
-        _hilo.start()
+        try:
+            hilo.start()
+        except Exception as exc:
+            # Que el fallo de arranque quede en estado, no tragado.
+            _registrar_error_hilo(exc)
+            return None
+        _hilo = hilo
+        _hilo_arrancado_epoch = int(time.time())
+        _ultimo_latido_epoch = _hilo_arrancado_epoch
         return _hilo
 
 

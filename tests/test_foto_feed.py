@@ -31,6 +31,7 @@ def _limpiar():
     state.CACHE_RESPUESTAS_GTFSRT.clear()
     state.ULTIMO_ERROR_GTFSRT.clear()
     state.CACHE_GTFSRT_DESCARGANDO.clear()
+    state.DESCARGA_GTFSRT_EN_CURSO.clear()
     state.CACHE_GTFSRT_REFRESCANDO.clear()
     state.FOTO_GTFSRT_ULTIMO_INTENTO.clear()
     with state.FOTO_GTFSRT_COND:
@@ -194,7 +195,46 @@ class FotoFeedTests(unittest.TestCase):
         cabeceras = get.call_args.kwargs["headers"]
         self.assertEqual(cabeceras["Connection"], "close")
         self.assertEqual(cabeceras["User-Agent"], "Mozilla/5.0")
-        self.assertEqual(get.call_args.kwargs["timeout"], 8)
+        # Timeout (conexión, lectura) + límite duro total en
+        # _descargar_con_limite_total: el escalar de requests no
+        # acota DNS ni un goteo de bytes.
+        self.assertEqual(get.call_args.kwargs["timeout"], (3.05, 8))
+
+    def test_descarga_colgada_timeout_duro_y_error_visible(self):
+        # Regresión 2026-12-13 16:20 en vivo (Render): hilo vivo,
+        # ultimo_tick null y ultimo_error vacío: la descarga no
+        # volvía nunca pese a timeout=8 (no acota DNS/goteo) y el
+        # lock del feed quedaba tomado. Con límite duro total la
+        # descarga se da por fallida, el error queda observable y
+        # la llamada vuelve acotada.
+        liberar = threading.Event()
+
+        def colgada(*args, **kwargs):
+            liberar.wait(timeout=30)
+            return SimpleNamespace(status_code=200, content=b"\n\x00feed")
+
+        try:
+            with mock.patch.object(state.session, "get",
+                                   side_effect=colgada):
+                t0 = time.time()
+                r = cliente.obtener_respuesta_cacheada(
+                    URL_VP, "vehiclepositions", 5, {}, 1)
+                duracion = time.time() - t0
+            self.assertEqual(r.status_code, 0)
+            # Límite duro: timeout(1) + 4 s, no 30 s de la fuente.
+            self.assertLess(duracion, 8)
+            fallo = state.ULTIMO_ERROR_GTFSRT[("vehiclepositions", URL_VP)]
+            self.assertEqual(fallo["tipo"], "TimeoutTotal")
+            # Caché negativa larga: no acumular hilos abandonados
+            # reintentando cada tick.
+            entrada = state.CACHE_RESPUESTAS_GTFSRT[
+                ("vehiclepositions", URL_VP)]
+            self.assertGreaterEqual(entrada["ttl"], 45)
+            # Ya no figura como descarga en curso.
+            self.assertNotIn(("vehiclepositions", URL_VP),
+                             state.DESCARGA_GTFSRT_EN_CURSO)
+        finally:
+            liberar.set()
 
     def test_ultimo_error_visible_en_estado_y_se_limpia(self):
         with mock.patch.object(

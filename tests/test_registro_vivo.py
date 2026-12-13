@@ -330,6 +330,58 @@ class RegistroVivoTests(unittest.TestCase):
             self.assertEqual(registro_mod.procesar_tick(ahora=AHORA), 0)
         self.assertFalse(self.ruta.is_file())
 
+    def test_tick_colgado_se_marca_y_error_visible(self):
+        # Regresión 2026-12-13 16:20 en vivo: activo true,
+        # ultimo_tick null y ningún error: pool.map esperaba para
+        # siempre a un sondeo colgado. El tick ahora tiene límite
+        # duro, se marca igualmente y el error queda en estado.
+        import threading
+
+        liberar = threading.Event()
+
+        def colgado(url, familia, ttl, headers, timeout):
+            liberar.wait(timeout=30)
+            return SimpleNamespace(status_code=0, content=b"")
+
+        try:
+            with patch(
+                "app.gtfsrt.cliente.obtener_respuesta_cacheada",
+                side_effect=colgado,
+            ), patch.object(registro_mod, "LIMITE_TICK_SEGUNDOS", 1):
+                t0 = time.monotonic()
+                self.assertEqual(
+                    registro_mod.procesar_tick(ahora=AHORA), 0)
+                self.assertLess(time.monotonic() - t0, 8)
+        finally:
+            liberar.set()
+        estado = registro_mod.estado_registrador()
+        self.assertIsNotNone(estado["ultimo_tick"])
+        self.assertIsNone(estado["tick_en_curso_desde"])
+        self.assertIsNotNone(estado["ultimo_error_hilo"])
+        self.assertEqual(estado["ultimo_error_hilo"]["tipo"],
+                         "TimeoutError")
+        self.assertGreaterEqual(estado["ticks_completados"], 1)
+
+    def test_estado_observabilidad_arranque_y_latido(self):
+        with patch(
+            "app.gtfsrt.cliente.obtener_respuesta_cacheada",
+            return_value=SimpleNamespace(status_code=0, content=b""),
+        ):
+            hilo = registro_mod.iniciar_registrador(
+                intervalo_segundos=3600)
+            self.assertIsNotNone(hilo)
+            # Tick inicial inmediato al arrancar.
+            for _ in range(50):
+                if registro_mod.estado_registrador()["ultimo_tick"]:
+                    break
+                time.sleep(0.1)
+        estado = registro_mod.estado_registrador()
+        self.assertTrue(estado["activo"])
+        self.assertIsNotNone(estado["hilo_arrancado"])
+        self.assertIsNotNone(estado["ultimo_latido"])
+        self.assertIsNotNone(estado["ultimo_tick"])
+        registro_mod.detener_registrador()
+
     def test_iniciar_registrador_idempotente_y_daemon(self):
         with patch(
             "app.gtfsrt.cliente.obtener_respuesta_cacheada",

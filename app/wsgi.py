@@ -8,6 +8,49 @@ from app.gtfsrt.registro import iniciar_registrador
 
 app = create_app()
 
+# Hilo registrador del registro en vivo (GTFS-RT T05): registra el paso
+# de los autobuses aunque nadie tenga la página abierta. No se arranca
+# en tests que importen este módulo (MAPA_TPA_REGISTRO_VIVO=0).
+# Va ANTES del calentamiento: su primer tick es inmediato y el
+# calentamiento pide /api/v2/estado, cuyo before_request lanzaría
+# un tick de emergencia compitiendo por los locks del feed con el
+# tick inicial del hilo (en vivo el 2026-12-13 el primer tick nunca
+# completaba y no quedaba ni error observable).
+if os.environ.get("MAPA_TPA_REGISTRO_VIVO") != "0":
+    try:
+        iniciar_registrador()
+    except Exception as exc:  # que quede en estado, no tragado
+        try:
+            from app.gtfsrt import registro as _registro
+
+            _registro._registrar_error_hilo(exc)
+        except Exception:
+            pass
+
+@app.before_request
+def _tick_registro_vivo():
+    """El hilo registrador puede no sobrevivir al arranque del worker
+    en Render (se vio ``activo: false`` en vivo); cada petición a la
+    API asegura un tick reciente, así el registro sigue con el
+    tráfico normal aunque el hilo esté parado."""
+    if os.environ.get("MAPA_TPA_REGISTRO_VIVO") == "0":
+        return
+    from flask import request
+
+    if not request.path.startswith("/api/"):
+        return
+    try:
+        from app.gtfsrt import registro as registro_mod
+
+        registro_mod.asegurar_tick()
+    except Exception as exc:
+        try:
+            from app.gtfsrt import registro as registro_mod
+
+            registro_mod._registrar_error_hilo(exc)
+        except Exception:
+            pass
+
 # Calentamiento ligero en segundo plano: shell de cada vista,
 # catálogo, mapas de concesión y estado quedan cacheados como bytes
 # antes de la primera visita, para que el primer usuario tras un
@@ -32,31 +75,7 @@ if os.environ.get("MAPA_TPA_SIN_CALENTAR") != "1":
     _threading.Thread(target=_calentar, name="calentar-caches",
                       daemon=True).start()
 
-# Hilo registrador del registro en vivo (GTFS-RT T05): registra el paso
-# de los autobuses aunque nadie tenga la página abierta. No se arranca
-# en tests que importen este módulo (MAPA_TPA_REGISTRO_VIVO=0).
-if os.environ.get("MAPA_TPA_REGISTRO_VIVO") != "0":
-    iniciar_registrador()
 
-
-@app.before_request
-def _tick_registro_vivo():
-    """El hilo registrador puede no sobrevivir al arranque del worker
-    en Render (se vio ``activo: false`` en vivo); cada petición a la
-    API asegura un tick reciente, así el registro sigue con el
-    tráfico normal aunque el hilo esté parado."""
-    if os.environ.get("MAPA_TPA_REGISTRO_VIVO") == "0":
-        return
-    from flask import request
-
-    if not request.path.startswith("/api/"):
-        return
-    try:
-        from app.gtfsrt import registro as registro_mod
-
-        registro_mod.asegurar_tick()
-    except Exception:
-        pass
 
 if __name__ == "__main__":
     # El modo debug solo se activa explícitamente en desarrollo local.
