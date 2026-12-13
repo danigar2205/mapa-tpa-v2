@@ -1254,6 +1254,11 @@
     return null;
   }
   function tieneCampoHora(parada) {
+    // Paso detectado por feed/GPS sin hora registrada también es
+    // dato real: la parada pasada enseña «sin registro de paso».
+    if (parada && (parada.paso_detectado_rt || parada.paso_detectado_gps)) {
+      return true;
+    }
     return CAMPOS_HORA_REAL.concat(CAMPOS_HORA_PREVISTA).some(function (c) {
       return parada && Object.prototype.hasOwnProperty.call(parada, c);
     });
@@ -4096,7 +4101,7 @@
             var horaPaso = p.hora_paso || p.hora_proxima;
             var claseLi = "boton" +
               (paradaADemanda ? " recorrido-parada-demanda" : "") +
-              (p.ya_paso ? " pasada" : "") +
+              (p.ya_paso ? " pasada" : (p.es_proxima ? " proxima" : "")) +
               (!horaPaso && p.motivo_sin_hora === "no_para_en_esta_expedicion"
                 ? " no-para" : "");
             html += '<li class="' + claseLi +

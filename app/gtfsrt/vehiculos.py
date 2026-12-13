@@ -207,6 +207,11 @@ def obtener_vehiculos(linea=None):
                     'destino': destino_final,
                     'timestamp': cliente.leer_campo_protobuf_opcional(v, 'timestamp'),
                 }
+                try:
+                    _corregir_proxima_por_gps(
+                        codigo, trip_interno, bus)
+                except Exception:
+                    pass
                 if trip_interno or trip_id:
                     identidad_bus = ("trip", codigo,
                                      trip_interno or trip_id)
@@ -476,6 +481,208 @@ def obtener_vehiculo_viaje_gtfsrt(concesion, trip_id):
     return None
 
 
+def _progreso_esperado_por_horario(instantes, ahora_epoch):
+    """Índice (con decimales) donde debería ir la expedición según
+    su horario programado. Solo sirve para desempatar la proyección
+    GPS en recorridos que se cruzan o vuelven sobre sí mismos."""
+    validos = [(i, float(t)) for i, t in enumerate(instantes or [])
+               if t is not None]
+    if not validos:
+        return None
+    if ahora_epoch <= validos[0][1]:
+        return float(validos[0][0])
+    for (i1, t1), (i2, t2) in zip(validos, validos[1:]):
+        if t1 <= ahora_epoch <= t2:
+            if t2 <= t1:
+                return float(i2)
+            return i1 + (i2 - i1) * (ahora_epoch - t1) / (t2 - t1)
+    return float(validos[-1][0])
+
+
+def frontera_pasada_por_gps(paradas, vehiculo, ahora_epoch,
+                            instantes=None):
+    """Último índice de parada que el vehículo ya ha superado según
+    su posición GPS actual, o None si no se puede afirmar.
+
+    La posición se proyecta sobre la polilínea de paradas de la
+    expedición (en orden de ocurrencia). Solo se afirma si la
+    proyección cae cerca del recorrido (≤2,5 km de la recta entre
+    paradas: en autovía saltándose pueblos la recta y la carretera
+    se separan, pero no tanto) y la posición es reciente. No da
+    ninguna hora: solo dice «ya está más allá de esta parada»,
+    para que tras un corte del feed el recorrido no enseñe como
+    próxima una parada que el autobús ya dejó atrás."""
+    if not vehiculo or not paradas or len(paradas) < 2:
+        return None
+    try:
+        lat_v = float(vehiculo.get("lat"))
+        lon_v = float(vehiculo.get("lon"))
+    except (TypeError, ValueError):
+        return None
+    timestamp = vehiculo.get("timestamp")
+    if timestamp:
+        try:
+            edad = float(ahora_epoch) - float(timestamp)
+        except (TypeError, ValueError):
+            edad = 0
+        # Posición vieja (foto obsoleta tras un corte) o futura:
+        # no afirma nada sobre dónde está ahora el autobús.
+        if edad > 300 or edad < -120:
+            return None
+    # Metros locales alrededor del vehículo.
+    metros_lat = 111320.0
+    metros_lon = 111320.0 * max(0.2, math.cos(math.radians(lat_v)))
+
+    def _xy(lat, lon):
+        return ((float(lon) - lon_v) * metros_lon,
+                (float(lat) - lat_v) * metros_lat)
+
+    puntos = []
+    for parada in paradas:
+        try:
+            puntos.append(_xy(parada.get("lat"), parada.get("lon")))
+        except (TypeError, ValueError):
+            puntos.append(None)
+    candidatos = []  # (distancia_m, progreso_en_paradas)
+    for i in range(len(puntos) - 1):
+        a, b = puntos[i], puntos[i + 1]
+        if a is None or b is None:
+            continue
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        largo2 = dx * dx + dy * dy
+        if largo2 <= 0:
+            continue
+        # El vehículo es el origen (0, 0).
+        t = -(a[0] * dx + a[1] * dy) / largo2
+        t_clamp = min(1.0, max(0.0, t))
+        px, py = a[0] + t_clamp * dx, a[1] + t_clamp * dy
+        distancia = math.hypot(px, py)
+        if distancia <= 2500:
+            candidatos.append((distancia, i + t_clamp))
+    if not candidatos:
+        return None
+    mejor_distancia = min(d for d, _ in candidatos)
+    # Entre tramos casi igual de cercanos (ida y vuelta por la
+    # misma carretera), manda el progreso esperado por horario.
+    cercanos = [c for c in candidatos
+                if c[0] <= mejor_distancia + 500]
+    esperado = _progreso_esperado_por_horario(instantes, ahora_epoch)
+    if esperado is not None and len(cercanos) > 1:
+        distancia, progreso = min(
+            cercanos, key=lambda c: abs(c[1] - esperado))
+    else:
+        distancia, progreso = min(cercanos)
+    ultimo = len(paradas) - 1
+    # Llegada al término: en la parada final o ya más allá de ella
+    # en la dirección del último tramo.
+    if progreso >= ultimo - 0.02 and puntos[ultimo] is not None:
+        dist_final = math.hypot(*puntos[ultimo])
+        anterior = next(
+            (p for p in reversed(puntos[:-1]) if p is not None), None)
+        mas_alla = False
+        if anterior is not None:
+            # Vector del último tramo y del término al vehículo
+            # (el vehículo es el origen): mismo sentido = ya pasó.
+            vx = puntos[ultimo][0] - anterior[0]
+            vy = puntos[ultimo][1] - anterior[1]
+            mas_alla = (-puntos[ultimo][0] * vx
+                        - puntos[ultimo][1] * vy) > 0
+        if dist_final <= 300 or mas_alla:
+            return ultimo
+    # En la parada k (progreso entero) aún no la ha pasado: es su
+    # parada actual/próxima, no una pasada.
+    frontera = math.floor(progreso - 1e-9)
+    if frontera < 0:
+        return None
+    return min(frontera, ultimo)
+
+
+_CACHE_PARADAS_VIAJE = {}
+
+
+def _paradas_ordenadas_viaje(codigo, trip_id):
+    """Paradas de una expedición en orden de ocurrencia, con nombre,
+    coordenadas y segundos programados. Cacheado por despliegue:
+    los datasets no cambian sin redespliegue."""
+    clave = (str(codigo or "").upper(), str(trip_id or ""))
+    if clave in _CACHE_PARADAS_VIAJE:
+        return _CACHE_PARADAS_VIAJE[clave]
+    dataset = state.obtener_dataset_gtfs(clave[0])
+    registros = [
+        r for r in dataset.get("schedule", {}).get("stop_times", [])
+        if str(r.get("trip_id") or "") == clave[1]
+    ]
+    seq = horarios.secuencia_lookup_viaje(dataset, clave[1])
+    if seq:
+        registros = [
+            r for _, r in sorted(
+                enumerate(registros),
+                key=lambda par: (
+                    seq.get(str(par[1].get("stop_id") or ""),
+                            10 ** 9 + par[0]),
+                    par[0]))]
+    paradas_por_id = {}
+    for paradas_linea in dataset["map"].get("stops", {}).values():
+        for parada in paradas_linea:
+            ids = {
+                str(v) for v in (parada.get("stop_ids") or [
+                    parada.get("id") or parada.get("stop_id") or ""])
+                if v
+            }
+            for stop_id in ids:
+                paradas_por_id.setdefault(stop_id, parada)
+    paradas = []
+    for registro_horario in registros:
+        stop_id = str(registro_horario.get("stop_id") or "")
+        parada = paradas_por_id.get(stop_id) or {}
+        paradas.append({
+            "stop_id": stop_id,
+            "nombre": parada.get("name") or stop_id,
+            "lat": parada.get("lat"),
+            "lon": parada.get("lon"),
+            "segundos": horarios.segundos_horario_gtfs(
+                registro_horario.get("departure_time")
+                or registro_horario.get("arrival_time")),
+        })
+    if len(_CACHE_PARADAS_VIAJE) >= 512:
+        _CACHE_PARADAS_VIAJE.clear()
+    _CACHE_PARADAS_VIAJE[clave] = paradas
+    return paradas
+
+
+def _corregir_proxima_por_gps(codigo, trip_id, bus):
+    """Próxima parada coherente con la posición GPS: si el feed de
+    horarios viene vacío u obsoleto tras un corte, su «próxima»
+    puede ser una parada ya superada. Sin inventar minutos."""
+    if not trip_id:
+        return
+    paradas = _paradas_ordenadas_viaje(codigo, trip_id)
+    if len(paradas) < 2:
+        return
+    hoy = datetime.now(config.ZONA_HORARIA).date()
+    base = datetime.combine(
+        hoy, datetime.min.time(), tzinfo=config.ZONA_HORARIA)
+    instantes = [
+        (base + timedelta(seconds=int(p["segundos"]))).timestamp()
+        if p.get("segundos") is not None else None
+        for p in paradas
+    ]
+    frontera = frontera_pasada_por_gps(
+        paradas, bus, time.time(), instantes)
+    if frontera is None:
+        return
+    siguiente = min(frontera + 1, len(paradas) - 1)
+    proxima_actual = str(bus.get("proxima_parada") or "")
+    indice_actual = None
+    for i, parada in enumerate(paradas):
+        if proxima_actual.startswith(str(parada["nombre"])):
+            indice_actual = i
+            break
+    if indice_actual is not None and indice_actual > frontera:
+        return  # el feed va por delante del GPS: manda el feed
+    bus["proxima_parada"] = str(paradas[siguiente]["nombre"])
+
+
 def obtener_detalle_viaje(concesion, trip_id, fecha_texto=None):
     """Detalle de un viaje (funcion pura).
 
@@ -618,6 +825,14 @@ def obtener_detalle_viaje(concesion, trip_id, fecha_texto=None):
         indice for indice, registro_horario in enumerate(registros)
         if str(registro_horario.get("stop_id") or "") in actualizaciones
     ]
+    # Para la frontera monótona de paradas pasadas (ver post-paso
+    # tras el bucle): índices con paso registrado o estimación ya
+    # pasada, coordenadas e instantes programados por ocurrencia.
+    _indices_paso_conocido = []
+    _coords_ocurrencias = []
+    _instantes_ocurrencias = []
+    _estimadas_epoch = []
+    _referencias = []
     for indice_registro, registro_horario in enumerate(registros):
         stop_id = str(registro_horario.get("stop_id") or "")
         parada = paradas_por_id.get(stop_id) or {}
@@ -748,6 +963,21 @@ def obtener_detalle_viaje(concesion, trip_id, fecha_texto=None):
                         int(hora_real_epoch) - int(instante_programado)
                     )
 
+        if paso_registrado or (
+                estimada_epoch is not None
+                and estimada_epoch <= ahora_epoch
+                and retraso is not None and retraso < 0):
+            _indices_paso_conocido.append(indice_registro)
+        _coords_ocurrencias.append(
+            {"lat": parada.get("lat"), "lon": parada.get("lon")})
+        _instantes_ocurrencias.append(
+            (datetime.combine(
+                fecha, datetime.min.time(),
+                tzinfo=config.ZONA_HORARIA)
+             + timedelta(seconds=int(segundos))).timestamp()
+            if segundos is not None else None)
+        _estimadas_epoch.append(estimada_epoch)
+        _referencias.append(instante_referencia)
         paradas.append({
             "stop_id": stop_id,
             "nombre": parada.get("name") or stop_id,
@@ -769,6 +999,74 @@ def obtener_detalle_viaje(concesion, trip_id, fecha_texto=None):
             "estado": estado,
             "a_demanda": bool(demanda_linea or stop_id in paradas_a_demanda),
         })
+
+    # Frontera monótona de paradas pasadas. Tras un corte del feed
+    # el autobús puede reaparecer ya en destino mientras TripUpdates
+    # aún no publica nada (o publica estimaciones viejas): sin esto
+    # el recorrido marcaba como próxima una parada de hace varios
+    # pueblos (19:43 La Puebla con el bus ya en Delicias). Si una
+    # parada posterior consta pasada (registro, feed) o la posición
+    # GPS ya está más allá, todas las anteriores están pasadas, sin
+    # inventar su hora: «sin registro de paso».
+    if fecha == hoy and paradas:
+        frontera = -1
+        if _indices_paso_conocido:
+            frontera = max(frontera, max(_indices_paso_conocido))
+        if posiciones_actualizaciones:
+            # El feed solo publica por delante: todo lo anterior a
+            # la primera parada publicada ya quedó atrás.
+            frontera = max(
+                frontera, min(posiciones_actualizaciones) - 1)
+        frontera_gps = frontera_pasada_por_gps(
+            _coords_ocurrencias, vehiculo, ahora_epoch,
+            _instantes_ocurrencias)
+        if frontera_gps is not None:
+            frontera = max(frontera, frontera_gps)
+        if frontera >= 0:
+            proxima_marcada = False
+            for indice, parada in enumerate(paradas):
+                if indice <= frontera:
+                    if parada["estado"] != "pasada":
+                        parada["estado"] = "pasada"
+                        parada["paso_detectado_rt"] = True
+                        if frontera_gps is not None \
+                                and indice <= frontera_gps:
+                            parada["paso_detectado_gps"] = True
+                        # Estimación ya pasada del feed: puede ser
+                        # la hora de paso; una futura es vieja y no
+                        # se convierte en hora real inventada.
+                        estimada_epoch = _estimadas_epoch[indice]
+                        if parada["hora_real"] is None \
+                                and estimada_epoch is not None \
+                                and estimada_epoch < ahora_epoch:
+                            parada["hora_real"] = (
+                                datetime.fromtimestamp(
+                                    int(estimada_epoch),
+                                    config.ZONA_HORARIA
+                                ).strftime("%H:%M"))
+                    continue
+                if parada["estado"] == "pasada" \
+                        and frontera_gps is None:
+                    continue
+                referencia = _referencias[indice]
+                if frontera_gps is not None:
+                    # La posición manda sobre el reloj: si el GPS
+                    # aún no ha superado esta parada, es la próxima
+                    # (o futura) aunque su hora programada ya
+                    # pasara; la próxima no avanza por horario.
+                    if not proxima_marcada:
+                        parada["estado"] = "proxima"
+                        proxima_marcada = True
+                    else:
+                        parada["estado"] = "futura"
+                elif referencia is not None \
+                        and referencia < ahora_epoch - 60:
+                    parada["estado"] = "pasada"
+                elif not proxima_marcada:
+                    parada["estado"] = "proxima"
+                    proxima_marcada = True
+                else:
+                    parada["estado"] = "futura"
 
     return 200, {
         "concesion": codigo,

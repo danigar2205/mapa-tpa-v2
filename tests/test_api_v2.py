@@ -920,6 +920,112 @@ class DetalleViajeHoraRealTests(unittest.TestCase):
         self.assertEqual(fraga["fuente_hora_real"], "gps")
         self.assertTrue(fraga["hora_real_estimada_gps"])
 
+    # -- Corte del feed y reaparición más adelante (2026-12-13) --
+    TRIP_VUELTA = "87ef1eeb-751d-485e-b799-940065662bb8"
+
+    def _detalle_vuelta(self, fija, vehiculo):
+        real_dt = datetime
+
+        class _Reloj(real_dt):
+            @classmethod
+            def now(cls, tz=None):
+                return fija
+
+            @classmethod
+            def strptime(cls, *args, **kwargs):
+                return real_dt.strptime(*args, **kwargs)
+
+            @classmethod
+            def combine(cls, *args, **kwargs):
+                return real_dt.combine(*args, **kwargs)
+
+            @classmethod
+            def fromtimestamp(cls, *args, **kwargs):
+                return real_dt.fromtimestamp(*args, **kwargs)
+
+        with patch("app.gtfsrt.vehiculos.datetime", _Reloj), patch(
+                "app.gtfsrt.vehiculos.time.time",
+                return_value=int(fija.timestamp())), patch(
+                "app.gtfsrt.vehiculos."
+                "obtener_actualizaciones_viaje_tripupdates",
+                return_value={}), patch(
+                "app.gtfsrt.vehiculos."
+                "obtener_vehiculo_viaje_gtfsrt",
+                return_value=vehiculo):
+            codigo, payload = self.vehiculos.obtener_detalle_viaje(
+                "T05", self.TRIP_VUELTA)
+        self.assertEqual(codigo, 200)
+        return payload
+
+    def test_corte_feed_reaparece_en_destino_sin_proxima_por_reloj(self):
+        # Captura de Daniel 2026-12-13 19:43/19:47: vuelta a
+        # Zaragoza, Alfajarín pasado 19:27 (-11), corte del feed y
+        # reaparición ya en Delicias. La Puebla/Lugarico no pueden
+        # salir como próxima según el horario programado.
+        paradas_viaje = self.vehiculos._paradas_ordenadas_viaje(
+            "T05", self.TRIP_VUELTA)
+        por_nombre = {p["nombre"]: p for p in paradas_viaje}
+        self.assertEqual(
+            [p["nombre"] for p in paradas_viaje[-5:]],
+            ["Nuez de Ebro. Avenida Zaragoza, 1",
+             "Alfajarín. Avenida Europa 127",
+             "La Puebla Alfindén",
+             "Lugarico de Cerdán",
+             "Zaragoza. Estación Intermodal"])
+        epoch_alfajarin = int(datetime(
+            2026, 12, 13, 19, 27,
+            tzinfo=ZoneInfo("Europe/Madrid")).timestamp())
+        self.assertTrue(self.registro.registrar_paso(
+            self.TRIP_VUELTA,
+            por_nombre["Alfajarín. Avenida Europa 127"]["stop_id"],
+            epoch_alfajarin))
+        for hora, minuto in ((19, 43), (19, 47)):
+            fija = datetime(
+                2026, 12, 13, hora, minuto,
+                tzinfo=ZoneInfo("Europe/Madrid"))
+            vehiculo = {
+                "lat": 41.66001892089844, "lon": -0.9101277589797974,
+                "timestamp": int(fija.timestamp()) - 30,
+            }
+            d = self._detalle_vuelta(fija, vehiculo)
+            por_nombre_det = {p["nombre"]: p for p in d["paradas"]}
+            # Nuez, anterior a Alfajarín registrado: pasada sin
+            # hora inventada.
+            nuez = por_nombre_det["Nuez de Ebro. Avenida Zaragoza, 1"]
+            self.assertEqual(nuez["estado"], "pasada")
+            self.assertIsNone(nuez["hora_real"])
+            self.assertEqual(
+                por_nombre_det["Alfajarín. Avenida Europa 127"]
+                ["hora_real"], "19:27")
+            for nombre in ("La Puebla Alfindén",
+                           "Lugarico de Cerdán",
+                           "Zaragoza. Estación Intermodal"):
+                self.assertEqual(
+                    por_nombre_det[nombre]["estado"], "pasada",
+                    (hora, minuto, nombre))
+                self.assertIsNone(
+                    por_nombre_det[nombre]["hora_real"], nombre)
+            self.assertFalse(any(
+                p["estado"] == "proxima" for p in d["paradas"]))
+
+    def test_proxima_sale_de_la_posicion_no_del_reloj(self):
+        # Con retraso: a las 19:50 el horario ya habría pasado La
+        # Puebla (19:43), pero el GPS sigue entre Alfajarín y La
+        # Puebla: la próxima es La Puebla, no Lugarico.
+        fija = datetime(
+            2026, 12, 13, 19, 50,
+            tzinfo=ZoneInfo("Europe/Madrid"))
+        vehiculo = {
+            "lat": 41.6225, "lon": -0.7265,
+            "timestamp": int(fija.timestamp()) - 20,
+        }
+        d = self._detalle_vuelta(fija, vehiculo)
+        por_nombre = {p["nombre"]: p for p in d["paradas"]}
+        self.assertEqual(
+            por_nombre["La Puebla Alfindén"]["estado"], "proxima")
+        self.assertEqual(
+            por_nombre["Lugarico de Cerdán"]["estado"], "futura")
+
     def test_endpoint_viaje_devuelve_hora_real(self):
         self.assertTrue(self.registro.registrar_paso(
             self.TRIP, self.fraga_stop, self._epoch(7, 31)))

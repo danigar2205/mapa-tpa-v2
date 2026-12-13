@@ -652,13 +652,18 @@ class Auditoria20261213Tests(unittest.TestCase):
         def paso_falso(trip, stop):
             return ahora_epoch - 300 if stop == id_real else None
 
+        api_v2._CACHE_RECORRIDO_HOY.clear()
         with mock.patch.object(api_v2.registro_rt, "hora_real_paso",
                                paso_falso), \
                 mock.patch.object(
                     api_v2.vehiculos,
                     "obtener_actualizaciones_viaje_tripupdates",
                     lambda cod, trip: {
-                        id_prevista: (ahora_epoch + 900, 600)}):
+                        id_prevista: (ahora_epoch + 900, 600)}), \
+                mock.patch.object(
+                    api_v2.vehiculos,
+                    "obtener_vehiculo_viaje_gtfsrt",
+                    lambda cod, trip: None):
             datos = self.client.get(
                 "/api/v2/lineas/T05/T05-01/recorrido",
                 query_string={"fecha": hoy,
@@ -694,7 +699,11 @@ class Auditoria20261213Tests(unittest.TestCase):
                     api_v2.vehiculos,
                     "obtener_actualizaciones_viaje_tripupdates",
                     lambda cod, trip: {
-                        id_prevista: (ahora_epoch + 900, -600)}):
+                        id_prevista: (ahora_epoch + 900, -600)}), \
+                mock.patch.object(
+                    api_v2.vehiculos,
+                    "obtener_vehiculo_viaje_gtfsrt",
+                    lambda cod, trip: None):
             datos = self.client.get(
                 "/api/v2/lineas/T05/T05-01/recorrido",
                 query_string={"fecha": hoy,
@@ -708,6 +717,65 @@ class Auditoria20261213Tests(unittest.TestCase):
         self.assertTrue(por_id[id_real].get("paso_detectado_rt"))
         self.assertNotIn("hora_real_paso", por_id[id_real])
         self.assertIn("hora_prevista_rt", por_id[id_prevista])
+
+    def test_t05_hoy_vehiculo_en_destino_todo_pasado_sin_reloj(self):
+        # Corte del feed y reaparición ya en destino (2026-12-13
+        # 19:43): sin previsiones, la posición GPS marca pasadas
+        # todas las paradas de la expedición, sin inventar horas
+        # ni dejar una «próxima» que avance por el horario.
+        from datetime import datetime
+        from unittest import mock
+
+        from app import config
+        from app.api import v2 as api_v2
+
+        hoy = datetime.now(config.ZONA_HORARIA).date().isoformat()
+        datos = self.client.get(
+            "/api/v2/lineas/T05/T05-01/recorrido",
+            query_string={"fecha": hoy}).get_json()
+        sentido = next(s for s in datos["sentidos"]
+                       if s["expediciones"])
+        trip_id = sentido["expediciones"][0]["trip_id"]
+        paradas = [p for p in sentido["paradas"]
+                   if p["para_en_expedicion"] and p["hora_paso"]]
+        self.assertGreaterEqual(len(paradas), 3)
+        destino = paradas[-1]
+        ahora_epoch = int(datetime.now(
+            config.ZONA_HORARIA).timestamp())
+        vehiculo = {
+            "lat": destino["lat"], "lon": destino["lon"],
+            "timestamp": ahora_epoch - 20,
+        }
+        api_v2._CACHE_RECORRIDO_HOY.clear()
+        with mock.patch.object(api_v2.registro_rt, "hora_real_paso",
+                               return_value=None), \
+                mock.patch.object(api_v2.registro_rt,
+                                  "paso_registrado",
+                                  return_value=None), \
+                mock.patch.object(
+                    api_v2.vehiculos,
+                    "obtener_actualizaciones_viaje_tripupdates",
+                    lambda cod, trip: {}), \
+                mock.patch.object(
+                    api_v2.vehiculos,
+                    "obtener_vehiculo_viaje_gtfsrt",
+                    lambda cod, trip: vehiculo):
+            datos = self.client.get(
+                "/api/v2/lineas/T05/T05-01/recorrido",
+                query_string={"fecha": hoy,
+                              "expedicion": trip_id}).get_json()
+        sentido = next(s for s in datos["sentidos"]
+                       if s["expedicion_mostrada"]
+                       and s["expedicion_mostrada"]["trip_id"]
+                       == trip_id)
+        servidas = [p for p in sentido["paradas"]
+                    if p["para_en_expedicion"]]
+        self.assertTrue(servidas)
+        self.assertTrue(all(p["ya_paso"] for p in servidas))
+        self.assertFalse(any(p.get("es_proxima") for p in servidas))
+        self.assertTrue(all(
+            "hora_real_paso" not in p
+            and "hora_prevista_rt" not in p for p in servidas))
 
     def test_t05_otro_dia_y_otra_concesion_sin_campos_rt(self):
         datos = self.client.get(

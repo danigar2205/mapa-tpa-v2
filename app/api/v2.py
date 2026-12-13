@@ -389,6 +389,13 @@ def get_recorrido_linea(concesion, linea):
                  (config.fuentes_gtfsrt().get("tripupdates")
                   or [""])[0]))
             foto_epoch = int(foto_tu["epoch"]) if foto_tu else 0
+            # La posición GPS también decide paradas pasadas: una
+            # foto nueva de posiciones invalida el recorrido.
+            foto_vp = state.FOTO_GTFSRT.get(
+                ("vehiclepositions",
+                 (config.fuentes_gtfsrt().get("vehiclepositions")
+                  or [""])[0]))
+            foto_vp_epoch = int(foto_vp["epoch"]) if foto_vp else 0
         try:
             pasos = registro_rt.estado_registrador().get(
                 "pasos_registrados", 0)
@@ -397,7 +404,7 @@ def get_recorrido_linea(concesion, linea):
         clave_cache_recorrido = (
             codigo, nombre_buscado, fecha.isoformat(),
             expedicion_param or "", ahora.strftime("%H:%M"),
-            foto_epoch, pasos)
+            foto_epoch, foto_vp_epoch, pasos)
         cache_recorrido = _CACHE_RECORRIDO_HOY
     if clave_cache_recorrido is not None \
             and clave_cache_recorrido in cache_recorrido:
@@ -438,6 +445,7 @@ def get_recorrido_linea(concesion, linea):
                     coordenadas[sid] = parada
         _CACHE_COORDENADAS[codigo] = coordenadas
     _previsiones_por_viaje = {}
+    _vehiculos_por_viaje = {}
     # Presupuesto total de tiempo real para toda la petición (los
     # dos sentidos comparten la misma fecha límite).
     _limite_rt = time.monotonic() + 1.5
@@ -520,6 +528,23 @@ def get_recorrido_linea(concesion, linea):
                 posiciones = ocurrencias.get(str(sid_prevision)) or []
                 if posiciones:
                     posiciones_previsiones.append(min(posiciones))
+        # Vehículo en vivo de la expedición mostrada, con el mismo
+        # presupuesto: su posición manda sobre el reloj programado
+        # para decidir qué paradas ya quedaron atrás (tras un corte
+        # del feed puede reaparecer ya en destino).
+        vehiculo_rt = None
+        if es_rt_hoy:
+            if mostrada["trip_id"] not in _vehiculos_por_viaje:
+                restante = _limite_rt - time.monotonic()
+                _vehiculos_por_viaje[mostrada["trip_id"]] = (
+                    _con_presupuesto(
+                        lambda: vehiculos
+                        .obtener_vehiculo_viaje_gtfsrt(
+                            codigo, mostrada["trip_id"]),
+                        restante, None)
+                    if restante > 0.05 else None)
+            vehiculo_rt = _vehiculos_por_viaje[mostrada["trip_id"]]
+        _entradas_expedicion = []
         for parada in sentido.get("paradas", []):
             sid = str(parada.get("id") or "")
             info_parada = coordenadas.get(sid) or {}
@@ -577,6 +602,9 @@ def get_recorrido_linea(concesion, linea):
                 or parada["a_demanda_expedicion"])
             parada["dia_siguiente"] = bool(
                 instante is not None and instante.date() > fecha)
+            if posicion_exp is not None:
+                _entradas_expedicion.append(
+                    (posicion_exp, parada, instante))
             if es_rt_hoy and parada["para_en_expedicion"]:
                 ahora_epoch = ahora.timestamp()
                 epoch_real = None
@@ -660,6 +688,66 @@ def get_recorrido_linea(concesion, linea):
                                     in posiciones_previsiones)):
                         parada["ya_paso"] = True
                         parada["paso_detectado_rt"] = True
+        # Frontera monótona de paradas pasadas: registro, feed y
+        # posición GPS mandan sobre el reloj programado. Sin esto,
+        # tras un corte del feed la «próxima» avanzaba según el
+        # horario (La Puebla, luego Lugarico) con el autobús ya en
+        # Delicias. Sin hora registrada no se inventa: la parada
+        # queda pasada «sin registro de paso».
+        if es_rt_hoy and _entradas_expedicion:
+            frontera = -1
+            for posicion_exp, parada, _inst in _entradas_expedicion:
+                if parada.get("tiene_paso_registrado") or \
+                        parada.get("paso_detectado_rt"):
+                    frontera = max(frontera, posicion_exp)
+            if posiciones_previsiones:
+                frontera = max(
+                    frontera, min(posiciones_previsiones) - 1)
+            ordenadas = sorted(
+                _entradas_expedicion, key=lambda e: e[0])
+            frontera_gps = vehiculos.frontera_pasada_por_gps(
+                [{"lat": p.get("lat"), "lon": p.get("lon")}
+                 for _pos, p, _inst in ordenadas],
+                vehiculo_rt, ahora.timestamp(),
+                [inst.timestamp() if inst else None
+                 for _pos, _p, inst in ordenadas])
+            # La frontera GPS viene en índices de la lista ordenada;
+            # se traduce a posición de expedición.
+            if frontera_gps is not None:
+                frontera = max(
+                    frontera, ordenadas[frontera_gps][0])
+            if frontera >= 0 or frontera_gps is not None:
+                _posiciones_posteriores = [
+                    pos for pos, _p, _i in _entradas_expedicion
+                    if pos > frontera]
+                _posicion_proxima = (
+                    min(_posiciones_posteriores)
+                    if _posiciones_posteriores else None)
+                for posicion_exp, parada, _inst in _entradas_expedicion:
+                    if posicion_exp <= frontera:
+                        parada["ya_paso"] = True
+                        parada["es_proxima"] = False
+                        if not parada.get("hora_real_paso"):
+                            parada["paso_detectado_rt"] = True
+                            if frontera_gps is not None and \
+                                    posicion_exp <= \
+                                    ordenadas[frontera_gps][0]:
+                                parada["paso_detectado_gps"] = True
+                            # Previsión vieja de una parada ya
+                            # superada: no se enseña como futura.
+                            parada.pop("hora_prevista_rt", None)
+                            parada.pop("hora_prevista", None)
+                            parada.pop(
+                                "diferencia_prevista_segundos", None)
+                    elif frontera_gps is not None:
+                        # La posición dice que aún no ha llegado,
+                        # aunque su hora programada ya pasara
+                        # (retraso): la próxima sale de la posición,
+                        # no del reloj.
+                        parada["ya_paso"] = False
+                        parada.pop("paso_detectado_rt", None)
+                        parada["es_proxima"] = bool(
+                            posicion_exp == _posicion_proxima)
         # Expediciones y estado de este sentido.
         sentido["expediciones"] = det.get("expediciones", [])
         sentido["expedicion_mostrada"] = det.get("expedicion_mostrada")
