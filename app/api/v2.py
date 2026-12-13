@@ -48,9 +48,14 @@ from ..dominio import horarios as horarios
 from ..dominio import recorrido as recorrido
 from ..gtfsrt import cliente as cliente
 from ..gtfsrt import llegadas as llegadas
+from ..gtfsrt import registro as registro_rt
 from ..gtfsrt import vehiculos as vehiculos
 
 bp = Blueprint("api_v2", __name__, url_prefix="/api/v2")
+
+# Caché de recorridos de fechas futuras: datos estáticos del
+# dataset, sin RT ni registro (hoy nunca se cachea).
+_CACHE_RECORRIDO_FUTURO = {}
 
 def _construir_mapa(dataset, codigo):
     """Rutas y paradas fusionadas de una codigo (logica de /api/mapa v1).
@@ -72,6 +77,12 @@ def _construir_mapa(dataset, codigo):
             "telefono_reserva": info.get("telefono_reserva", "") or "",
             "nota_reserva": info.get("nota_reserva", "") or "",
             "paradas_a_demanda": list(info.get("a_demanda_paradas") or []),
+            "a_demanda_paradas": list(
+                info.get("a_demanda_paradas") or []),
+            "a_demanda_paradas_sentido": dict(
+                info.get("a_demanda_paradas_sentido") or {}),
+            "a_demanda_expediciones": list(
+                info.get("a_demanda_expediciones") or []),
         })
         nombre_linea = info.get("short_name", codigo)
         for parada_original in mapa.get("stops", {}).get(nombre_linea, []):
@@ -107,10 +118,13 @@ def _construir_mapa(dataset, codigo):
             info = rutas_por_nombre.get(nombre_linea) or {}
             if bool(info.get("a_demanda")):
                 continue
-            demanda = {
-                str(valor) for valor in (info.get("paradas_a_demanda") or [])
-            }
-            if not (ids_parada & demanda):
+            # Demanda en los DOS sentidos: Parzán (T02-22) solo es
+            # a la demanda en la ida; en la vuelta se sube sin
+            # reservar, así que no es exclusivamente a la demanda.
+            if not all(
+                    any(demanda.parada_a_la_demanda(info, sid, direccion)
+                        for sid in ids_parada)
+                    for direccion in (0, 1)):
                 exclusiva = False
                 break
         parada["a_demanda_exclusiva"] = bool(parada["lineas"]) and exclusiva
@@ -270,6 +284,14 @@ def get_recorrido_linea(concesion, linea):
 
     expedicion_param = (request.args.get("expedicion")
                         or request.args.get("trip_id"))
+    clave_cache_recorrido = None
+    if fecha > hoy:
+        clave_cache_recorrido = (
+            codigo, nombre_buscado, fecha.isoformat(),
+            expedicion_param or "")
+        if clave_cache_recorrido in _CACHE_RECORRIDO_FUTURO:
+            return jsonify(_CACHE_RECORRIDO_FUTURO[
+                clave_cache_recorrido])
     detalle = _detalle_expediciones_linea(
         dataset, route_id, info_ruta, fecha, ahora, expedicion_param)
     elegida_info = detalle["elegida_info"]
@@ -334,6 +356,21 @@ def get_recorrido_linea(concesion, linea):
         if mostrada and not no_circula:
             for posicion, sid_exp in enumerate(mostrada["orden"]):
                 ocurrencias.setdefault(str(sid_exp), []).append(posicion)
+        # T05 hoy, expedición mostrada (actual o ya pasada): paso
+        # real registrado y previsión RT por parada. Solo hoy y
+        # solo T05; fuera de ahí no se añaden campos. Nunca se
+        # inventa: sin paso registrado no hay hora real, y la
+        # previsión del feed va rotulada como previsión.
+        previsiones_rt = {}
+        es_t05_hoy = (codigo == "T05" and fecha == hoy
+                      and mostrada is not None and not no_circula)
+        if es_t05_hoy:
+            try:
+                previsiones_rt = (
+                    vehiculos.obtener_actualizaciones_viaje_tripupdates(
+                        codigo, mostrada["trip_id"]) or {})
+            except Exception:
+                previsiones_rt = {}
         for parada in sentido.get("paradas", []):
             sid = str(parada.get("id") or "")
             info_parada = coordenadas.get(sid) or {}
@@ -389,6 +426,43 @@ def get_recorrido_linea(concesion, linea):
             parada["a_demanda_en_expedicion"] = bool(
                 parada.get("a_demanda")
                 or parada["a_demanda_expedicion"])
+            parada["dia_siguiente"] = bool(
+                instante is not None and instante.date() > fecha)
+            if es_t05_hoy and parada["para_en_expedicion"]:
+                ahora_epoch = ahora.timestamp()
+                epoch_real = None
+                try:
+                    epoch_real = registro_rt.hora_real_paso(
+                        mostrada["trip_id"], sid)
+                except Exception:
+                    epoch_real = None
+                if epoch_real is not None and epoch_real <= ahora_epoch:
+                    parada["hora_real_paso"] = datetime.fromtimestamp(
+                        int(epoch_real), config.ZONA_HORARIA
+                    ).strftime("%H:%M")
+                    parada["tiene_paso_registrado"] = True
+                    if instante is not None:
+                        diferencia = int(
+                            epoch_real - instante.timestamp())
+                        parada["diferencia_real_segundos"] = diferencia
+                        parada["diferencia_segundos"] = diferencia
+                else:
+                    prevision = previsiones_rt.get(sid)
+                    epoch_previsto = (
+                        prevision[0] if prevision else None)
+                    if (epoch_previsto is not None
+                            and epoch_previsto > ahora_epoch):
+                        hora_prevista = datetime.fromtimestamp(
+                            int(epoch_previsto), config.ZONA_HORARIA
+                        ).strftime("%H:%M")
+                        parada["hora_prevista_rt"] = hora_prevista
+                        parada["hora_prevista"] = hora_prevista
+                        if instante is not None:
+                            diferencia = int(
+                                epoch_previsto - instante.timestamp())
+                            parada["diferencia_prevista_segundos"] = (
+                                diferencia)
+                            parada["diferencia_segundos"] = diferencia
         # Expediciones y estado de este sentido.
         sentido["expediciones"] = det.get("expediciones", [])
         sentido["expedicion_mostrada"] = det.get("expedicion_mostrada")
@@ -400,17 +474,33 @@ def get_recorrido_linea(concesion, linea):
             "proxima_fecha_servicio")
         # Demanda de la expedición mostrada (si la hay): el aviso vive
         # en el sentido, no a nivel de línea.
-        sentido["expedicion_mostrada_a_demanda"] = (
-            expedicion_demanda is not None)
-        sentido["proxima_expedicion_a_demanda"] = (
-            expedicion_demanda is not None)
-        if expedicion_demanda is not None:
+        mostrada_payload = det.get("expedicion_mostrada") or {}
+        proxima_payload = det.get("proxima_expedicion") or {}
+        sentido["expedicion_mostrada_a_demanda"] = bool(
+            expedicion_demanda is not None
+            or mostrada_payload.get("a_demanda")
+            or mostrada_payload.get("a_demanda_paradas"))
+        # La próxima es otra expedición: su demanda es la suya, no
+        # la de la mostrada (T14-53: mostrada 06:23 a la demanda,
+        # próxima 07:45 normal, y al revés).
+        sentido["proxima_expedicion_a_demanda"] = bool(
+            proxima_payload.get("a_demanda")
+            or proxima_payload.get("a_demanda_paradas"))
+        if sentido["proxima_expedicion_a_demanda"]:
             sentido["proxima_expedicion_hora"] = (
-                mostrada.get("hora_salida") or "")
-            sentido["telefono_reserva"] = (
-                str(expedicion_demanda.get("telefono") or ""))
+                proxima_payload.get("hora_salida") or "")
+        telefono_sentido = (
+            mostrada_payload.get("telefono_reserva")
+            if sentido["expedicion_mostrada_a_demanda"] else "")
+        if not telefono_sentido and sentido[
+                "proxima_expedicion_a_demanda"]:
+            telefono_sentido = proxima_payload.get("telefono_reserva")
+        if telefono_sentido:
+            sentido["telefono_reserva"] = telefono_sentido
             sentido["nota_reserva"] = (
-                str(info_ruta.get("nota_reserva", "") or ""))
+                mostrada_payload.get("nota_reserva")
+                or proxima_payload.get("nota_reserva")
+                or str(info_ruta.get("nota_reserva", "") or ""))
 
     # Estado de la línea en la fecha, con el mismo criterio que la
     # parada: sin servicio, terminado hoy o con servicio.
@@ -435,7 +525,7 @@ def get_recorrido_linea(concesion, linea):
             key=lambda e: (e["fecha"] or "", e["hora_salida"] or ""))
         if proximas_linea else None)
 
-    return jsonify({
+    payload_recorrido = {
         "concesion": codigo,
         "linea": info_ruta.get("short_name", nombre_buscado),
         "long_name": info_ruta.get("long_name", ""),
@@ -458,6 +548,14 @@ def get_recorrido_linea(concesion, linea):
         "estado_servicio": estado_servicio,
         "mensaje": mensaje,
         "dias_circulacion": detalle["dias_circulacion"],
+        # Vigencia de ESTA línea (primera/última fecha con
+        # servicio) frente a la de la concesión en "vigencia":
+        # T10-01 acaba el 22-12 aunque la T10 llegue al 02-01.
+        "servicio_desde": detalle["dias_circulacion"].get(
+            "servicio_desde"),
+        "servicio_hasta": detalle["dias_circulacion"].get(
+            "servicio_hasta"),
+        "vigencia_concesion": vigencia,
         "proxima_expedicion": proxima_linea,
         "proxima_fecha_servicio": detalle["proxima_fecha_servicio"],
         "proxima_fecha_disponible": detalle["proxima_fecha_servicio"],
@@ -466,7 +564,13 @@ def get_recorrido_linea(concesion, linea):
         "vigencia_caducada": vigencia["caducada"],
         "vigencia_gtfs_hasta": vigencia_hasta,
         "sentidos": sentidos,
-    })
+    }
+    if clave_cache_recorrido is not None:
+        if len(_CACHE_RECORRIDO_FUTURO) >= 256:
+            _CACHE_RECORRIDO_FUTURO.clear()
+        _CACHE_RECORRIDO_FUTURO[clave_cache_recorrido] = (
+            payload_recorrido)
+    return jsonify(payload_recorrido)
 
 
 @bp.route("/concesiones", methods=["GET"])
@@ -609,6 +713,43 @@ def obtener_horarios_parada(stop_id, concesion="T05", fecha_texto=None,
     # el popup enseña el tramo aunque la parada pulsada no sea a la
     # demanda (p. ej. desde Calatayud en la T13-08, Tierga–Purujosa).
     tramos_por_ruta = {}
+    # Índice de viajes una sola vez: resolver el sentido por
+    # registro lo reconstruía escaneando todos los stop_times
+    # (salidas de grupo de la Intermodal: ~1,5 s).
+    indice_viajes_parada = indice.construir_indice_viajes_gtfs(dataset)
+    sentido_por_viaje = {}
+    # Segundos absolutos por registro de los viajes que tocan la
+    # parada: cruce de medianoche escrito 00:03 en vez de 24:03
+    # (T11-05 en Cariñena). Sin esto esa salida salía la primera
+    # del día y la próxima salida podía ser esa misma.
+    viajes_interes = {
+        str(r.get("trip_id") or "")
+        for r in horario.get("stop_times", [])
+        if str(r.get("stop_id")) in ids_consultados
+    }
+    pasos_por_viaje = {}
+    for registro in horario.get("stop_times", []):
+        trip_registro = str(registro.get("trip_id") or "")
+        if trip_registro not in viajes_interes:
+            continue
+        try:
+            secuencia_registro = int(registro.get("stop_sequence") or 0)
+        except (TypeError, ValueError):
+            secuencia_registro = 0
+        pasos_por_viaje.setdefault(trip_registro, []).append((
+            secuencia_registro, id(registro),
+            horarios.segundos_horario_gtfs(
+                registro.get("departure_time")
+                or registro.get("arrival_time"))))
+    segundos_ajustados = {}
+    for pasos in pasos_por_viaje.values():
+        pasos.sort(key=lambda paso: paso[0])
+        for (_, id_registro, _), ajustado in zip(
+                pasos,
+                horarios.desenvolver_segundos_viaje(
+                    [paso[2] for paso in pasos])):
+            if ajustado is not None:
+                segundos_ajustados[id_registro] = ajustado
     for registro in horario.get("stop_times", []):
         if str(registro.get("stop_id")) not in ids_consultados:
             continue
@@ -616,9 +757,11 @@ def obtener_horarios_parada(stop_id, concesion="T05", fecha_texto=None,
         if horarios.es_ultima_parada_viaje_gtfs(dataset, registro):
             continue
 
-        segundos = horarios.segundos_horario_gtfs(
-            registro.get("departure_time") or registro.get("arrival_time")
-        )
+        segundos = segundos_ajustados.get(
+            id(registro),
+            horarios.segundos_horario_gtfs(
+                registro.get("departure_time")
+                or registro.get("arrival_time")))
 
         info_ruta = horario.get("routes", {}).get(registro.get("route_id"), {})
         destino = horarios.resolver_destino_horario_gtfs(
@@ -644,9 +787,16 @@ def obtener_horarios_parada(stop_id, concesion="T05", fecha_texto=None,
             direccion_registro = int(registro.get("direction_id"))
         except (TypeError, ValueError):
             direccion_registro = None
-        sentido, headsign, direccion_final = horarios.resolver_sentido_llegada_gtfs(
-            dataset, registro.get("trip_id"), direccion_registro, destino
-        )
+        clave_sentido = (str(registro.get("trip_id") or ""),
+                         direccion_registro, destino)
+        if clave_sentido not in sentido_por_viaje:
+            sentido_por_viaje[clave_sentido] = (
+                horarios.resolver_sentido_llegada_gtfs(
+                    dataset, registro.get("trip_id"),
+                    direccion_registro, destino,
+                    indice_viajes=indice_viajes_parada))
+        sentido, headsign, direccion_final = sentido_por_viaje[
+            clave_sentido]
         if origen_circular:
             # «→ Ejea» desde Ejea no dice nada: el destino que se
             # enseña es el rótulo completo de la circular
@@ -690,6 +840,15 @@ def obtener_horarios_parada(stop_id, concesion="T05", fecha_texto=None,
                                     safe="")),
                     })
             continue
+        expedicion_demanda_candidata = None
+        if info_ruta.get("a_demanda_expediciones"):
+            origen_candidata = origenes.get(
+                str(registro.get("trip_id") or ""))
+            if origen_candidata is not None:
+                expedicion_demanda_candidata = (
+                    demanda.expedicion_a_la_demanda(
+                        info_ruta, origen_candidata[1],
+                        origen_candidata[2]))
         candidatas.append({
             "service_id": service_id,
             "segundos": segundos,
@@ -697,11 +856,18 @@ def obtener_horarios_parada(stop_id, concesion="T05", fecha_texto=None,
             "destino": sentido,
             "trip_id": registro.get("trip_id"),
             # La próxima salida (favoritos) también avisa si hay que
-            # reservar: demanda de línea/parada/sentido en esta parada.
-            "a_demanda": demanda.parada_a_la_demanda(
-                info_ruta, registro.get("stop_id"), direccion_registro),
+            # reservar: demanda de línea/parada/sentido y también
+            # por expedición (T14-53 06:23).
+            "a_demanda": bool(
+                demanda.parada_a_la_demanda(
+                    info_ruta, registro.get("stop_id"),
+                    direccion_registro)
+                or expedicion_demanda_candidata is not None),
             "telefono_reserva": (
-                info_ruta.get("telefono_reserva", "") or ""),
+                str((expedicion_demanda_candidata or {}).get(
+                    "telefono") or "")
+                if expedicion_demanda_candidata is not None
+                else info_ruta.get("telefono_reserva", "") or ""),
         })
         if not horarios.servicio_activo_gtfs(service_id, fecha, horario):
             continue
@@ -790,6 +956,10 @@ def obtener_horarios_parada(stop_id, concesion="T05", fecha_texto=None,
             "sentido": sentido,
             "headsign": headsign,
             "hora": instante.strftime("%H:%M"),
+            # 24:05 / 00:03 de madrugada: la fecha de la salida es
+            # el día siguiente al de servicio (fecha/enlace).
+            "dia_siguiente": instante.date() > fecha,
+            "fecha_salida": instante.date().isoformat(),
             "timestamp": int(instante.timestamp()),
             "a_demanda": a_demanda_salida,
             "telefono_reserva": telefono_salida,
@@ -892,6 +1062,11 @@ def obtener_horarios_parada(stop_id, concesion="T05", fecha_texto=None,
                               key=lambda c: c["segundos"])
                 proxima_salida = {
                     "fecha": proxima_fecha.isoformat(),
+                    "fecha_salida": (
+                        proxima_fecha
+                        + timedelta(days=primera["segundos"] // 86400)
+                    ).isoformat(),
+                    "dia_siguiente": primera["segundos"] >= 86400,
                     "hora": "%02d:%02d" % (
                         (primera["segundos"] // 3600) % 24,
                         (primera["segundos"] % 3600) // 60),
@@ -1031,14 +1206,42 @@ def _viajes_linea(dataset, route_id, fecha=None):
             dataset, viaje["trip_id"], viaje["pasos"])
         orden = [paso[2] for paso in pasos]
         viaje["orden"] = orden
+        # Cruce de medianoche escrito 00:03 en vez de 24:03
+        # (T11-05): segundos absolutos para instantes y estado
+        # en curso/terminada; la hora enseñada sigue siendo 00:03.
+        segundos_ajustados = horarios.desenvolver_segundos_viaje(
+            [paso[3] for paso in pasos])
         viaje["horas_ocurrencias"] = [
-            ("%02d:%02d" % ((paso[3] // 3600) % 24,
-                            (paso[3] % 3600) // 60)
-             if paso[3] is not None else None)
-            for paso in pasos
+            ("%02d:%02d" % ((seg // 3600) % 24, (seg % 3600) // 60)
+             if seg is not None else None)
+            for seg in segundos_ajustados
         ]
-        viaje["instantes_ocurrencias"] = [paso[4] for paso in pasos]
-        viaje["segundos_ocurrencias"] = [paso[3] for paso in pasos]
+        viaje["instantes_ocurrencias"] = [
+            (datetime.combine(fecha, datetime.min.time(),
+                              tzinfo=config.ZONA_HORARIA)
+             + timedelta(seconds=seg))
+            if seg is not None and fecha is not None else None
+            for seg in segundos_ajustados
+        ]
+        viaje["segundos_ocurrencias"] = segundos_ajustados
+        # Primera/última pasada por parada con segundos absolutos.
+        viaje["segundos"] = {}
+        viaje["segundos_ultima"] = {}
+        viaje["horas"] = {}
+        viaje["instantes"] = {}
+        viaje["instantes_ultima"] = {}
+        for sid_paso, seg, instante_paso in zip(
+                orden, segundos_ajustados,
+                viaje["instantes_ocurrencias"]):
+            if seg is None:
+                continue
+            if sid_paso not in viaje["segundos"]:
+                viaje["segundos"][sid_paso] = seg
+                viaje["horas"][sid_paso] = "%02d:%02d" % (
+                    (seg // 3600) % 24, (seg % 3600) // 60)
+                viaje["instantes"][sid_paso] = instante_paso
+            viaje["segundos_ultima"][sid_paso] = seg
+            viaje["instantes_ultima"][sid_paso] = instante_paso
         viaje["origen_id"] = orden[0] if orden else None
         viaje["circular"] = horarios.es_viaje_circular_gtfs(
             dataset, viaje["trip_id"])
@@ -1060,6 +1263,10 @@ def _viajes_linea(dataset, route_id, fecha=None):
             "%02d:%02d" % ((segundos_llegada // 3600) % 24,
                            (segundos_llegada % 3600) // 60)
             if segundos_llegada is not None else None)
+        viaje["hora_salida_dia_siguiente"] = bool(
+            segundos_salida is not None and segundos_salida >= 86400)
+        viaje["hora_llegada_dia_siguiente"] = bool(
+            segundos_llegada is not None and segundos_llegada >= 86400)
         instantes = [i for i in viaje["instantes_ocurrencias"]
                      if i is not None]
         viaje["primera_salida"] = instantes[0] if instantes else None
@@ -1114,6 +1321,10 @@ def _payload_expedicion(viaje, info_ruta, fecha, estado, dias,
         "fecha": fecha.isoformat() if fecha else None,
         "hora_salida": viaje["hora_salida"],
         "hora_llegada": viaje["hora_llegada"],
+        "hora_salida_dia_siguiente": bool(
+            viaje.get("hora_salida_dia_siguiente")),
+        "hora_llegada_dia_siguiente": bool(
+            viaje.get("hora_llegada_dia_siguiente")),
         "origen": {"id": viaje["origen_id"], "name": viaje["origen"]},
         "destino": {"id": viaje["destino_id"], "name": viaje["destino"]},
         "destino_corto": viaje["destino_corto"],
@@ -1572,6 +1783,10 @@ def get_lineas_concesion(codigo):
             "telefono_reserva": info.get("telefono_reserva", "") or "",
             "nota_reserva": info.get("nota_reserva", "") or "",
             "paradas_a_demanda": list(info.get("a_demanda_paradas") or []),
+            "a_demanda_paradas_sentido": dict(
+                info.get("a_demanda_paradas_sentido") or {}),
+            "a_demanda_expediciones": list(
+                info.get("a_demanda_expediciones") or []),
             "paradas": len(paradas),
         })
     lineas.sort(key=lambda item: item["short_name"])
@@ -1638,6 +1853,10 @@ def buscar_lineas():
                 "nota_reserva": info.get("nota_reserva", "") or "",
                 "paradas_a_demanda": list(
                     info.get("a_demanda_paradas") or []),
+                "a_demanda_paradas_sentido": dict(
+                    info.get("a_demanda_paradas_sentido") or {}),
+                "a_demanda_expediciones": list(
+                    info.get("a_demanda_expediciones") or []),
                 "paradas": len(paradas),
             })
     # Relevancia: código exacto, código que empieza por la consulta,
@@ -1673,7 +1892,12 @@ def buscar_lineas():
             cola = por_concesion[codigo]
             if cola:
                 ordenadas.append(cola.pop(0))
-    return jsonify({"lineas": ordenadas[:limite]})
+    return jsonify({
+        "lineas": ordenadas[:limite],
+        "total": len(ordenadas),
+        "truncado": len(ordenadas) > limite,
+        "limite": limite,
+    })
 
 
 @bp.route("/vehiculos", methods=["GET"])

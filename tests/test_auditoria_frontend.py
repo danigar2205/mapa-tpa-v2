@@ -6,6 +6,7 @@ enlace de salida con concesión+fecha+expedición, estado del
 servicio, vista de expedición, planificador, buzón, mapa, parada,
 favoritos, enlaces e Inicio. Sin tocar Avanza.
 """
+import re
 import unittest
 
 from app import app
@@ -93,7 +94,7 @@ class AuditoriaFrontendTests(unittest.TestCase):
 
     # D9: buzón.
     def test_d9_buzon_sin_proveedor_sin_formulario(self):
-        self.assertIn('fetch("/api/v2/buzon/estado")', self.html)
+        self.assertIn('fetchConTimeout("/api/v2/buzon/estado"', self.html)
         self.assertIn("El buzón no está disponible ahora mismo", self.html)
         self.assertNotIn("proveedor de correo configurado", self.html)
         # El aviso va antes de pintar el formulario.
@@ -108,7 +109,6 @@ class AuditoriaFrontendTests(unittest.TestCase):
                       "Todas las líneas", "destino-chip",
                       "new Set([r.short_name])",
                       "todos los puntos son iguales",
-                      "Ahora no hay autobuses en vivo",
                       "dibujarRecorridosMapa", "estado.formasMapa",
                       "btnCentrar.hidden", "markerZoomAnimation: false"):
             self.assertIn(texto, self.html)
@@ -124,7 +124,7 @@ class AuditoriaFrontendTests(unittest.TestCase):
     def test_d11_parada_zoom_localidad_chips_favorito(self):
         self.assertIn("Math.max(mapa.getZoom(), 16)", self.html)
         self.assertIn("marcador-parada.seleccionada { width: 22px", self.html)
-        self.assertIn("body.sin-barras #barra-herramientas { display: flex; }",
+        self.assertIn("body.sin-barras #barra-herramientas {",
                       self.html)
         self.assertIn("concLinea", self.html)
         self.assertIn("Marcar favorito no recarga las salidas", self.html)
@@ -184,17 +184,20 @@ class SelectorLineasPlegableTests(unittest.TestCase):
         self.assertIn('id="linea-seleccionada">Todas las líneas<', self.html)
         self.assertIn('id="btn-lineas"', self.html)
         self.assertIn('aria-expanded="false"', self.html)
-        self.assertIn('aria-controls="chips-lineas"', self.html)
+        self.assertIn('aria-controls="panel-lineas"', self.html)
         self.assertIn('id="contador-lineas"', self.html)
+        self.assertIn('id="panel-lineas" hidden', self.html)
         self.assertIn('id="chips-lineas" role="group" '
-                      'aria-label="Filtros de línea" hidden', self.html)
+                      'aria-label="Filtros de línea"', self.html)
+        self.assertIn('id="filtro-lineas"', self.html)
         # Estado inicial plegado y reinicio al cambiar de concesión.
         self.assertIn("chipsLineasAbierto: false", self.html)
         self.assertIn("estado.chipsLineasAbierto = false;", self.html)
         # Panel acotado con desplazamiento interno (escritorio y móvil).
         self.assertIn("max-height: min(38vh, 320px)", self.html)
         self.assertIn("#chips-lineas { max-height: 42vh; }", self.html)
-        self.assertIn("#chips-lineas[hidden] { display: none; }", self.html)
+        self.assertIn("#panel-lineas {", self.html)
+        self.assertIn("position: absolute;", self.html)
         # En vistas sin barras se oculta el selector entero.
         self.assertIn("body.sin-barras #barra-herramientas #selector-lineas",
                       self.html)
@@ -340,7 +343,8 @@ class AuditoriaQuinceConcesionesTests(unittest.TestCase):
         # nota (48 h en la T15) desde rutas y demanda_por_linea.
         self.assertIn("function demandaParadaHTML(salidas, parada)",
                       self.html)
-        self.assertIn("html += demandaParadaHTML([], p);", self.html)
+        self.assertIn("var demandaHTML = demandaParadaHTML(salidas, p);",
+                      self.html)
         self.assertIn("sin-salidas|", self.html)
         self.assertIn("parada.demanda_por_linea", self.html)
         # El detalle se fusiona aunque no haya grupo de concesiones.
@@ -389,3 +393,227 @@ class AuditoriaQuinceConcesionesTests(unittest.TestCase):
         self.assertIn("Mensaje enviado. Gracias por tu mensaje.",
                       self.html)
         self.assertNotIn("Gracias por tu sugerencia", self.html)
+
+
+class AuditoriaFrontend20261213Tests(unittest.TestCase):
+    """Caza de fallos frontend 2026-12-13: errores, localidad,
+    favoritos, T05 programada/real, móvil y accesibilidad."""
+
+    def setUp(self):
+        self.client = app.test_client()
+        self.html = _shell(self.client)
+
+    def test_errores_no_se_disfrazan_de_sin_servicio(self):
+        # Timeout en las cargas de usuario y error amable ante abortos.
+        self.assertIn("function fetchConTimeout(", self.html)
+        self.assertIn("abort|timed", self.html)
+        # Parada: un 500 no es «sin servicio en esta fecha».
+        self.assertIn("if (!res.ok) {", self.html)
+        self.assertIn("Un error del servidor no es", self.html)
+        # Línea: solo un 404 dice que no existe; un 500 reintenta.
+        self.assertIn('res.status === 404', self.html)
+        self.assertIn("No se pudo cargar la línea", self.html)
+        # Catálogo: un 500 no marca catalogoReal ni deja «Cargando…».
+        self.assertIn("No se pudo cargar el catálogo completo", self.html)
+        self.assertIn('data-accion="reintentar-concesiones"', self.html)
+        # Sin fetch crudo fuera de Avanza (que no se toca).
+        crudos = [l for l in self.html.splitlines()
+                  if re.search(r"\bfetch\(['\"]", l)]
+        self.assertTrue(all("avanza" in l for l in crudos), crudos)
+        # Jerga «feed» fuera de los textos visibles.
+        self.assertNotIn("Sin conexión con el feed", self.html)
+        self.assertNotIn("ya no está en el feed", self.html)
+
+    def test_buscador_truncado_agrupado_y_localidad(self):
+        # La API capa a 50: pedir 100 era mentir; si llegan 50/10 se avisa.
+        self.assertIn("&limite=50", self.html)
+        self.assertNotIn("&limite=100", self.html)
+        self.assertIn("Se muestran las 50 primeras paradas", self.html)
+        self.assertIn("Se muestran las 10 primeras líneas", self.html)
+        self.assertIn("localidades más en estos resultados", self.html)
+        self.assertIn("en estos resultados", self.html)
+        # Pueblos mezclados agrupados por localidad.
+        self.assertIn("subtitulo-localidad", self.html)
+        self.assertIn("localidadesVisibles.length > 1", self.html)
+        # Botón claro de localidad en el buscador, solo con varias.
+        self.assertIn("Todas las paradas de ", self.html)
+        self.assertIn("data-todas-localidad", self.html)
+        self.assertIn("localidades[loc] >= 2", self.html)
+
+    def test_vista_localidad_compartible_y_atras(self):
+        for texto in ("function renderLocalidadContenido(",
+                      "function navegarLocalidad(",
+                      "function urlLocalidad(",
+                      '"/localidad/" + encodeURIComponent(nombre)',
+                      "data-parada-localidad",
+                      "puedeHaberMas",
+                      "La lista puede estar incompleta",
+                      "solo a la demanda · hay que reservar"):
+            self.assertIn(texto, self.html)
+        # En frío y con Atrás se resuelve en onNavegar.
+        self.assertIn(r"/^\/localidad\/(.+)\/?$/", self.html)
+        self.assertIn('vista === "localidad"', self.html)
+        # Ficha de parada: botón solo si el pueblo tiene varias.
+        self.assertIn('pintarBotonLocalidad($("boton-localidad-parada")',
+                      self.html)
+        self.assertIn("res.paradas.length < 2", self.html)
+        # Planificador: elegir desde la lista completa.
+        self.assertIn("data-todas-localidad-plan", self.html)
+        self.assertIn("Elige una parada de ", self.html)
+        self.assertIn("estado.planForm[elegir] = punto", self.html)
+
+    def test_favoritos_telefono_y_zona_por_concesion(self):
+        self.assertIn("function zonaProximaFavorita(stopId, concesion)",
+                      self.html)
+        self.assertIn("data-telefono-fav", self.html)
+        self.assertIn("telefonoHref(telefono)", self.html)
+        self.assertIn("px.telefono_reserva", self.html)
+        self.assertIn("s.telefono_reserva", self.html)
+        # Deshacer: foco al botón y caducidad sin repintar la vista.
+        self.assertIn("toast.remove()", self.html)
+        self.assertIn("btnDeshacer.focus", self.html)
+        # Iconos con nombre en la etiqueta accesible.
+        self.assertIn('de favoritos"', self.html)
+
+    def test_t05_programada_real_prevista(self):
+        for texto in ("function horasParadaDetalleHTML(",
+                      "Programada ", "Pasó a las ", "Prevista ",
+                      "previsión en tiempo real",
+                      "sin registro de paso",
+                      "hora_real_paso", "prevision_rt",
+                      "retraso_segundos",
+                      'concesion === "T05" && fecha === fechaMadridISO()',
+                      "dif-tarde", "dif-temprano", "(en hora)"):
+            self.assertIn(texto, self.html)
+
+    def test_movil_contraste_y_teclado(self):
+        # Salida a 360 px: insignia/cuenta atrás a segunda fila.
+        self.assertIn("@media (max-width: 520px)", self.html)
+        self.assertIn(
+            ".salida { grid-template-columns: 50px 54px minmax(0, 1fr); }",
+            self.html)
+        self.assertIn("#contenido { overflow-x: clip; }", self.html)
+        # Inputs a 16 px en móvil: sin zoom automático de iOS.
+        self.assertIn('.selector-fecha input[type="date"] { font-size: 16px; }',
+                      self.html)
+        # Contraste AA: coral puro no vale como texto sobre blanco.
+        self.assertIn(".concesion .codigo { font-size: 17px; font-weight: 700; "
+                      "color: var(--coral-oscuro);", self.html)
+        self.assertIn("outline: 3px solid var(--coral-oscuro)", self.html)
+        self.assertIn(".chip-linea.apagado { opacity: .72;", self.html)
+        # Sin aria-live en toda la vista ni en la barra de estado.
+        self.assertNotIn('id="barra-estado" role="status"', self.html)
+        # Foco preservado en repintados periódicos.
+        self.assertIn("function claveFocoContenido(", self.html)
+        self.assertIn("function enfocarCabecera(", self.html)
+        # Scroll: Atrás restaura, avanzar empieza arriba.
+        self.assertIn("scrollPorRuta", self.html)
+        self.assertIn("programarScrollPendiente", self.html)
+        # Fecha de parada compartible en la URL.
+        self.assertIn('window.location.pathname + "?fecha="', self.html)
+
+    def test_inicio_concesiones_antes_que_como_funciona(self):
+        self.assertLess(self.html.index("resumenFavoritos +"),
+                        self.html.index('id="lista-concesiones"'))
+        self.assertLess(self.html.index('id="lista-concesiones"'),
+                        self.html.index("<h3>Paradas cercanas</h3>"))
+        self.assertLess(self.html.index("<h3>Paradas cercanas</h3>"),
+                        self.html.index('<div class="como-funciona">'))
+
+
+    def test_visual_transbordo_nunca_object_object(self):
+        self.assertIn("function nombreParadaValor(", self.html)
+        self.assertIn("nombreParadaValor(td.parada_salida || td.parada)",
+                      self.html)
+        self.assertNotIn("esc(td.parada)", self.html)
+        self.assertIn("llegas a las ", self.html)
+        self.assertIn("sales a las ", self.html)
+
+    def test_visual_chips_expedicion_origen_destino(self):
+        self.assertIn("nombreCortoParada(", self.html)
+        self.assertIn("nombreParadaValor(exp.origen)", self.html)
+
+    def test_visual_hidden_gana_a_btn(self):
+        self.assertIn("[hidden] { display: none !important; }", self.html)
+        self.assertNotIn("Ahora no hay autobuses en vivo en esta concesión",
+                         self.html)
+
+    def test_visual_mapa_selector_y_colores(self):
+        self.assertIn("wheelPxPerZoomLevel: 140", self.html)
+        self.assertIn("zoomSnap: 0.5", self.html)
+        self.assertIn("mapa.invalidateSize()", self.html)
+        self.assertIn('id="filtro-lineas"', self.html)
+        self.assertIn('esc(estado.concesion) + " · "', self.html)
+        self.assertIn("PALETA_LINEAS", self.html)
+        self.assertIn("colorLinea(linea, concLinea)", self.html)
+
+    def test_visual_sin_servicio_y_demanda_una_vez(self):
+        self.assertIn("botonProximoLinea", self.html)
+        self.assertIn("Cuando circule, hay que reservar", self.html)
+        self.assertIn("sinServicio ? [] : (sentido.tramos_a_demanda",
+                      self.html)
+        self.assertIn('id="cargando-chips-parada"', self.html)
+        self.assertIn("actualizarVisibilidadParadas", self.html)
+
+    def test_visual_planificador_buzon_inicio(self):
+        self.assertIn("YA SALIÓ", self.html)
+        self.assertIn("data-saltar-fecha", self.html)
+        self.assertIn("function textoConFechas(", self.html)
+        self.assertIn("max-width: 760px", self.html)
+        self.assertIn("max-width: 720px", self.html)
+        self.assertIn("el correo solo se usa", self.html)
+        self.assertIn("Paradas (' +", self.html)
+        self.assertIn('class="actualizando"', self.html)
+        self.assertIn("copiar-enlace-ruta", self.html)
+        self.assertIn('paramsPlan.get("o")', self.html)
+
+
+class IntegracionFinal20261213Tests(unittest.TestCase):
+    """Integración final de la caza 2026-12-13: cabos entre frentes."""
+
+    def setUp(self):
+        self.client = app.test_client()
+        self.html = _shell(self.client)
+
+    def test_localidad_exacta_api_y_vista(self):
+        d = self.client.get(
+            "/api/v2/paradas",
+            query_string={"localidad": "Sariñena"}).get_json()
+        self.assertEqual(d["total"], len(d["paradas"]))
+        self.assertFalse(d["hay_mas"])
+        self.assertFalse(d["truncado"])
+        ayuntamiento = next(
+            p for p in d["paradas"]
+            if p["name"] == "Sariñena. Ayuntamiento")
+        self.assertEqual(sorted(ayuntamiento["concesiones"]),
+                         ["T03", "T04"])
+        self.assertIn("a_demanda", ayuntamiento)
+        self.assertTrue(all(p["localidad"] == "Sariñena"
+                            for p in d["paradas"]))
+        # La vista usa el filtro exacto, no buscar por nombre.
+        self.assertIn('"/api/v2/paradas?localidad="', self.html)
+        # Ruta en el router y shell sin mapa (no nace como Inicio).
+        router = self.client.get(
+            "/static/js/router.js").get_data(as_text=True)
+        self.assertIn('"localidad"', router)
+        shell = _shell(self.client, "/localidad/Zuera")
+        self.assertIn('<body class="sin-mapa">', shell)
+        self.assertIn(
+            '<section id="contenido" aria-live="polite"></section>',
+            shell)
+
+    def test_favoritos_y_ficha_grupo(self):
+        # Favoritos y ficha de parada piden salidas del grupo físico.
+        self.assertIn('&grupo=1"', self.html)
+        self.assertIn('esGrupo ? "&grupo=1"', self.html)
+
+    def test_vigencia_linea_y_para_en_expedicion(self):
+        self.assertIn("datos.servicio_hasta", self.html)
+        self.assertIn("datos.vigencia_concesion", self.html)
+        self.assertIn("Esta línea circula hasta ", self.html)
+        self.assertIn('"para_en_expedicion"', self.html)
+        d = self.client.get(
+            "/api/v2/lineas/T10/T10-01/recorrido").get_json()
+        self.assertEqual(d["servicio_hasta"], "2026-12-22")
+        self.assertEqual(
+            d["vigencia_concesion"]["hasta"], "2027-01-02")

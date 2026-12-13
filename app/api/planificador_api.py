@@ -6,7 +6,7 @@ ruta queda programada (nunca se inventa un retraso).
 """
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from flask import Blueprint, jsonify, request
 
@@ -200,6 +200,33 @@ def planificar_ruta():
             "vigencia_fin": (
                 fin_vigencia.isoformat() if fin_vigencia else None),
         }
+    # Estado temporal de cada opción: con hora explícita ya pasada
+    # hoy, la opción se marca «pasada» en vez de presentarse como
+    # utilizable; el criterio de mejor ya viaja en
+    # es_mejor/motivo_mejor y criterio_mejor_opcion.
+    for opcion in resultado.get("opciones") or []:
+        salida_txt = opcion.get("salida") or ""
+        try:
+            hora_salida = datetime.strptime(salida_txt, "%H:%M").time()
+            instante_salida = datetime.combine(
+                fecha, hora_salida, tzinfo=config.ZONA_HORARIA)
+            if opcion.get("salida_dia_siguiente"):
+                instante_salida += timedelta(days=1)
+        except ValueError:
+            instante_salida = None
+        if instante_salida is None:
+            opcion["estado_temporal"] = None
+        elif instante_salida < ahora:
+            opcion["estado_temporal"] = "pasada"
+        elif instante_salida.date() == ahora.date():
+            opcion["estado_temporal"] = "hoy"
+        elif instante_salida.date() == ahora.date() + timedelta(days=1):
+            opcion["estado_temporal"] = "manana"
+        else:
+            opcion["estado_temporal"] = "programada"
+        opcion["fecha_salida"] = (
+            instante_salida.date().isoformat()
+            if instante_salida else fecha.isoformat())
     respuesta = jsonify(resultado)
     respuesta.headers["Cache-Control"] = "no-store"
     return respuesta

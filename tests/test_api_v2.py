@@ -163,7 +163,7 @@ class CapaDatosTests(unittest.TestCase):
         # 29 renombres hasta la T15 + 6 paradas-calle de las nuevas
         # concesiones sin localidad (Cesáreo Alierta x4 en T06,
         # Camino de la Escaleruela en T09, Violante de Hungría en T11).
-        self.assertEqual(resumen["renombres_paradas"], 35)
+        self.assertEqual(resumen["renombres_paradas"], 278)
         self.assertEqual(resumen["rutas_reconstruidas"]["T02"], 45)
         self.assertEqual(resumen["rutas_reconstruidas"]["T03"], 33)
         self.assertEqual(resumen["eliminadas"]["T03"], 1)

@@ -59,7 +59,7 @@ def _horas_monotonas(horas):
     return True
 
 T05_20_IDA_NOMBRES = [
-    "Castejón de Monegros.",
+    "Castejón de Monegros",
     "La Almolda. C/ San Antonio",
     "Bujaraloz. Rte español",
     "Venta de Santa Lucía",
@@ -74,7 +74,7 @@ T05_20_IDA_NOMBRES = [
     "Zaragoza. Av. De Cataluña N.º 159",
     "Zaragoza. Av. Salvador Allende N.º 107",
     "Zaragoza. Plaza Europa",
-    "Zaragoza.  Estación Intermodal",
+    "Zaragoza. Estación Intermodal",
 ]
 T05_20_IDA_HORAS = [
     "08:00", "08:09", "08:19", "08:40", "08:58", "09:13", "09:22",
@@ -82,7 +82,7 @@ T05_20_IDA_HORAS = [
     "09:56", "09:59",
 ]
 T05_20_VUELTA_NOMBRES = [
-    "Zaragoza.  Estación Intermodal",
+    "Zaragoza. Estación Intermodal",
     "Zaragoza. Av. Pablo Gargallo / Plaza Europa",
     "Zaragoza. Av. Salvador Allende / San Juan De La Peña",
     "Zaragoza. Av. De Cataluña N.º 188",
@@ -97,7 +97,7 @@ T05_20_VUELTA_NOMBRES = [
     "Venta de Santa Lucía",
     "Bujaraloz. Rte español",
     "La Almolda. C/ San Antonio",
-    "Castejón de Monegros.",
+    "Castejón de Monegros",
 ]
 T05_20_VUELTA_HORAS = [
     "15:00", "15:01", "15:05", "15:08", "15:16", "15:21", "15:26",
@@ -123,13 +123,13 @@ class RecorridoOrdenTests(unittest.TestCase):
         d = self._recorrido("T05", "T05-20", "2026-12-10")
         sentidos = {s["direccion"]: s for s in d["sentidos"]}
         ida = sentidos[0]
-        self.assertEqual(ida["destino"], "Zaragoza.  Estación Intermodal")
+        self.assertEqual(ida["destino"], "Zaragoza. Estación Intermodal")
         self.assertEqual([p["name"] for p in ida["paradas"]],
                          T05_20_IDA_NOMBRES)
         self.assertEqual([p["hora_proxima"] for p in ida["paradas"]],
                          T05_20_IDA_HORAS)
         vuelta = sentidos[1]
-        self.assertEqual(vuelta["destino"], "Castejón de Monegros.")
+        self.assertEqual(vuelta["destino"], "Castejón de Monegros")
         self.assertEqual([p["name"] for p in vuelta["paradas"]],
                          T05_20_VUELTA_NOMBRES)
         self.assertEqual([p["hora_proxima"] for p in vuelta["paradas"]],
@@ -139,17 +139,17 @@ class RecorridoOrdenTests(unittest.TestCase):
         d = self._recorrido("T05", "T05-01", "2026-12-10")
         sentidos = {s["direccion"]: s for s in d["sentidos"]}
         ida = sentidos[0]
-        self.assertEqual(ida["destino"], "Zaragoza.  Estación Intermodal")
+        self.assertEqual(ida["destino"], "Zaragoza. Estación Intermodal")
         nombres = [p["name"] for p in ida["paradas"]]
         self.assertEqual(nombres[0], "Fraga. Estación")
-        self.assertEqual(nombres[-1], "Zaragoza.  Estación Intermodal")
+        self.assertEqual(nombres[-1], "Zaragoza. Estación Intermodal")
         horas = [p["hora_proxima"] for p in ida["paradas"]]
         self.assertEqual(horas, sorted(horas))
         self.assertEqual((horas[0], horas[-1]), ("07:30", "09:29"))
         vuelta = sentidos[1]
         self.assertEqual(vuelta["destino"], "Fraga. Estación")
         nombres = [p["name"] for p in vuelta["paradas"]]
-        self.assertEqual(nombres[0], "Zaragoza.  Estación Intermodal")
+        self.assertEqual(nombres[0], "Zaragoza. Estación Intermodal")
         self.assertEqual(nombres[-1], "Fraga. Estación")
         horas = [p["hora_proxima"] for p in vuelta["paradas"]]
         self.assertEqual(horas, sorted(horas))
@@ -164,14 +164,14 @@ class RecorridoOrdenTests(unittest.TestCase):
         sentidos = {s["direccion"]: s for s in d["sentidos"]}
         ida = sentidos[1]
         self.assertEqual(ida["destino"],
-                         "Muniesa.  Marquesina C/Los Muros 35")
+                         "Muniesa. Marquesina C/Los Muros 35")
         por_nombre = {p["name"]: p["hora_proxima"]
                       for p in ida["paradas"]}
         self.assertIsNone(
             por_nombre["Plenas. Marquesina carretera de entrada"])
         self.assertEqual(por_nombre["Moneva. C/ Tablao"], "11:42")
         self.assertEqual(
-            por_nombre["Muniesa.  Marquesina C/Los Muros 35"], "12:20")
+            por_nombre["Muniesa. Marquesina C/Los Muros 35"], "12:20")
         # Todas las horas con valor son de la expedicion de las 10:00.
         horas = [p["hora_proxima"] for p in ida["paradas"]
                  if p["hora_proxima"] is not None]
@@ -186,7 +186,7 @@ class RecorridoOrdenTests(unittest.TestCase):
         self.assertIsNone(
             por_nombre_v["Plenas. Marquesina carretera de entrada"])
         self.assertEqual(
-            por_nombre_v["Muniesa.  Marquesina C/Los Muros 35"], "06:45")
+            por_nombre_v["Muniesa. Marquesina C/Los Muros 35"], "06:45")
 
     def test_viaje_t05_20_en_orden(self):
         # Detalle de la expedicion Castejon 08:00 -> Zaragoza 09:59.
@@ -243,7 +243,7 @@ class RecorridoHorasEnCursoTests(unittest.TestCase):
         self.assertEqual(
             por_nombre_v["Calatayud. Estación de autobuses"], "20:30")
         self.assertEqual(
-            por_nombre_v["Zaragoza.  Estación Intermodal"], "22:00")
+            por_nombre_v["Zaragoza. Estación Intermodal"], "22:00")
 
 
 class RecorridoHorasMonotonasTests(unittest.TestCase):
@@ -272,7 +272,7 @@ class RecorridoHorasMonotonasTests(unittest.TestCase):
         nombres = [p["name"] for p in ida["paradas"]]
         self.assertLess(
             nombres.index("Zaragoza. María Agustín 37 (frente Museo)"),
-            nombres.index("Zaragoza.  Estación Intermodal"))
+            nombres.index("Zaragoza. Estación Intermodal"))
         horas = [p["hora_proxima"] for p in ida["paradas"]
                  if p["hora_proxima"] is not None]
         self.assertEqual(horas, sorted(horas))

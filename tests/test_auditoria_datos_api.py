@@ -81,9 +81,9 @@ class DatosApiTests(unittest.TestCase):
         datos = self.recorrido("T11", "T11-58", "2026-12-15")
         sentido = datos["sentidos"][0]
         paradas = sentido["paradas"]
-        self.assertEqual(paradas[0]["name"], "Daroca.")
-        self.assertEqual(paradas[-1]["name"], "Daroca.")
-        self.assertEqual(sentido["destino"], "Daroca.")
+        self.assertEqual(paradas[0]["name"], "Daroca")
+        self.assertEqual(paradas[-1]["name"], "Daroca")
+        self.assertEqual(sentido["destino"], "Daroca")
         self.assertEqual(paradas[-1]["hora_paso"], "07:53")
         self.assertEqual(paradas[-2]["name"],
                          "Retascón. Carretera N-330 P.K. 420+400")
@@ -313,3 +313,346 @@ class DatosApiTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Auditoria20261213Tests(unittest.TestCase):
+    """Segunda pasada 2026-12-13: Zaragoza ciudad, buscador AND y
+    estación principal, nocturnas 00:xx, demanda coherente, T05
+    paso real/previsión y transbordo con nombre."""
+
+    def setUp(self):
+        self.client = app.test_client()
+
+    def buscar(self, texto, limite=50):
+        respuesta = self.client.get(
+            "/api/v2/paradas",
+            query_string={"q": texto, "limite": limite})
+        self.assertEqual(respuesta.status_code, 200)
+        return respuesta.get_json()
+
+    def parada(self, texto, contiene=None):
+        paradas = self.buscar(texto)["paradas"]
+        if contiene:
+            paradas = [p for p in paradas
+                       if contiene.lower() in p["name"].lower()]
+        return paradas[0]
+
+    def planificar(self, origen, destino, fecha="2026-12-14", **extra):
+        cuerpo = {"origen": {"stop_id": origen["stop_id"]},
+                  "destino": {"stop_id": destino["stop_id"]},
+                  "fecha": fecha}
+        cuerpo.update(extra)
+        respuesta = self.client.post("/api/v2/rutas/planificar",
+                                     json=cuerpo)
+        self.assertEqual(respuesta.status_code, 200)
+        return respuesta.get_json()
+
+    # -- Zaragoza ciudad -------------------------------------------
+    def test_clinico_intermodal_no_permitido(self):
+        clinico = self.parada("Hospital Clinico")
+        intermodal = self.parada("Zaragoza Intermodal")
+        datos = self.planificar(clinico, intermodal)
+        self.assertEqual(datos["opciones"], [])
+        self.assertIn("Dentro de Zaragoza no se puede viajar",
+                      datos["motivo"])
+        self.assertIn("autobuses urbanos", datos["motivo"])
+
+    def test_zaragoza_pueblo_y_pueblo_zaragoza_ok(self):
+        intermodal = self.parada("Zaragoza Intermodal")
+        calatayud = self.parada("Calatayud estacion",
+                                "Estación de autobuses")
+        self.assertTrue(self.planificar(intermodal, calatayud)
+                        ["opciones"])
+        self.assertTrue(self.planificar(calatayud, intermodal)
+                        ["opciones"])
+
+    def test_transbordo_en_zaragoza_pueblo_a_pueblo_ok(self):
+        calatayud = self.parada("Calatayud estacion",
+                                "Estación de autobuses")
+        fraga = self.parada("Fraga estacion", "Estación")
+        datos = self.planificar(calatayud, fraga)
+        self.assertTrue(datos["opciones"])
+        self.assertTrue(any(
+            td["parada_nombre"] == "Zaragoza. Estación Intermodal"
+            for opcion in datos["opciones"]
+            for td in opcion["transbordos_detalle"]))
+
+    def test_casetas_localidad_propia_fuera_de_la_prohibicion(self):
+        casetas = self.parada("Casetas")
+        self.assertEqual(casetas["localidad"], "Casetas")
+        intermodal = self.parada("Zaragoza Intermodal")
+        self.assertTrue(self.planificar(casetas, intermodal)
+                        ["opciones"])
+
+    # -- Buscador: estación principal, AND, total ------------------
+    def test_buscar_zaragoza_intermodal_primera(self):
+        datos = self.buscar("Zaragoza")
+        primera = datos["paradas"][0]
+        self.assertEqual(primera["name"],
+                         "Zaragoza. Estación Intermodal")
+        self.assertEqual(datos["localidades"][0]["localidad"],
+                         "Zaragoza")
+        self.assertEqual(
+            datos["localidades"][0]["parada_principal"]["name"],
+            "Zaragoza. Estación Intermodal")
+        self.assertIn("total", datos)
+        self.assertIn("truncado", datos)
+
+    def test_buscar_huesca_y_teruel_estacion_primera(self):
+        self.assertEqual(self.buscar("Huesca")["paradas"][0]["name"],
+                         "Huesca. Estación de autobuses")
+        self.assertEqual(self.buscar("Teruel")["paradas"][0]["name"],
+                         "Teruel. Estación de autobuses")
+        self.assertEqual(
+            self.buscar("Ejea")["paradas"][0]["name"],
+            "Ejea de los Caballeros. Estación de Autobuses")
+
+    def test_buscar_avenida_zaragoza_calles_exactas(self):
+        datos = self.buscar("Avenida Zaragoza")
+        nombres = [p["name"] for p in datos["paradas"]]
+        self.assertTrue(all("zaragoza" in n.lower()
+                            for n in nombres))
+        self.assertTrue(any("Zuera" in n for n in nombres))
+        self.assertNotIn("Zaragoza. Estación Intermodal", nombres)
+
+    def test_buscar_and_multipalabra(self):
+        datos = self.buscar("Alagón Marquesina")
+        self.assertEqual([p["localidad"] for p in datos["paradas"]],
+                         ["Alagón"])
+        datos = self.buscar("Ejea de los Caballeros")
+        self.assertTrue(all(
+            p["localidad"] == "Ejea de los Caballeros"
+            for p in datos["paradas"]))
+        datos = self.buscar("Mora de Rubielos")
+        self.assertEqual(datos["paradas"][0]["name"],
+                         "Mora de Rubielos")
+        self.assertEqual(datos["total"], 3)
+
+    def test_buscar_zuera_av_zaragoza(self):
+        nombres = [p["name"] for p in self.buscar("Zuera")["paradas"]]
+        self.assertTrue(any("Av. Zaragoza, 20" in n
+                            for n in nombres))
+        self.assertTrue(any("Av. Zaragoza, 21" in n
+                            for n in nombres))
+
+    def test_buscar_truncado_visible(self):
+        datos = self.buscar("Zaragoza", limite=5)
+        self.assertEqual(len(datos["paradas"]), 5)
+        self.assertGreater(datos["total"], 5)
+        self.assertTrue(datos["truncado"])
+
+    # -- Nocturnas 00:xx -------------------------------------------
+    def test_t11_05_nocturna_en_planificador(self):
+        intermodal = self.parada("Zaragoza Intermodal")
+        teruel = self.parada("Teruel estacion autobuses",
+                             "Estación de autobuses")
+        datos = self.planificar(intermodal, teruel)
+        nocturna = [o for o in datos["opciones"]
+                    if o["salida"] == "22:45"]
+        self.assertEqual(len(nocturna), 1)
+        self.assertEqual(nocturna[0]["llegada"], "01:00")
+        self.assertTrue(nocturna[0]["llegada_dia_siguiente"])
+        self.assertEqual(nocturna[0]["duracion_min"], 135)
+
+    def test_t11_05_carinenna_0003_es_de_madrugada(self):
+        carinena = self.parada("Cariñena", "Arrabal")
+        teruel = self.parada("Teruel estacion autobuses",
+                             "Estación de autobuses")
+        datos = self.planificar(carinena, teruel)
+        madrugada = [o for o in datos["opciones"]
+                     if o["salida"] == "00:03"]
+        self.assertEqual(len(madrugada), 1)
+        self.assertTrue(madrugada[0]["salida_dia_siguiente"])
+        # Es la última salida del día de servicio, no la primera.
+        self.assertEqual(datos["opciones"][-1]["salida"], "00:03")
+        salidas = self.client.get(
+            f"/api/v2/paradas/{carinena['stop_id']}/salidas",
+            query_string={"concesion": "T11",
+                          "fecha": "2026-12-14"}).get_json()
+        ultima = salidas["salidas"][-1]
+        self.assertEqual((ultima["linea"], ultima["hora"]),
+                         ("T11-05", "00:03"))
+        self.assertTrue(ultima["dia_siguiente"])
+        self.assertEqual(ultima["fecha_salida"], "2026-12-15")
+
+    def test_recorrido_t11_05_llegada_dia_siguiente(self):
+        datos = self.client.get(
+            "/api/v2/lineas/T11/T11-05/recorrido",
+            query_string={"fecha": "2026-12-14"}).get_json()
+        sentido = datos["sentidos"][1]
+        expedicion = sentido["expediciones"][0]
+        self.assertEqual(expedicion["hora_llegada"], "01:00")
+        self.assertTrue(expedicion["hora_llegada_dia_siguiente"])
+        self.assertTrue(sentido["paradas"][-1]["dia_siguiente"])
+
+    # -- Demanda coherente -----------------------------------------
+    def test_demanda_detalle_parada_por_sentido(self):
+        parzan = self.parada("Parzan")
+        self.assertFalse(parzan["a_demanda_exclusiva"])
+        detalle = self.client.get(
+            f"/api/v2/paradas/{parzan['stop_id']}",
+            query_string={"concesion": "T02"}).get_json()
+        entrada = detalle["demanda_por_linea"][0]
+        self.assertTrue(entrada["a_demanda"])
+        self.assertEqual(entrada["a_demanda_por_sentido"],
+                         {"0": True, "1": False})
+        self.assertEqual(entrada["telefono"], "619 35 85 17")
+
+    def test_demanda_detalle_blesa_y_alhambras(self):
+        for texto, linea in (("Blesa", "T12-53"),
+                             ("Alhambras", "T09-22")):
+            parada = self.parada(texto)
+            detalle = self.client.get(
+                f"/api/v2/paradas/{parada['stop_id']}",
+                query_string={
+                    "concesion": parada["concesion"]}).get_json()
+            entrada = [e for e in detalle["demanda_por_linea"]
+                       if e["linea"] == linea][0]
+            self.assertTrue(entrada["a_demanda"], texto)
+            self.assertTrue(entrada["telefono"], texto)
+
+    def test_linea_t14_53_demanda_por_expedicion_visible(self):
+        lineas = self.client.get(
+            "/api/v2/concesiones/T14/lineas").get_json()["lineas"]
+        t14_53 = [l for l in lineas
+                  if l["short_name"] == "T14-53"][0]
+        self.assertTrue(t14_53["a_demanda_expediciones"])
+        self.assertEqual(
+            t14_53["a_demanda_expediciones"][0]["telefono"],
+            "976 909 147")
+
+    def test_planificador_alhambras_motivo_sin_hora(self):
+        alhambras = self.parada("Alhambras")
+        teruel = self.parada("Teruel estacion autobuses",
+                             "Estación de autobuses")
+        datos = self.planificar(alhambras, teruel,
+                                fecha="2026-12-23")
+        self.assertEqual(datos["opciones"], [])
+        self.assertIn("sin hora publicada", datos["motivo"])
+        self.assertIn("976 21 93 20", datos["motivo"])
+
+    # -- Grupo físico con id representante --------------------------
+    def test_salidas_grupo_id_representante_otra_concesion(self):
+        intermodal = self.parada("Zaragoza Intermodal")
+        # El id representante es de la T01; con concesion=T05 antes
+        # daba 404 aunque la T05 para en la misma estación.
+        respuesta = self.client.get(
+            f"/api/v2/paradas/{intermodal['stop_id']}/salidas",
+            query_string={"concesion": "T05",
+                          "fecha": "2026-12-14"})
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertTrue(respuesta.get_json()["salidas"])
+        respuesta = self.client.get(
+            f"/api/v2/paradas/{intermodal['stop_id']}/salidas",
+            query_string={"concesion": "T05", "fecha": "2026-12-14",
+                          "grupo": 1})
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertIn("T05", respuesta.get_json()["concesiones"])
+
+    # -- Días de circulación y vigencia de línea --------------------
+    def test_t09_22_fechas_concretas(self):
+        datos = self.client.get(
+            "/api/v2/lineas/T09/T09-22/recorrido",
+            query_string={"fecha": "2026-12-23"}).get_json()
+        self.assertEqual(datos["dias_circulacion"]["texto"],
+                         "Solo el 23 y 30 de diciembre")
+        self.assertEqual(datos["servicio_hasta"], "2026-12-30")
+
+    def test_t10_01_servicio_hasta_frente_a_vigencia(self):
+        datos = self.client.get(
+            "/api/v2/lineas/T10/T10-01/recorrido",
+            query_string={"fecha": "2026-12-14"}).get_json()
+        self.assertEqual(datos["servicio_hasta"], "2026-12-22")
+        self.assertEqual(datos["vigencia"]["hasta"], "2027-01-02")
+        self.assertEqual(datos["vigencia_concesion"]["hasta"],
+                         "2027-01-02")
+
+    # -- Transbordo con nombre y estado temporal --------------------
+    def test_transbordo_detalle_con_nombre(self):
+        zuera = self.parada("Zuera", "Av. Zaragoza, 20")
+        teruel = self.parada("Teruel estacion autobuses",
+                             "Estación de autobuses")
+        datos = self.planificar(zuera, teruel)
+        detalles = [td for o in datos["opciones"]
+                    for td in o["transbordos_detalle"]]
+        self.assertTrue(detalles)
+        for td in detalles:
+            self.assertIsInstance(td["parada_nombre"], str)
+            self.assertEqual(td["parada_nombre"],
+                             td["parada"]["name"])
+            self.assertTrue(td["llega"] and td["sale"])
+            self.assertIsNotNone(td["espera_min"])
+        self.assertTrue(any(o["es_mejor"] and o["motivo_mejor"]
+                            for o in datos["opciones"]))
+        self.assertTrue(all(o["estado_temporal"]
+                            for o in datos["opciones"]))
+
+    # -- T05 hoy: paso real y previsión -----------------------------
+    def test_t05_hoy_paso_real_y_prevision(self):
+        from datetime import datetime
+        from unittest import mock
+
+        from app import config
+        from app.api import v2 as api_v2
+
+        hoy = datetime.now(config.ZONA_HORARIA).date().isoformat()
+        datos = self.client.get(
+            "/api/v2/lineas/T05/T05-01/recorrido",
+            query_string={"fecha": hoy}).get_json()
+        sentido = next(s for s in datos["sentidos"]
+                       if s["expediciones"])
+        trip_id = sentido["expediciones"][0]["trip_id"]
+        paradas = [p for p in sentido["paradas"]
+                   if p["para_en_expedicion"] and p["hora_paso"]]
+        self.assertGreaterEqual(len(paradas), 3)
+        ahora_epoch = int(datetime.now(
+            config.ZONA_HORARIA).timestamp())
+        id_real = paradas[0]["id"]
+        id_prevista = paradas[-1]["id"]
+
+        def paso_falso(trip, stop):
+            return ahora_epoch - 300 if stop == id_real else None
+
+        with mock.patch.object(api_v2.registro_rt, "hora_real_paso",
+                               paso_falso), \
+                mock.patch.object(
+                    api_v2.vehiculos,
+                    "obtener_actualizaciones_viaje_tripupdates",
+                    lambda cod, trip: {
+                        id_prevista: (ahora_epoch + 900, 600)}):
+            datos = self.client.get(
+                "/api/v2/lineas/T05/T05-01/recorrido",
+                query_string={"fecha": hoy,
+                              "expedicion": trip_id}).get_json()
+        sentido = next(s for s in datos["sentidos"]
+                       if s["expedicion_mostrada"]
+                       and s["expedicion_mostrada"]["trip_id"]
+                       == trip_id)
+        por_id = {p["id"]: p for p in sentido["paradas"]}
+        self.assertIn("hora_real_paso", por_id[id_real])
+        self.assertIn("diferencia_real_segundos", por_id[id_real])
+        self.assertNotIn("hora_prevista_rt", por_id[id_real])
+        self.assertIn("hora_prevista_rt", por_id[id_prevista])
+        self.assertIn("diferencia_prevista_segundos",
+                      por_id[id_prevista])
+        self.assertNotIn("hora_real_paso", por_id[id_prevista])
+        sin_datos = [p for p in sentido["paradas"]
+                     if p["id"] not in (id_real, id_prevista)]
+        self.assertTrue(all("hora_real_paso" not in p
+                            and "hora_prevista_rt" not in p
+                            for p in sin_datos))
+
+    def test_t05_otro_dia_y_otra_concesion_sin_campos_rt(self):
+        datos = self.client.get(
+            "/api/v2/lineas/T05/T05-01/recorrido",
+            query_string={"fecha": "2026-12-14"}).get_json()
+        for sentido in datos["sentidos"]:
+            for parada in sentido["paradas"]:
+                self.assertNotIn("hora_real_paso", parada)
+                self.assertNotIn("hora_prevista_rt", parada)
+        datos = self.client.get(
+            "/api/v2/lineas/T06/T06-01/recorrido",
+            query_string={"fecha": "2026-12-14"}).get_json()
+        for sentido in datos["sentidos"]:
+            for parada in sentido["paradas"]:
+                self.assertNotIn("hora_real_paso", parada)

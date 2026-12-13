@@ -131,6 +131,36 @@ def _variantes_tokens(tokens):
     return variantes
 
 
+_PALABRAS_VACIAS_BUSQUEDA = {
+    "de", "del", "la", "las", "el", "los", "en", "y", "a",
+}
+
+
+def _tokens_en_nombre(tokens, *textos):
+    """AND estricto: cada palabra de la consulta (sin vacías) debe
+    ser prefijo de alguna palabra del nombre/localidad/líneas.
+
+    Antes los tokens podían repartirse entre el nombre y el nombre
+    largo de la línea, y «Avenida Zaragoza» devolvía paradas con
+    solo «Avenida» en un pueblo de una línea a Zaragoza, y
+    «Alagón Marquesina» devolvía Bardallur/Belchite. El corredor
+    (nombre largo) queda como reserva si no hay ningún AND.
+    """
+    utiles = [t for t in tokens
+              if t not in _PALABRAS_VACIAS_BUSQUEDA] or list(tokens)
+    palabras = []
+    for texto in textos:
+        if texto:
+            palabras.extend(_tokenizar_consulta(
+                _canonizar_via(_normalizar_texto(texto))))
+    return all(any(palabra.startswith(token) for palabra in palabras)
+               for token in utiles)
+
+
+_CACHE_BUSQUEDA_PARADAS = {}
+_CACHE_SALIDAS_FUTURAS = {}
+
+
 def _validar_limite(valor_texto, por_defecto=20):
     """limite de la API: entero entre 1 y 50 (M12). Devuelve
     (limite, mensaje_de_error): limite=0 o negativo ya no se silencia
@@ -280,6 +310,36 @@ def _grupo_fisico_parada(nombre, lat, lon, codigos=None):
     return grupo
 
 
+def _resolver_miembro_grupo(stop_id, concesion_objetivo):
+    """Miembro de la parada física en la concesión pedida, o None.
+
+    El buscador devuelve un stop_id representante del grupo (p. ej.
+    el de la T01 en la Intermodal); pedir sus salidas con
+    concesion=T05 daba 404 aunque la T05 para en esa misma parada.
+    Se resuelve al registro de la concesión pedida dentro del
+    grupo físico. Devuelve (concesion, dataset, parada, rutas).
+    """
+    for codigo in sorted(datasets.CONCESIONES_REVISADAS):
+        dataset = state.obtener_dataset_gtfs(codigo)
+        parada, _ = _parada_en_mapa(dataset, codigo, stop_id)
+        if parada is None:
+            continue
+        for miembro in _grupo_fisico_parada(
+                parada.get("name"), parada.get("lat"),
+                parada.get("lon")):
+            if miembro["concesion"] != concesion_objetivo:
+                continue
+            dataset_m = state.obtener_dataset_gtfs(
+                miembro["concesion"])
+            parada_m, rutas_m = _parada_en_mapa(
+                dataset_m, miembro["concesion"], miembro["stop_id"])
+            if parada_m is not None:
+                return (miembro["concesion"], dataset_m,
+                        parada_m, rutas_m)
+        return None
+    return None
+
+
 def _claves_cluster_busqueda(resultados):
     """Id de cluster por fila de búsqueda: mismo nombre normalizado
     y a UMBRAL_FUSION_FISICA_M o menos en linea recta (union-find
@@ -328,8 +388,14 @@ def buscar_paradas():
 
     ?q= texto (nombre, localidad o linea), ?cerca=lat,lon con ?radio_m=
     (por defecto 2000 m), ?concesion= para limitar, ?limite= (max. 50).
+    ?localidad=<exacta> devuelve TODAS las paradas de esa localidad
+    (sin capar a 50; total/hay_mas explicitos), con concesiones,
+    lineas y marca de demanda: es la lista completa del pueblo que
+    pide la vista /localidad/<pueblo>, que buscando por nombre se
+    truncaba en pueblos grandes.
     """
     texto = (request.args.get("q") or "").strip()
+    localidad_param = (request.args.get("localidad") or "").strip()
     cerca = (request.args.get("cerca") or "").strip()
     try:
         radio = float(request.args.get("radio_m", "2000"))
@@ -347,8 +413,9 @@ def buscar_paradas():
             punto = (float(lat_txt), float(lon_txt))
         except ValueError:
             return _error("cerca debe ser lat,lon", 400)
-    if not texto and punto is None:
-        return _error("Indica q= o cerca=lat,lon", 400)
+    if not texto and punto is None and not localidad_param:
+        return _error(
+            "Indica q=, cerca=lat,lon o localidad=<exacta>", 400)
     # M12: una consulta de 1 carácter es ruido (el buscador y el
     # autocompletado del planificador ya exigen 2 en el frontend).
     tokens = _tokenizar_consulta(texto) if texto else []
@@ -371,11 +438,16 @@ def buscar_paradas():
             # explicación (no un 200 con []).
             return _error(
                 "Concesión no revisada (en preparación): " + codigo, 400)
+    clave_cache = (texto, cerca, radio, limite, concesion_param,
+                   localidad_param)
+    if clave_cache in _CACHE_BUSQUEDA_PARADAS:
+        return jsonify(_CACHE_BUSQUEDA_PARADAS[clave_cache])
     variantes = _variantes_tokens(tokens)
     resultados = []
     for codigo in codigos:
         dataset = state.obtener_dataset_gtfs(codigo)
-        _, paradas = _construir_mapa(dataset, codigo)
+        rutas_mapa, paradas = _construir_mapa(dataset, codigo)
+        rutas_por_nombre = {r["short_name"]: r for r in rutas_mapa}
         # Nombre largo de cada línea, para consultas de varias
         # palabras que describen un corredor («Zaragoza Calatayud»).
         largos_por_linea = {
@@ -385,22 +457,31 @@ def buscar_paradas():
         for parada in paradas:
             nombre = str(parada.get("name", ""))
             localidad = horarios.extraer_localidad_parada_gtfs(nombre)
+            if localidad_param and (
+                    _normalizar_texto(localidad or "")
+                    != _normalizar_texto(localidad_param)):
+                continue
+            es_corredor = False
             if tokens:
                 lineas_parada = list(parada.get("lineas", []))
                 textos_base = [nombre, localidad] + lineas_parada
-                # Con una sola palabra se busca como antes (nombre,
-                # localidad o línea); con varias, los tokens pueden
-                # repartirse entre esos textos y el nombre largo de
-                # las líneas que sirven la parada.
-                if len(tokens) > 1:
-                    textos_base += [
+                hay = any(
+                    _tokens_en_nombre(variante, *textos_base)
+                    for variante in variantes
+                )
+                if not hay and len(tokens) > 1:
+                    # Reserva corredor («Zaragoza Calatayud»): solo
+                    # se usa si ninguna parada cumple el AND en su
+                    # nombre/localidad/líneas.
+                    textos_corredor = textos_base + [
                         largos_por_linea.get(linea, "")
                         for linea in lineas_parada
                     ]
-                hay = any(
-                    _tokens_en_texto(variante, *textos_base)
-                    for variante in variantes
-                )
+                    hay = any(
+                        _tokens_en_nombre(variante, *textos_corredor)
+                        for variante in variantes
+                    )
+                    es_corredor = hay
                 if not hay:
                     continue
             item = {
@@ -416,6 +497,27 @@ def buscar_paradas():
                 "a_demanda_exclusiva": bool(
                     parada.get("a_demanda_exclusiva")),
             }
+            if localidad_param:
+                # Marca de demanda de la lista del pueblo: alguna
+                # linea/sentido a la demanda en esta parada (la
+                # exclusiva ya va aparte; una mixta no es exclusiva
+                # pero hay que reservar en esa linea).
+                ids_parada = {
+                    str(parada.get("id")
+                        or parada.get("stop_id") or "")} | {
+                    str(v) for v in (parada.get("stop_ids") or [])
+                    if v}
+                item["a_demanda"] = any(
+                    bool((rutas_por_nombre.get(linea) or {}).get(
+                        "a_demanda"))
+                    or any(
+                        demanda.parada_a_la_demanda(
+                            rutas_por_nombre.get(linea) or {}, sid,
+                            direccion)
+                        for sid in ids_parada
+                        for direccion in (0, 1))
+                    for linea in item["lineas"])
+            item["_corredor"] = es_corredor
             if punto is not None:
                 try:
                     dist = _distancia_m(punto[0], punto[1],
@@ -426,6 +528,11 @@ def buscar_paradas():
                     continue
                 item["distancia_m"] = round(dist)
             resultados.append(item)
+    if any(not item.get("_corredor") for item in resultados):
+        resultados = [item for item in resultados
+                      if not item.get("_corredor")]
+    for item in resultados:
+        item.pop("_corredor", None)
     # Misma parada fisica en varias concesiones: una sola fila, con
     # las lineas y los ids de todas (p. ej. Alagón Marquesina en T13
     # y T14, con coordenadas que difieren 7 m; Huesca Estación en
@@ -456,8 +563,14 @@ def buscar_paradas():
                 grupo["lineas"].append(linea)
         if item["concesion"] not in grupo["concesiones"]:
             grupo["concesiones"].append(item["concesion"])
+        # Exclusiva solo si lo es en TODAS las concesiones del
+        # grupo: si otra línea normal para en la misma marquesina,
+        # no es exclusivamente a la demanda.
         grupo["a_demanda_exclusiva"] = (
-            grupo["a_demanda_exclusiva"] or item["a_demanda_exclusiva"])
+            grupo["a_demanda_exclusiva"] and item["a_demanda_exclusiva"])
+        if "a_demanda" in item:
+            grupo["a_demanda"] = bool(
+                grupo.get("a_demanda") or item["a_demanda"])
         if item.get("distancia_m") is not None:
             anterior = grupo.get("distancia_m")
             grupo["distancia_m"] = (
@@ -481,12 +594,41 @@ def buscar_paradas():
         # grupo.
         def _relevancia(item):
             localidad_norm = _normalizar_texto(item.get("localidad") or "")
-            nombre_canon = _canonizar_via(
-                _normalizar_texto(item.get("name") or ""))
+            nombre_norm = " ".join(
+                _normalizar_texto(item.get("name") or "").split())
+            nombre_canon = _canonizar_via(nombre_norm)
             localidad_exacta = bool(localidad_norm) and (
                 localidad_norm == texto_norm
                 or localidad_norm in tokens)
-            if len(tokens) > 1:
+            # Parada principal de la localidad buscada (Daniel,
+            # 2026-12-13: «Zaragoza» -> Estación Intermodal la
+            # primera; generaliza a la estación de autobuses /
+            # terminal de Huesca, Teruel, Calatayud, Fraga, Ejea,
+            # Alcañiz...). Solo cuando la consulta es la localidad
+            # (exacta o su principio: «Ejea» -> Ejea de los
+            # Caballeros), nunca con una calle («Avenida Zaragoza»
+            # sigue devolviendo las calles exactas primero).
+            localidad_buscada = bool(localidad_norm) and (
+                localidad_norm == texto_norm
+                or localidad_norm.startswith(texto_norm + " "))
+            detalle = nombre_norm
+            if ". " in nombre_norm:
+                detalle = nombre_norm.split(". ", 1)[1].strip()
+            elif localidad_norm and nombre_norm.startswith(
+                    localidad_norm):
+                detalle = nombre_norm[len(localidad_norm):].strip(" .-")
+            es_principal = localidad_buscada and (
+                detalle in ("estacion intermodal",
+                            "estacion de autobuses", "estacion",
+                            "terminal de autobuses")
+                or detalle.startswith("estacion intermodal")
+                or detalle.startswith("terminal de autobuses"))
+            nombre_exacto = nombre_norm.rstrip(".") == texto_norm
+            if nombre_exacto:
+                grupo = -2
+            elif es_principal:
+                grupo = -1
+            elif len(tokens) > 1:
                 if texto_norm in nombre_canon:
                     grupo = 0
                 elif all(t in nombre_canon for t in tokens):
@@ -503,12 +645,66 @@ def buscar_paradas():
                 grupo = 1
             else:
                 grupo = 2
-            return (grupo, item.get("localidad") or "",
+            # Entre dos clusters de la misma estación principal
+            # (Intermodal a 198 m) manda el que más concesiones y
+            # líneas reúne; el resto, alfabético como antes.
+            desempate = (
+                (-len(item.get("concesiones") or []),
+                 -len(item.get("lineas") or []))
+                if grupo < 0 else (0, 0))
+            return (grupo, desempate, item.get("localidad") or "",
                     item.get("name") or "")
         resultados.sort(key=_relevancia)
     else:
         resultados.sort(key=lambda i: (i["localidad"] or "", i["name"]))
-    return jsonify({"paradas": resultados[:limite]})
+    # Localidades de los resultados (para la sección LOCALIDADES
+    # del buscador): en orden de relevancia, con su parada
+    # principal (la primera de esa localidad en el ranking; en
+    # Zaragoza, la Estación Intermodal).
+    localidades = []
+    por_localidad = {}
+    for item in resultados:
+        loc = item.get("localidad")
+        if not loc:
+            continue
+        entrada = por_localidad.get(loc)
+        if entrada is None:
+            entrada = {
+                "localidad": loc,
+                "total": 0,
+                "parada_principal": {
+                    "stop_id": item["stop_id"],
+                    "name": item["name"],
+                    "concesion": item["concesion"],
+                    "concesiones": list(item.get("concesiones") or []),
+                    "lineas": list(item.get("lineas") or []),
+                },
+            }
+            por_localidad[loc] = entrada
+            localidades.append(entrada)
+        entrada["total"] += 1
+    if localidad_param:
+        # Lista completa del pueblo: sin capar a 50.
+        payload_paradas = resultados
+        truncado = False
+    else:
+        payload_paradas = resultados[:limite]
+        truncado = len(resultados) > limite
+    payload = {
+        "paradas": payload_paradas,
+        # Sin esto el truncado a 50 era invisible para el cliente.
+        "total": len(resultados),
+        "truncado": truncado,
+        "hay_mas": truncado,
+        "limite": None if localidad_param else limite,
+        "localidad": localidad_param or None,
+        "localidades": localidades[:20],
+        "total_localidades": len(localidades),
+    }
+    if len(_CACHE_BUSQUEDA_PARADAS) >= 128:
+        _CACHE_BUSQUEDA_PARADAS.clear()
+    _CACHE_BUSQUEDA_PARADAS[clave_cache] = payload
+    return jsonify(payload)
 
 
 
@@ -536,6 +732,12 @@ def get_parada(stop_id):
         parada, rutas = _parada_en_mapa(dataset, codigo, stop_id)
         if parada is not None:
             halladas.append((codigo, dataset, parada, rutas))
+    if not halladas and concesion_param:
+        # stop_id representante de otro miembro del grupo físico:
+        # se resuelve al registro de la concesión pedida.
+        miembro = _resolver_miembro_grupo(stop_id, concesion_param)
+        if miembro is not None:
+            halladas.append(miembro)
     if not halladas:
         return _error("Parada no encontrada", 404)
     if len(halladas) > 1 and not concesion_param:
@@ -576,7 +778,8 @@ def get_parada(stop_id):
             if linea not in lineas_grupo:
                 lineas_grupo.append(linea)
             linea_concesion.setdefault(linea, miembro["concesion"])
-        a_demanda_grupo = a_demanda_grupo or miembro["a_demanda_exclusiva"]
+        a_demanda_grupo = (a_demanda_grupo
+                           and miembro["a_demanda_exclusiva"])
         if miembro["concesion"] not in rutas_por_concesion:
             datos_miembro = state.obtener_dataset_gtfs(miembro["concesion"])
             rutas_miembro, _ = _construir_mapa(datos_miembro,
@@ -592,12 +795,37 @@ def get_parada(stop_id):
         for miembro in paradas_fisicas:
             if miembro["concesion"] == linea_concesion.get(linea, codigo):
                 ids_linea = miembro["stop_ids"]
+        # Cualquiera de los ids del grupo en esta concesión puede
+        # ser el marcado a la demanda (antes solo se miraba el
+        # primero y Parzán/Blesa/Alhambras salían como no demanda).
+        por_sentido = {
+            str(direccion): any(
+                demanda.parada_a_la_demanda(info, sid, direccion)
+                for sid in ids_linea)
+            for direccion in (0, 1)
+        }
+        a_demanda_linea = any(por_sentido.values())
+        expediciones_demanda = list(
+            info.get("a_demanda_expediciones") or [])
         demanda_por_linea.append({
             "linea": linea,
-            "a_demanda": bool(demanda.parada_a_la_demanda(
-                info, ids_linea[0] if ids_linea else "")),
-            "telefono": info.get("telefono_reserva", "") or "",
-            "nota": info.get("nota_reserva", "") or "",
+            "a_demanda": a_demanda_linea,
+            "a_demanda_por_sentido": por_sentido,
+            "a_demanda_expediciones": expediciones_demanda,
+            # Teléfono/nota si la línea tiene demanda en alguna
+            # parada (el aviso del tramo lo necesita aunque esta
+            # parada no sea a la demanda, p. ej. Hispanidad en la
+            # T13-05 hacia Tierga-Purujosa).
+            "telefono": (
+                (info.get("telefono_reserva", "") or "")
+                if (a_demanda_linea or expediciones_demanda
+                    or info.get("paradas_a_demanda")
+                    or info.get("a_demanda")) else ""),
+            "nota": (
+                (info.get("nota_reserva", "") or "")
+                if (a_demanda_linea or expediciones_demanda
+                    or info.get("paradas_a_demanda")
+                    or info.get("a_demanda")) else ""),
         })
     return jsonify({
         "stop_id": str(parada.get("id") or parada.get("stop_id") or ""),
@@ -755,13 +983,43 @@ def get_salidas_parada(stop_id):
                         "salidas": []}), 404
     fecha_param = request.args.get("fecha")
     stop_ids_param = request.args.get("stop_ids", "")
+    clave_cache_salidas = None
+    if fecha_param:
+        try:
+            fecha_cache = datetime.strptime(
+                fecha_param, "%Y-%m-%d").date()
+        except ValueError:
+            fecha_cache = None
+        if (fecha_cache is not None
+                and fecha_cache > datetime.now(
+                    config.ZONA_HORARIA).date()):
+            clave_cache_salidas = (
+                str(stop_id), concesion, fecha_param,
+                request.args.get("grupo", ""), stop_ids_param)
+            if clave_cache_salidas in _CACHE_SALIDAS_FUTURAS:
+                respuesta = jsonify(
+                    _CACHE_SALIDAS_FUTURAS[clave_cache_salidas])
+                respuesta.headers["Cache-Control"] = "no-store"
+                return respuesta
     grupo = (request.args.get("grupo") or "").strip() in (
         "1", "true", "si", "sí")
     miembros = [{"concesion": concesion, "stop_id": stop_id,
                  "stop_ids": stop_ids_param}]
+    dataset_base = state.obtener_dataset_gtfs(concesion)
+    parada_base, _ = _parada_en_mapa(dataset_base, concesion, stop_id)
+    if parada_base is None:
+        # Id representante de otro miembro del grupo físico.
+        miembro = _resolver_miembro_grupo(stop_id, concesion)
+        if miembro is not None:
+            parada_base = miembro[2]
+            miembros = [{
+                "concesion": concesion,
+                "stop_id": str(parada_base.get("id")
+                               or parada_base.get("stop_id") or ""),
+                "stop_ids": ",".join(
+                    parada_base.get("stop_ids") or []),
+            }]
     if grupo:
-        dataset_base = state.obtener_dataset_gtfs(concesion)
-        parada_base, _ = _parada_en_mapa(dataset_base, concesion, stop_id)
         if parada_base is not None:
             hallados = _grupo_fisico_parada(
                 parada_base.get("name"), parada_base.get("lat"),
@@ -884,7 +1142,7 @@ def get_salidas_parada(stop_id):
                         if pl.get("mensaje")), None)
         motivo = next((pl.get("motivo_sin_salidas") for pl in payloads
                        if pl.get("motivo_sin_salidas")), None)
-    respuesta = jsonify({
+    payload_salidas = {
         "fecha": fecha,
         "stop_id": str(stop_id),
         "tiempo_real_disponible": rt_disponible,
@@ -902,7 +1160,12 @@ def get_salidas_parada(stop_id):
         "sin_hora_publicada": sin_hora_publicada,
         "salidas": salidas,
         "concesiones": [m["concesion"] for m in miembros],
-    })
+    }
+    if clave_cache_salidas is not None:
+        if len(_CACHE_SALIDAS_FUTURAS) >= 256:
+            _CACHE_SALIDAS_FUTURAS.clear()
+        _CACHE_SALIDAS_FUTURAS[clave_cache_salidas] = payload_salidas
+    respuesta = jsonify(payload_salidas)
     respuesta.headers["Cache-Control"] = "no-store"
     return respuesta
 

@@ -269,7 +269,7 @@ def create_app():
         if primer in {"mapa", "parada", "bus"}:
             vista = "mapa"
         elif primer in {"linea", "planificar", "favoritos", "buzon",
-                        "avanza"}:
+                        "avanza", "localidad"}:
             vista = "otra"
         else:
             vista = "inicio"

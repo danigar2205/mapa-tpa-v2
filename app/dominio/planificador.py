@@ -238,6 +238,14 @@ def _construir_nodos():
                         "name": str(parada.get("name") or ""),
                         "localidad": horarios.extraer_localidad_parada_gtfs(
                             parada.get("name")),
+                        # Localidades de todos los registros del
+                        # grupo fusionado (regla Zaragoza ciudad:
+                        # si alguna es Zaragoza, cuenta como dentro).
+                        "localidades": {
+                            loc for loc in [
+                                horarios.extraer_localidad_parada_gtfs(
+                                    parada.get("name"))]
+                            if loc},
                         "lat": parada.get("lat"),
                         "lon": parada.get("lon"),
                         "concesion": codigo,
@@ -279,6 +287,9 @@ def _construir_nodos():
                 set(nodo_destino["stop_ids"]) | set(otro["stop_ids"]))
             nodo_destino["lineas"] = (
                 set(nodo_destino["lineas"]) | set(otro["lineas"]))
+            nodo_destino["localidades"] = (
+                set(nodo_destino.get("localidades") or set())
+                | set(otro.get("localidades") or set()))
             for sid in otro["stop_ids"]:
                 id_a_nodo[sid] = destino
     for nodo in nodos.values():
@@ -399,6 +410,20 @@ def _construir_viajes(fecha):
             })
         for trip_id, viaje in por_viaje.items():
             viaje["paradas"].sort(key=lambda p: p["secuencia"])
+            # Cruce de medianoche escrito 00:03 en vez de 24:03
+            # (T11-05): segundos absolutos, si no el Dijkstra
+            # descarta el tramo por llegada < salida.
+            ajustados = horarios.desenvolver_segundos_viaje(
+                [p["salida_s"] for p in viaje["paradas"]])
+            for parada_viaje, ajustado in zip(
+                    viaje["paradas"], ajustados):
+                if ajustado is None or parada_viaje["salida_s"] is None:
+                    continue
+                delta = ajustado - parada_viaje["salida_s"]
+                if delta:
+                    parada_viaje["salida_s"] = ajustado
+                    if parada_viaje["llegada_s"] is not None:
+                        parada_viaje["llegada_s"] += delta
             info_ruta = rutas.get(viaje["route_id"], {})
             viaje["short_name"] = str(info_ruta.get("short_name", "") or "")
             viaje["long_name"] = str(info_ruta.get("long_name", "") or "")
@@ -818,6 +843,12 @@ def _anotar_transbordos(opcion):
                 tramo["aviso_transbordo_previo"] = aviso
                 detalle.append({
                     "indice": len(detalle) + 1,
+                    # Nombre en texto plano además del objeto
+                    # parada {name, stop_id, hora, fecha}: pintar
+                    # «Transbordo en » + td.parada daba
+                    # «[object Object]» en el frontend.
+                    "parada_nombre": (
+                        (tramo.get("desde") or {}).get("name") or ""),
                     "parada": copy.deepcopy(tramo.get("desde") or {}),
                     "parada_llegada": copy.deepcopy(
                         tramo_ant.get("hasta") or {}),
@@ -1080,8 +1111,11 @@ def resolver_punto(punto, radio_a_pie_m):
             raise ParadaNoEncontrada(
                 "No hay ninguna parada a menos de "
                 f"{int(radio_a_pie_m)} m de ese punto.")
+        nodo_cercano = nodos[mejor[1]]
         virtual = {"stop_id": None, "stop_ids": [], "name": "Mi ubicación",
                    "localidad": None, "lat": lat, "lon": lon,
+                   "localidades": set(
+                       nodo_cercano.get("localidades") or set()),
                    "concesion": None, "lineas": []}
         return "geo:" + f"{lat:.6f},{lon:.6f}", virtual
     raise EntradaNoValida(
@@ -1355,6 +1389,7 @@ def _paradas_detalle(viaje, paradas_tramo, nodos, fecha):
             "hora_salida": (None if salida_s is None
                             else _segundos_a_hhmm(salida_s)),
             "fecha": _fecha_de_segundos(fecha, hora_s),
+            "dia_siguiente": bool(hora_s is not None and hora_s >= 86400),
             "sin_hora": sin_hora,
             "hora_estimada": False if sin_hora else None,
             "es_origen": indice == 0,
@@ -1494,6 +1529,7 @@ def _tramos_a_opcion(tramos, fecha=None):
         # horas pasada la medianoche como 24:xx, asi que la llegada
         # absoluta supera las 24 h (o es menor que la salida).
         "llegada_dia_siguiente": llegada_dia_siguiente,
+        "salida_dia_siguiente": salida_s >= 86400,
         "duracion_min": duracion,
         "transbordos": max(0, sum(1 for t in tramos if t["tipo"] == "bus") - 1),
         "tiempo_real": any(t.get("tiempo_real") for t in tramos),
@@ -1670,6 +1706,35 @@ def aplicar_tiempo_real_a_opcion(opcion, estimaciones):
 # Entrada principal
 # ---------------------------------------------------------------------------
 
+def _en_zaragoza_ciudad(nodo):
+    """True si la parada (o su grupo fusionado) es de Zaragoza ciudad.
+
+    Criterio con los datos que hay: localidad extraída del nombre
+    igual a «Zaragoza» en algún registro del grupo. Un punto geo
+    hereda las localidades de su parada más cercana.
+    """
+    localidades = set((nodo or {}).get("localidades") or set())
+    if (nodo or {}).get("localidad"):
+        localidades.add(nodo["localidad"])
+    return any(str(loc).strip().casefold() == "zaragoza"
+               for loc in localidades)
+
+
+def _servicio_sin_hora_publicada(clave_nodo, fecha):
+    """(linea, telefono) si en la fecha pasa por el nodo una
+    expedición a la demanda sin hora publicada (Alhambras/Olmos en
+    la T09-22), o None. Sirve para no decir «no hay servicio»
+    cuando sí lo hay pero el horario oficial no da la hora."""
+    for viaje in obtener_viajes(fecha)["viajes"].values():
+        for parada in viaje["paradas"]:
+            if (parada["nodo"] == clave_nodo
+                    and parada["salida_s"] is None
+                    and _parada_es_a_demanda(viaje, parada["stop_id"])):
+                return (viaje.get("short_name") or "",
+                        viaje.get("telefono_reserva") or "")
+    return None
+
+
 def planificar(origen, destino, fecha, hora=None, criterios=None,
                estimaciones_rt=None, todo_el_dia=False):
     """Planifica origen -> destino. Devuelve el payload publico.
@@ -1732,6 +1797,24 @@ def planificar(origen, destino, fecha, hora=None, criterios=None,
         "criterio_mejor_opcion": CRITERIO_MEJOR_OPCION,
     }
 
+    if (_en_zaragoza_ciudad(origen_nodo)
+            and _en_zaragoza_ciudad(destino_nodo)
+            and origen_clave != destino_clave):
+        # Regla de Daniel (2026-12-13): en las líneas del TPA no se
+        # hacen trayectos dentro de Zaragoza ciudad (Clínico ->
+        # estación es para los urbanos). Criterio: localidad
+        # «Zaragoza» de la parada o de algún registro de su grupo
+        # fusionado; los barrios rurales con localidad propia en los
+        # datos (Casetas, Cartuja Baja) quedan fuera. Entrar, salir
+        # y transbordar en Zaragoza viniendo de un pueblo y yendo a
+        # otro sigue permitido: solo se corta origen+destino dentro.
+        return {**base, "opciones": [],
+                "motivo": ("Dentro de Zaragoza no se puede viajar en "
+                           "estas líneas: son para salir o entrar de "
+                           "la ciudad. Para moverte por la ciudad, "
+                           "usa los autobuses urbanos."),
+                "sugerencia": ("Elige una parada de fuera de Zaragoza "
+                               "como origen o como destino.")}
     if origen_clave == destino_clave:
         # Misma parada (también fusionada: p. ej. Alagón T13/T14):
         # no hay trayecto que ofrecer, ni siquiera a pie.
@@ -1823,7 +1906,23 @@ def planificar(origen, destino, fecha, hora=None, criterios=None,
     if not opciones:
         # Motivos que distinguen la causa (M1): ya no quedan salidas
         # hoy / no hay ruta con los criterios / no hay servicio.
-        if evitar_a_demanda:
+        sin_hora = (_servicio_sin_hora_publicada(origen_clave, fecha)
+                    or _servicio_sin_hora_publicada(destino_clave, fecha))
+        if sin_hora:
+            linea_sin_hora, telefono_sin_hora = sin_hora
+            motivo = (
+                "Ese trayecto pasa por una parada a la demanda sin "
+                "hora publicada en el horario oficial"
+                + (f" (línea {linea_sin_hora})" if linea_sin_hora else "")
+                + ": no se puede planificar con una hora que no "
+                "consta. Hay que reservar"
+                + (f" en el {telefono_sin_hora}" if telefono_sin_hora
+                   else "")
+                + " y allí confirman la hora de paso.")
+            sugerencia = ("Llama para reservar o elige una parada "
+                          "cercana con hora publicada.")
+            proxima = None
+        elif evitar_a_demanda:
             motivo = ("No hay ruta sin tramos a la demanda entre esas "
                       "paradas: la única conexión exige reserva previa.")
             sugerencia = ("Quita la opción «Evitar tramos a la demanda» "

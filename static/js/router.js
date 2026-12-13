@@ -14,6 +14,7 @@
  *   /bus/:concesion/:tripId        Vista Bus (detalle de vehiculo)
  *   /planificar                    Planificador de trayectos
  *   /favoritos                     Favoritos y alertas
+ *   /localidad/:pueblo             Todas las paradas de un pueblo
  *   /buzon                         Buzon de sugerencias y quejas
  *   /avanza                        Avanza urbanos (login -> lista)
  *
@@ -32,6 +33,7 @@
     { nombre: "planificar", patron: /^\/planificar\/?$/ },
     { nombre: "ruta", patron: /^\/planificar\/ruta\/(\d+)\/?$/ },
     { nombre: "favoritos", patron: /^\/favoritos\/?$/ },
+    { nombre: "localidad", patron: /^\/localidad\/(.+)\/?$/ },
     { nombre: "buzon", patron: /^\/buzon\/?$/ },
     { nombre: "avanza", patron: /^\/avanza\/?$/ },
   ];

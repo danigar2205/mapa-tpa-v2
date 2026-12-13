@@ -785,11 +785,14 @@ class CorreccionInterfazTests(unittest.TestCase):
         self.assertIn("Resolver la ruta ANTES de cargar nada", self.html)
         self.assertIn("var rutaInicial", self.html)
         self.assertIn("var usaMapaInicial", self.html)
-        self.assertIn("if (!usaMapaInicial) {", self.html)
+        # Integración 2026-12-13: la vista arranca ya sin esperar al
+        # catálogo ni al mapa; el catálogo repinta al llegar.
+        self.assertIn("arrancarRutaInicial();", self.html)
+        self.assertIn("cargarConcesiones().then(function () {", self.html)
         self.assertIn(
             "estado.concesion = String(rutaInicial.params[0]).toUpperCase();",
             self.html)
-        self.assertIn(
+        self.assertNotIn(
             "return cargarMapaConcesion().then(arrancarRutaInicial);",
             self.html)
         self.assertNotIn(
@@ -880,7 +883,9 @@ class CorreccionInterfazTests(unittest.TestCase):
         self.assertIn("reprogramarTimerParada(salidas);", self.html)
 
     def test_m11_localidades_sobre_mas_paradas(self):
-        self.assertIn('"&limite=100"', self.html)
+        # El buscador pide el máximo real de la API (50, M12).
+        self.assertIn('"&limite=50"', self.html)
+        self.assertNotIn('"&limite=100"', self.html)
         def localidades(limite):
             d = self.client.get(
                 f"/api/v2/paradas?q=T01-02&limite={limite}").get_json()
@@ -1016,20 +1021,28 @@ class DetalleViajeHoraRealPlantillaTests(unittest.TestCase):
         return self.html[inicio:self.html.index(fin, inicio)]
 
     def test_pintar_con_viaje_ensena_hora_real(self):
+        # Integración 2026-12-13: el formato «Programada · Pasó/
+        # Prevista» vive en el helper compartido
+        # horasParadaDetalleHTML, que consume los campos del
+        # backend T05 (hora_real_paso/diferencia_real_segundos y
+        # hora_prevista_rt/hora_prevista).
         cuerpo = self._funcion(
             "pintarConViaje", "function pintarConRecorridoProgramado")
-        self.assertIn("Pasó a las", cuerpo)
-        self.assertIn("hora-real", cuerpo)
+        self.assertIn("horasParadaDetalleHTML(p, p.programada", cuerpo)
         self.assertIn("p.hora_real", cuerpo)
+        self.assertIn("Pasó a las", self.html)
+        self.assertIn("· Prevista ", self.html)
+        self.assertIn('"hora_real_paso"', self.html)
+        self.assertIn('"diferencia_real_segundos"', self.html)
+        self.assertIn('"hora_prevista_rt"', self.html)
         self.assertIn(
-            "Las paradas ya pasadas enseñan la hora real registrada "
-            "por el servidor.", cuerpo)
+            "Las paradas ya pasadas enseñan la hora real registrada.",
+            cuerpo)
 
     def test_render_bus_sin_vivo_ensena_hora_real(self):
         cuerpo = self._funcion("renderBusSinVivo", "function seguirBus")
-        self.assertIn("Pasó a las", cuerpo)
-        self.assertIn("hora-real", cuerpo)
-        self.assertIn("p.hora_real", cuerpo)
+        self.assertIn("horasParadaDetalleHTML(Object.assign({}, p", cuerpo)
+        self.assertIn("Pasó a las", self.html)
 
     def test_css_hora_real_en_el_recorrido(self):
         self.assertIn(".recorrido .hora-est.hora-real", self.html)

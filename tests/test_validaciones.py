@@ -381,7 +381,7 @@ class BuzonSugerenciasQuejasTests(unittest.TestCase):
         self.assertIn('id="btn-abrir-buzon"', html)
         self.assertIn('id="form-buzon"', html)
         self.assertIn("Buzón de sugerencias y quejas", html)
-        self.assertIn("fetch('/api/v2/buzon'", html)
+        self.assertIn("fetchConTimeout('/api/v2/buzon'", html)
         self.assertIn('"/buzon"', html)
         self.assertNotIn('id="modal-buzon"', html)
         respuesta = self.client.get("/api/v2/buzon/estado")
@@ -2148,7 +2148,7 @@ class CapasMapaGTFSTests(unittest.TestCase):
         # feed se quitan (sin duplicados ni parpadeos); sin dato, la
         # tarjeta muestra «Sin datos».
         html = app.test_client().get("/").get_data(as_text=True)
-        self.assertIn('fetch("/api/buses/"', html)
+        self.assertIn('fetchConTimeout("/api/buses/"', html)
         self.assertIn("estado.buses.forEach", html)
         self.assertIn("capaBuses.removeLayer(b.marcador)", html)
         self.assertIn("Sin datos", html)
@@ -2216,7 +2216,7 @@ class CapasMapaGTFSTests(unittest.TestCase):
         html = app.test_client().get("/").get_data(as_text=True)
         self.assertNotIn('id="sel-concesion"', html)
         self.assertIn('id="lista-concesiones"', html)
-        self.assertIn('fetch("/api/concesiones")', html)
+        self.assertIn('fetchConTimeout("/api/concesiones"', html)
         self.assertIn("pintarConcesionesInicio", html)
         self.assertIn("fa-solid fa-lock", html)
         self.assertIn("En preparación", html)
@@ -2672,7 +2672,7 @@ class CorreccionesPdfT01T13Tests(unittest.TestCase):
                 ("Puente La Reina de Jaca. Mesón La Reina N-240", "08:11:00"),
                 ("Santa Cilia de Jaca. Marquesina", "08:20:00"),
                 ("Santa Cruz de la Seros - Rotonda", "08:27:00"),
-                ("Jaca. Estación de autobuses.", "08:47:00"),
+                ("Jaca. Estación de autobuses", "08:47:00"),
             ],
         )
         # Ida LMXJV 15:35 y Vuelta LMXJV 14:05 (PDF, págs. 24-25).
@@ -2759,7 +2759,7 @@ class CorreccionesPdfT01T13Tests(unittest.TestCase):
         self.assertEqual(
             self._horas(pasos, lookup),
             [
-                ("Aguarón. Ctra_esquina Marin Bosqued", "08:00:00"),
+                ("Aguarón. Ctra. esquina Marin Bosqued", "08:00:00"),
                 ("Cariñena. Avda. Ribo Lahoz", "08:08:00"),
                 ("Almonacid de la Sierra. Plaza", "08:20:00"),
                 ("Alpartir. Paseo Ramón y Cajal S/N", "08:40:00"),
@@ -3244,7 +3244,7 @@ class CorreccionesPdfT12Tests(unittest.TestCase):
         self.assertEqual(
             self._horas(pasos, lookup),
             [
-                ("Utrillas. C/ San Vicente de Paul", "06:45:00"),
+                ("Utrillas. C/ San Vicente de Paúl", "06:45:00"),
                 ("Montalbán", "06:50:00"),
                 ("Armillas. Cruce", "06:59:00"),
                 ("La Hoz de la Vieja", "07:05:00"),
@@ -3528,7 +3528,7 @@ class RecorridoLineaTests(unittest.TestCase):
         self.assertFalse(datos["a_demanda"])
         self.assertEqual(datos["telefono_reserva"], "976 21 93 20")
         ida = next(s for s in datos["sentidos"] if s["direccion"] == 0)
-        self.assertEqual(ida["destino"], "Zaragoza.  Estación Intermodal")
+        self.assertEqual(ida["destino"], "Zaragoza. Estación Intermodal")
         nombres = [p["name"] for p in ida["paradas"]]
         self.assertEqual(
             nombres[:4],
@@ -3572,14 +3572,14 @@ class RecorridoLineaTests(unittest.TestCase):
             [(p["name"], p["a_demanda"]) for p in ida["paradas"]],
             [
                 ("Blesa", True),
-                ("Muniesa.  Marquesina C/Los Muros 35", False),
+                ("Muniesa. Marquesina C/Los Muros 35", False),
             ],
         )
         vuelta = next(s for s in datos["sentidos"] if s["direccion"] == 1)
         self.assertEqual(
             [(p["name"], p["a_demanda"]) for p in vuelta["paradas"]],
             [
-                ("Muniesa.  Marquesina C/Los Muros 35", False),
+                ("Muniesa. Marquesina C/Los Muros 35", False),
                 ("Blesa", True),
             ],
         )
@@ -3781,12 +3781,12 @@ class NotasReservaYTramoDemandaTests(unittest.TestCase):
             ]
         )
         self.assertFalse(
-            self._parada(datos, "Tarazona Avenida de Ciudad de Teruel")[
+            self._parada(datos, "Tarazona. Avenida de Ciudad de Teruel")[
                 "a_demanda_exclusiva"
             ]
         )
         self.assertFalse(
-            self._parada(datos, "Añón de Moncayo. Plaza de la Cochera.")[
+            self._parada(datos, "Añón de Moncayo. Plaza de la Cochera")[
                 "a_demanda_exclusiva"
             ]
         )
@@ -4330,7 +4330,8 @@ class NotasReservaYTramoDemandaTests(unittest.TestCase):
         # extremos, con la misma función.
         self.assertIn("textoTramoDemanda(tramo)", html)
         self.assertIn(
-            "Tramo a la demanda: ' + esc(textoTramoDemanda(tramo))",
+            "'<div>Tramo a la demanda: ' +\n"
+            "        esc(sinPuntoFinal(textoTramoDemanda(tramo)))",
             html,
         )
         self.assertNotIn(

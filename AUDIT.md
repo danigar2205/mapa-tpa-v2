@@ -22,14 +22,14 @@ Mejoras deliberadas de la v2 sobre la v1 (mismo servicio, mejor presentado; no s
 | T06 | 24 | 667 | 6834 | 13 | 47 |
 | T07 | 20 | 112 | 1453 | 12 | 57 |
 | T08 | 13 | 50 | 510 | 5 | 13 |
-| T09 | 15 | 158 | 1299 | 10 | 16 |
+| T09 | 15 | 158 | 1315 | 10 | 16 |
 | T10 | 16 | 233 | 1633 | 10 | 13 |
 | T11 | 33 | 506 | 4855 | 9 | 21 |
 | T12 | 7 | 253 | 2791 | 11 | 19 |
 | T13 | 34 | 517 | 5041 | 8 | 22 |
 | T14 | 16 | 209 | 2213 | 7 | 23 |
 | T15 | 19 | 366 | 2830 | 11 | 19 |
-| **Total** | **352** | **5021** | **51691** | **136** | **360** |
+| **Total** | **352** | **5021** | **51707** | **136** | **360** |
 
 Ficheros de datos brutos comparados (decodificados): 46 (idénticos).
 
@@ -96,7 +96,7 @@ Ficheros de datos brutos comparados (decodificados): 46 (idénticos).
 - ✅ **Menu: las 15 concesiones seleccionables**: v2=['T01', 'T02', 'T03', 'T04', 'T05', 'T06', 'T07', 'T08', 'T09', 'T10', 'T11', 'T12', 'T13', 'T14', 'T15']
 - ✅ **Menu: resto bloqueado «En preparación»**: bloqueadas: []
 - ✅ **Tiempo real solo T05**: v1=['T05'] v2=['T05']
-- ✅ **Renombres y coordenadas solo-v2 (24 nombres, 2 coordenadas)**: 33/33 paradas renombradas en v2 y originales en v1; 2/2 coordenadas corregidas en v2 y originales en v1
+- ✅ **Renombres y coordenadas solo-v2 (275 nombres, 2 coordenadas)**: 275/275 paradas renombradas en v2 y originales en v1; 2/2 coordenadas corregidas en v2 y originales en v1
 
 ## Caso Delicias (T01)
 
@@ -121,9 +121,11 @@ Los stop_times de la T05 no traen stop_sequence (todos valen 0): la v1 ordenaba 
 
 > Recorrido T05 T05-50: la v1 lo servia ordenado por el codigo interno de la parada (sentido 0: Bujaraloz. Rte español (original), sentido 1: Bujaraloz. Rte español (original)) y la v2 lo sirve en el orden de la ruta (sentido 0: Bujaraloz. Rte español, sentido 1: Valfarta). Mismos horarios y dias: solo cambia el orden y el destino, verificados contra el volcado canonico.
 
-> Recorrido T12 T12-02: la v1 lo servia en el orden de la linea (viaje mas largo; sentido 0: Zaragoza.  Estación Intermodal, sentido 1: Lécera) y la v2 en el orden de la proxima expedicion (sentido 0: Zaragoza.  Estación Intermodal, sentido 1: Lécera). Mismas paradas, mismo destino, mismos horarios y dias: solo cambia el orden, que es el de una variante real de la linea, verificado contra el volcado canonico.
+> Recorrido T12 T12-02: la v1 lo servia en el orden de la linea (viaje mas largo; sentido 0: Zaragoza.  Estación Intermodal, sentido 1: Lécera) y la v2 en el orden de la proxima expedicion (sentido 0: Zaragoza.  Estación Intermodal, sentido 1: Lécera), sin repetir seguidas dos paradas del PDF mapeadas al mismo stop_id. Mismas paradas, mismo destino, mismos horarios y dias: solo cambia el orden (el de una variante real de la linea) o el duplicado consecutivo, verificado contra el volcado canonico.
 
-> Recorrido T13 T13-01: la v1 lo servia en el orden de la linea (viaje mas largo; sentido 0: Zaragoza.  Estación Intermodal, sentido 1: Calatayud. Estación de autobuses) y la v2 en el orden de la proxima expedicion (sentido 0: Zaragoza.  Estación Intermodal, sentido 1: Calatayud. Estación de autobuses). Mismas paradas, mismo destino, mismos horarios y dias: solo cambia el orden, que es el de una variante real de la linea, verificado contra el volcado canonico.
+> Recorrido T12 T12-51: la v1 lo servia en el orden de la linea (viaje mas largo; sentido 0: Zaragoza.  Estación Intermodal, sentido 1: Fuendetodos) y la v2 en el orden de la proxima expedicion (sentido 0: Zaragoza.  Estación Intermodal, sentido 1: Fuendetodos), sin repetir seguidas dos paradas del PDF mapeadas al mismo stop_id. Mismas paradas, mismo destino, mismos horarios y dias: solo cambia el orden (el de una variante real de la linea) o el duplicado consecutivo, verificado contra el volcado canonico.
+
+> Recorrido T13 T13-01: la v1 lo servia en el orden de la linea (viaje mas largo; sentido 0: Zaragoza.  Estación Intermodal, sentido 1: Calatayud. Estación de autobuses) y la v2 en el orden de la proxima expedicion (sentido 0: Zaragoza.  Estación Intermodal, sentido 1: Calatayud. Estación de autobuses), sin repetir seguidas dos paradas del PDF mapeadas al mismo stop_id. Mismas paradas, mismo destino, mismos horarios y dias: solo cambia el orden (el de una variante real de la linea) o el duplicado consecutivo, verificado contra el volcado canonico.
 
 ## Fusiones de paradas en la v2
 
@@ -140,7 +142,7 @@ Paradas que son el mismo punto fisico con dos registros GTFS y que la v2 sirve c
 - Demanda por parada: T13, 21 líneas y 80 pares (línea, parada), tel. 976 21 93 20; T12, solo Blesa en la T12-53, tel. 976 43 43 04; T02, 8 líneas y 16 pares (Parzán solo en la ida de la T02-22), tel. 619 35 85 17; T03, 7 líneas y 10 pares, tel. 607.361.730; T04, 8 líneas y 17 pares, tel. 976 225 723.
 - Notas exactas verificadas: T12-53 («Reserva hasta las 13:00 h del miércoles anterior · Tels. 976 43 43 04 / 976 43 43 91 · tad@autobusescampodebelchite.es · Atención: L–V 09:00–13:00 y 15:30–19:30»), T14-53, T14-60 y la nota de la T02 (reserva con 24h, reservas@autocaresbergua.com).
 - Renombre Vía Hispanidad: «Zaragoza. Vía Hispanidad (NII - CEIP Hispanidad)», 41.646449, -0.922940, igual en v1 y v2.
-- Renombres y coordenadas solo en la v2 (2026-12-12, orden de Daniel y auditoría): 20 paradas que el GTFS nombraba solo con la calle, sin pueblo (p. ej. «Av. Zaragoza, 21» en Zuera, «Avda Jurançon» en Borja), llevan ahora la localidad delante en la v2; 4 erratas de nombre corregidas (Loarre/Linás de Broto «(vuelta)», Villanúa N-330, Sabiñánigo con tilde) (RENOMBRES_SOLO_V2); y 2 coordenadas alineadas entre concesiones para la misma parada física (Opel T13 con la de la T14, Asín de Broto T02 con la de la T01) (COORDENADAS_SOLO_V2). La v1 no se toca. Mismos horarios y días: solo cambian el nombre visible y esas coordenadas, y es la única diferencia de nombres/coordenadas.
+- Renombres y coordenadas solo en la v2 (2026-12-12, orden de Daniel y auditoría, y auditoría de nombres 2026-12-13): 20 paradas que el GTFS nombraba solo con la calle, sin pueblo (p. ej. «Av. Zaragoza, 21» en Zuera, «Avda Jurançon» en Borja), llevan ahora la localidad delante en la v2; 4 erratas de nombre corregidas (Loarre/Linás de Broto «(vuelta)», Villanúa N-330, Sabiñánigo con tilde); y 134 stop_id con nombre sucio corregidos el 2026-12-13 (doble espacio, tildes inequívocas, localidad mal separada o ausente y erratas de escritura; «Zaragoza.  Estación Intermodal» a un solo espacio sin forzar la fusión de sus dos clusters a unos 198 m) (RENOMBRES_SOLO_V2); y 2 coordenadas alineadas entre concesiones para la misma parada física (Opel T13 con la de la T14, Asín de Broto T02 con la de la T01) (COORDENADAS_SOLO_V2). La v1 no se toca. Mismos horarios y días: solo cambian el nombre visible y esas coordenadas, y es la única diferencia de nombres/coordenadas.
 - Rutas eliminadas ausentes en ambas apps (datos y HTTP 404 en el recorrido): T13-25, T13-59, T12-04, T12-21, T12-22, T12-52, T12-54, T12-55. La T03-11 no está en el PDF oficial T03 y está eliminada solo en la v2 (la v1 no se tocó); la T02-83 solo está en el PDF y existe solo en la v2.
 - Menú: las 15 concesiones seleccionables en la v2 (todas revisadas contra su PDF oficial).
 - Tiempo real: solo T05 en ambas apps (constantes, fuentes GTFS-RT y `/api/v2/estado`).

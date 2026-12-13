@@ -100,7 +100,7 @@ PARADAS_ZARAGOZA_A_FRAGA = [
 
 # T05-20: Castejón de Monegros
 PARADAS_CASTEJON_A_ZARAGOZA = [
-    "Castejón de Monegros.", "La Almolda. C/ San Antonio", "Bujaraloz. Rte español",
+    "Castejón de Monegros", "La Almolda. C/ San Antonio", "Bujaraloz. Rte español",
     "Venta de Santa Lucía", "Pina de Ebro. Plaza de España", "Osera de Ebro. C/ San Martín S/N",
     "Villafranca de Ebro. Avenida Zaragoza Nº 1", "Condado (El)", "Nuez de Ebro. Avenida Zaragoza, 1",
     "Alfajarín. Avenida Europa 127", "La Puebla Alfindén", "Lugarico de Cerdán",
@@ -117,7 +117,7 @@ PARADAS_ZARAGOZA_A_CASTEJON = [
     "Nuez de Ebro. Avenida Zaragoza, 1", "Condado (El)", "Villafranca de Ebro. Avenida Zaragoza Nº 1",
     "Osera de Ebro. C/ San Martín S/N", "Pina de Ebro. Plaza de España",
     "Venta de Santa Lucía", "Bujaraloz. Rte español", "La Almolda. C/ San Antonio",
-    "Castejón de Monegros."
+    "Castejón de Monegros"
 ]
 
 

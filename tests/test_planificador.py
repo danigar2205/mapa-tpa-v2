@@ -152,9 +152,9 @@ class PlanificadorTransbordoTests(unittest.TestCase):
         buses = [t for t in opcion["tramos"] if t["tipo"] == "bus"]
         self.assertEqual([t["linea"] for t in buses], ["T01-12", "T01-01"])
         self.assertEqual(buses[0]["hasta"]["name"],
-                         "Jaca. Estación de autobuses.")
+                         "Jaca. Estación de autobuses")
         self.assertEqual(buses[1]["desde"]["name"],
-                         "Jaca. Estación de autobuses.")
+                         "Jaca. Estación de autobuses")
         # Sin tramo a pie: el bus deja en la misma Delicias fusionada.
         self.assertEqual(
             [t["tipo"] for t in opcion["tramos"]], ["bus", "bus"])

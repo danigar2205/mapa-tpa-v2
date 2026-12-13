@@ -71,8 +71,18 @@ def extraer_localidad_parada_gtfs(nombre_parada):
     un recorte del dato real. Si el nombre empieza por un tipo de vía
     («Av.», «C/», «Pso.», ...) la localidad no está en el nombre y se
     devuelve None, nunca el prefijo («Av», «Pso», ...).
+
+    Auditoría 2026-12-13: también se recortan los detalles que el
+    nombre trae sin punto separador, porque si no la «localidad» era
+    el nombre entero y rompía buscador y la regla de Zaragoza
+    ciudad: «Zaragoza Vía Ibérica (Hospital Militar)» -> «Zaragoza»,
+    «Belchite C/Mayor 78» -> «Belchite», «Cella (Plaza Celfa)» ->
+    «Cella», «Ontinar de Salz (vuelta)» -> «Ontinar de Salz»,
+    «Sesa A-131» -> «Sesa», «La Muela R.2 - Gasolinera» ->
+    «La Muela», «Estación Mora de Rubielos» -> «Mora de Rubielos».
+    Un punto pegado a un dígito («R.2», «P.km») no separa localidad.
     """
-    texto = str(nombre_parada or "").strip()
+    texto = " ".join(str(nombre_parada or "").split())
     if not texto:
         return None
     if texto.casefold().startswith("c/"):
@@ -80,8 +90,55 @@ def extraer_localidad_parada_gtfs(nombre_parada):
     primer_token = texto.split(None, 1)[0].casefold().rstrip(".")
     if primer_token in _PREFIJOS_TIPO_VIA:
         return None
-    localidad = texto.split(".", 1)[0].strip()
+    # «Localidad. Detalle»: el punto separa solo si va seguido de
+    # espacio o cierra el nombre («Daroca.»).
+    corte = re.search(r"\.(?:\s|$)", texto)
+    localidad = texto[:corte.start()] if corte else texto
+    for separador in (" - ", ", ", " (", " C/", " Centro de salud",
+                      " Centro salud", " Vía ", " Avenida ",
+                      " Calle "):
+        if separador in localidad:
+            localidad = localidad.split(separador, 1)[0]
+    # Código de carretera o de sector al final («Sesa A-131»,
+    # «Hostal de Ipiés N-330», «La Muela R.2»).
+    localidad = re.sub(
+        r"\s+(?:[A-Z]{1,3}-?\d[\w.+-]*|R\.\d+)$", "", localidad)
+    # «Estación Mora de Rubielos»: la localidad va tras «Estación»
+    # (pero «Estación (La)» es un pueblo y ya quedó «Estación»).
+    if localidad.casefold().startswith("estación "):
+        resto = localidad.split(None, 1)[1].strip()
+        if len(resto.split()) >= 2:
+            localidad = resto
+    localidad = localidad.strip(" .,-")
     return localidad or None
+
+
+def desenvolver_segundos_viaje(segundos_lista):
+    """Segundos absolutos de un viaje que cruza la medianoche.
+
+    Algunos PDF escriben la llegada de madrugada como 00:03/01:00 en
+    vez de 24:03/25:00 (T11-05: Zaragoza 22:45 -> Teruel 01:00): en
+    crudo la hora «retrocede» casi un día y el planificador descartaba
+    el tramo (llegada < salida) y las salidas enseñaban las 00:03
+    como primera salida del día. Si una hora cae más de 6 h respecto
+    a la anterior del mismo viaje, es del día siguiente (+24 h). Las
+    erratas pequeñas del PDF (p. ej. 06:25 -> 06:10 en la T02-66) no
+    se tocan: se conservan tal cual están impresas.
+    """
+    resultado = []
+    desplazamiento = 0
+    anterior = None
+    for segundos in segundos_lista:
+        if segundos is None:
+            resultado.append(None)
+            continue
+        valor = int(segundos) + desplazamiento
+        if anterior is not None and valor < anterior - 6 * 3600:
+            desplazamiento += 86400
+            valor += 86400
+        resultado.append(valor)
+        anterior = valor
+    return resultado
 
 
 def resolver_sentido_llegada_gtfs(dataset, trip_id, direction_id_rt, destino_actual, indice_viajes=None):
@@ -381,6 +438,8 @@ def resumen_dias_circulacion(horario, service_ids):
         "fechas_activas": [f.isoformat() for f in activas],
         "numero_fechas": len(activas),
         "excepciones_sin_servicio": [],
+        "servicio_desde": activas[0].isoformat() if activas else None,
+        "servicio_hasta": activas[-1].isoformat() if activas else None,
         "lectivo": None,
         "lectivo_conocido": False,
         "vigencia_desde": desde.isoformat() if desde else None,
@@ -390,6 +449,20 @@ def resumen_dias_circulacion(horario, service_ids):
         return base
 
     conjunto = set(activas)
+    if len(activas) <= 4:
+        # Pocas fechas concretas (T09-22: solo 23 y 30 de
+        # diciembre): decir «Solo los miércoles desde el 23»
+        # contradice la página el miércoles 16 y sugiere un
+        # patrón que no existe. Se enumeran las fechas reales.
+        base.update({
+            "texto": "Solo el " + _lista_fechas_cortas(activas),
+            "categorias": ["dias_concretos"],
+            "dias_semana": sorted({f.weekday() for f in activas}),
+            "circula_sabados": any(f.weekday() == 5 for f in activas),
+            "circula_domingos": any(f.weekday() == 6 for f in activas),
+            "circula_laborables": any(f.weekday() < 5 for f in activas),
+        })
+        return base
     dias = sorted({f.weekday() for f in activas})
     base["dias_semana"] = dias
     base["circula_sabados"] = 5 in dias

@@ -163,8 +163,8 @@ class BusquedaPorRelevanciaTests(unittest.TestCase):
         self.assertTrue(all(p["localidad"] == "Zaragoza"
                             for p in d["paradas"]))
         nombres = [p["name"] for p in d["paradas"]]
-        self.assertNotIn("Zuera. Av. Zaragoza, 20", nombres)
-        self.assertNotIn("Zuera. Av. Zaragoza, 21", nombres)
+        self.assertNotIn("Zuera. Av. Zaragoza, 20 (sentido Zaragoza)", nombres)
+        self.assertNotIn("Zuera. Av. Zaragoza, 21 (sentido Huesca)", nombres)
 
     def test_calle_zaragoza_de_pueblo_no_es_localidad_zaragoza(self):
         # Las paradas de la Av. Zaragoza de Zuera llevaban solo la
@@ -173,11 +173,11 @@ class BusquedaPorRelevanciaTests(unittest.TestCase):
         # localidad es Zuera, no Zaragoza ni vacía.
         d = self.client.get("/api/v2/paradas?q=Av. Zaragoza").get_json()
         nombres = [p["name"] for p in d["paradas"]]
-        self.assertIn("Zuera. Av. Zaragoza, 20", nombres)
-        self.assertIn("Zuera. Av. Zaragoza, 21", nombres)
+        self.assertIn("Zuera. Av. Zaragoza, 20 (sentido Zaragoza)", nombres)
+        self.assertIn("Zuera. Av. Zaragoza, 21 (sentido Huesca)", nombres)
         for p in d["paradas"]:
-            if p["name"] in ("Zuera. Av. Zaragoza, 20",
-                             "Zuera. Av. Zaragoza, 21"):
+            if p["name"] in ("Zuera. Av. Zaragoza, 20 (sentido Zaragoza)",
+                             "Zuera. Av. Zaragoza, 21 (sentido Huesca)"):
                 self.assertEqual(p["localidad"], "Zuera")
 
 
@@ -212,8 +212,8 @@ class ParadasCalleSinLocalidadTests(unittest.TestCase):
             "Plasencia de Jalón. Avenida Zaragoza 11",
             "Urrea de Jalón. Avenida Zaragoza 23",
             "Villafranca de Ebro. Avenida Zaragoza Nº 1",
-            "Zuera. Av. Zaragoza, 20",
-            "Zuera. Av. Zaragoza, 21",
+            "Zuera. Av. Zaragoza, 20 (sentido Zaragoza)",
+            "Zuera. Av. Zaragoza, 21 (sentido Huesca)",
         })
         alcaniz = [p for p in paradas[:9]
                    if p["localidad"] == "Alcañiz"]
@@ -227,15 +227,15 @@ class ParadasCalleSinLocalidadTests(unittest.TestCase):
 
     def test_av_zaragoza_abreviado_tambien_las_encuentra(self):
         nombres = [p["name"] for p in self._nombres("Av. Zaragoza", 9)]
-        self.assertIn("Zuera. Av. Zaragoza, 20", nombres)
-        self.assertIn("Zuera. Av. Zaragoza, 21", nombres)
+        self.assertIn("Zuera. Av. Zaragoza, 20 (sentido Zaragoza)", nombres)
+        self.assertIn("Zuera. Av. Zaragoza, 21 (sentido Huesca)", nombres)
         self.assertIn("Alcañiz. Avda. Zaragoza, 15 (Senante)", nombres)
 
     def test_buscar_zuera_incluye_sus_paradas_de_calle(self):
         paradas = self._nombres("Zuera")
         nombres = [p["name"] for p in paradas]
-        for esperado in ("Zuera. Av. Zaragoza, 20",
-                         "Zuera. Av. Zaragoza, 21",
+        for esperado in ("Zuera. Av. Zaragoza, 20 (sentido Zaragoza)",
+                         "Zuera. Av. Zaragoza, 21 (sentido Huesca)",
                          "Zuera. Avda. Pirineos, 13",
                          "Zuera. Avda. Pirineos, 13 (vuelta)"):
             self.assertIn(esperado, nombres)
@@ -394,7 +394,7 @@ class ParadasFusionadasTests(unittest.TestCase):
     def test_nombres_distintos_no_se_fusionan(self):
         d = self.client.get("/api/v2/paradas?q=Alagón&limite=20").get_json()
         nombres = {p["name"] for p in d["paradas"]}
-        self.assertIn("Alagón. Marquesina Esq. C/ Mayor  con C/ Fernando el Católico.",
+        self.assertIn("Alagón. Marquesina Esq. C/ Mayor con C/ Fernando el Católico",
                       nombres)
         self.assertIn("Alagón. Plaza Fueros de Aragón", nombres)
 
