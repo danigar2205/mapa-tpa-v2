@@ -227,9 +227,10 @@ class ApiV2EstadoConcesionesTests(unittest.TestCase):
                          ["T01", "T02", "T03", "T04", "T05", "T06",
                           "T07", "T08", "T09", "T10", "T11", "T12",
                           "T13", "T14", "T15"])
-        self.assertEqual(d["tiempo_real_concesiones"], ["T05"])
+        self.assertEqual(d["tiempo_real_concesiones"], ["T01", "T02", "T03", "T04", "T05", "T06", "T07", "T08", "T09", "T10", "T11", "T12", "T13", "T14", "T15"])
         self.assertEqual(d["vigencia_gtfs_hasta"], "2027-01-03")
-        self.assertIn("T05", d["feeds_rt"])
+        self.assertIn("GMV", d["feeds_rt"])
+        self.assertIn("concesiones_en_feed", d)
         self.assertIn("version_datos", d)
 
     def test_estado_nunca_500_aunque_falle_una_parte(self):
@@ -273,7 +274,7 @@ class ApiV2EstadoConcesionesTests(unittest.TestCase):
                 state_mod.CACHE_RESPUESTAS_GTFSRT[clave] = anterior
         self.assertEqual(r.status_code, 200)
         self.assertEqual(
-            r.get_json()["feeds_rt"]["T05"]["vehiclepositions"],
+            r.get_json()["feeds_rt"]["GMV"]["vehiclepositions"],
             "error")
 
     def test_concesiones(self):
@@ -285,7 +286,9 @@ class ApiV2EstadoConcesionesTests(unittest.TestCase):
         self.assertTrue(t13["disponible"])
         self.assertEqual(t13["operador"], "Monbus")
         self.assertTrue(t13["funciones"]["horarios"])
-        self.assertFalse(t13["funciones"]["tiempo_real"])
+        # Preparada para tiempo real: si GMV publica la T13,
+        # aparece sin tocar código (hoy el feed solo trae T05).
+        self.assertTrue(t13["funciones"]["tiempo_real"])
         t05 = next(c for c in concesiones if c["codigo"] == "T05")
         self.assertTrue(t05["funciones"]["tiempo_real"])
 

@@ -684,7 +684,10 @@ class Auditoria20261213Tests(unittest.TestCase):
 
         # Sin registro y con el feed publicando solo una parada
         # posterior, las anteriores ya pasaron aunque su hora
-        # programada sea futura (expedición adelantada).
+        # programada sea futura (expedición adelantada). La caché
+        # de hoy se limpia: en real la invalidan la foto nueva del
+        # feed o un paso registrado nuevo, que el mock no produce.
+        api_v2._CACHE_RECORRIDO_HOY.clear()
         with mock.patch.object(api_v2.registro_rt, "hora_real_paso",
                                return_value=None), \
                 mock.patch.object(

@@ -2221,7 +2221,7 @@ class CapasMapaGTFSTests(unittest.TestCase):
         self.assertTrue(all(nombre.startswith("T13-") for nombre in nombres))
         self.assertTrue(datos["stops"])
         self.assertTrue(all(parada["concesion"] == "T13" for parada in datos["stops"]))
-        self.assertFalse(datos["funciones"]["tiempo_real"])
+        self.assertTrue(datos["funciones"]["tiempo_real"])
 
 
     def test_boton_proximo_servicio_cambia_la_fecha_a_la_proxima_con_servicio(self):
@@ -2350,7 +2350,8 @@ class CapasMapaGTFSTests(unittest.TestCase):
 
     def test_catalogo_indica_capacidades_reales_por_concesion(self):
         # GTFS 2026-12-03: las 15 concesiones tienen datos (T03 es nueva).
-        # Todas ofrecen paradas y horarios; solo T05 tiene tiempo real.
+        # Todas ofrecen paradas, horarios y tiempo real preparado
+        # (feed único; hoy GMV solo publica la T05).
         # Pero en el menú solo se pueden seleccionar las revisadas
         # (T01, T02, T03, T04, T05, T12, T13 y T14); las demás quedan
         # «En preparación».
@@ -2372,31 +2373,40 @@ class CapasMapaGTFSTests(unittest.TestCase):
                 )
             self.assertTrue(por_codigo[codigo]["funciones"]["paradas"], codigo)
             self.assertTrue(por_codigo[codigo]["funciones"]["horarios"], codigo)
-            self.assertEqual(
-                por_codigo[codigo]["funciones"]["tiempo_real"],
-                codigo == "T05",
-                codigo,
-            )
+            self.assertTrue(
+                por_codigo[codigo]["funciones"]["tiempo_real"], codigo)
         self.assertTrue(por_codigo["T05"]["disponible"])
         self.assertTrue(por_codigo["T05"]["funciones"]["paradas"])
         self.assertTrue(por_codigo["T05"]["funciones"]["horarios"])
         self.assertTrue(por_codigo["T05"]["funciones"]["tiempo_real"])
         self.assertTrue(por_codigo["T01"]["disponible"])
-        self.assertFalse(por_codigo["T01"]["funciones"]["tiempo_real"])
+        self.assertTrue(por_codigo["T01"]["funciones"]["tiempo_real"])
         # La T03 está revisada desde su PDF oficial (2026-12-12):
-        # seleccionable en el menú, sin tiempo real.
+        # seleccionable en el menú, con tiempo real preparado.
         self.assertTrue(por_codigo["T03"]["disponible"])
         self.assertNotEqual(por_codigo["T03"]["estado"], "En preparación")
         self.assertTrue(por_codigo["T03"]["funciones"]["paradas"])
         self.assertTrue(por_codigo["T03"]["funciones"]["horarios"])
-        self.assertFalse(por_codigo["T03"]["funciones"]["tiempo_real"])
+        self.assertTrue(por_codigo["T03"]["funciones"]["tiempo_real"])
 
-    def test_endpoint_de_buses_no_consulta_concesiones_sin_feed_rt(self):
-        with patch("app.gtfsrt.cliente.obtener_respuesta_cacheada") as consulta:
+    def test_endpoint_de_buses_consulta_el_feed_unico_para_t13(self):
+        # La T13 está preparada: se consulta el mismo feed único y,
+        # si hoy no trae vehículos suyos, devuelve [] sin inventar.
+        from types import SimpleNamespace
+        from google.transit import gtfs_realtime_pb2
+
+        feed = gtfs_realtime_pb2.FeedMessage()
+        feed.header.gtfs_realtime_version = "2.0"
+        with patch("app.gtfsrt.llegadas.obtener_estimaciones_tripupdates",
+                   return_value={}), patch(
+                "app.gtfsrt.cliente.obtener_respuesta_cacheada",
+                return_value=SimpleNamespace(
+                    status_code=200,
+                    content=feed.SerializeToString())) as consulta:
             respuesta = self.client.get("/api/buses/t13")
         self.assertEqual(respuesta.status_code, 200)
         self.assertEqual(respuesta.get_json(), [])
-        consulta.assert_not_called()
+        consulta.assert_called()
 
     def test_endpoint_de_buses_concesion_desconocida_devuelve_404(self):
         respuesta = self.client.get("/api/buses/t99")

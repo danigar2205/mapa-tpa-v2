@@ -95,7 +95,7 @@ Ficheros de datos brutos comparados (decodificados): 46 (idénticos).
 - ✅ **T03-11 eliminada en la v2 (no esta en el PDF)**: rutas T03 v2: 33
 - ✅ **Menu: las 15 concesiones seleccionables**: v2=['T01', 'T02', 'T03', 'T04', 'T05', 'T06', 'T07', 'T08', 'T09', 'T10', 'T11', 'T12', 'T13', 'T14', 'T15']
 - ✅ **Menu: resto bloqueado «En preparación»**: bloqueadas: []
-- ✅ **Tiempo real solo T05**: v1=['T05'] v2=['T05']
+- ✅ **Tiempo real: v1 solo T05, v2 cualquier concesión**: v1=['T05'] v2=['T01', 'T02', 'T03', 'T04', 'T05', 'T06', 'T07', 'T08', 'T09', 'T10', 'T11', 'T12', 'T13', 'T14', 'T15']
 - ✅ **Renombres y coordenadas solo-v2 (278 nombres, 2 coordenadas)**: 278/278 paradas renombradas en v2 y originales en v1; 2/2 coordenadas corregidas en v2 y originales en v1
 
 ## Caso Delicias (T01)
@@ -145,7 +145,7 @@ Paradas que son el mismo punto fisico con dos registros GTFS y que la v2 sirve c
 - Renombres y coordenadas solo en la v2 (2026-12-12, orden de Daniel y auditoría, y auditoría de nombres 2026-12-13): 20 paradas que el GTFS nombraba solo con la calle, sin pueblo (p. ej. «Av. Zaragoza, 21» en Zuera, «Avda Jurançon» en Borja), llevan ahora la localidad delante en la v2; 4 erratas de nombre corregidas (Loarre/Linás de Broto «(vuelta)», Villanúa N-330, Sabiñánigo con tilde); y 134 stop_id con nombre sucio corregidos el 2026-12-13 (doble espacio, tildes inequívocas, localidad mal separada o ausente y erratas de escritura; «Zaragoza.  Estación Intermodal» a un solo espacio sin forzar la fusión de sus dos clusters a unos 198 m) (RENOMBRES_SOLO_V2); y 2 coordenadas alineadas entre concesiones para la misma parada física (Opel T13 con la de la T14, Asín de Broto T02 con la de la T01) (COORDENADAS_SOLO_V2). La v1 no se toca. Mismos horarios y días: solo cambian el nombre visible y esas coordenadas, y es la única diferencia de nombres/coordenadas.
 - Rutas eliminadas ausentes en ambas apps (datos y HTTP 404 en el recorrido): T13-25, T13-59, T12-04, T12-21, T12-22, T12-52, T12-54, T12-55. La T03-11 no está en el PDF oficial T03 y está eliminada solo en la v2 (la v1 no se tocó); la T02-83 solo está en el PDF y existe solo en la v2.
 - Menú: las 15 concesiones seleccionables en la v2 (todas revisadas contra su PDF oficial).
-- Tiempo real: solo T05 en ambas apps (constantes, fuentes GTFS-RT y `/api/v2/estado`).
+- Tiempo real: la v1 solo T05; la v2 preparada para cualquier concesión del feed único de GMV (constantes, fuentes GTFS-RT y `/api/v2/estado`), mejora deliberada pedida por Daniel el 2026-12-13.
 
 ## Correcciones aplicadas en la v2 durante la auditoría
 

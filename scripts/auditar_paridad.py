@@ -994,9 +994,29 @@ def _comparar_http_y_menu(aud: Auditoria, v1: dict, v2: dict) -> None:
                 # la v2, así que su catálogo local no se compara.
                 continue
             if v1["catalogo"].get(codigo) != v2["catalogo"].get(codigo):
-                aud.fallo(f"Catalogo (menu) {codigo} distinto "
-                          f"v1={v1['catalogo'].get(codigo)} "
-                          f"v2={v2['catalogo'].get(codigo)}")
+                # Mejora deliberada (2026-12-13): la v2 está
+                # preparada para tiempo real de cualquier concesión
+                # del feed único; la v1 sigue solo T05. Solo se
+                # permite esa diferencia de estado/tiempo_real.
+                c1 = dict(v1["catalogo"].get(codigo) or {})
+                c2 = dict(v2["catalogo"].get(codigo) or {})
+                f1 = dict(c1.get("funciones") or {})
+                f2 = dict(c2.get("funciones") or {})
+                rt_deliberado = (
+                    f2.get("tiempo_real") is True
+                    and c2.get("estado") == (
+                        "Paradas · horarios oficiales · tiempo real "
+                        "cuando el feed lo publica"))
+                f1.pop("tiempo_real", None)
+                f2.pop("tiempo_real", None)
+                c1.pop("estado", None)
+                c2.pop("estado", None)
+                c1["funciones"] = f1
+                c2["funciones"] = f2
+                if not (rt_deliberado and c1 == c2):
+                    aud.fallo(f"Catalogo (menu) {codigo} distinto "
+                              f"v1={v1['catalogo'].get(codigo)} "
+                              f"v2={v2['catalogo'].get(codigo)}")
     revisadas_v2 = set(CONCESIONES)
     if (set(v1["revisadas"]) != set(REVISADAS_V1_EN_VIVO)
             or set(v2["revisadas"]) != revisadas_v2):
@@ -1004,13 +1024,19 @@ def _comparar_http_y_menu(aud: Auditoria, v1: dict, v2: dict) -> None:
                   f"(esperado {sorted(REVISADAS_V1_EN_VIVO)}) "
                   f"v2={v2['revisadas']} "
                   f"(esperado {sorted(revisadas_v2)})")
-    if v1["tiempo_real"] != ["T05"] or v2["tiempo_real"] != ["T05"]:
+    # v1 solo T05; v2 preparada para las 15 (feed único, mejora
+    # deliberada pedida por Daniel el 2026-12-13).
+    if (v1["tiempo_real"] != ["T05"]
+            or v2["tiempo_real"] != sorted(CONCESIONES)):
         aud.fallo(f"Tiempo real: v1={v1['tiempo_real']} "
-                  f"v2={v2['tiempo_real']} (esperado ['T05'])")
-    if v1["fuentes_rt"] != ["T05"] or v2["fuentes_rt"] != ["T05"]:
+                  f"v2={v2['tiempo_real']} "
+                  f"(esperado v1 ['T05'], v2 las 15)")
+    if (v1["fuentes_rt"] != ["T05"]
+            or v2["fuentes_rt"] != sorted(CONCESIONES)):
         aud.fallo(f"Fuentes RT: v1={v1['fuentes_rt']} "
-                  f"v2={v2['fuentes_rt']} (esperado ['T05'])")
-    if v2.get("estado_tiempo_real") != ["T05"]:
+                  f"v2={v2['fuentes_rt']} "
+                  f"(esperado v1 ['T05'], v2 las 15)")
+    if v2.get("estado_tiempo_real") != sorted(CONCESIONES):
         aud.fallo(f"/api/v2/estado tiempo_real_concesiones: "
                   f"{v2.get('estado_tiempo_real')}")
     if (_resumen_correcciones_sin_solo_v2(v1["correcciones"])
@@ -1319,9 +1345,11 @@ def _casos_nombrados(aud: Auditoria, v1: dict, v2: dict) -> None:
              all(v2["catalogo"][c]["estado"] == "En preparación"
                  for c in resto),
              f"bloqueadas: {resto}")
-    aud.caso("Tiempo real solo T05",
-             v1["tiempo_real"] == v2["tiempo_real"] == ["T05"]
-             and v1["fuentes_rt"] == v2["fuentes_rt"] == ["T05"],
+    aud.caso("Tiempo real: v1 solo T05, v2 cualquier concesión",
+             v1["tiempo_real"] == ["T05"]
+             and v2["tiempo_real"] == sorted(CONCESIONES)
+             and v1["fuentes_rt"] == ["T05"]
+             and v2["fuentes_rt"] == sorted(CONCESIONES),
              f"v1={v1['tiempo_real']} v2={v2['tiempo_real']}")
     # Renombres y coordenadas solo en la v2 (2026-12-12): la v2
     # sirve los nombres corregidos declarados (localidad
@@ -1693,8 +1721,10 @@ def _escribir_informe(ruta: Path, aud: Auditoria, brutos: dict,
                   "PDF y existe solo en la v2.")
     lineas.append("- Menú: las 15 concesiones seleccionables en la "
                   "v2 (todas revisadas contra su PDF oficial).")
-    lineas.append("- Tiempo real: solo T05 en ambas apps (constantes, "
-                  "fuentes GTFS-RT y `/api/v2/estado`).")
+    lineas.append("- Tiempo real: la v1 solo T05; la v2 preparada "
+                  "para cualquier concesión del feed único de GMV "
+                  "(constantes, fuentes GTFS-RT y `/api/v2/estado`), "
+                  "mejora deliberada pedida por Daniel el 2026-12-13.")
     lineas.append("")
     lineas.append("## Correcciones aplicadas en la v2 durante la auditoría")
     lineas.append("")

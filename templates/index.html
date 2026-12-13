@@ -852,7 +852,7 @@
     .telefono-favorito { flex: 1 1 100%; font-size: 12.5px; font-weight: 700; }
     .telefono-favorito a { color: var(--coral-oscuro); }
     .telefono-favorito:empty { display: none; }
-    /* T05 hoy: programada frente a paso real registrado o previsión
+    /* Hoy: programada frente a paso real registrado o previsión
        en tiempo real, en su propia línea bajo el nombre (360 px). */
     .horas-parada-detalle {
       display: block; font-size: 12.5px; font-weight: 600;
@@ -976,7 +976,7 @@
   <script src="/static/js/router.js"></script>
   <script>
   "use strict";
-  /* Mapa TPA v2 — página principal: mapa en vivo (T05) + UNA zona de
+  /* Mapa TPA v2 — página principal: mapa en vivo + UNA zona de
      contenido. Sin capas flotantes sobre el mapa ni popups de Leaflet:
      al pulsar un autobús o una parada, su información se muestra en la
      zona de contenido, que muestra UNA cosa a la vez (lista de buses,
@@ -1230,7 +1230,7 @@
     if (motivo === "sin_servicio_en_la_fecha") return "Sin servicio en esta fecha";
     return "Sin hora publicada";
   }
-  /* T05 hoy: hora programada frente a paso real o previsión RT.
+  /* Hoy: hora programada frente a paso real o previsión RT.
      Campos que se consumen (defensivo, backend en paralelo):
        real:      hora_real | hora_real_paso | paso_real |
                   hora_registrada | paso_registrado
@@ -1394,8 +1394,10 @@
     var m = String(texto || "").match(/\b\d{3}(?:[ .]\d{2,3}){2,3}\b/);
     return m ? m[0] : "";
   }
-  // Tiempo real solo en la T05: se consulta el catálogo cargado y, si
-  // aún no está, se aplica la regla conocida (solo T05).
+  // Tiempo real preparado en las 15 concesiones: el feed es único
+  // y cada vehículo se identifica por concesión en el servidor.
+  // Se consulta el catálogo cargado y, si aún no está, todas las
+  // revisadas están preparadas.
   function concesionTieneTiempoReal(codigo) {
     codigo = String(codigo || "").toUpperCase();
     for (var i = 0; i < (estado.concesiones || []).length; i++) {
@@ -1403,7 +1405,7 @@
         return !!(estado.concesiones[i].funciones && estado.concesiones[i].funciones.tiempo_real);
       }
     }
-    return codigo === "T05";
+    return CONCESIONES_REVISADAS.indexOf(codigo) !== -1;
   }
   // ¿Está revisada la concesión (paradas y horarios oficiales)? Se
   // consulta el catálogo (`disponible` de /api/concesiones) y, si aún
@@ -1615,7 +1617,7 @@
         '<p>Comprueba la conexión e inténtalo de nuevo. Puedes seguir buscando paradas, horarios y rutas.</p></div>';
     }
   } else {
-    // Vista inicial: Zaragoza de cerca (de ahí sale la T05), no todo
+    // Vista inicial: Zaragoza de cerca, no todo
     // Aragón: antes arrancaba con zoom 9 sobre [41.60, -0.30] y al
     // abrir la app se veía media Cataluña y Aragón con el «Cargando…»
     // atascado. Al llegar las paradas o los buses, centrarEnBuses
@@ -1724,7 +1726,7 @@
     if (!estado.tieneTiempoReal) {
       texto.textContent = "Horarios programados";
       texto.className = "estado";
-      detalle.textContent = "Esta concesión no tiene seguimiento en vivo: se muestran paradas y horarios oficiales.";
+      detalle.textContent = "Ahora mismo no hay seguimiento en vivo en esta concesión: se muestran paradas y horarios oficiales.";
       actualizacion.textContent = "";
       actualizarTextoBotonCentrar();
       return;
@@ -1770,6 +1772,15 @@
   // por concesión). No hay selector en la cabecera: de concesión se
   // cambia desde la lista de Inicio o por enlace profundo /mapa/<código>.
   function cargarConcesiones() {
+    // Presencia real en el feed (badge «En vivo» de Inicio): qué
+    // concesiones trae ahora el feed único, sin inventar ninguna.
+    fetchConTimeout("/api/v2/estado", {}, 15000).then(function (r) {
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return r.json();
+    }).then(function (d) {
+      estado.concesionesEnFeed = d.concesiones_en_feed || [];
+      pintarConcesionesInicio();
+    }).catch(function () { estado.concesionesEnFeed = []; });
     return fetchConTimeout("/api/concesiones", {}, 15000).then(function (r) {
       // Un 500 con JSON de error no es un catálogo vacío válido:
       // antes se marcaba catalogoReal y Inicio decía «Cargando
@@ -1784,7 +1795,7 @@
       // Sin catálogo: seguir con las concesiones revisadas conocidas
       // (la misma lista que usa concesionRevisada, sin duplicarla).
       estado.concesiones = CONCESIONES_REVISADAS.map(function (cod) {
-        return { codigo: cod, descripcion: "", disponible: true, funciones: { tiempo_real: cod === "T05" } };
+        return { codigo: cod, descripcion: "", disponible: true, funciones: { tiempo_real: true } };
       });
     });
   }
@@ -2705,7 +2716,7 @@
         botonLineaAisladaHTML() +
         leyendaHTML() +
         '<div class="vacio"><i class="fa-solid fa-clock"></i>' +
-        '<p>La ' + esc(estado.concesion) + ' no tiene seguimiento en vivo.</p>' +
+        '<p>La ' + esc(estado.concesion) + ' no tiene seguimiento en vivo ahora mismo.</p>' +
         '<p>Pulsa una parada en el mapa para ver sus próximas salidas programadas.</p></div>';
       conectarBotonLineaAislada(cont);
       cont.scrollTop = scrollLista;
@@ -3303,7 +3314,7 @@
           ? '<button class="btn' + (favAvisos ? " avisos-activos" : "") + '" type="button" data-accion="avisos-parada">' +
             '<i class="fa-solid ' + (favAvisos ? "fa-bell" : "fa-bell-slash") + '"></i>' +
             (favAvisos ? "Avisos activados" : "Activar avisos") + '</button>'
-          : '<span class="nota">Los avisos en tiempo real solo están disponibles en la T05.</span>')
+          : '<span class="nota">Los avisos en tiempo real no están disponibles en esta concesión.</span>')
         : "") +
       '</div>' +
       '<p class="nota" id="aviso-favorito-parada" role="status" hidden></p>' +
@@ -4058,8 +4069,8 @@
                 : "") + '</p>';
           }
           html += '<ul class="recorrido">';
-          var esT05Hoy = concesion === "T05" && fecha === fechaMadridISO();
-          var hayDatosReales = esT05Hoy &&
+          var esRtHoy = fecha === fechaMadridISO();
+          var hayDatosReales = esRtHoy &&
             (sentido.paradas || []).some(tieneCampoHora);
           (sentido.paradas || []).forEach(function (p) {
             // «No para en esta expedición» manda sobre la pastilla:
@@ -4090,7 +4101,7 @@
               (paradaADemanda
                 ? '<span class="etiqueta-demanda">Parada a la demanda · hay que reservar</span>'
                 : "") +
-              (esT05Hoy
+              (esRtHoy
                 ? horasParadaDetalleHTML(p, horaPaso, hayDatosReales) : "") +
               '</span></li>';
           });
@@ -4658,7 +4669,7 @@
     renderContenido();
   }
 
-  /* ----- Alertas de favoritos (solo T05, solo con la app abierta) ----- */
+  /* ----- Alertas de favoritos (solo con la app abierta) ----- */
   // Como en la v1: sondeo cada 60 s a las llegadas en tiempo real de
   // cada parada favorita con avisos; aviso cuando el bus está a 10
   // minutos o menos; anti-duplicado por clave estable (trip_id, o
@@ -4683,7 +4694,7 @@
       return true;
     }
     if (!concesionTieneTiempoReal(favorito.concesion)) {
-      estado.avisosFavoritosPendientes.push("Esta concesión todavía no dispone de avisos en tiempo real: solo la T05.");
+      estado.avisosFavoritosPendientes.push("Esta concesión todavía no dispone de avisos en tiempo real.");
       return false;
     }
     if (!("Notification" in window)) {
@@ -4800,7 +4811,7 @@
     var lineas = favoritos.filter(function (f) { return f.tipo === "linea"; });
     var conAvisos = favoritos.filter(function (f) { return f.avisos; });
     var permisoDenegado = ("Notification" in window) && Notification.permission === "denied";
-    var hayT05 = paradas.some(function (f) { return concesionTieneTiempoReal(f.concesion); });
+    var hayRt = paradas.some(function (f) { return concesionTieneTiempoReal(f.concesion); });
 
     tituloVista("Favoritos");
     var html = '<div class="cabecera-contenido">' + botonVolverInicio() +
@@ -4822,14 +4833,14 @@
       html += '<div class="aviso-inline info"><div class="titulo">Avisos activados</div>' +
         'Te avisaremos cuando un autobús de ' + (conAvisos.length === 1 ? "esta parada" : "estas " + conAvisos.length + " paradas") +
         ' esté a 10 minutos o menos. Los avisos solo funcionan con la app abierta.</div>';
-    } else if (hayT05) {
+    } else if (hayRt) {
       html += '<div class="aviso-inline info"><div class="titulo">Avisos en tiempo real</div>' +
-        'Activa la campana en una parada de la T05 para que te avisemos cuando su autobús esté a 10 minutos o menos. ' +
+        'Activa la campana en una parada para que te avisemos cuando su autobús esté a 10 minutos o menos. ' +
         'Hace falta el permiso de notificaciones del navegador y tener la app abierta.</div>';
     } else {
       html += '<div class="aviso-inline info"><div class="titulo">Avisos en tiempo real</div>' +
-        'Los avisos solo funcionan con paradas de la T05, la única concesión con tiempo real. ' +
-        'Guarda una parada de la T05 como favorita y activa su campana.</div>';
+        'Guarda una parada como favorita y activa su campana para recibir avisos cuando su autobús esté en vivo. ' +
+        'Los avisos funcionan en las concesiones que el feed publique.</div>';
     }
 
     if (estado.alertasSesion.length) {
@@ -5415,7 +5426,7 @@
       '<i class="fa-solid fa-location-crosshairs" aria-hidden="true"></i>Usar mi ubicación</button>' +
       '<p class="nota">Si nos das permiso, te mostramos las paradas a menos de 2 km.</p></div></div>' +
       '<div class="como-funciona">' +
-      '<div class="item"><span class="icono vivo"><i class="fa-solid fa-location-dot" aria-hidden="true"></i></span><span><b>En vivo, solo T05</b>Los autobuses de la T05 se ven en el mapa en su posición real, con su retraso y su próxima parada.</span></div>' +
+      '<div class="item"><span class="icono vivo"><i class="fa-solid fa-location-dot" aria-hidden="true"></i></span><span><b>En vivo</b>Los autobuses que publique el feed se ven en el mapa en su posición real, con su retraso y su próxima parada.</span></div>' +
       '<div class="item"><span class="icono hora"><i class="fa-solid fa-clock" aria-hidden="true"></i></span><span><b>Horarios oficiales</b>Las demás líneas muestran sus salidas del horario oficial del Gobierno de Aragón.</span></div>' +
       '<div class="item"><span class="icono demanda"><i class="fa-solid fa-phone" aria-hidden="true"></i></span><span><b>A demanda</b>Algunas paradas solo se sirven si reservas antes por teléfono. Te avisamos antes de subir.</span></div>' +
       '</div>' +
@@ -5493,9 +5504,11 @@
     lista.forEach(function (c) {
       // Con las 15 disponibles, repetir «Disponible» en cada fila
       // estrechaba la descripción y alargaba la pared de concesiones
-      // en el móvil: solo se etiqueta lo que distingue (en vivo en
-      // la T05, en preparación si alguna no está revisada).
-      var enVivo = c.disponible && c.funciones && c.funciones.tiempo_real;
+      // en el móvil: solo se etiqueta lo que distingue («En
+      // vivo» solo si el feed trae ahora esa concesión, según
+      // /api/v2/estado; en preparación si alguna no está revisada).
+      var enVivo = c.disponible &&
+        (estado.concesionesEnFeed || []).indexOf(c.codigo) !== -1;
       var etiqueta = !c.disponible
         ? "En preparación · aún sin horarios oficiales revisados"
         : (enVivo ? "En vivo" : "");
@@ -6113,7 +6126,7 @@
       '</div>' +
       '<button class="btn primario" type="submit" id="btn-buscar-rutas">Buscar rutas</button>' +
       '<p class="ayuda">Solo red TPA interurbana (sin Avanza ni CTAZ). Los tramos a pie son ' +
-      'en línea recta, hasta 400 m. El tiempo real solo se aplica en la T05.</p>' +
+      'en línea recta, hasta 400 m. El tiempo real se aplica en las concesiones que publique el feed.</p>' +
       '<p class="resultado-formulario" id="planificador-resultado" role="status"></p></form>' +
       '<div id="opciones-ruta"></div>';
     cont.querySelector('[data-accion="volver"]').addEventListener("click", function () {
@@ -7173,7 +7186,7 @@
     renderContenido();
   }
 
-  /* ---------- Arranque: T05 en vivo por defecto ---------- */
+  /* ---------- Arranque ---------- */
   estado.rafId = requestAnimationFrame(bucleAnimacion);
   // Reloj de estado: revisa cada segundo si los datos se han quedado
   // obsoletos (sin refresco correcto durante más de 30 s).
@@ -7277,7 +7290,7 @@
     if (estado.paradas.length) actualizarBarraEstado();
   });
 
-  // Avisos de favoritos (solo T05, con la app abierta): sondeo cada
+  // Avisos de favoritos (con la app abierta): sondeo cada
   // 60 s desde el arranque, como en la v1. Con la pestaña oculta se
   // pausa y al volver se reanuda con una comprobación inmediata.
   iniciarSondeoAlertasFavoritos();

@@ -70,14 +70,33 @@ TRIPUPDATES_ENDPOINTS = [
 ]
 
 
-# Fuentes RT configuradas explícitamente por concesión.
-# El piloto actual (ALSA/T05) es el único que utiliza estos feeds.
-FUENTES_GTFSRT_POR_CONCESION = {
-    "T05": {
-        "vehiclepositions": VEHICLES_ENDPOINTS,
-        "tripupdates": TRIPUPDATES_ENDPOINTS,
-    }
+# Un único feed GTFS-RT (GMV) para toda la red: hoy solo publica
+# vehículos de la T05, pero cada entidad se identifica contra los
+# datasets de las 15 concesiones (app/gtfsrt/identidad.py), así que
+# si GMV añade otra concesión sale automáticamente sin tocar
+# código ni descargar nada más: es el mismo feed, una sola vez.
+FUENTES_GTFSRT = {
+    "vehiclepositions": VEHICLES_ENDPOINTS,
+    "tripupdates": TRIPUPDATES_ENDPOINTS,
 }
+
+# Compatibilidad: las mismas fuentes para cualquier concesión.
+# OJO: no iterar esto para descargar (serían 15 descargas del mismo
+# feed); quien sondea usa FUENTES_GTFSRT una sola vez.
+FUENTES_GTFSRT_POR_CONCESION = {
+    codigo: FUENTES_GTFSRT
+    for codigo in (
+        "T01", "T02", "T03", "T04", "T05", "T06", "T07", "T08",
+        "T09", "T10", "T11", "T12", "T13", "T14", "T15")
+}
+
+
+def fuentes_gtfsrt(concesion=None):
+    """Fuentes del feed único; {} si la concesión no existe."""
+    if concesion is None:
+        return FUENTES_GTFSRT
+    return FUENTES_GTFSRT_POR_CONCESION.get(
+        str(concesion or "").upper(), {})
 
 
 # T05-01: Fraga
@@ -367,7 +386,7 @@ AVANZA_REDIS_LOCK_KEY = os.environ.get(
 AVANZA_REDIS_LOCK_TTL = 60
 
 
-# Registro en vivo (GTFS-RT T05): dónde guarda los pasos observados.
+# Registro en vivo (GTFS-RT): dónde guarda los pasos observados.
 # Reutiliza el mismo Redis que Avanza (instancia gratuita
 # «mapa-tpa-avanza» en Render, plan free): en la v1 esa URL llega por
 # AVANZA_REDIS_URL; en la v2 hay que configurar la misma variable en

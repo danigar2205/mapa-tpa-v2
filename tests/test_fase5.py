@@ -6,7 +6,7 @@ repaso de Linea/Parada y demanda.
   guardados; migracion desde la clave provisional de la v2;
   guardar/quitar parada y linea; persistencia; limite 50.
 - Alertas: sondeo cada 60 s, ventana <= 10 min, anti-duplicado por
-  clave estable (trip_id, o linea + sentido + hora), solo T05 y solo
+  clave estable (trip_id, o linea + sentido + hora) y solo
   con la app abierta; permiso denegado con aviso inline.
 - Avanza: mismos endpoints que la v1 (login/logout/urbanos, sin
   versionar); solo cambia el contenedor (vista propia).
@@ -313,7 +313,7 @@ class FavoritosFormatoTests(unittest.TestCase):
 
 
 class AlertasTests(unittest.TestCase):
-    """Sondeo 60 s, ventana <= 10 min, anti-duplicado, solo T05."""
+    """Sondeo 60 s, ventana <= 10 min, anti-duplicado."""
 
     def setUp(self):
         self.client = app.test_client()
@@ -335,9 +335,9 @@ class AlertasTests(unittest.TestCase):
         # La clave nunca usa el timestamp predicho (cambia en cada sondeo).
         self.assertIn("timestamp predicho", self.html)
 
-    def test_solo_t05_y_solo_con_permiso(self):
+    def test_avisos_cualquier_concesion_solo_con_permiso(self):
         self.assertIn("concesionTieneTiempoReal", self.html)
-        self.assertIn('return codigo === "T05";', self.html)
+        self.assertIn("CONCESIONES_REVISADAS.indexOf(codigo)", self.html)
         self.assertIn('Notification.permission !== "granted"', self.html)
         self.assertIn("new Notification(", self.html)
         # El aviso en la vista es inline, sin popups ni paneles.

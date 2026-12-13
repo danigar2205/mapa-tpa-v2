@@ -43,9 +43,14 @@ CATALOGO_CONCESIONES: dict[str, dict[str, str]] = {
     "T15": {"descripcion": "Cinco Villas - Zaragoza"},
 }
 
-# El piloto de posiciones y actualizaciones en tiempo real confirmado actualmente.
-# No se debe inferir disponibilidad RT de la mera existencia de un feed GTFS.
-CONCESIONES_CON_TIEMPO_REAL = frozenset({"T05"})
+# Concesiones preparadas para tiempo real: el feed GTFS-RT de GMV es
+# único para la red y cada vehículo/viaje se identifica contra los
+# datasets de las 15 (app/gtfsrt/identidad.py). Hoy GMV solo publica
+# la T05; si añade otra concesión, aparece sin tocar código. Que
+# una concesión esté preparada no significa que haya vehículos en
+# vivo ahora: eso lo dice la presencia observada en el feed
+# (/api/v2/estado, concesiones_en_feed), nunca esta lista.
+CONCESIONES_CON_TIEMPO_REAL = frozenset(CATALOGO_CONCESIONES)
 
 # Concesiones revisadas contra sus horarios oficiales en PDF (o en servicio,
 # como T05, la de tiempo real): solo estas se pueden seleccionar en el menú
@@ -371,7 +376,8 @@ def construir_catalogo_publico(
         )
         if disponible:
             estado = (
-                "Paradas · horarios · seguimiento en tiempo real"
+                "Paradas · horarios oficiales · tiempo real "
+                "cuando el feed lo publica"
                 if funciones["tiempo_real"] and funciones["horarios"]
                 else "Paradas · horarios oficiales"
                 if funciones["horarios"]

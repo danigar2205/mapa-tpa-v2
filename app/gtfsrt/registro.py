@@ -72,6 +72,7 @@ from .. import config as config
 from .. import state as state
 from ..data import datasets as datasets
 from . import cliente as cliente
+from . import identidad as identidad
 
 try:
     import redis
@@ -525,6 +526,24 @@ def _descomprimir(contenido: bytes) -> bytes:
     return contenido
 
 
+def _identidad_filtrada(descriptor, concesion, paradas_feed=None):
+    """Identidad de la entidad si es de la concesión pedida (o de
+    cualquiera si concesion es None) y tiene expedición interna:
+    el registro guarda pasos por trip_id interno, que es el que
+    conocen recorrido y salidas. Sin expedición interna no hay
+    paso que registrar sin inventar viaje."""
+    identidad_viaje = identidad.identificar_descriptor(
+        descriptor, paradas_feed)
+    if identidad_viaje is None:
+        return None
+    if concesion and identidad_viaje["concesion"] != str(
+            concesion).upper():
+        return None
+    if not identidad_viaje.get("trip_id_interno"):
+        return None
+    return identidad_viaje
+
+
 def extraer_pasos_tripupdates(contenido, concesion, ahora_epoch) -> list:
     """Pasos ya pasados de un FeedMessage TripUpdates.
 
@@ -539,16 +558,12 @@ def extraer_pasos_tripupdates(contenido, concesion, ahora_epoch) -> list:
     except Exception:
         return []
     try:
-        feed = gtfs_realtime_pb2.FeedMessage()
-        feed.ParseFromString(_descomprimir(contenido))
+        feed = cliente.parsear_feed(_descomprimir(contenido))
     except Exception:
         return []
-    try:
-        dataset = state.obtener_dataset_gtfs(concesion)
-    except Exception:
-        return []
-    rutas_validas = set(dataset.get("map", {}).get("routes", {}).keys())
     pasos = []
+    identidades = []
+    ejemplos_sin = []
     try:
         for entidad in feed.entity:
             if not entidad.HasField("trip_update"):
@@ -557,10 +572,21 @@ def extraer_pasos_tripupdates(contenido, concesion, ahora_epoch) -> list:
             if not tu.HasField("trip"):
                 continue
             viaje = tu.trip
-            route_id = str(viaje.route_id or "")
-            trip_id = str(viaje.trip_id or "")
-            if not trip_id or route_id not in rutas_validas:
+            identidad_todas = identidad.identificar_descriptor(
+                viaje, identidad.paradas_feed_tripupdate(tu))
+            identidades.append(identidad_todas)
+            if identidad_todas is None:
+                ejemplos_sin.append({
+                    "route_id": str(viaje.route_id or ""),
+                    "trip_id": str(viaje.trip_id or "")})
+            identidad_viaje = _identidad_filtrada(
+                viaje, concesion,
+                identidad.paradas_feed_tripupdate(tu))
+            if identidad_viaje is None:
                 continue
+            trip_id = identidad_viaje["trip_id_interno"]
+            dataset = state.obtener_dataset_gtfs(
+                identidad_viaje["concesion"])
             if (
                 viaje.HasField("schedule_relationship")
                 and viaje.schedule_relationship
@@ -601,6 +627,9 @@ def extraer_pasos_tripupdates(contenido, concesion, ahora_epoch) -> list:
                 if not stop_id:
                     continue
                 pasos.append((trip_id, stop_id, evento_time))
+        identidad.registrar_presencia("tripupdates", identidades)
+        identidad.registrar_sin_identificar(
+            "tripupdates", ejemplos_sin)
     except Exception:
         return []
     return pasos
@@ -620,16 +649,12 @@ def extraer_pasos_vehiclepositions(contenido, concesion, ahora_epoch) -> list:
     except Exception:
         return []
     try:
-        feed = gtfs_realtime_pb2.FeedMessage()
-        feed.ParseFromString(_descomprimir(contenido))
+        feed = cliente.parsear_feed(_descomprimir(contenido))
     except Exception:
         return []
-    try:
-        dataset = state.obtener_dataset_gtfs(concesion)
-    except Exception:
-        return []
-    rutas_validas = set(dataset.get("map", {}).get("routes", {}).keys())
     pasos = []
+    identidades = []
+    ejemplos_sin = []
     try:
         for entidad in feed.entity:
             if not entidad.HasField("vehicle"):
@@ -637,12 +662,18 @@ def extraer_pasos_vehiclepositions(contenido, concesion, ahora_epoch) -> list:
             v = entidad.vehicle
             if not v.HasField("trip"):
                 continue
-            trip_id = str(v.trip.trip_id or "")
-            if not trip_id:
+            identidad_todas = identidad.identificar_descriptor(v.trip)
+            identidades.append(identidad_todas)
+            if identidad_todas is None:
+                ejemplos_sin.append({
+                    "route_id": str(v.trip.route_id or ""),
+                    "trip_id": str(v.trip.trip_id or "")})
+            identidad_viaje = _identidad_filtrada(v.trip, concesion)
+            if identidad_viaje is None:
                 continue
-            route_id = str(v.trip.route_id or "")
-            if route_id and route_id not in rutas_validas:
-                continue
+            trip_id = identidad_viaje["trip_id_interno"]
+            dataset = state.obtener_dataset_gtfs(
+                identidad_viaje["concesion"])
             if v.current_status != gtfs_realtime_pb2.VehiclePosition.STOPPED_AT:
                 continue
             if not _tiene_campo(v, "current_stop_sequence"):
@@ -657,6 +688,10 @@ def extraer_pasos_vehiclepositions(contenido, concesion, ahora_epoch) -> list:
             else:
                 epoch = int(ahora_epoch)
             pasos.append((trip_id, stop_id, epoch))
+        identidad.registrar_presencia(
+            "vehiclepositions", identidades)
+        identidad.registrar_sin_identificar(
+            "vehiclepositions", ejemplos_sin)
     except Exception:
         return []
     return pasos
@@ -756,17 +791,12 @@ def extraer_pasos_gps(contenido, concesion, ahora_epoch) -> list:
     except Exception:
         return []
     try:
-        feed = gtfs_realtime_pb2.FeedMessage()
-        feed.ParseFromString(_descomprimir(contenido))
+        feed = cliente.parsear_feed(_descomprimir(contenido))
     except Exception:
         return []
-    try:
-        dataset = state.obtener_dataset_gtfs(concesion)
-    except Exception:
-        return []
-    rutas_validas = set(dataset.get("map", {}).get("routes", {}).keys())
-    coordenadas = _coordenadas_paradas(concesion)
     pasos = []
+    identidades = []
+    ejemplos_sin = []
     try:
         for entidad in feed.entity:
             if not entidad.HasField("vehicle"):
@@ -774,12 +804,20 @@ def extraer_pasos_gps(contenido, concesion, ahora_epoch) -> list:
             v = entidad.vehicle
             if not v.HasField("trip") or not v.HasField("position"):
                 continue
-            trip_id = str(v.trip.trip_id or "")
-            if not trip_id:
+            identidad_todas = identidad.identificar_descriptor(v.trip)
+            identidades.append(identidad_todas)
+            if identidad_todas is None:
+                ejemplos_sin.append({
+                    "route_id": str(v.trip.route_id or ""),
+                    "trip_id": str(v.trip.trip_id or "")})
+            identidad_viaje = _identidad_filtrada(v.trip, concesion)
+            if identidad_viaje is None:
                 continue
-            route_id = str(v.trip.route_id or "")
-            if route_id and route_id not in rutas_validas:
-                continue
+            trip_id = identidad_viaje["trip_id_interno"]
+            dataset = state.obtener_dataset_gtfs(
+                identidad_viaje["concesion"])
+            coordenadas = _coordenadas_paradas(
+                identidad_viaje["concesion"])
             # Sin timestamp del vehículo no hay hora de cruce que
             # estimar sin inventar: se ignora la posición.
             if not _tiene_campo(v, "timestamp"):
@@ -854,6 +892,10 @@ def extraer_pasos_gps(contenido, concesion, ahora_epoch) -> list:
             pasos.extend(
                 (trip_id, stop_id, epoch_cruce)
                 for _fraccion, stop_id, epoch_cruce in cruces)
+        identidad.registrar_presencia(
+            "vehiclepositions", identidades)
+        identidad.registrar_sin_identificar(
+            "vehiclepositions", ejemplos_sin)
     except Exception:
         return []
     return pasos
@@ -933,8 +975,7 @@ def _contar_entidades(contenido) -> int:
     try:
         from google.transit import gtfs_realtime_pb2
 
-        feed = gtfs_realtime_pb2.FeedMessage()
-        feed.ParseFromString(_descomprimir(contenido))
+        feed = cliente.parsear_feed(_descomprimir(contenido))
         return len(feed.entity)
     except Exception:
         return 0
@@ -967,19 +1008,19 @@ def procesar_tick(ahora=None) -> int:
         # funciona en el mismo Render. Nada de sondeos paralelos
         # contra GMV: el martilleo continuo es la hipótesis del
         # cuelgue en vivo del 2026-12-13.
+        # El feed es único para las 15 concesiones: una descarga
+        # por familia y tick, igual que cuando solo traía la T05.
+        # Nada de sondeo extra por concesión. VehiclePositions
+        # primero (mapa y registro dependen de ese enlace).
         tareas = []
-        for concesion in sorted(datasets.CONCESIONES_CON_TIEMPO_REAL):
-            fuentes = config.FUENTES_GTFSRT_POR_CONCESION.get(concesion, {})
-            # VehiclePositions primero: mapa y registro de pasos
-            # (observado STOPPED_AT + estimado por GPS) dependen
-            # principalmente de ese enlace; TripUpdates después.
-            for familia, extractor in (
-                ("vehiclepositions", extraer_pasos_vehiclepositions),
-                ("tripupdates", extraer_pasos_tripupdates),
-            ):
-                for url in cliente.urls_sin_duplicadas(
-                        fuentes.get(familia, [])):
-                    tareas.append((concesion, familia, extractor, url))
+        fuentes = config.fuentes_gtfsrt()
+        for familia, extractor in (
+            ("vehiclepositions", extraer_pasos_vehiclepositions),
+            ("tripupdates", extraer_pasos_tripupdates),
+        ):
+            for url in cliente.urls_sin_duplicadas(
+                    fuentes.get(familia, [])):
+                tareas.append((None, familia, extractor, url))
 
         def _sondear(tarea):
             concesion, familia, extractor, url = tarea

@@ -487,7 +487,7 @@ class PlanificadorRendimientoTests(unittest.TestCase):
 
 
 class PlanificadorTiempoRealTests(unittest.TestCase):
-    """El ajuste RT (solo T05) es una funcion pura y testeable."""
+    """El ajuste RT es una funcion pura y testeable."""
 
     def test_retraso_en_t05_ajusta_horas_sin_inventar(self):
         # Un retraso de +10 min en el viaje: la salida y la llegada se

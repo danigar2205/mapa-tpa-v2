@@ -1048,17 +1048,23 @@ class MenuYRTTests(unittest.TestCase):
             if codigo not in disponibles:
                 self.assertEqual(entrada["estado"], "En preparación")
 
-    def test_tiempo_real_solo_t05(self):
-        self.assertEqual(ds_mod.CONCESIONES_CON_TIEMPO_REAL, frozenset({"T05"}))
-        self.assertEqual(set(cfg.FUENTES_GTFSRT_POR_CONCESION.keys()), {"T05"})
+    def test_tiempo_real_preparado_en_las_15(self):
+        # Feed único de GMV: las 15 están preparadas y cada entidad
+        # se identifica por concesión; hoy el feed solo trae T05,
+        # pero otra concesión aparecería sin tocar código.
+        self.assertEqual(ds_mod.CONCESIONES_CON_TIEMPO_REAL,
+                         frozenset(CONCESIONES))
+        self.assertEqual(set(cfg.FUENTES_GTFSRT_POR_CONCESION.keys()),
+                         set(CONCESIONES))
         estado = self.client.get("/api/v2/estado").get_json()
-        self.assertEqual(estado["tiempo_real_concesiones"], ["T05"])
+        self.assertEqual(estado["tiempo_real_concesiones"],
+                         sorted(CONCESIONES))
+        self.assertIn("concesiones_en_feed", estado)
         self.assertEqual(sorted(estado["concesiones_revisadas"]),
                          sorted(CONCESIONES))
         catalogo = self.client.get("/api/v2/concesiones").get_json()
         for entrada in catalogo["concesiones"]:
-            esperado = entrada["codigo"] == "T05"
-            self.assertEqual(entrada["funciones"]["tiempo_real"], esperado)
+            self.assertTrue(entrada["funciones"]["tiempo_real"])
 
 
 class DeliciasFusionTests(unittest.TestCase):

@@ -1,7 +1,8 @@
 """POST /api/v2/rutas/planificar (DESIGN.md §2.5 y §3.4).
 
 Validacion de la entrada + llamada al dominio (RAPTOR puro). El tiempo
-real solo se aplica a tramos T05 y solo para hoy: si el feed falla, la
+real se aplica a tramos de cualquier concesión que el feed
+publique y solo para hoy: si el feed falla, la
 ruta queda programada (nunca se inventa un retraso).
 """
 from __future__ import annotations
@@ -28,43 +29,48 @@ _CACHE_PLAN = {}
 _BLOQUEO_CACHE_PLAN = threading.Lock()
 
 
-def _estimaciones_t05_si_hoy(fecha, opciones):
-    """Retrasos TripUpdates de T05 (solo hoy y si alguna opcion usa T05).
+def _estimaciones_rt_si_hoy(fecha, opciones):
+    """Retrasos TripUpdates de hoy para las concesiones usadas.
 
-    Best-effort con presupuesto de 1,5 s: si el feed tarda mas, la ruta
-    queda programada (nunca se inventa un retraso ni se supera el
-    criterio de respuesta < 2 s por esperar al feed).
+    El feed es único: una llamada por concesión distinta que usen
+    las opciones (parseo cacheado por contenido), best-effort con
+    presupuesto total de 1,5 s. Si el feed tarda mas, la ruta
+    queda programada (nunca se inventa un retraso).
     """
     hoy = datetime.now(config.ZONA_HORARIA).date()
     if fecha != hoy:
         return None
-    usa_t05 = any(
-        tramo.get("tipo") == "bus" and tramo.get("concesion") == "T05"
+    concesiones = sorted({
+        tramo.get("concesion")
         for opcion in opciones
-        for tramo in opcion.get("tramos", []))
-    if not usa_t05:
-        return None
-    try:
-        from concurrent.futures import ThreadPoolExecutor
-        executor = ThreadPoolExecutor(max_workers=1)
-        futuro = executor.submit(
-            llegadas.obtener_estimaciones_tripupdates, "T05")
-        try:
-            estimaciones = futuro.result(timeout=1.5)
-        finally:
-            # No bloquear la respuesta esperando al feed: el hilo termina
-            # solo en segundo plano.
-            executor.shutdown(wait=False, cancel_futures=True)
-    except Exception:
+        for tramo in opcion.get("tramos", [])
+        if tramo.get("tipo") == "bus" and tramo.get("concesion")})
+    if not concesiones:
         return None
     retrasos = {}
-    for trip_id, info in (estimaciones or {}).items():
-        retraso = (info or {}).get("retraso_segundos")
-        if retraso is not None:
+    limite = time.monotonic() + 1.5
+    for codigo in concesiones:
+        restante = limite - time.monotonic()
+        if restante <= 0.05:
+            break
+        try:
+            from concurrent.futures import ThreadPoolExecutor
+            executor = ThreadPoolExecutor(max_workers=1)
+            futuro = executor.submit(
+                llegadas.obtener_estimaciones_tripupdates, codigo)
             try:
-                retrasos[str(trip_id)] = int(retraso)
-            except (TypeError, ValueError):
-                continue
+                estimaciones = futuro.result(timeout=restante)
+            finally:
+                executor.shutdown(wait=False, cancel_futures=True)
+        except Exception:
+            continue
+        for trip_id, info in (estimaciones or {}).items():
+            retraso = (info or {}).get("retraso_segundos")
+            if retraso is not None:
+                try:
+                    retrasos[str(trip_id)] = int(retraso)
+                except (TypeError, ValueError):
+                    continue
     return retrasos or None
 
 
@@ -204,9 +210,9 @@ def planificar_ruta():
 
 
 def _responder_planificacion(resultado, fecha, hora, todo_el_dia, ahora):
-    # Tiempo real T05 (solo hoy): se re-evalua la conexion con la hora
+    # Tiempo real (solo hoy): se re-evalua la conexion con la hora
     # ajustada; si un transbordo se pierde, se busca la siguiente opcion.
-    estimaciones = _estimaciones_t05_si_hoy(fecha, resultado["opciones"])
+    estimaciones = _estimaciones_rt_si_hoy(fecha, resultado["opciones"])
     if estimaciones and resultado["opciones"]:
         ajustadas = []
         for opcion in resultado["opciones"]:
@@ -226,7 +232,7 @@ def _responder_planificacion(resultado, fecha, hora, todo_el_dia, ahora):
             resultado = {**resultado, "opciones": [],
                          "mejor_opcion_indice": None,
                          "motivo": ("Con el retraso actual del tiempo real "
-                                    "(solo T05) no se puede completar el "
+                                    "no se puede completar el "
                                     "trayecto "
                                     + ("ese día." if todo_el_dia
                                        else "después de esa hora.")),

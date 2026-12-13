@@ -42,6 +42,33 @@ from ..data import datasets as datasets
 from ..dominio import horarios as horarios
 
 
+# Parseo protobuf cacheado por hash del contenido: el feed es uno
+# solo para las 15 concesiones y una parada de grupo pedía las
+# llegadas de cada concesión parseando el mismo feed N veces.
+_CACHE_FEED_PARSEADO = {}
+_BLOQUEO_CACHE_FEED_PARSEADO = threading.Lock()
+
+
+def parsear_feed(contenido):
+    """FeedMessage parseado, cacheado por contenido (solo lectura)."""
+    import hashlib
+
+    huella = hashlib.sha1(contenido or b"").hexdigest()
+    with _BLOQUEO_CACHE_FEED_PARSEADO:
+        feed = _CACHE_FEED_PARSEADO.get(huella)
+        if feed is not None:
+            return feed
+    from google.transit import gtfs_realtime_pb2
+
+    feed = gtfs_realtime_pb2.FeedMessage()
+    feed.ParseFromString(contenido)
+    with _BLOQUEO_CACHE_FEED_PARSEADO:
+        if len(_CACHE_FEED_PARSEADO) >= 4:
+            _CACHE_FEED_PARSEADO.clear()
+        _CACHE_FEED_PARSEADO[huella] = feed
+    return feed
+
+
 def urls_sin_duplicadas(urls):
     """URLs sin duplicadas equivalentes (con/sin barra final).
 
@@ -205,7 +232,7 @@ def diagnostico_red_gmv(url=None, timeout=5.0):
     from urllib.parse import urlparse
 
     if not url:
-        fuentes = config.FUENTES_GTFSRT_POR_CONCESION.get("T05", {})
+        fuentes = config.fuentes_gtfsrt()
         urls = fuentes.get("vehiclepositions") or []
         url = urls[0] if urls else (
             "https://tpaits.gmv.com/gtfsrtapi/api/vehiclepositions")
@@ -703,46 +730,28 @@ def validar_coordenadas(lat, lon):
 
 
 def resolver_destino_y_parada(concesion_key, route_id, direction_id, stop_sequence, stop_id=None, trip_id=None):
+    """Destino y nombre de parada de cualquier concesión.
+
+    Antes solo la T05 tenía destinos escritos a mano
+    (config.CONCESIONES); ahora salen del dataset de cada
+    concesión vía identidad.destino_y_parada, así una concesión
+    nueva en el feed trae su destino real sin tocar código.
+    ``trip_id`` es el interno (ya identificado); si es el del feed
+    y casa con un viaje conocido, también vale.
     """
-    Busca de forma dinámica la línea dentro de la concesión activa.
-    """
-    r_id = str(route_id).lower() if route_id else ""
-    # Sin direction_id fiable no se asume un sentido: antes caía por
-    # defecto a dir_1, que podía ser el sentido contrario sin que nada
-    # lo detectara. El destino queda como "En trayecto" y el llamador
-    # decide el fallback.
-    dir_key = (
-        f"dir_{direction_id}"
-        if direction_id in [0, 1, "0", "1"]
-        else None
-    )
+    from . import identidad as _identidad
 
-    destino = "En trayecto"
-    paradas = []
-
-    concesion_data = config.CONCESIONES.get(concesion_key, {})
-
-    # Buscar coincidencia exacta o por subcadena del ID de ruta
-    for rid, info in concesion_data.items():
-        if rid.lower() in r_id or r_id in rid.lower():
-            if dir_key and dir_key in info:
-                destino = info[dir_key]["destino"]
-                paradas = info[dir_key]["paradas"]
-            break
-
-    # Resolver con el índice estático de la concesión correspondiente.
-    lookup = state.obtener_dataset_gtfs(concesion_key)["lookup"]
-    nombre_parada = None
-    if stop_id:
-        nombre_parada = lookup.get("stops", {}).get(str(stop_id))
-    if not nombre_parada and trip_id and stop_sequence is not None:
-        stop_id_estatico = lookup.get("trips", {}).get(str(trip_id), {}).get(str(int(stop_sequence)))
-        if stop_id_estatico:
-            nombre_parada = lookup.get("stops", {}).get(str(stop_id_estatico))
-    if not nombre_parada:
-        nombre_parada = "Parada sin identificar"
-
-    return destino, nombre_parada
+    trip_interno = trip_id
+    if trip_id:
+        identidad = _identidad.identificar(
+            route_id, trip_id, direction_id)
+        if identidad is not None:
+            trip_interno = identidad.get("trip_id_interno") or trip_id
+            concesion_key = identidad.get("concesion") or concesion_key
+            route_id = identidad.get("route_id") or route_id
+    return _identidad.destino_y_parada(
+        concesion_key, route_id, direction_id, stop_sequence,
+        stop_id, trip_interno)
 
 
 def leer_campo_protobuf_opcional(mensaje, nombre):

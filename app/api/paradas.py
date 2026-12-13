@@ -854,7 +854,8 @@ def _mezclar_tiempo_real(salidas, concesion, stop_id, stop_ids_texto):
     Actualiza por trip_id las salidas programadas y anade las que
     solo trae el feed en vivo. Devuelve
     (tiempo_real_disponible, actualizado). Solo se llama para hoy y
-    para concesiones con tiempo real (hoy solo T05).
+    para concesiones preparadas para tiempo real (las 15: el
+    feed es único y cada entidad se identifica por concesión).
     """
     dataset = state.obtener_dataset_gtfs(concesion)
     ids = _ids_fusionados(dataset, stop_id)
@@ -1182,14 +1183,24 @@ def get_salidas_parada(stop_id):
     rt_disponible = False
     actualizado = None
     if fecha == hoy:
-        for miembro in miembros:
-            if miembro["concesion"] not in datasets.CONCESIONES_CON_TIEMPO_REAL:
-                continue
-            disponible, act = _mezclar_tiempo_real(
-                salidas, miembro["concesion"], miembro["stop_id"],
-                miembro["stop_ids"])
-            rt_disponible = rt_disponible or disponible
-            actualizado = actualizado or act
+        # En paralelo: el feed es único (parseo cacheado) y cada
+        # mezcla tiene su presupuesto de 1,5 s; en serie, un grupo
+        # de 9 concesiones esperaría 9 presupuestos seguidos.
+        from concurrent.futures import ThreadPoolExecutor
+        miembros_rt = [
+            m for m in miembros
+            if m["concesion"] in datasets.CONCESIONES_CON_TIEMPO_REAL]
+        if miembros_rt:
+            with ThreadPoolExecutor(
+                    max_workers=min(9, len(miembros_rt))) as executor:
+                resultados = list(executor.map(
+                    lambda m: _mezclar_tiempo_real(
+                        salidas, m["concesion"], m["stop_id"],
+                        m["stop_ids"]),
+                    miembros_rt))
+            for disponible, act in resultados:
+                rt_disponible = rt_disponible or disponible
+                actualizado = actualizado or act
         salidas.sort(key=lambda s: s.get("timestamp") or 0)
     # Fusión veraz del estado del grupo (auditoría 2026-12-12, grupo 2):
     # la próxima fecha es la MENOR entre concesiones (Fraga: T05 el

@@ -41,6 +41,7 @@ from .. import state as state
 from ..data import datasets as datasets
 from ..dominio import horarios as horarios
 from . import cliente as cliente
+from . import identidad as identidad
 from ..data import indice as indice
 
 
@@ -50,13 +51,13 @@ def obtener_estimaciones_tripupdates(linea_objetivo):
         'Accept': '*/*'
     }
     estimaciones = {}
-    fuentes = config.FUENTES_GTFSRT_POR_CONCESION.get(linea_objetivo, {})
+    codigo = str(linea_objetivo or "").upper()
+    fuentes = config.fuentes_gtfsrt(codigo)
     if not fuentes:
         return estimaciones
 
-    dataset = state.obtener_dataset_gtfs(linea_objetivo)
+    dataset = state.obtener_dataset_gtfs(codigo)
     horario = dataset.get("schedule", {})
-    rutas_validas = list(dataset["map"].get("routes", {}).keys())
 
     for url in cliente.urls_sin_duplicadas(fuentes.get("tripupdates", [])):
         try:
@@ -72,10 +73,11 @@ def obtener_estimaciones_tripupdates(linea_objetivo):
                     pass
 
             from google.transit import gtfs_realtime_pb2
-            feed = gtfs_realtime_pb2.FeedMessage()
-            feed.ParseFromString(content)
+            feed = cliente.parsear_feed(content)
 
             ahora = time.time()
+            identidades = []
+            ejemplos_sin = []
             for entity in feed.entity:
                 if not entity.HasField('trip_update'):
                     continue
@@ -99,8 +101,19 @@ def obtener_estimaciones_tripupdates(linea_objetivo):
                     if viaje.HasField('direction_id') else None
                 )
 
-                if r_id not in rutas_validas:
+                identidad_viaje = identidad.identificar_descriptor(
+                    viaje, identidad.paradas_feed_tripupdate(tu))
+                identidades.append(identidad_viaje)
+                if identidad_viaje is None:
+                    ejemplos_sin.append(
+                        {"route_id": r_id, "trip_id": trip_id})
                     continue
+                if identidad_viaje["concesion"] != codigo:
+                    continue
+                trip_interno = identidad_viaje.get("trip_id_interno")
+                # Sin expedición interna casada, el trip del feed
+                # puede ser el original del GTFS: sirve para horario.
+                viaje_horario = trip_interno or trip_id
                 if (
                     viaje.HasField('schedule_relationship')
                     and viaje.schedule_relationship
@@ -114,7 +127,8 @@ def obtener_estimaciones_tripupdates(linea_objetivo):
                 proxima_parada = "En trayecto"
 
                 destino, _ = cliente.resolver_destino_y_parada(
-                    linea_objetivo, r_id, direction_id, None
+                    codigo, r_id, direction_id, None,
+                    trip_id=viaje_horario
                 )
 
                 # Se conserva el tipo de evento (llegada/salida) junto a su
@@ -185,17 +199,17 @@ def obtener_estimaciones_tripupdates(linea_objetivo):
                         str(stu.stop_id)
                         if stu.HasField('stop_id') and stu.stop_id else None
                     )
-                    if not stop_id and trip_id and stop_seq is not None:
+                    if not stop_id and viaje_horario and stop_seq is not None:
                         stop_id = str(
                             dataset.get("lookup", {})
                             .get("trips", {})
-                            .get(trip_id, {})
+                            .get(viaje_horario, {})
                             .get(str(int(stop_seq)), "")
                         ) or None
 
                     _, nombre_parada = cliente.resolver_destino_y_parada(
-                        linea_objetivo, r_id, direction_id,
-                        stop_seq, stop_id, trip_id
+                        codigo, r_id, direction_id,
+                        stop_seq, stop_id, viaje_horario
                     )
                     proxima_parada = (
                         f"{nombre_parada}"
@@ -204,7 +218,7 @@ def obtener_estimaciones_tripupdates(linea_objetivo):
 
                     _, delay_calculado = cliente.resolver_evento_horario_gtfs(
                         horario,
-                        trip_id,
+                        viaje_horario,
                         stop_id,
                         tipo_evento=evento_tipo,
                         timestamp_evento=evento_time,
@@ -230,8 +244,14 @@ def obtener_estimaciones_tripupdates(linea_objetivo):
                     estimaciones.setdefault(v_id, info)
                 if coche_label:
                     estimaciones.setdefault(coche_label, info)
+                if trip_interno:
+                    estimaciones.setdefault(trip_interno, info)
                 if trip_id:
                     estimaciones.setdefault(trip_id, info)
+            identidad.registrar_presencia(
+                "tripupdates", identidades)
+            identidad.registrar_sin_identificar(
+                "tripupdates", ejemplos_sin)
         except Exception as exc:
             print(f"[TRIPUPDATES ERROR {url}]: {exc}")
 
@@ -246,7 +266,7 @@ def obtener_llegadas_en_tiempo_real(stop_id, concesion="T05", stop_ids=None):
     )
     codigo = str(concesion or "").upper()
     dataset = state.obtener_dataset_gtfs(codigo)
-    fuentes = config.FUENTES_GTFSRT_POR_CONCESION.get(codigo, {})
+    fuentes = config.fuentes_gtfsrt(codigo)
     if not fuentes or not dataset["has_map"]:
         return {
             "llegadas": [],
@@ -297,9 +317,10 @@ def obtener_llegadas_en_tiempo_real(stop_id, concesion="T05", stop_ids=None):
                 except (OSError, EOFError):
                     pass
 
-            feed = gtfs_realtime_pb2.FeedMessage()
-            feed.ParseFromString(contenido)
+            feed = cliente.parsear_feed(contenido)
             feed_disponible = True
+            identidades = []
+            ejemplos_sin = []
 
             for entidad in feed.entity:
                 if not entidad.HasField("trip_update"):
@@ -318,6 +339,17 @@ def obtener_llegadas_en_tiempo_real(stop_id, concesion="T05", stop_ids=None):
                     if actualizacion.HasField("vehicle") and actualizacion.vehicle.id
                     else ""
                 )
+                identidad_viaje = identidad.identificar_descriptor(
+                    viaje, identidad.paradas_feed_tripupdate(actualizacion))
+                identidades.append(identidad_viaje)
+                if identidad_viaje is None:
+                    ejemplos_sin.append(
+                        {"route_id": route_id, "trip_id": trip_id})
+                    continue
+                if identidad_viaje["concesion"] != codigo:
+                    continue
+                trip_interno = identidad_viaje.get("trip_id_interno")
+                viaje_horario = trip_interno or trip_id
                 info_ruta = mapa.get("routes", {}).get(route_id)
                 if not info_ruta:
                     continue
@@ -326,7 +358,9 @@ def obtener_llegadas_en_tiempo_real(stop_id, concesion="T05", stop_ids=None):
                     continue
 
                 direccion = viaje.direction_id if viaje.HasField("direction_id") else None
-                destino, _ = cliente.resolver_destino_y_parada(codigo, route_id, direccion, None)
+                destino, _ = cliente.resolver_destino_y_parada(
+                    codigo, route_id, direccion, None,
+                    trip_id=viaje_horario)
                 if not destino or destino == "En trayecto":
                     destino = info_ruta.get("long_name", "Destino no disponible")
 
@@ -341,8 +375,8 @@ def obtener_llegadas_en_tiempo_real(stop_id, concesion="T05", stop_ids=None):
                 # también es una marca de paso: sin ella, una expedición
                 # adelantada reaparecía con su hora programada futura.
                 secuencias_viaje = (
-                    lookup.get("trips", {}).get(trip_id, {})
-                    if trip_id else {})
+                    lookup.get("trips", {}).get(viaje_horario, {})
+                    if viaje_horario else {})
                 secuencias_objetivo = []
                 secuencia_por_parada = {}
                 for texto_seq, stop_id_seq in secuencias_viaje.items():
@@ -374,7 +408,7 @@ def obtener_llegadas_en_tiempo_real(stop_id, concesion="T05", stop_ids=None):
                         int(actualizacion_parada.stop_sequence)
                         if actualizacion_parada.HasField("stop_sequence")
                         else None)
-                    if not stop_id_actualizacion and trip_id \
+                    if not stop_id_actualizacion and viaje_horario \
                             and secuencia_actualizacion is not None:
                         stop_id_actualizacion = str(
                             secuencias_viaje.get(
@@ -421,7 +455,7 @@ def obtener_llegadas_en_tiempo_real(stop_id, concesion="T05", stop_ids=None):
                     if stop_id_actualizacion not in ids_parada_objetivo:
                         continue
                     if horarios.es_ultima_parada_viaje_gtfs(dataset, {
-                        "trip_id": trip_id,
+                        "trip_id": viaje_horario,
                         "stop_id": stop_id_actualizacion,
                     }):
                         continue
@@ -461,7 +495,7 @@ def obtener_llegadas_en_tiempo_real(stop_id, concesion="T05", stop_ids=None):
                     fecha_servicio = cliente.obtener_fecha_servicio_trip_descriptor(viaje)
                     instante, retraso_segundos = cliente.resolver_evento_horario_gtfs(
                         dataset.get("schedule", {}),
-                        trip_id,
+                        viaje_horario,
                         stop_id_actualizacion,
                         tipo_evento=evento_tipo,
                         timestamp_evento=timestamp_evento,
@@ -487,7 +521,7 @@ def obtener_llegadas_en_tiempo_real(stop_id, concesion="T05", stop_ids=None):
                     fecha_hora = datetime.fromtimestamp(instante, config.ZONA_HORARIA)
                     minutos = max(0, math.ceil((instante - ahora) / 60))
                     sentido, headsign, direction_id_final = horarios.resolver_sentido_llegada_gtfs(
-                        dataset, trip_id, direccion, destino, indice_viajes
+                        dataset, viaje_horario, direccion, destino, indice_viajes
                     )
                     llegadas.append({
                         "linea": info_ruta.get("short_name", codigo),
@@ -501,7 +535,9 @@ def obtener_llegadas_en_tiempo_real(stop_id, concesion="T05", stop_ids=None):
                         "retraso_segundos": retraso_segundos,
                         "pasado": pasado,
                         "fuente": "Tiempo real",
-                        "trip_id": trip_id,
+                        "trip_id": trip_interno or trip_id,
+                        "trip_id_feed": trip_id,
+                        "concesion": codigo,
                         "direccion": str(direccion) if direccion is not None else "",
                         "vehicle_id": vehicle_id,
                         "entity_id": entity_id,
@@ -523,7 +559,7 @@ def obtener_llegadas_en_tiempo_real(stop_id, concesion="T05", stop_ids=None):
                         str(min(secuencias_objetivo)), "") or stop_id)
                     sentido, headsign, direction_id_final = (
                         horarios.resolver_sentido_llegada_gtfs(
-                            dataset, trip_id, direccion, destino,
+                            dataset, viaje_horario, direccion, destino,
                             indice_viajes))
                     llegadas.append({
                         "linea": info_ruta.get("short_name", codigo),
@@ -538,7 +574,9 @@ def obtener_llegadas_en_tiempo_real(stop_id, concesion="T05", stop_ids=None):
                         "retraso_segundos": None,
                         "pasado": True,
                         "fuente": "Tiempo real",
-                        "trip_id": trip_id,
+                        "trip_id": trip_interno or trip_id,
+                        "trip_id_feed": trip_id,
+                        "concesion": codigo,
                         "direccion": (
                             str(direccion)
                             if direccion is not None else ""),
@@ -546,6 +584,10 @@ def obtener_llegadas_en_tiempo_real(stop_id, concesion="T05", stop_ids=None):
                         "entity_id": entity_id,
                         "stop_id": stop_id_objetivo,
                     })
+            identidad.registrar_presencia(
+                "tripupdates", identidades)
+            identidad.registrar_sin_identificar(
+                "tripupdates", ejemplos_sin)
         except Exception as exc:
             print(f"[LLEGADAS GTFS-RT ERROR {url}]: {exc}")
 

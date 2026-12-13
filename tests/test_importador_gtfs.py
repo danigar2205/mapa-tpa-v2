@@ -99,7 +99,7 @@ class ImportadorGTFSTests(unittest.TestCase):
             self.assertEqual(resumen["rutas"], 1)
             self.assertTrue(t01["has_map"])
             self.assertTrue(t01["has_schedules"])
-            self.assertFalse(t01["has_realtime"])
+            self.assertTrue(t01["has_realtime"])
             self.assertEqual(t01["map"]["routes"]["ruta-1"]["short_name"], "T01-01")
             self.assertEqual(
                 {parada["id"] for parada in t01["map"]["stops"]["T01-01"]},

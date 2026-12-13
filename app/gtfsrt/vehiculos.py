@@ -41,6 +41,7 @@ from .. import state as state
 from ..data import datasets as datasets
 from ..dominio import horarios as horarios
 from . import cliente as cliente
+from . import identidad as identidad
 from . import llegadas as llegadas
 
 try:
@@ -49,35 +50,36 @@ except Exception:  # pragma: no cover - el registro es opcional
     registro = None
 
 
-def obtener_vehiculos(linea):
-    """Vehiculos en vivo de una concesion (funcion pura).
+def obtener_vehiculos(linea=None):
+    """Vehiculos en vivo del feed único de GMV.
 
+    ``linea``: concesión concreta (T01…T15) o None para todas las
+    que traiga el feed. Cada entidad se identifica contra las 15
+    concesiones (identidad.py): hoy GMV solo publica la T05, pero
+    otra concesión aparecería sin tocar código. Entidades que no
+    casan con ninguna ruta conocida no se muestran con línea
+    inventada; quedan contadas en la presencia observable.
     Devuelve (codigo_http, payload): 200 con la lista de buses,
-    404 si la concesion no existe, 503 si ningun feed responde.
-    Misma semantica que GET /api/buses/<linea> de la v1.
+    404 si la concesión no existe, 503 si ningun feed responde.
     """
-    linea_objetivo = linea.upper()
-    print(f"-> Consultando API de autobuses para la concesión {linea_objetivo}...")
-    fuentes = config.FUENTES_GTFSRT_POR_CONCESION.get(linea_objetivo, {})
+    linea_objetivo = str(linea or "").upper() or None
+    if linea_objetivo and linea_objetivo not in state.GTFS_DATASETS:
+        return 404, {"error": "Concesión desconocida: " + linea_objetivo}
+    fuentes = config.fuentes_gtfsrt(linea_objetivo)
     if not fuentes:
-        # Concesión inexistente: 404, distinto de una concesión válida
-        # sin feed de tiempo real o sin vehículos (200 y []).
-        if linea_objetivo not in state.GTFS_DATASETS:
-            return 404, {"error": "Concesión desconocida: " + linea_objetivo}
-        return 200, []
-
-    dataset = state.obtener_dataset_gtfs(linea_objetivo)
-    nombres_rutas = {
-        route_id: info.get("short_name", linea_objetivo)
-        for route_id, info in dataset["map"].get("routes", {}).items()
-    }
+        return 404, {"error": "Concesión desconocida: " + str(linea)}
     headers = {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
         'Accept': '*/*'
     }
-
-    estimaciones = llegadas.obtener_estimaciones_tripupdates(linea_objetivo)
-    rutas_validas = set(dataset["map"].get("routes", {}))
+    # Estimaciones solo de la concesión pedida (o de todas si se
+    # piden todos los vehículos): mismo feed, parseo cacheado.
+    if linea_objetivo:
+        estimaciones_por_concesion = {
+            linea_objetivo: llegadas.obtener_estimaciones_tripupdates(
+                linea_objetivo)}
+    else:
+        estimaciones_por_concesion = {}
     buses_por_identidad = {}
     feed_disponible = False
 
@@ -85,32 +87,50 @@ def obtener_vehiculos(linea):
         try:
             res = cliente.obtener_respuesta_cacheada(
                 url, "vehiclepositions", 15, headers, 8,
-                # Foto del registrador; en frío espera a la
-                # primera descarga en segundo plano.
                 permitir_obsoleta=True, espera_frio=9
             )
             if res.status_code != 200 or not res.content:
                 continue
-
             content = res.content
             if content.startswith(b'\x1f\x8b'):
                 try:
                     content = gzip.decompress(content)
                 except (OSError, EOFError):
                     continue
-
-            from google.transit import gtfs_realtime_pb2
-            feed = gtfs_realtime_pb2.FeedMessage()
-            feed.ParseFromString(content)
+            feed = cliente.parsear_feed(content)
             feed_disponible = True
-
+            identidades = []
+            ejemplos_sin = []
             for entity in feed.entity:
                 if not entity.HasField('vehicle'):
                     continue
-
                 v = entity.vehicle
                 r_id = str(v.trip.route_id) if v.HasField('trip') else ""
                 trip_id = str(v.trip.trip_id) if v.HasField('trip') else ""
+                direction_id = (
+                    v.trip.direction_id
+                    if v.HasField('trip') and v.trip.HasField('direction_id')
+                    else None
+                )
+                paradas_feed = []
+                if cliente.leer_campo_protobuf_opcional(
+                        v, 'current_stop_sequence') is not None:
+                    paradas_feed.append((
+                        int(v.current_stop_sequence),
+                        str(v.stop_id) if v.HasField('stop_id')
+                        and v.stop_id else None))
+                identidad_viaje = identidad.identificar_descriptor(
+                    v.trip if v.HasField('trip') else None,
+                    paradas_feed)
+                identidades.append(identidad_viaje)
+                if identidad_viaje is None:
+                    ejemplos_sin.append(
+                        {"route_id": r_id, "trip_id": trip_id})
+                    continue
+                codigo = identidad_viaje["concesion"]
+                if linea_objetivo and codigo != linea_objetivo:
+                    continue
+                trip_interno = identidad_viaje.get("trip_id_interno")
                 coche_num = (
                     str(v.vehicle.label)
                     if v.HasField('vehicle') and v.vehicle.label else ""
@@ -126,17 +146,12 @@ def obtener_vehiculos(linea):
                     if v.HasField('vehicle') and v.vehicle.id else ""
                 )
                 vehicle_key = vehicle_id or coche_num or entity_id
-                direction_id = (
-                    v.trip.direction_id
-                    if v.HasField('trip') and v.trip.HasField('direction_id')
-                    else None
-                )
-
-                if r_id not in rutas_validas:
-                    continue
-
                 lat = v.position.latitude if v.HasField('position') else None
                 lon = v.position.longitude if v.HasField('position') else None
+                coordenadas = cliente.validar_coordenadas(lat, lon)
+                if coordenadas is None:
+                    continue
+                lat, lon = coordenadas
                 raw_occ = cliente.leer_campo_protobuf_opcional(v, 'occupancy_status')
                 raw_occ_percentage = cliente.leer_campo_protobuf_opcional(v, 'occupancy_percentage')
                 occ_texto, occ_color = cliente.procesar_ocupacion(
@@ -148,12 +163,15 @@ def obtener_vehiculos(linea):
                 )
                 velocidad_kmh = cliente.convertir_velocidad_kmh(velocidad_mps)
                 dest_defecto, _ = cliente.resolver_destino_y_parada(
-                    linea_objetivo, r_id, direction_id, None
+                    codigo, identidad_viaje["route_id"], direction_id,
+                    None, trip_id=trip_interno
                 )
-
-                # El viaje identifica la expedición de forma más precisa que
-                # el vehículo, cuyo identificador puede reutilizarse.
+                if codigo not in estimaciones_por_concesion:
+                    estimaciones_por_concesion[codigo] = (
+                        llegadas.obtener_estimaciones_tripupdates(codigo))
+                estimaciones = estimaciones_por_concesion[codigo]
                 info_est = (
+                    estimaciones.get(trip_interno) or
                     estimaciones.get(trip_id) or
                     estimaciones.get(vehicle_id) or
                     estimaciones.get(coche_num) or
@@ -164,20 +182,18 @@ def obtener_vehiculos(linea):
                         'destino': dest_defecto,
                     }
                 )
-
                 destino_final = info_est.get('destino')
                 if not destino_final or destino_final in ['Desconocido', 'En trayecto']:
                     destino_final = dest_defecto
-
-                coordenadas = cliente.validar_coordenadas(lat, lon)
-                if coordenadas is None:
-                    continue
-                lat, lon = coordenadas
-
                 bus = {
                     'id': vehicle_key,
-                    'trip_id': trip_id,
-                    'linea': nombres_rutas.get(r_id, linea_objetivo),
+                    'concesion': codigo,
+                    'route_id': identidad_viaje["route_id"],
+                    # trip_id interno: es el que conocen recorrido,
+                    # salidas y registro. El del feed va aparte.
+                    'trip_id': trip_interno or trip_id,
+                    'trip_id_feed': trip_id,
+                    'linea': identidad_viaje["linea"],
                     'coche': coche_num,
                     'matricula': matricula,
                     'lat': float(lat),
@@ -189,29 +205,29 @@ def obtener_vehiculos(linea):
                     'retraso_segundos': info_est.get('retraso_segundos'),
                     'proxima_parada': info_est.get('proxima_parada', 'En trayecto'),
                     'destino': destino_final,
-                    # Marca temporal del feed cuando la publica el vehículo:
-                    # la interfaz la usa como "último dato" sin inventarla.
                     'timestamp': cliente.leer_campo_protobuf_opcional(v, 'timestamp'),
                 }
-
-                if trip_id:
-                    identidad_bus = ("trip", r_id, trip_id)
+                if trip_interno or trip_id:
+                    identidad_bus = ("trip", codigo,
+                                     trip_interno or trip_id)
                 elif vehicle_id or coche_num:
-                    identidad_bus = ("vehicle", r_id, vehicle_id or coche_num)
+                    identidad_bus = ("vehicle", codigo,
+                                     vehicle_id or coche_num)
                 elif entity_id:
                     identidad_bus = (
-                        "entity", r_id, entity_id,
+                        "entity", codigo, entity_id,
                         round(float(lat), 6), round(float(lon), 6)
                     )
                 else:
                     identidad_bus = (
-                        "position", url, r_id, round(float(lat), 6), round(float(lon), 6)
+                        "position", url, codigo,
+                        round(float(lat), 6), round(float(lon), 6)
                     )
-
-                # Las fuentes se procesan por orden de prioridad: se conserva
-                # el primer dato de cada autobús y se añaden los no repetidos.
                 buses_por_identidad.setdefault(identidad_bus, bus)
-
+            identidad.registrar_presencia(
+                "vehiclepositions", identidades)
+            identidad.registrar_sin_identificar(
+                "vehiclepositions", ejemplos_sin)
         except Exception as exc:
             print(f"[API ERROR {url}]: {exc}")
 
@@ -245,7 +261,7 @@ def obtener_actualizaciones_viaje_tripupdates(concesion, trip_id):
         'Accept': '*/*'
     }
     actualizaciones = {}
-    fuentes = config.FUENTES_GTFSRT_POR_CONCESION.get(str(concesion or "").upper(), {})
+    fuentes = config.fuentes_gtfsrt(concesion)
     if not fuentes:
         return actualizaciones
 
@@ -266,16 +282,29 @@ def obtener_actualizaciones_viaje_tripupdates(concesion, trip_id):
                     pass
 
             from google.transit import gtfs_realtime_pb2
-            feed = gtfs_realtime_pb2.FeedMessage()
-            feed.ParseFromString(content)
-
+            feed = cliente.parsear_feed(content)
+            identidades = []
+            ejemplos_sin = []
             for entity in feed.entity:
                 if not entity.HasField('trip_update'):
                     continue
                 tu = entity.trip_update
                 if not tu.HasField('trip'):
                     continue
-                if str(tu.trip.trip_id or "") != str(trip_id):
+                identidad_viaje = identidad.identificar_descriptor(
+                    tu.trip, identidad.paradas_feed_tripupdate(tu))
+                identidades.append(identidad_viaje)
+                if identidad_viaje is None:
+                    ejemplos_sin.append({
+                        "route_id": str(tu.trip.route_id or ""),
+                        "trip_id": str(tu.trip.trip_id or "")})
+                    continue
+                if identidad_viaje["concesion"] != str(
+                        concesion or "").upper():
+                    continue
+                if (identidad_viaje.get("trip_id_interno")
+                        != str(trip_id)
+                        and str(tu.trip.trip_id or "") != str(trip_id)):
                     continue
                 fecha_servicio = cliente.obtener_fecha_servicio_trip_descriptor(tu.trip)
                 for stu in tu.stop_time_update:
@@ -336,6 +365,10 @@ def obtener_actualizaciones_viaje_tripupdates(concesion, trip_id):
                         actualizaciones.setdefault(
                             stop_id, (timestamp_estimado, retraso)
                         )
+            identidad.registrar_presencia(
+                "tripupdates", identidades)
+            identidad.registrar_sin_identificar(
+                "tripupdates", ejemplos_sin)
         except Exception as exc:
             print(f"[VIAJE TRIPUPDATES ERROR {url}]: {exc}")
 
@@ -349,7 +382,7 @@ def obtener_vehiculo_viaje_gtfsrt(concesion, trip_id):
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
         'Accept': '*/*'
     }
-    fuentes = config.FUENTES_GTFSRT_POR_CONCESION.get(str(concesion or "").upper(), {})
+    fuentes = config.fuentes_gtfsrt(concesion)
     if not fuentes:
         return None
 
@@ -368,17 +401,29 @@ def obtener_vehiculo_viaje_gtfsrt(concesion, trip_id):
                 except (OSError, EOFError):
                     continue
 
-            from google.transit import gtfs_realtime_pb2
-            feed = gtfs_realtime_pb2.FeedMessage()
-            feed.ParseFromString(content)
-
+            feed = cliente.parsear_feed(content)
+            identidades = []
+            ejemplos_sin = []
             for entity in feed.entity:
                 if not entity.HasField('vehicle'):
                     continue
                 v = entity.vehicle
                 if not v.HasField('trip'):
                     continue
-                if str(v.trip.trip_id or "") != str(trip_id):
+                identidad_viaje = identidad.identificar_descriptor(
+                    v.trip)
+                identidades.append(identidad_viaje)
+                if identidad_viaje is None:
+                    ejemplos_sin.append({
+                        "route_id": str(v.trip.route_id or ""),
+                        "trip_id": str(v.trip.trip_id or "")})
+                    continue
+                if identidad_viaje["concesion"] != str(
+                        concesion or "").upper():
+                    continue
+                if (identidad_viaje.get("trip_id_interno")
+                        != str(trip_id)
+                        and str(v.trip.trip_id or "") != str(trip_id)):
                     continue
                 lat = v.position.latitude if v.HasField('position') else None
                 lon = v.position.longitude if v.HasField('position') else None
@@ -394,7 +439,16 @@ def obtener_vehiculo_viaje_gtfsrt(concesion, trip_id):
                     cliente.leer_campo_protobuf_opcional(v, 'occupancy_status'),
                     cliente.leer_campo_protobuf_opcional(v, 'occupancy_percentage'),
                 )
+                identidad.registrar_presencia(
+                    "vehiclepositions", identidades)
+                identidad.registrar_sin_identificar(
+                    "vehiclepositions", ejemplos_sin)
                 return {
+                    'concesion': identidad_viaje["concesion"],
+                    'linea': identidad_viaje["linea"],
+                    'trip_id': (identidad_viaje.get("trip_id_interno")
+                                or str(trip_id)),
+                    'trip_id_feed': str(v.trip.trip_id or ""),
                     'id': (
                         str(v.vehicle.id)
                         if v.HasField('vehicle') and v.vehicle.id else

@@ -482,7 +482,7 @@ class AuditoriaFrontend20261213Tests(unittest.TestCase):
                       "sin registro de paso",
                       "hora_real_paso", "prevision_rt",
                       "retraso_segundos",
-                      'concesion === "T05" && fecha === fechaMadridISO()',
+                      'fecha === fechaMadridISO()',
                       "dif-tarde", "dif-temprano", "(en hora)"):
             self.assertIn(texto, self.html)
 

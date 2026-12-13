@@ -25,8 +25,8 @@ llegada mas temprana, para no perder salidas anteriores que llegan
 despues; de cada primera salida se devuelve su frontera Pareto
 (llegada, transbordos). Max. 2 transbordos por defecto.
 
-Tiempo real (solo T05): ``aplicar_tiempo_real`` desplaza las horas de
-los tramos T05 con el retraso de TripUpdates; si el ajuste hace perder
+Tiempo real (cualquier concesión en el feed): ``aplicar_tiempo_real`` desplaza las horas de
+los tramos con el retraso de TripUpdates; si el ajuste hace perder
 un transbordo, la opcion se descarta. Sin estimacion, el tramo queda
 programado (nunca se inventa un retraso).
 
@@ -48,7 +48,7 @@ de paso de cada parada segun el dataset (sin hora = ``hora: None`` y
 ``sin_hora: True``; nunca se interpola: el dataset no trae marca
 ``timepoint``, asi que no se puede saber si una hora GTFS viene
 interpolada y ``hora_estimada`` queda ``None`` en las horas del
-dataset; solo es ``True`` cuando el tiempo real T05 desplaza la hora).
+dataset; solo es ``True`` cuando el tiempo real desplaza la hora).
 """
 from __future__ import annotations
 
@@ -887,7 +887,7 @@ def finalizar_opciones(opciones, fecha=None, todo_el_dia=True):
     (todo el dia: cronologico por salida; con hora: por llegada,
     como antes) y marca la mejor con ``es_mejor``/``motivo_mejor``
     sin reordenar por ella. Se aplica en el dominio y otra vez en
-    la API tras el ajuste de tiempo real T05, porque un retraso
+    la API tras el ajuste de tiempo real, porque un retraso
     puede desordenar la lista, crear duplicados o cambiar la mejor.
     """
     opciones = _fusionar_duplicadas(list(opciones or []))
@@ -1369,7 +1369,7 @@ def _paradas_detalle(viaje, paradas_tramo, nodos, fecha):
     dataset no trae marca ``timepoint``, asi que no se puede saber
     si una hora viene interpolada del GTFS: ``hora_estimada`` es
     ``None`` (desconocido) en las horas del dataset y solo pasa a
-    ``True`` si el tiempo real T05 desplaza la hora.
+    ``True`` si el tiempo real desplaza la hora.
     """
     detalle = []
     ultimo = len(paradas_tramo) - 1
@@ -1547,18 +1547,18 @@ def _tramos_a_opcion(tramos, fecha=None):
 
 
 # ---------------------------------------------------------------------------
-# Tiempo real (solo T05): ajuste puro de un tramo
+# Tiempo real (cualquier concesión en el feed): ajuste puro de un tramo
 # ---------------------------------------------------------------------------
 
 def aplicar_tiempo_real_a_tramo(tramo, estimaciones):
-    """Desplaza las horas de un tramo T05 con su retraso GTFS-RT.
+    """Desplaza las horas de un tramo con su retraso GTFS-RT.
 
     ``estimaciones``: {trip_id: retraso_segundos}. Sin estimacion, el
     tramo queda programado (tiempo_real False). Devuelve una copia.
     """
     copia = copy.deepcopy(tramo)
     retraso = None
-    if tramo.get("concesion") == "T05" and tramo.get("trip_id"):
+    if tramo.get("concesion") and tramo.get("trip_id"):
         retraso = (estimaciones or {}).get(tramo["trip_id"])
     if retraso is None:
         copia["tiempo_real"] = False
@@ -1744,7 +1744,7 @@ def planificar(origen, destino, fecha, hora=None, criterios=None,
     salidas del dia (desde ``hora`` si se da, si no desde las 00:00)
     en vez de solo las 3 primeras; ``criterios``: {max_transbordos
     (0-3), max_a_pie_m (0-800), evitar_a_demanda (bool)}.
-    ``estimaciones_rt``: {trip_id: retraso_s} de T05 para hoy
+    ``estimaciones_rt``: {trip_id: retraso_s} para hoy
     (None = sin tiempo real).
     """
     criterios = criterios or {}

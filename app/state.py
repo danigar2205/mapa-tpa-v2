@@ -156,6 +156,17 @@ BACKOFF_GTFSRT = {}
 # segundo plano y peticiones de usuario se serializan aquí.
 DESCARGA_GTFSRT_GLOBAL_LOCK = threading.Lock()
 
+# Presencia observada en el feed único de GMV, por familia:
+# {familia: {epoch, concesiones: {codigo: entidades},
+# sin_identificar: n, ejemplos_sin_identificar: [...]}}.
+# La rellena quien parsea el feed completo (vehículos, llegadas,
+# registro) identificando cada entidad contra las 15 concesiones;
+# /api/v2/estado la expone para saber qué concesiones trae el feed
+# ahora y cuántas entidades no casan con ningún viaje conocido
+# (esas no se muestran con línea inventada). Sin descargar nada.
+PRESENCIA_GTFSRT = {}
+PRESENCIA_GTFSRT_LOCK = threading.Lock()
+
 # Buzón privado de sugerencias y quejas. Las credenciales SMTP viven solo
 # en variables de entorno del servidor (nunca se envían al navegador).
 BUZON_ULTIMO_ENVIO = {}

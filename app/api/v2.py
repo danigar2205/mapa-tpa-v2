@@ -47,6 +47,7 @@ from ..dominio import demanda as demanda
 from ..dominio import horarios as horarios
 from ..dominio import recorrido as recorrido
 from ..gtfsrt import cliente as cliente
+from ..gtfsrt import identidad as identidad_rt
 from ..gtfsrt import llegadas as llegadas
 from ..gtfsrt import registro as registro_rt
 from ..gtfsrt import vehiculos as vehiculos
@@ -61,7 +62,7 @@ _CACHE_ESTADO_DATOS = None  # (vigencia_hasta, version) estáticos por despliegu
 # --- Cachés de rendimiento (2026-12-13, CPU gratuita de Render) ---
 # Respuestas JSON estáticas (mapa, catálogo, líneas) serializadas y
 # comprimidas una sola vez por despliegue; recorridos de hoy (sin
-# RT: todo menos T05) por minuto, porque el estado en curso/próxima
+# RT) por minuto y foto del feed, porque el estado en curso/próxima
 # solo cambia al cambiar el minuto; viajes/sentidos/coordenadas por
 # línea, porque los datasets no cambian sin redespliegue.
 _CACHE_BYTES_ESTATICOS = {}
@@ -376,13 +377,27 @@ def get_recorrido_linea(concesion, linea):
             codigo, nombre_buscado, fecha.isoformat(),
             expedicion_param or "")
         cache_recorrido = _CACHE_RECORRIDO_FUTURO
-    elif fecha == hoy and codigo not in datasets.CONCESIONES_CON_TIEMPO_REAL:
-        # Hoy sin tiempo real: el payload solo cambia al cambiar el
-        # minuto (en curso/próxima/ya pasó). La T05 no se cachea:
-        # lleva previsión RT y pasos registrados.
+    elif fecha == hoy:
+        # Hoy, cualquier concesión puede llevar previsión RT y
+        # pasos registrados si el feed la publica. Caché por
+        # minuto + foto del feed + pasos registrados: si llega
+        # una foto nueva o un paso nuevo, la clave cambia y no se
+        # sirve un recorrido viejo; sin novedades no se recalcula.
+        with state.FOTO_GTFSRT_COND:
+            foto_tu = state.FOTO_GTFSRT.get(
+                ("tripupdates",
+                 (config.fuentes_gtfsrt().get("tripupdates")
+                  or [""])[0]))
+            foto_epoch = int(foto_tu["epoch"]) if foto_tu else 0
+        try:
+            pasos = registro_rt.estado_registrador().get(
+                "pasos_registrados", 0)
+        except Exception:
+            pasos = 0
         clave_cache_recorrido = (
             codigo, nombre_buscado, fecha.isoformat(),
-            expedicion_param or "", ahora.strftime("%H:%M"))
+            expedicion_param or "", ahora.strftime("%H:%M"),
+            foto_epoch, pasos)
         cache_recorrido = _CACHE_RECORRIDO_HOY
     if clave_cache_recorrido is not None \
             and clave_cache_recorrido in cache_recorrido:
@@ -470,17 +485,18 @@ def get_recorrido_linea(concesion, linea):
         if mostrada and not no_circula:
             for posicion, sid_exp in enumerate(mostrada["orden"]):
                 ocurrencias.setdefault(str(sid_exp), []).append(posicion)
-        # T05 hoy, expedición mostrada (actual o ya pasada): paso
-        # real registrado y previsión RT por parada. Solo hoy y
-        # solo T05; fuera de ahí no se añaden campos. Nunca se
-        # inventa: sin paso registrado no hay hora real, y la
-        # previsión del feed va rotulada como previsión.
+        # Hoy, expedición mostrada (actual o ya pasada): paso
+        # real registrado y previsión RT por parada, en cualquier
+        # concesión que el feed publique. Solo hoy; fuera de ahí
+        # no se añaden campos. Nunca se inventa: sin paso
+        # registrado no hay hora real, y la previsión del feed va
+        # rotulada como previsión.
         previsiones_rt = {}
-        es_t05_hoy = (codigo == "T05" and fecha == hoy
-                      and mostrada is not None and not no_circula)
-        if es_t05_hoy:
+        es_rt_hoy = (fecha == hoy
+                     and mostrada is not None and not no_circula)
+        if es_rt_hoy:
             # Una sola espera de presupuesto por viaje, no una por
-            # sentido (antes el recorrido T05 pagaba 2 x 1,5 s).
+            # sentido (antes el recorrido pagaba 2 x 1,5 s).
             if mostrada["trip_id"] not in _previsiones_por_viaje:
                 restante = _limite_rt - time.monotonic()
                 _previsiones_por_viaje[mostrada["trip_id"]] = (
@@ -499,7 +515,7 @@ def get_recorrido_linea(concesion, linea):
         posiciones_por_parada = {
             sid_exp: list(posiciones)
             for sid_exp, posiciones in ocurrencias.items()}
-        if es_t05_hoy:
+        if es_rt_hoy:
             for sid_prevision in previsiones_rt:
                 posiciones = ocurrencias.get(str(sid_prevision)) or []
                 if posiciones:
@@ -561,7 +577,7 @@ def get_recorrido_linea(concesion, linea):
                 or parada["a_demanda_expedicion"])
             parada["dia_siguiente"] = bool(
                 instante is not None and instante.date() > fecha)
-            if es_t05_hoy and parada["para_en_expedicion"]:
+            if es_rt_hoy and parada["para_en_expedicion"]:
                 ahora_epoch = ahora.timestamp()
                 epoch_real = None
                 paso_reg = None
@@ -1925,93 +1941,78 @@ def get_estado():
             max(vigencias).isoformat() if vigencias else None,
             resumen.get("version") or 1)
     vigencia_hasta, version_datos_num = _CACHE_ESTADO_DATOS
-    feeds_rt = {}
-    for codigo in sorted(datasets.CONCESIONES_CON_TIEMPO_REAL):
-        estado_feed = {"vehiclepositions": "sin datos",
-                       "tripupdates": "sin datos", "actualizado": None,
-                       "ultimo_error": {}, "descargando_hace_segundos": {},
-                       "backoff_restante_segundos": {}}
-        for familia, clave in (("vehiclepositions", "vehiclepositions"),
-                               ("tripupdates", "tripupdates")):
-            # Descarga en curso: si se cuelga, se ve desde cuándo
-            # (2026-12-13 16:20: «sin datos» y ultimo_error vacío
-            # con el hilo vivo y el tick sin completar nunca).
-            for url in (config.FUENTES_GTFSRT_POR_CONCESION
-                        .get(codigo, {}).get(familia, [])):
-                desde = state.DESCARGA_GTFSRT_EN_CURSO.get((familia, url))
-                if desde:
-                    estado_feed["descargando_hace_segundos"][clave] = max(
-                        0, int(time.time() - desde))
-                break
-            # Diagnóstico observable: último error de descarga del
-            # feed (tipo y mensaje corto, sin secretos) para no ir
-            # a ciegas cuando en Render solo se ve «sin datos».
-            for url in (config.FUENTES_GTFSRT_POR_CONCESION
-                        .get(codigo, {}).get(familia, [])):
-                fallo = state.ULTIMO_ERROR_GTFSRT.get((familia, url))
-                if fallo:
-                    estado_feed["ultimo_error"][clave] = {
-                        "tipo": fallo.get("tipo"),
-                        "mensaje": fallo.get("mensaje"),
-                        "status_code": fallo.get("status_code"),
-                        "duracion_segundos": fallo.get(
-                            "duracion_segundos"),
-                        "hace_segundos": max(
-                            0, int(time.time() - fallo.get("epoch", 0))),
+    # Un solo feed para las 15 concesiones: su estado va bajo
+    # «GMV» (con alias «T05» por compatibilidad) y la presencia
+    # observada dice qué concesiones trae ahora y cuántas
+    # entidades no casan con ningún viaje conocido.
+    estado_feed = {"vehiclepositions": "sin datos",
+                   "tripupdates": "sin datos", "actualizado": None,
+                   "ultimo_error": {}, "descargando_hace_segundos": {},
+                   "backoff_restante_segundos": {}}
+    for familia in ("vehiclepositions", "tripupdates"):
+        urls = config.fuentes_gtfsrt().get(familia, [])
+        if not urls:
+            continue
+        url = urls[0]
+        desde = state.DESCARGA_GTFSRT_EN_CURSO.get((familia, url))
+        if desde:
+            estado_feed["descargando_hace_segundos"][familia] = max(
+                0, int(time.time() - desde))
+        fallo = state.ULTIMO_ERROR_GTFSRT.get((familia, url))
+        if fallo:
+            estado_feed["ultimo_error"][familia] = {
+                "tipo": fallo.get("tipo"),
+                "mensaje": fallo.get("mensaje"),
+                "status_code": fallo.get("status_code"),
+                "duracion_segundos": fallo.get("duracion_segundos"),
+                "hace_segundos": max(
+                    0, int(time.time() - fallo.get("epoch", 0))),
+            }
+        restante = cliente.backoff_restante_segundos((familia, url))
+        if restante > 0:
+            estado_feed["backoff_restante_segundos"][familia] = int(
+                restante)
+        try:
+            entrada = state.CACHE_RESPUESTAS_GTFSRT.get((familia, url))
+            if (not entrada
+                    or entrada.get("status_code") != 200
+                    or not entrada.get("content")):
+                with state.FOTO_GTFSRT_COND:
+                    foto = state.FOTO_GTFSRT.get((familia, url))
+                if foto and foto.get("content"):
+                    entrada = {
+                        "timestamp": foto["timestamp"],
+                        "status_code": 200,
+                        "content": foto["content"],
                     }
-                break
-            # Backoff tras fallo/cuelgue: cuánto falta para el
-            # siguiente intento contra GMV (modelo v1, sin
-            # martilleo continuo).
-            for url in (config.FUENTES_GTFSRT_POR_CONCESION
-                        .get(codigo, {}).get(familia, [])):
-                restante = cliente.backoff_restante_segundos(
-                    (familia, url))
-                if restante > 0:
-                    estado_feed["backoff_restante_segundos"][clave] = int(
-                        restante)
-                break
-            for url in (config.FUENTES_GTFSRT_POR_CONCESION
-                        .get(codigo, {}).get(familia, [])):
-                try:
-                    entrada = state.CACHE_RESPUESTAS_GTFSRT.get(
-                        (familia, url))
-                    if (not entrada
-                            or entrada.get("status_code") != 200
-                            or not entrada.get("content")):
-                        # La foto buena del registrador manda sobre
-                        # una caché de error: es lo que sirven las
-                        # rutas de usuario.
-                        with state.FOTO_GTFSRT_COND:
-                            foto = state.FOTO_GTFSRT.get((familia, url))
-                        if foto and foto.get("content"):
-                            entrada = {
-                                "timestamp": foto["timestamp"],
-                                "status_code": 200,
-                                "content": foto["content"],
-                            }
-                    if not entrada:
-                        continue
-                    antiguedad = (
-                        time.monotonic() - entrada.get("timestamp", 0))
-                    if (entrada.get("status_code") == 200
-                            and entrada.get("content")):
-                        estado_feed[clave] = (
-                            "ok" if antiguedad < 30 else "obsoleto")
-                    else:
-                        estado_feed[clave] = "error"
-                    estado_feed["actualizado"] = datetime.fromtimestamp(
-                        time.time() - antiguedad,
-                        tz=config.ZONA_HORARIA).strftime("%H:%M:%S")
-                except Exception:
-                    estado_feed[clave] = "error"
-                break
-        feeds_rt[codigo] = estado_feed
+            if entrada:
+                antiguedad = (
+                    time.monotonic() - entrada.get("timestamp", 0))
+                if (entrada.get("status_code") == 200
+                        and entrada.get("content")):
+                    estado_feed[familia] = (
+                        "ok" if antiguedad < 30 else "obsoleto")
+                else:
+                    estado_feed[familia] = "error"
+                estado_feed["actualizado"] = datetime.fromtimestamp(
+                    time.time() - antiguedad,
+                    tz=config.ZONA_HORARIA).strftime("%H:%M:%S")
+        except Exception:
+            estado_feed[familia] = "error"
+    try:
+        presencia = identidad_rt.presencia()
+    except Exception:
+        presencia = {"por_familia": {}, "concesiones_en_feed": []}
+    estado_feed["concesiones_en_feed"] = presencia[
+        "concesiones_en_feed"]
+    estado_feed["presencia"] = presencia["por_familia"]
+    feeds_rt = {"GMV": estado_feed, "T05": estado_feed}
     return jsonify({
         "app": "mapa-tpa-v2",
         "vigencia_gtfs_hasta": vigencia_hasta,
         "concesiones_revisadas": sorted(datasets.CONCESIONES_REVISADAS),
         "tiempo_real_concesiones": sorted(datasets.CONCESIONES_CON_TIEMPO_REAL),
+        "concesiones_en_feed": presencia["concesiones_en_feed"],
         "feeds_rt": feeds_rt,
         "version_datos": (
             "2026-12-03+correcciones v"
@@ -2201,21 +2202,18 @@ def buscar_lineas():
 
 @bp.route("/vehiculos", methods=["GET"])
 def get_vehiculos():
-    """Vehiculos en vivo (solo T05). ?concesion=T05&linea=T05-01 opcional.
+    """Vehiculos en vivo del feed único de GMV.
 
-    Misma semantica que /api/buses/<linea> v1: 200 [] sin vehiculos,
-    404 concesion desconocida, 503 si ningun feed responde.
+    Sin ?concesion= devuelve todos los que traiga el feed, de la
+    concesión que sean; con ?concesion=T13 solo los de esa, y
+    ?linea=T13-01 filtra por línea. 404 concesión desconocida,
+    503 si ningun feed responde, 200 [] si el feed responde y no
+    trae vehículos de esa concesión.
     """
-    concesion = (request.args.get("concesion") or "T05").upper()
+    concesion = (request.args.get("concesion") or "").upper() or None
     linea = (request.args.get("linea") or "").upper()
-    if concesion not in datasets.CATALOGO_CONCESIONES:
+    if concesion and concesion not in datasets.CATALOGO_CONCESIONES:
         return _error("Concesión desconocida: " + concesion, 404)
-    if concesion not in datasets.CONCESIONES_CON_TIEMPO_REAL:
-        return jsonify([])
-    # 12 s: en frío la ruta espera a la primera foto del feed
-    # (descarga en segundo plano, espera_frio=9) sin descargar en
-    # la petición; con foto caliente responde al instante. El
-    # frontend espera 15 s.
     estado, payload = _con_presupuesto(
         lambda: vehiculos.obtener_vehiculos(concesion),
         12.0, (503, {"error": "Tiempo real no disponible"}))
