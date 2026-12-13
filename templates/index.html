@@ -2301,6 +2301,10 @@
     if (!reg) return;
     estado.busSeleccionado = String(busId);
     estado.vista = "detalle";
+    // Si se llega desde la vista Parada (sin router), el resto de
+    // marcadores vuelven al mapa igual que al navegar.
+    estado.paradaSeleccionada = null;
+    actualizarVisibilidadParadas();
     estado.detalleTripId = reg.datos.trip_id || null;
     estado.detalleRecorridoHTML = null;
     seguirBus(String(busId));
@@ -2315,6 +2319,8 @@
     estado.vista = "detalle";
     estado.detalleTripId = tripId;
     asegurarConcesion(concesion).then(function () {
+      if (window.MapaTPARouter &&
+          !/^\/bus\//.test(window.location.pathname)) return;
       var encontrado = null;
       estado.buses.forEach(function (reg) {
         if (String(reg.datos.trip_id) === String(tripId)) encontrado = reg;
@@ -7011,6 +7017,17 @@
       estado.hayHistorialInterno = false;
     }
     if (resuelta.interno) estado.hayHistorialInterno = true;
+    // La vista Parada oculta el resto de marcadores del mapa
+    // (actualizarVisibilidadParadas). Al salir de ella a cualquier
+    // otra vista —línea, detalle del autobús, inicio…— hay que
+    // restaurarlos aquí, en el punto común de navegación: antes
+    // solo lo hacía la ruta de mapa, así que tras parada → línea →
+    // autobús el mapa quedaba con un solo punto hasta volver atrás
+    // del todo (Daniel, 2026-12-13).
+    if (vista !== "parada") {
+      estado.paradaSeleccionada = null;
+      actualizarVisibilidadParadas();
+    }
     if (vista !== "avanza") detenerAvanza();
     if (vista !== "favoritos") limpiarTimerFavoritos();
     if (vista === "inicio") {
@@ -7051,6 +7068,10 @@
       var stopId = decodeSeguro(resuelta.params[1] || "");
       var fechaParadaParam = new URLSearchParams(window.location.search).get("fecha");
       asegurarConcesion(codigoParada).then(function () {
+        // Si el usuario ya volvió atrás mientras cargaba, esta
+        // resolución tardía no debe resucitar la vista Parada ni
+        // volver a ocultar el resto de marcadores del mapa.
+        if (!/^\/parada\//.test(window.location.pathname)) return;
         estado.vista = "parada";
         // Enlace con fecha pasada o inválida: hoy, como el selector.
         estado.paradaFecha = (fechaValidaISO(fechaParadaParam) &&
@@ -7067,6 +7088,7 @@
           "?concesion=" + encodeURIComponent(codigoParada), {}, 20000)
           .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
           .then(function (d) {
+            if (!/^\/parada\//.test(window.location.pathname)) return;
             estado.grupoParadaComprobado = String(stopId);
             mostrarParada({
               id: d.stop_id, stop_ids: d.stop_ids, name: d.name,
@@ -7078,6 +7100,7 @@
             });
           })
           .catch(function () {
+            if (!/^\/parada\//.test(window.location.pathname)) return;
             estado.paradaSeleccionada = {
               id: stopId, name: "Parada no encontrada", lineas: [], noEncontrada: true
             };
@@ -7100,7 +7123,10 @@
       var fechaLineaParam = queryLinea.get("fecha");
       var expedicionParam = queryLinea.get("expedicion") || queryLinea.get("trip_id");
       asegurarConcesion(codigoLinea).then(function () {
+        if (!/^\/lineas?\//.test(window.location.pathname)) return;
         estado.vista = "linea";
+        estado.paradaSeleccionada = null;
+        actualizarVisibilidadParadas();
         estado.lineaSeleccionada = { concesion: codigoLinea, linea: linea };
         estado.lineaFecha = (fechaValidaISO(fechaLineaParam) &&
           fechaLineaParam >= fechaMadridISO())

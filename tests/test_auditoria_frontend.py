@@ -555,6 +555,29 @@ class AuditoriaFrontend20261213Tests(unittest.TestCase):
         self.assertIn('id="cargando-chips-parada"', self.html)
         self.assertIn("actualizarVisibilidadParadas", self.html)
 
+    def test_paradas_reaparecen_al_salir_de_vista_parada(self):
+        # Daniel 2026-12-13: parada -> línea -> detalle del autobús
+        # dejaba el mapa con un solo punto; solo volvían al retroceder
+        # hasta la ruta de mapa. La restauración vive en el punto
+        # común de navegación para toda vista que no sea la parada.
+        on_navegar = self.html[self.html.index("function onNavegar("):]
+        on_navegar = on_navegar[:on_navegar.index('if (vista === "inicio")')]
+        self.assertIn('if (vista !== "parada")', on_navegar)
+        self.assertIn("estado.paradaSeleccionada = null;", on_navegar)
+        self.assertIn("actualizarVisibilidadParadas();", on_navegar)
+        # Y al abrir el detalle del autobús sin pasar por el router.
+        detalle = self.html[self.html.index("function mostrarDetalleBus("):]
+        detalle = detalle[:detalle.index("function mostrarBusPorTrip(")]
+        self.assertIn("actualizarVisibilidadParadas();", detalle)
+        # Una carga de parada/línea/bus que resuelve tras volver
+        # atrás no resucita la vista abandonada ni reoculta paradas.
+        self.assertIn(r"if (!/^\/parada\//.test(window.location.pathname)) return;",
+                      self.html)
+        self.assertIn(r"if (!/^\/lineas?\//.test(window.location.pathname)) return;",
+                      self.html)
+        self.assertIn(r"!/^\/bus\//.test(window.location.pathname)) return;",
+                      self.html)
+
     def test_visual_planificador_buzon_inicio(self):
         self.assertIn("YA SALIÓ", self.html)
         self.assertIn("data-saltar-fecha", self.html)
