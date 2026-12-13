@@ -60,7 +60,7 @@ def obtener_estimaciones_tripupdates(linea_objetivo):
 
     for url in cliente.urls_sin_duplicadas(fuentes.get("tripupdates", [])):
         try:
-            res = cliente.obtener_respuesta_cacheada(url, "tripupdates", 5, headers, 8, permitir_obsoleta=True)
+            res = cliente.obtener_respuesta_cacheada(url, "tripupdates", 5, headers, 8, permitir_obsoleta=True, espera_frio=0)
             if res.status_code != 200 or not res.content:
                 continue
 
@@ -286,7 +286,7 @@ def obtener_llegadas_en_tiempo_real(stop_id, concesion="T05", stop_ids=None):
 
     for url in cliente.urls_sin_duplicadas(fuentes.get("tripupdates", [])):
         try:
-            respuesta = cliente.obtener_respuesta_cacheada(url, "tripupdates", 5, headers, 7, permitir_obsoleta=True)
+            respuesta = cliente.obtener_respuesta_cacheada(url, "tripupdates", 5, headers, 7, permitir_obsoleta=True, espera_frio=0)
             if respuesta.status_code != 200 or not respuesta.content:
                 continue
 

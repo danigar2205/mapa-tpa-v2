@@ -85,7 +85,9 @@ def obtener_vehiculos(linea):
         try:
             res = cliente.obtener_respuesta_cacheada(
                 url, "vehiclepositions", 5, headers, 8,
-                permitir_obsoleta=True
+                # Foto del registrador; en frío espera a la
+                # primera descarga en segundo plano.
+                permitir_obsoleta=True, espera_frio=9
             )
             if res.status_code != 200 or not res.content:
                 continue
@@ -253,7 +255,7 @@ def obtener_actualizaciones_viaje_tripupdates(concesion, trip_id):
 
     for url in cliente.urls_sin_duplicadas(fuentes.get("tripupdates", [])):
         try:
-            res = cliente.obtener_respuesta_cacheada(url, "tripupdates", 5, headers, 8, permitir_obsoleta=True)
+            res = cliente.obtener_respuesta_cacheada(url, "tripupdates", 5, headers, 8, permitir_obsoleta=True, espera_frio=0)
             if res.status_code != 200 or not res.content:
                 continue
             content = res.content
@@ -355,7 +357,7 @@ def obtener_vehiculo_viaje_gtfsrt(concesion, trip_id):
         try:
             res = cliente.obtener_respuesta_cacheada(
                 url, "vehiclepositions", 5, headers, 8,
-                permitir_obsoleta=True
+                permitir_obsoleta=True, espera_frio=0
             )
             if res.status_code != 200 or not res.content:
                 continue

@@ -73,6 +73,18 @@ def _es_html(contenido):
     return inicio.startswith((b"<!doctype", b"<html"))
 
 
+def _guardar_foto(clave, contenido):
+    """Deja la última foto buena del feed y despierta a quien espera
+    en frío su primera descarga."""
+    with state.FOTO_GTFSRT_COND:
+        state.FOTO_GTFSRT[clave] = {
+            "timestamp": time.monotonic(),
+            "epoch": time.time(),
+            "content": contenido,
+        }
+        state.FOTO_GTFSRT_COND.notify_all()
+
+
 def _descargar_y_cachear(clave, url, familia, ttl_segundos, headers,
                          timeout):
     """Descarga un feed y lo deja en caché. Llamar con el lock del
@@ -107,6 +119,17 @@ def _descargar_y_cachear(clave, url, familia, ttl_segundos, headers,
             "status_code": resultado.status_code,
             "content": resultado.content
         }
+    if resultado.status_code == 200 and resultado.content:
+        # Foto buena compartida: la sirven las rutas de usuario. Un
+        # error posterior no la borra (solo se sustituye por otra
+        # foto buena), así un fallo transitorio no deja la v2 sin
+        # autobuses teniendo datos de hace segundos.
+        _guardar_foto(clave, resultado.content)
+    else:
+        # Despierta a quien espera en frío para que decida si
+        # reintenta dentro de su espera o devuelve error.
+        with state.FOTO_GTFSRT_COND:
+            state.FOTO_GTFSRT_COND.notify_all()
     return resultado
 
 
@@ -114,6 +137,15 @@ def _refrescar_en_segundo_plano(clave, url, familia, ttl_segundos,
                                 headers, timeout, lock_feed):
     try:
         with lock_feed:
+            # Si mientras esperábamos el lock el registrador ya dejó
+            # una foto fresca, no descargar otra vez lo mismo.
+            with state.FOTO_GTFSRT_COND:
+                foto = state.FOTO_GTFSRT.get(clave)
+                fresca = (
+                    foto is not None
+                    and time.monotonic() - foto["timestamp"] < ttl_segundos)
+            if fresca:
+                return
             with state.CACHE_GTFSRT_LOCK:
                 state.CACHE_GTFSRT_DESCARGANDO.add(clave)
             try:
@@ -127,10 +159,107 @@ def _refrescar_en_segundo_plano(clave, url, familia, ttl_segundos,
     finally:
         with state.CACHE_GTFSRT_LOCK:
             state.CACHE_GTFSRT_REFRESCANDO.discard(clave)
+        with state.FOTO_GTFSRT_COND:
+            state.FOTO_GTFSRT_COND.notify_all()
+
+
+def _lanzar_refresco(clave, url, familia, ttl_segundos, headers, timeout):
+    """Refresco en segundo plano single-flight. True si se lanzó.
+
+    No se lanza si ya hay una descarga/refresco en curso ni si el
+    último lanzamiento fue hace <2 s (fuente que da error al
+    instante: no martillearla mientras una petición espera en frío).
+    """
+    ahora = time.monotonic()
+    with state.CACHE_GTFSRT_LOCK:
+        if (clave in state.CACHE_GTFSRT_REFRESCANDO
+                or clave in state.CACHE_GTFSRT_DESCARGANDO):
+            return False
+        if ahora - state.FOTO_GTFSRT_ULTIMO_INTENTO.get(clave, 0) < 2:
+            return False
+        state.FOTO_GTFSRT_ULTIMO_INTENTO[clave] = ahora
+        state.CACHE_GTFSRT_REFRESCANDO.add(clave)
+        lock_feed = state.CACHE_GTFSRT_LOCKS.setdefault(
+            clave, threading.Lock())
+    threading.Thread(
+        target=_refrescar_en_segundo_plano,
+        args=(clave, url, familia, ttl_segundos, headers, timeout,
+              lock_feed),
+        name="gtfsrt-refresco",
+        daemon=True,
+    ).start()
+    return True
+
+
+# Antigüedad máxima de la foto que se sirve a un usuario: el
+# registrador la refresca cada 5 s, así que una foto más vieja que
+# esto significa feed caído de verdad y enseñar posiciones de hace
+# minutos como actuales sería inventar. Solo datos reales.
+ANTIGUEDAD_MAX_FOTO_SEGUNDOS = 180
+
+
+def _obtener_foto_feed(clave, url, familia, ttl_segundos, headers,
+                       timeout, espera_frio):
+    """Última foto buena del feed, sin descargar en esta petición.
+
+    La foto la alimenta el hilo registrador (tick cada 5 s) y los
+    refrescos en segundo plano. Si está caducada se devuelve igual
+    (hasta ANTIGUEDAD_MAX_FOTO_SEGUNDOS) y se refresca detrás. Si
+    aún no hay foto (arranque en frío) se lanza el refresco y se
+    espera a la primera descarga hasta ``espera_frio`` segundos
+    antes de dar error: en vivo (2026-12-13 16:07) devolver 503 en
+    frío dejaba la v2 sin el autobús 13443 que la v1 sí veía,
+    aunque el registrador ya estaba descargando el feed.
+    """
+    limite = time.monotonic() + max(0.0, float(espera_frio or 0))
+    while True:
+        # Una entrada buena de la caché clásica también es foto
+        # (p. ej. sembrada por el registrador antes de este código
+        # o por tests): se adopta sin descargar nada.
+        with state.CACHE_GTFSRT_LOCK:
+            cacheada = state.CACHE_RESPUESTAS_GTFSRT.get(clave)
+        if (cacheada and cacheada.get("status_code") == 200
+                and cacheada.get("content")):
+            with state.FOTO_GTFSRT_COND:
+                foto = state.FOTO_GTFSRT.get(clave)
+                if (foto is None
+                        or cacheada["timestamp"] > foto["timestamp"]):
+                    state.FOTO_GTFSRT[clave] = {
+                        "timestamp": cacheada["timestamp"],
+                        "epoch": time.time() - max(
+                            0.0, time.monotonic() - cacheada["timestamp"]),
+                        "content": cacheada["content"],
+                    }
+        with state.FOTO_GTFSRT_COND:
+            foto = state.FOTO_GTFSRT.get(clave)
+            antiguedad = (
+                time.monotonic() - foto["timestamp"]
+                if foto is not None else None)
+            if foto is not None and antiguedad <= ANTIGUEDAD_MAX_FOTO_SEGUNDOS:
+                contenido = foto["content"]
+            else:
+                contenido = None
+        if contenido is not None:
+            if antiguedad > ttl_segundos:
+                _lanzar_refresco(clave, url, familia, ttl_segundos,
+                                 headers, timeout)
+            return SimpleNamespace(
+                status_code=200, content=contenido,
+                antiguedad_segundos=antiguedad)
+        _lanzar_refresco(clave, url, familia, ttl_segundos, headers,
+                         timeout)
+        restante = limite - time.monotonic()
+        if restante <= 0:
+            return SimpleNamespace(
+                status_code=0, content=b"",
+                antiguedad_segundos=antiguedad)
+        with state.FOTO_GTFSRT_COND:
+            state.FOTO_GTFSRT_COND.wait(timeout=min(restante, 0.5))
 
 
 def obtener_respuesta_cacheada(url, familia, ttl_segundos, headers,
-                               timeout, permitir_obsoleta=False):
+                               timeout, permitir_obsoleta=False,
+                               espera_frio=2.5):
     """
     Reutiliza el feed durante su TTL sin bloquear las descargas de otras URLs.
 
@@ -138,14 +267,17 @@ def obtener_respuesta_cacheada(url, familia, ttl_segundos, headers,
     lock para evitar descargas duplicadas concurrentes del mismo proveedor.
 
     Con ``permitir_obsoleta`` (rutas de usuario: vehículos, llegadas,
-    recorrido T05 hoy) una respuesta caducada se devuelve al instante
-    y se refresca en segundo plano: antes la petición esperaba el
-    lock del feed mientras el hilo registrador descargaba (hasta
-    8 s por URL, en serie), y en Render eso era el «no se pudo
-    cargar» por timeout. El registrador sigue pidiendo fresco.
+    recorrido T05 hoy) NO se descarga en el camino de la petición:
+    se sirve la última foto buena que el registrador descarga cada
+    5 s (ver _obtener_foto_feed), refrescando en segundo plano si
+    caducó y esperando en frío hasta ``espera_frio`` a la primera
+    descarga. Sin ``permitir_obsoleta`` (registrador) se descarga
+    fresco con el lock del feed, como siempre.
     """
     clave = (familia, url)
-    esperar_descarga = False
+    if permitir_obsoleta:
+        return _obtener_foto_feed(clave, url, familia, ttl_segundos,
+                                  headers, timeout, espera_frio)
 
     with state.CACHE_GTFSRT_LOCK:
         ahora_monotonic = time.monotonic()
@@ -156,47 +288,6 @@ def obtener_respuesta_cacheada(url, familia, ttl_segundos, headers,
                 content=cacheada["content"]
             )
         lock_feed = state.CACHE_GTFSRT_LOCKS.setdefault(clave, threading.Lock())
-        if permitir_obsoleta and clave in state.CACHE_GTFSRT_DESCARGANDO:
-            # Otro hilo (registrador o una petición anterior) ya
-            # está descargando este feed: no esperar su lock.
-            if cacheada is not None:
-                return SimpleNamespace(
-                    status_code=cacheada["status_code"],
-                    content=cacheada["content"])
-            # Sin nada cacheado todavía (arranque en frío): devolver
-            # error al instante dejaba la v2 sin autobuses aunque el
-            # feed respondiera (2026-12-13, coche 13443 visible en
-            # v1 y no en v2). Esperar fuera del lock global a que la
-            # descarga en curso deje la respuesta en caché.
-            esperar_descarga = True
-        if permitir_obsoleta and cacheada is not None:
-            if clave not in state.CACHE_GTFSRT_REFRESCANDO:
-                state.CACHE_GTFSRT_REFRESCANDO.add(clave)
-                threading.Thread(
-                    target=_refrescar_en_segundo_plano,
-                    args=(clave, url, familia, ttl_segundos, headers,
-                          timeout, lock_feed),
-                    name="gtfsrt-refresco",
-                    daemon=True,
-                ).start()
-            return SimpleNamespace(
-                status_code=cacheada["status_code"],
-                content=cacheada["content"]
-            )
-
-    if esperar_descarga:
-        limite = time.monotonic() + 2.5
-        while time.monotonic() < limite:
-            time.sleep(0.1)
-            with state.CACHE_GTFSRT_LOCK:
-                cacheada = state.CACHE_RESPUESTAS_GTFSRT.get(clave)
-                if cacheada is not None:
-                    return SimpleNamespace(
-                        status_code=cacheada["status_code"],
-                        content=cacheada["content"])
-                if clave not in state.CACHE_GTFSRT_DESCARGANDO:
-                    break
-        return SimpleNamespace(status_code=0, content=b"")
 
     with lock_feed:
         with state.CACHE_GTFSRT_LOCK:
@@ -214,6 +305,8 @@ def obtener_respuesta_cacheada(url, familia, ttl_segundos, headers,
         finally:
             with state.CACHE_GTFSRT_LOCK:
                 state.CACHE_GTFSRT_DESCARGANDO.discard(clave)
+            with state.FOTO_GTFSRT_COND:
+                state.FOTO_GTFSRT_COND.notify_all()
 
 
 def validar_coordenadas(lat, lon):

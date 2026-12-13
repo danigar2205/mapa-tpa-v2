@@ -1875,6 +1875,20 @@ def get_estado():
                 try:
                     entrada = state.CACHE_RESPUESTAS_GTFSRT.get(
                         (familia, url))
+                    if (not entrada
+                            or entrada.get("status_code") != 200
+                            or not entrada.get("content")):
+                        # La foto buena del registrador manda sobre
+                        # una caché de error: es lo que sirven las
+                        # rutas de usuario.
+                        with state.FOTO_GTFSRT_COND:
+                            foto = state.FOTO_GTFSRT.get((familia, url))
+                        if foto and foto.get("content"):
+                            entrada = {
+                                "timestamp": foto["timestamp"],
+                                "status_code": 200,
+                                "content": foto["content"],
+                            }
                     if not entrada:
                         continue
                     antiguedad = (
@@ -2085,9 +2099,13 @@ def get_vehiculos():
         return _error("Concesión desconocida: " + concesion, 404)
     if concesion not in datasets.CONCESIONES_CON_TIEMPO_REAL:
         return jsonify([])
+    # 12 s: en frío la ruta espera a la primera foto del feed
+    # (descarga en segundo plano, espera_frio=9) sin descargar en
+    # la petición; con foto caliente responde al instante. El
+    # frontend espera 15 s.
     estado, payload = _con_presupuesto(
         lambda: vehiculos.obtener_vehiculos(concesion),
-        4.0, (503, {"error": "Tiempo real no disponible"}))
+        12.0, (503, {"error": "Tiempo real no disponible"}))
     if estado != 200:
         return jsonify(payload), estado
     if linea:

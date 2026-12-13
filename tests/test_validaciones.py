@@ -2025,7 +2025,7 @@ class CacheGTFSRTTests(unittest.TestCase):
     def test_predicciones_de_autobuses_usan_cache_tripupdates_de_cinco_segundos(self):
         codigo = inspect.getsource(obtener_estimaciones_tripupdates)
         self.assertIn(
-            'obtener_respuesta_cacheada(url, "tripupdates", 5, headers, 8, permitir_obsoleta=True)',
+            'obtener_respuesta_cacheada(url, "tripupdates", 5, headers, 8, permitir_obsoleta=True, espera_frio=0)',
             codigo,
         )
 

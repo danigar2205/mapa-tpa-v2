@@ -54,7 +54,7 @@ def crear_blueprint_compat(prefijo: str) -> Blueprint:
     def buses(linea):
         estado, payload = api_v2._con_presupuesto(
             lambda: vehiculos.obtener_vehiculos(linea),
-            4.0, (503, {"error": "Tiempo real no disponible"}))
+            12.0, (503, {"error": "Tiempo real no disponible"}))
         return jsonify(payload), estado
 
     @bp.route("/viaje/<concesion>/<trip_id>", methods=["GET"])

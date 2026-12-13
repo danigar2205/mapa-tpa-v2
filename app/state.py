@@ -97,6 +97,21 @@ CACHE_GTFSRT_LOCKS = {}
 CACHE_GTFSRT_REFRESCANDO = set()
 CACHE_GTFSRT_DESCARGANDO = set()
 
+# Última foto BUENA de cada feed (familia, url) -> {timestamp
+# (monotonic), epoch, content}. La alimenta quien descarga en
+# segundo plano (el hilo registrador cada 5 s y los refrescos) y la
+# sirven las rutas de usuario sin descargar en el camino de la
+# petición. Un error de descarga nunca la borra: en vivo
+# (2026-12-13 16:07) /api/v2/vehiculos devolvía 503 en ~4,5 s
+# aunque el registrador sí descargaba el feed, porque en frío la
+# petición descargaba TripUpdates en serie dentro de su presupuesto
+# de 4 s y nunca llegaba a VehiclePositions.
+FOTO_GTFSRT = {}
+FOTO_GTFSRT_COND = threading.Condition()
+# Último lanzamiento de refresco en segundo plano por feed, para no
+# martillear la fuente si responde error al instante.
+FOTO_GTFSRT_ULTIMO_INTENTO = {}
+
 
 # Buzón privado de sugerencias y quejas. Las credenciales SMTP viven solo
 # en variables de entorno del servidor (nunca se envían al navegador).

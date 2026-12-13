@@ -1,0 +1,180 @@
+"""Foto compartida del feed GTFS-RT (2026-12-13, 16:07 en vivo).
+
+El arreglo anterior se publicó pero /api/v2/vehiculos seguía
+devolviendo 503 en ~4,5 s aunque el registrador sí descargaba el
+feed GMV (guardó un paso con redis_ok): en frío la petición
+descargaba TripUpdates en serie dentro de su presupuesto de 4 s y
+nunca llegaba a VehiclePositions, y los hilos abandonados por el
+presupuesto seguían ocupando el lock del feed.
+
+Ahora las rutas de usuario sirven la última foto buena que el
+registrador descarga cada 5 s, sin descargar en la petición; en
+frío esperan a la primera descarga en segundo plano y solo dan
+error si nunca hubo datos.
+"""
+import threading
+import time
+import unittest
+from types import SimpleNamespace
+from unittest import mock
+
+import requests
+
+from app import app, config, state
+from app.gtfsrt import cliente
+
+URL_VP = config.VEHICLES_ENDPOINTS[0]
+URL_TU = config.TRIPUPDATES_ENDPOINTS[0]
+
+
+def _limpiar():
+    state.CACHE_RESPUESTAS_GTFSRT.clear()
+    state.CACHE_GTFSRT_DESCARGANDO.clear()
+    state.CACHE_GTFSRT_REFRESCANDO.clear()
+    state.FOTO_GTFSRT_ULTIMO_INTENTO.clear()
+    with state.FOTO_GTFSRT_COND:
+        state.FOTO_GTFSRT.clear()
+
+
+class FotoFeedTests(unittest.TestCase):
+    def setUp(self):
+        _limpiar()
+
+    def tearDown(self):
+        _limpiar()
+
+    def test_foto_del_registrador_se_sirve_sin_descargar(self):
+        # El registrador descarga fresco (sin permitir_obsoleta) y
+        # deja la foto; la ruta de usuario la sirve al instante
+        # aunque la red ya no responda.
+        buena = SimpleNamespace(status_code=200, content=b"\n\x00feed")
+        with mock.patch.object(state.session, "get", return_value=buena):
+            cliente.obtener_respuesta_cacheada(
+                URL_VP, "vehiclepositions", 5, {}, 8)
+
+        def no_descargar(*args, **kwargs):
+            raise AssertionError("la petición no debe descargar")
+
+        with mock.patch.object(state.session, "get",
+                               side_effect=no_descargar):
+            t0 = time.time()
+            r = cliente.obtener_respuesta_cacheada(
+                URL_VP, "vehiclepositions", 5, {}, 8,
+                permitir_obsoleta=True, espera_frio=9)
+            self.assertLess(time.time() - t0, 0.5)
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.content, b"\n\x00feed")
+        self.assertIsNotNone(r.antiguedad_segundos)
+
+    def test_error_posterior_no_borra_la_foto(self):
+        buena = SimpleNamespace(status_code=200, content=b"\n\x00feed")
+        with mock.patch.object(state.session, "get", return_value=buena):
+            cliente.obtener_respuesta_cacheada(
+                URL_VP, "vehiclepositions", 5, {}, 8)
+        # Caducan caché y foto (pero dentro de la antigüedad máxima)
+        # y la siguiente descarga del registrador falla: la foto
+        # buena sigue sirviéndose.
+        clave = ("vehiclepositions", URL_VP)
+        state.CACHE_RESPUESTAS_GTFSRT[clave]["timestamp"] -= 30
+        with state.FOTO_GTFSRT_COND:
+            state.FOTO_GTFSRT[clave]["timestamp"] -= 30
+        with mock.patch.object(
+                state.session, "get",
+                side_effect=requests.Timeout("sin respuesta")):
+            r_error = cliente.obtener_respuesta_cacheada(
+                URL_VP, "vehiclepositions", 5, {}, 8)
+            self.assertEqual(r_error.status_code, 0)
+            r = cliente.obtener_respuesta_cacheada(
+                URL_VP, "vehiclepositions", 5, {}, 8,
+                permitir_obsoleta=True, espera_frio=0)
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.content, b"\n\x00feed")
+        self.assertGreaterEqual(r.antiguedad_segundos, 30)
+
+    def test_frio_espera_primera_descarga_en_segundo_plano(self):
+        hilos = []
+
+        def lento(*args, **kwargs):
+            hilos.append(threading.current_thread().name)
+            time.sleep(0.4)
+            return SimpleNamespace(status_code=200, content=b"\n\x00feed")
+
+        with mock.patch.object(state.session, "get", side_effect=lento):
+            t0 = time.time()
+            r = cliente.obtener_respuesta_cacheada(
+                URL_VP, "vehiclepositions", 5, {}, 8,
+                permitir_obsoleta=True, espera_frio=5)
+            duracion = time.time() - t0
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.content, b"\n\x00feed")
+        # Esperó a la descarga, pero no descargó en este hilo.
+        self.assertGreaterEqual(duracion, 0.4)
+        self.assertTrue(hilos)
+        self.assertNotIn(threading.current_thread().name, hilos)
+
+    def test_error_solo_si_nunca_hubo_datos(self):
+        with mock.patch.object(
+                state.session, "get",
+                side_effect=requests.Timeout("sin respuesta")) as get:
+            t0 = time.time()
+            r = cliente.obtener_respuesta_cacheada(
+                URL_VP, "vehiclepositions", 5, {}, 8,
+                permitir_obsoleta=True, espera_frio=0.6)
+            duracion = time.time() - t0
+        self.assertEqual(r.status_code, 0)
+        self.assertEqual(r.content, b"")
+        # Espera acotada y sin martillear la fuente.
+        self.assertLess(duracion, 2.0)
+        self.assertLessEqual(get.call_count, 2)
+
+    def test_vehiculos_13443_desde_la_foto_sin_descargar(self):
+        # Integración: foto de VehiclePositions con el coche 13443
+        # (como la que deja el registrador) y red caída después:
+        # /api/v2/vehiculos lo sirve igual, sin 503.
+        from google.transit import gtfs_realtime_pb2
+
+        dataset = state.obtener_dataset_gtfs("T05")
+        route_id = next(
+            rid for rid, info in dataset["map"]["routes"].items()
+            if info.get("short_name") == "T05-01")
+        feed = gtfs_realtime_pb2.FeedMessage()
+        feed.header.gtfs_realtime_version = "2.0"
+        entidad = feed.entity.add()
+        entidad.id = "ent-13443"
+        entidad.vehicle.trip.trip_id = "trip-13443"
+        entidad.vehicle.trip.route_id = route_id
+        entidad.vehicle.vehicle.id = "veh-13443"
+        entidad.vehicle.vehicle.label = "13443"
+        entidad.vehicle.position.latitude = 41.65
+        entidad.vehicle.position.longitude = -0.88
+        contenido = feed.SerializeToString()
+
+        vacio = gtfs_realtime_pb2.FeedMessage()
+        vacio.header.gtfs_realtime_version = "2.0"
+        contenido_vacio = vacio.SerializeToString()
+
+        def descargar(url, **kwargs):
+            if "vehiclepositions" in url:
+                return SimpleNamespace(status_code=200, content=contenido)
+            return SimpleNamespace(status_code=200,
+                                   content=contenido_vacio)
+
+        # Tick del registrador: deja las fotos de ambos feeds.
+        with mock.patch.object(state.session, "get",
+                               side_effect=descargar):
+            cliente.obtener_respuesta_cacheada(URL_VP, "vehiclepositions",
+                                               5, {}, 8)
+            cliente.obtener_respuesta_cacheada(URL_TU, "tripupdates",
+                                               5, {}, 8)
+
+        with mock.patch.object(
+                state.session, "get",
+                side_effect=requests.Timeout("sin respuesta")):
+            r = app.test_client().get("/api/v2/vehiculos?concesion=T05")
+        self.assertEqual(r.status_code, 200)
+        buses = r.get_json()
+        self.assertEqual([b["coche"] for b in buses], ["13443"])
+
+
+if __name__ == "__main__":
+    unittest.main()
