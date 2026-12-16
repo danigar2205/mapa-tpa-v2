@@ -442,6 +442,30 @@ class RegistroVivoTests(unittest.TestCase):
         self.assertEqual(estado["ultimo_tick_nuevos"], 2)
         self.assertEqual(estado["pasos_registrados"], 2)
 
+    def test_endpoint_exporta_todos_los_pasos_de_hoy(self):
+        self.assertTrue(registro_mod.registrar_paso(
+            TRIP_T0501, STOP_FRAGA, AHORA - 300, fuente="tu"))
+        self.assertTrue(registro_mod.registrar_paso(
+            TRIP_T0501, STOP_CANDASNOS, AHORA - 120, fuente="gps"))
+
+        respuesta = app.test_client().get("/api/v2/registro/pasos")
+
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(
+            respuesta.headers.get("Cache-Control"), "no-store")
+        datos = respuesta.get_json()
+        self.assertEqual(datos["fecha"], _hoy_iso())
+        self.assertEqual(datos["total_expediciones"], 1)
+        self.assertEqual(datos["total_pasos"], 2)
+        self.assertEqual(
+            datos["pasos"][TRIP_T0501][STOP_FRAGA],
+            {"epoch": AHORA - 300, "fuente": "tu"},
+        )
+        self.assertEqual(
+            datos["pasos"][TRIP_T0501][STOP_CANDASNOS],
+            {"epoch": AHORA - 120, "fuente": "gps"},
+        )
+
     def test_asegurar_tick_no_repite_antes_de_60s_y_revive_hilo(self):
         contenido_tu = _feed_tripupdates()
 

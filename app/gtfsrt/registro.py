@@ -466,6 +466,48 @@ def hora_real_paso(trip_id, stop_id) -> int | None:
     return paso["epoch"] if paso is not None else None
 
 
+def exportar_pasos_registrados() -> dict:
+    """Copia completa de los pasos registrados hoy.
+
+    El registro solo retiene el día actual: al cambiar de fecha, el
+    store se poda y la clave de Redis caduca tras la medianoche con
+    una hora de gracia. Esta exportación permite hacer una copia
+    diaria antes de perderlos. Si el proceso lleva vivo desde ayer
+    o arrancó sin pasos en memoria, se recarga antes desde Redis o
+    el fichero espejo para no exportar un día vacío por error.
+    """
+    hoy = _hoy_iso()
+    with _BLOQUEO:
+        necesita_recarga = (
+            _store.get("fecha") != hoy or not _store.get("pasos")
+        )
+    if necesita_recarga:
+        cargar_registro()
+
+    pasos: dict[str, dict[str, dict]] = {}
+    with _BLOQUEO:
+        fecha = _store.get("fecha", "")
+        if fecha == hoy:
+            for trip_id in sorted(_store.get("pasos", {})):
+                por_parada = _store["pasos"].get(trip_id, {})
+                if not isinstance(por_parada, dict):
+                    continue
+                entradas = {}
+                for stop_id in sorted(por_parada):
+                    paso = _normalizar_paso(por_parada[stop_id])
+                    if paso is not None:
+                        entradas[str(stop_id)] = paso
+                if entradas:
+                    pasos[str(trip_id)] = entradas
+    return {
+        "fecha": fecha,
+        "generado_en": datetime.now(config.ZONA_HORARIA).isoformat(),
+        "total_expediciones": len(pasos),
+        "total_pasos": sum(len(v) for v in pasos.values()),
+        "pasos": pasos,
+    }
+
+
 def registrar_paso(trip_id, stop_id, epoch, fuente="tu") -> bool:
     """Registra un paso de (trip_id, stop_id) con su fuente.
 

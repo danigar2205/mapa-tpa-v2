@@ -1994,6 +1994,30 @@ def get_estado_registro():
                         "ultimo_tick_nuevos": 0, "pasos_registrados": 0})
 
 
+@bp.route("/registro/pasos", methods=["GET"])
+def get_pasos_registro():
+    """Todos los pasos registrados hoy, para copia diaria.
+
+    El registro poda el día anterior, así que quien necesite
+    conservar una semana debe copiar esta respuesta cada noche.
+    Solo expone trip_id, stop_id, epoch y fuente del paso, los
+    mismos datos que ya se enseñan en el detalle de cada viaje.
+    """
+    try:
+        from ..gtfsrt import registro as registro_mod
+        respuesta = jsonify(registro_mod.exportar_pasos_registrados())
+    except Exception:
+        respuesta = jsonify({
+            "fecha": "",
+            "generado_en": None,
+            "total_expediciones": 0,
+            "total_pasos": 0,
+            "pasos": {},
+        })
+    respuesta.headers["Cache-Control"] = "no-store"
+    return respuesta
+
+
 @bp.route("/estado", methods=["GET"])
 def get_estado():
     """Salud global: vigencia GTFS, concesiones revisadas y feeds RT (v2).
