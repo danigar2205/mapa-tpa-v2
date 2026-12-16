@@ -429,6 +429,7 @@
     .marcador-bus.siguiendo { outline: 3px solid var(--coral); outline-offset: 1px; }
     .marcador-bus svg { display: block; }
     .marcador-bus.atenuado { opacity: .45; }
+    .aviso-posicion-bus { color: #9a3412; font-weight: 700; }
     /* Todos los puntos de parada son iguales en tamaño y color
        (petición de Daniel, 2026-12-10): un solo estilo neutro, sin
        el rojo de demanda ni el color de la línea en el punto. La
@@ -1773,6 +1774,26 @@
     actualizarTextoBotonCentrar();
   }
 
+  // En la vista Parada la barra de estado está oculta (sin-barras):
+  // si el marcador se atenúa por datos viejos o fallo del feed, el
+  // motivo se dice junto a las salidas, con la hora del último dato
+  // bueno. Con datos frescos no se enseña nada y el bus va a color
+  // pleno.
+  function actualizarAvisoPosicionParada(obsoleto) {
+    var aviso = $("aviso-posicion-bus");
+    if (!aviso) return;
+    if (!obsoleto || estado.vista !== "parada") {
+      aviso.hidden = true;
+      aviso.textContent = "";
+      return;
+    }
+    aviso.hidden = false;
+    aviso.textContent = estado.feedError
+      ? "Sin conexión con el seguimiento en vivo: el autobús del mapa puede no estar actualizado."
+      : "Posición del autobús sin actualizar desde las " +
+        horaHHMMSS(estado.ultimoDato) + ".";
+  }
+
   function marcarAtenuados() {
     var obsoleto = datosObsoletos() || estado.feedError;
     estado.buses.forEach(function (b) {
@@ -1783,6 +1804,7 @@
         if (inner) inner.classList.toggle("atenuado", obsoleto);
       }
     });
+    actualizarAvisoPosicionParada(obsoleto);
   }
 
   /* ---------- Concesiones ---------- */
@@ -1842,10 +1864,17 @@
   }
 
   function gestionarTimerRefresco() {
-    // El sondeo de buses (5 s) solo vive con el mapa visible (lista o
-    // detalle) y la pestaña visible: fuera de ahí se pausa.
+    // El sondeo de buses (5 s) solo vive con el mapa visible (lista,
+    // parada o detalle) y la pestaña visible: fuera de ahí se pausa.
+    // La vista Parada también lleva el mapa con el autobús: sin
+    // sondeo ahí, el marcador quedaba congelado y a los 30 s se
+    // atenuaba como obsoleto aunque la tarjeta de salidas sí se
+    // refrescara; solo se movía al pulsar el bus e ir a su detalle
+    // (Daniel, 2026-12-16: «hasta que no le doy click al bus no
+    // actualiza»).
     if (estado.tieneTiempoReal && !document.hidden &&
-        (estado.vista === "lista" || estado.vista === "detalle")) {
+        (estado.vista === "lista" || estado.vista === "parada" ||
+         estado.vista === "detalle")) {
       if (!estado.timerRefresco) {
         refrescarBuses();
         estado.timerRefresco = setInterval(refrescarBuses, REFRESCO_MS);
@@ -2179,8 +2208,11 @@
   function refrescarBuses() {
     if (!estado.tieneTiempoReal) return;
     // El sondeo se pausa fuera del mapa y con la pestaña oculta.
+    // La parada cuenta como mapa: su marcador se refresca igual que
+    // en la lista, sin esperar a pulsar el autobús.
     if (document.hidden) return;
-    if (estado.vista !== "lista" && estado.vista !== "detalle") return;
+    if (estado.vista !== "lista" && estado.vista !== "parada" &&
+        estado.vista !== "detalle") return;
     // Sin solapes: una respuesta lenta no debe llegar tras otra más
     // nueva ni acumular peticiones cada 5 s.
     if (estado.refrescoBusesEnCurso) return;
@@ -3342,6 +3374,7 @@
         : "") +
       '</div>' +
       '<p class="nota" id="aviso-favorito-parada" role="status" hidden></p>' +
+      '<p class="nota aviso-posicion-bus" id="aviso-posicion-bus" role="status" hidden></p>' +
       '<div class="fila-acciones" id="boton-localidad-parada"></div>' +
       (p.a_demanda_exclusiva
         ? '<div class="demanda-bloque"><div class="titulo">Solo a la demanda</div>' +
@@ -3441,6 +3474,9 @@
       renderParadaContenido();
     });
     cargarSalidasParada(p, fecha);
+    // Si al entrar la posición ya venía obsoleta o el feed fallaba,
+    // el aviso se pinta ya, sin esperar al reloj de 1 s.
+    marcarAtenuados();
     // Refresco solo para hoy: las cuentas atrás y el tiempo real
     // cambian; el intervalo se ajusta a 5 s si alguna salida está a
     // 5 min o menos (ver reprogramarTimerParada).

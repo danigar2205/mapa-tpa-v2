@@ -872,10 +872,39 @@ class CorreccionInterfazTests(unittest.TestCase):
     def test_m6_sondeo_de_buses_se_pausa_fuera_del_mapa(self):
         self.assertIn("function gestionarTimerRefresco(", self.html)
         self.assertIn(
-            'if (estado.vista !== "lista" && estado.vista !== "detalle") return;',
+            'if (estado.vista !== "lista" && estado.vista !== "parada" &&',
             self.html)
         self.assertIn("if (document.hidden) return;", self.html)
         self.assertIn("gestionarTimerRefresco();", self.html)
+
+    def test_bus_en_parada_se_refresca_sin_clic(self):
+        """En la vista Parada el autobús del mapa se refresca solo,
+        cada 5 s como en la lista, sin pulsar el marcador (Daniel,
+        2026-12-16: «hasta que no le doy click al bus no actualiza»
+        y el bus se veía gris). Antes el sondeo excluía la parada:
+        el marcador quedaba congelado en la posición de entrada y,
+        al pasar 30 s sin refresco, marcarAtenuados lo dejaba a
+        opacity .45 como dato obsoleto, mientras la tarjeta de
+        salidas sí se actualizaba. Solo se movía al pulsar el bus
+        e ir a su detalle, donde el sondeo sí vivía."""
+        inicio = self.html.index("function gestionarTimerRefresco()")
+        trozo = self.html[inicio:inicio + 900]
+        self.assertIn('estado.vista === "parada"', trozo)
+        inicio = self.html.index("function refrescarBuses()")
+        trozo = self.html[inicio:inicio + 700]
+        self.assertIn('estado.vista !== "parada"', trozo)
+        # Con datos frescos no hay atenuado: solo obsoleto (>30 s sin
+        # refresco bueno) o error del feed, y en la parada el motivo
+        # se dice junto a las salidas porque la barra de estado está
+        # oculta en esa vista (sin-barras).
+        self.assertIn('id="aviso-posicion-bus"', self.html)
+        self.assertIn("function actualizarAvisoPosicionParada(obsoleto)",
+                      self.html)
+        self.assertIn(
+            '"Posición del autobús sin actualizar desde las "',
+            self.html)
+        self.assertIn("actualizarAvisoPosicionParada(obsoleto);",
+                      self.html)
 
     def test_m7_cuentas_atras_a_5_segundos_si_falta_poco(self):
         self.assertIn("function intervaloRefrescoParada(", self.html)
