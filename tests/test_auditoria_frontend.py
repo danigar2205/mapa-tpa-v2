@@ -280,16 +280,32 @@ class TarjetaSalidaSinSolapeTests(unittest.TestCase):
             'reservar</span>\'', self.html)
 
     def test_plantilla_fija_insignia_y_cuenta_atras(self):
-        # Columnas fijas y columna derecha de 118px: insignia y
+        # Columnas fijas y columna derecha de 150px: insignia y
         # cuenta atrás alineadas entre tarjetas (petición de Daniel).
         self.assertIn(
-            "grid-template-columns: 50px 54px minmax(0, 1fr) 118px",
+            "grid-template-columns: 50px 54px minmax(0, 1fr) 150px",
             self.html)
         self.assertIn(
             ".salida .salida-derecha .fuente { margin-left: 0; "
             "width: 112px; justify-content: center; }", self.html)
         self.assertIn('class="salida-derecha"', self.html)
         self.assertIn('class="en-min"', self.html)
+
+    def test_salida_tiempo_real_cuenta_atras_principal_y_desviacion_en_palabras(self):
+        # Captura de Daniel (2026-12-16): «−6 min» sobre «en 3 min»
+        # no se entendía. La cuenta atrás manda (grande, antes que
+        # la desviación) y la desviación va en palabras, sin signo.
+        self.assertIn("function retrasoTextoSalida(retrasoSegundos)", self.html)
+        self.assertIn('"lleva " + formatoMinutos(min) + " de retraso"', self.html)
+        self.assertIn('"va " + formatoMinutos(min) + " adelantado"', self.html)
+        self.assertIn('return "va en hora";', self.html)
+        self.assertNotIn("retrasoCorto(s.retraso_segundos", self.html)
+        self.assertLess(
+            self.html.index('\'<span class="en-min">\''),
+            self.html.index("retrasoTextoSalida(s.retraso_segundos)"))
+        self.assertIn(
+            ".salida .en-min { font-size: 18px; font-weight: 800;",
+            self.html)
 
 
 if __name__ == "__main__":

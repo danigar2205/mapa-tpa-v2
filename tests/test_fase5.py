@@ -810,7 +810,7 @@ class CorreccionInterfazTests(unittest.TestCase):
         regla = self._regla_css(".salida")
         self.assertIn("display: grid", regla)
         self.assertIn(
-            "grid-template-columns: 50px 54px minmax(0, 1fr) 118px", regla)
+            "grid-template-columns: 50px 54px minmax(0, 1fr) 150px", regla)
         self.assertNotIn("flex-wrap: wrap", regla)
         self.assertIn("salida-derecha", self.html)
         self.assertIn("width: 112px", self._regla_css(".salida .salida-derecha .fuente"))

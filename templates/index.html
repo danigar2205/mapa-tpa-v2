@@ -294,13 +294,16 @@
        Hora y línea con ancho fijo, destino flexible (puede ocupar dos
        líneas) y, a la derecha, una columna fija con la insignia
        («Horario oficial»/«Tiempo real», siempre del mismo tamaño),
-       el retraso y la cuenta atrás alineada a la derecha. Antes la
-       insignia iba dentro del destino y la cuenta atrás al final de
-       la fila flexible, así que con destinos largos (p. ej. T14-02 a
-       «Tarazona Avenida de Ciudad de Teruel») cada una caía en un
-       sitio distinto; ahora quedan siempre en la misma columna. */
+       la cuenta atrás como dato principal y, debajo, la desviación
+       en palabras («va 6 min adelantado» / «lleva 6 min de
+       retraso»): el «−6 min» a secas no se entendía (captura de
+       Daniel, 2026-12-16). Antes la insignia iba dentro del
+       destino y la cuenta atrás al final de la fila flexible, así
+       que con destinos largos (p. ej. T14-02 a «Tarazona Avenida de
+       Ciudad de Teruel») cada una caía en un sitio distinto; ahora
+       quedan siempre en la misma columna. */
     .salida {
-      display: grid; grid-template-columns: 50px 54px minmax(0, 1fr) 118px; gap: 4px 10px; align-items: center;
+      display: grid; grid-template-columns: 50px 54px minmax(0, 1fr) 150px; gap: 4px 10px; align-items: center;
       background: var(--tarjeta);
       border: 1px solid var(--borde); border-radius: 14px; padding: 11px 12px; margin-bottom: 8px;
       box-shadow: var(--sombra-peq);
@@ -317,7 +320,7 @@
     .salida .destino .etiqueta-demanda { margin-left: 0; max-width: 100%; white-space: normal; }
     .salida .salida-derecha { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; min-width: 0; }
     .salida .salida-derecha .fuente { margin-left: 0; width: 112px; justify-content: center; }
-    .salida .en-min { font-size: 12px; font-weight: 700; color: var(--texto-sec); white-space: nowrap; text-align: right; }
+    .salida .en-min { font-size: 18px; font-weight: 800; color: var(--texto); line-height: 1.15; text-align: right; overflow-wrap: break-word; }
 
     /* Selector de fecha (vista Parada y vista Línea) */
     .selector-fecha {
@@ -342,7 +345,7 @@
       animation: parpadeo 1.6s ease-in-out infinite;
     }
     .fuente.horario-oficial { color: var(--texto-sec); background: #eceade; }
-    .salida .retraso { font-size: 12px; font-weight: 700; white-space: nowrap; }
+    .salida .retraso { font-size: 12px; font-weight: 700; text-align: right; overflow-wrap: break-word; }
     .salida .retraso.tarde { color: #b91c1c; }
     .salida .retraso.temprano { color: #0369a1; }
     .salida .retraso.hora { color: #0b7a3e; }
@@ -1151,6 +1154,16 @@
     var h = Math.floor(min / 60);
     var resto = min % 60;
     return resto === 0 ? h + " h" : h + " h " + resto + " min";
+  }
+  // Desviación de una salida en tiempo real, en palabras: el signo
+  // a secas («−6 min») no decía si era adelanto, retraso o cuenta
+  // atrás (captura de Daniel, 2026-12-16). Positivo = llega más
+  // tarde de lo programado; negativo = llega antes.
+  function retrasoTextoSalida(retrasoSegundos) {
+    var min = Math.round(Math.abs(retrasoSegundos) / 60);
+    if (min === 0) return "va en hora";
+    if (retrasoSegundos > 0) return "lleva " + formatoMinutos(min) + " de retraso";
+    return "va " + formatoMinutos(min) + " adelantado";
   }
   // Fecha de hoy en Europe/Madrid (toda la app usa esa zona).
   function fechaMadridISO(fecha) {
@@ -3561,11 +3574,12 @@
               '<span class="salida-derecha">' +
               '<span class="fuente ' + (esTiempoReal ? "tiempo-real" : "horario-oficial") + '">' +
               (esTiempoReal ? "Tiempo real" : "Horario oficial") + '</span>' +
+              '<span class="en-min">' + esc(enMin) + '</span>' +
               (esTiempoReal && s.retraso_segundos != null
                 ? '<span class="retraso ' + (s.retraso_segundos === 0 ? "hora" : (s.retraso_segundos > 0 ? "tarde" : "temprano")) + '">' +
-                  esc(retrasoCorto(s.retraso_segundos, null)) + '</span>'
+                  esc(retrasoTextoSalida(s.retraso_segundos)) + '</span>'
                 : "") +
-              '<span class="en-min">' + esc(enMin) + '</span></span></button>';
+              '</span></button>';
           });
           html += '</div>';
         }
