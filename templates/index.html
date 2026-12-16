@@ -3972,10 +3972,11 @@
         var hayDemandaPorExpedicion = (datos.a_demanda_expediciones || []).length > 0;
         var sinServicioLinea = datos.estado_servicio &&
           datos.estado_servicio !== "con_servicio";
-        if ((datos.a_demanda || sinServicioLinea ||
+        var hayAvisoLinea = (datos.a_demanda || sinServicioLinea ||
             ((datos.telefono_reserva || datos.nota_reserva) && !hayTramos)) &&
             !hayDemandaPorExpedicion &&
-            (datos.telefono_reserva || datos.nota_reserva || datos.a_demanda)) {
+            (datos.telefono_reserva || datos.nota_reserva || datos.a_demanda);
+        if (hayAvisoLinea) {
           html += bloqueDemandaHTML({
             titulo: sinServicioLinea
               ? "Cuando circule, hay que reservar (línea " +
@@ -4081,7 +4082,14 @@
             });
             html += '</div>';
           }
-          (sinServicio ? [] : (sentido.tramos_a_demanda || [])).filter(function (tramo) {
+          // Un solo aviso de demanda por sentido, al nivel que diga
+          // el PDF: línea entera (aviso de línea, arriba), expedición
+          // entera o tramo/paradas. Antes se pintaban el tramo y
+          // además «Expedición de las HH:MM a la demanda» solo porque
+          // la expedición tenía alguna parada a la demanda (T15-04:
+          // solo Alera, y salían dos cajas iguales diciendo además
+          // que la expedición entera era a la demanda).
+          var tramosVisibles = (sinServicio ? [] : (sentido.tramos_a_demanda || [])).filter(function (tramo) {
             // Tramo cuyas paradas no se sirven en la expedición
             // mostrada (Monterde en la T10-01, Olba en la T09-01 de
             // las 12:00): no se anuncia reserva para un autobús que
@@ -4094,7 +4102,8 @@
                   pp.motivo_sin_hora !== "no_para_en_esta_expedicion";
               });
             });
-          }).forEach(function (tramo) {
+          });
+          function pintarTramoDemanda(tramo) {
             html += '<div class="recorrido-marca-demanda">' +
               '<div class="titulo">Tramo a la demanda</div>' +
               '<div>Tramo a la demanda: ' +
@@ -4108,24 +4117,91 @@
                 ? '<div class="nota-reserva">' + esc(datos.nota_reserva) + '</div>'
                 : '') +
               '</div>';
-          });
-          // Demanda de la expedición mostrada (entera o por paradas):
-          // explicación de reserva con teléfono/nota si vienen.
-          if (!sinServicio && mostrada && (mostrada.a_demanda ||
-              (mostrada.a_demanda_paradas || []).length)) {
-            html += bloqueDemandaHTML({
-              titulo: "Expedición de las " + (mostrada.hora_salida || "") + " a la demanda",
-              tramo: null,
-              telefono: mostrada.telefono_reserva || sentido.telefono_reserva,
-              nota: mostrada.nota_reserva || sentido.nota_reserva
+          }
+          function reservaDistinta(telefono, nota) {
+            return (telefono || "") !== (datos.telefono_reserva || "") ||
+              (nota || "") !== (datos.nota_reserva || "");
+          }
+          var mostradaEntera = !sinServicio && mostrada && mostrada.a_demanda;
+          if (mostradaEntera) {
+            // Expedición entera a la demanda: su aviso manda y el
+            // tramo (subconjunto) solo sale si su reserva es otra.
+            // Si la línea ya lleva su aviso arriba con la misma
+            // reserva, este sobra.
+            var telMostrada = mostrada.telefono_reserva ||
+              sentido.telefono_reserva;
+            var notaMostrada = mostrada.nota_reserva ||
+              sentido.nota_reserva;
+            if (!hayAvisoLinea || reservaDistinta(telMostrada, notaMostrada)) {
+              html += bloqueDemandaHTML({
+                titulo: "Expedición de las " + (mostrada.hora_salida || "") + " a la demanda",
+                tramo: null,
+                telefono: telMostrada,
+                nota: notaMostrada
+              });
+            }
+            tramosVisibles.forEach(function (tramo) {
+              if (reservaDistinta(telMostrada, notaMostrada)) {
+                pintarTramoDemanda(tramo);
+              }
             });
-          } else if (!sinServicio && sentido.proxima_expedicion_a_demanda) {
-            html += bloqueDemandaHTML({
-              titulo: "Expedición de las " + (sentido.proxima_expedicion_hora || "") + " a la demanda",
-              tramo: null,
-              telefono: sentido.telefono_reserva,
-              nota: sentido.nota_reserva
-            });
+          } else {
+            tramosVisibles.forEach(pintarTramoDemanda);
+            if (!sinServicio && mostrada &&
+                (mostrada.a_demanda_paradas || []).length &&
+                !tramosVisibles.length && !hayAvisoLinea) {
+              // Paradas a la demanda sin tramo visible: un aviso con
+              // sus nombres, sin decir que la expedición es entera.
+              var idsDemanda = (mostrada.a_demanda_paradas || [])
+                .map(String);
+              var nombresDemanda = (sentido.paradas || [])
+                .filter(function (p) {
+                  return idsDemanda.indexOf(String(p.id)) !== -1;
+                })
+                .map(function (p) { return nombreCortoParada(p.name); })
+                .filter(Boolean);
+              html += bloqueDemandaHTML({
+                titulo: "Paradas a la demanda en esta expedición",
+                tramo: null,
+                texto: nombresDemanda.length
+                  ? "Solo hay que reservar para subir o bajar en: " +
+                    nombresDemanda.join(", ") + "."
+                  : "Solo hay que reservar para subir o bajar en las " +
+                    "paradas marcadas a la demanda.",
+                telefono: mostrada.telefono_reserva ||
+                  sentido.telefono_reserva,
+                nota: mostrada.nota_reserva || sentido.nota_reserva
+              });
+            }
+            // Próxima expedición entera a la demanda distinta de la
+            // mostrada (T14-53 06:23): aviso propio, es información
+            // distinta del tramo. Si la próxima solo tiene paradas
+            // a la demanda, ya lo dice el aviso de tramo.
+            var proxima = sentido.proxima_expedicion || null;
+            if (!sinServicio && proxima && proxima.a_demanda &&
+                (!mostrada || proxima.trip_id !== mostrada.trip_id) &&
+                (!hayAvisoLinea || reservaDistinta(
+                  proxima.telefono_reserva, proxima.nota_reserva))) {
+              html += bloqueDemandaHTML({
+                titulo: "Expedición de las " + (proxima.hora_salida || "") + " a la demanda",
+                tramo: null,
+                telefono: proxima.telefono_reserva ||
+                  sentido.telefono_reserva,
+                nota: proxima.nota_reserva || sentido.nota_reserva
+              });
+            } else if (!sinServicio && !proxima &&
+                sentido.proxima_expedicion_a_demanda &&
+                !tramosVisibles.length && !hayAvisoLinea &&
+                !(mostrada && (mostrada.a_demanda_paradas || []).length)) {
+              // Payload viejo sin el detalle de la próxima: se
+              // conserva su aviso si nada más lo ha anunciado.
+              html += bloqueDemandaHTML({
+                titulo: "Expedición de las " + (sentido.proxima_expedicion_hora || "") + " a la demanda",
+                tramo: null,
+                telefono: sentido.telefono_reserva,
+                nota: sentido.nota_reserva
+              });
+            }
           }
           if (sinServicio && datos.estado_servicio === "con_servicio") {
             html += '<p class="nota">' +

@@ -458,6 +458,38 @@ class DemandaRepasoTests(unittest.TestCase):
             hacia_zaragoza["tramos_a_demanda"][0]["paradas_cortas"],
             ["Purujosa", "Calcena", "Trasobares", "Tierga"])
 
+    def test_recorrido_t15_04_solo_alera_un_aviso(self):
+        # Daniel 2026-12-16: la T15-04 del jueves 06:45 Alera ->
+        # Zaragoza salía con dos cajas iguales («Tramo a la demanda:
+        # Alera» y «Expedición de las 06:45 a la demanda»). El PDF
+        # oficial dice «Con parada a la demanda*» y solo Alera lleva
+        # el asterisco: la expedición NO es entera a la demanda. La
+        # API lo dice así (a_demanda false, solo Alera en
+        # a_demanda_paradas y en el tramo) y la vista debe pintar un
+        # solo aviso, el de tramo: la caja de expedición entera solo
+        # sale si mostrada.a_demanda, no por tener paradas a demanda.
+        d = self.client.get(
+            "/api/v2/lineas/T15/T15-04/recorrido?fecha=2026-12-17"
+        ).get_json()
+        self.assertFalse(d["a_demanda"])
+        self.assertEqual(d["telefono_reserva"], "976660980")
+        self.assertIn("48 horas", d["nota_reserva"])
+        hacia_zaragoza = next(
+            s for s in d["sentidos"] if s["direccion"] == 0)
+        mostrada = hacia_zaragoza["expedicion_mostrada"]
+        self.assertEqual(mostrada["hora_salida"], "06:45")
+        self.assertFalse(mostrada["a_demanda"])
+        self.assertEqual(len(mostrada["a_demanda_paradas"]), 1)
+        self.assertEqual(
+            hacia_zaragoza["tramos_a_demanda"][0]["paradas_cortas"],
+            ["Alera"])
+        html = _shell(self.client, "/")
+        self.assertIn("var mostradaEntera = !sinServicio && mostrada && "
+                      "mostrada.a_demanda;", html)
+        self.assertIn("Paradas a la demanda en esta expedición", html)
+        self.assertNotIn("(mostrada.a_demanda ||\n"
+                         "              (mostrada.a_demanda_paradas", html)
+
     def test_salidas_t14_53_solo_0623_a_la_demanda(self):
         # La T14-53 es a la demanda SOLO en la expedición de las 6:23
         # (martes 2026-12-15: 06:23 a la demanda y 07:45 normal, por
