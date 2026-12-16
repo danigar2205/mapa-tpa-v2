@@ -447,6 +447,16 @@ class RegistroVivoTests(unittest.TestCase):
             TRIP_T0501, STOP_FRAGA, AHORA - 300, fuente="tu"))
         self.assertTrue(registro_mod.registrar_paso(
             TRIP_T0501, STOP_CANDASNOS, AHORA - 120, fuente="gps"))
+        with patch.object(
+                registro_mod, "FECHAS_OCUPACION_T0501",
+                frozenset({_hoy_iso()})):
+            self.assertTrue(registro_mod.registrar_ocupacion(
+                TRIP_T0501, AHORA - 240, estado=1))
+            # La misma observación repetida por caché no duplica.
+            self.assertFalse(registro_mod.registrar_ocupacion(
+                TRIP_T0501, AHORA - 240, estado=1))
+            self.assertTrue(registro_mod.registrar_ocupacion(
+                TRIP_T0501, AHORA - 180, estado=2, porcentaje=64))
 
         respuesta = app.test_client().get("/api/v2/registro/pasos")
 
@@ -464,6 +474,62 @@ class RegistroVivoTests(unittest.TestCase):
         self.assertEqual(
             datos["pasos"][TRIP_T0501][STOP_CANDASNOS],
             {"epoch": AHORA - 120, "fuente": "gps"},
+        )
+        self.assertEqual(datos["total_expediciones_con_ocupacion"], 1)
+        self.assertEqual(datos["total_observaciones_ocupacion"], 2)
+        self.assertEqual(
+            datos["ocupaciones"][TRIP_T0501],
+            [
+                {"epoch": AHORA - 240, "estado": 1},
+                {"epoch": AHORA - 180, "estado": 2, "porcentaje": 64},
+            ],
+        )
+
+    def test_extrae_ocupacion_solo_t0501_y_sin_inventar_porcentaje(self):
+        from google.transit import gtfs_realtime_pb2
+
+        feed = gtfs_realtime_pb2.FeedMessage()
+        feed.header.gtfs_realtime_version = "2.0"
+        ent = feed.entity.add()
+        ent.id = "vp-occ-1"
+        ent.vehicle.trip.trip_id = TRIP_T0501
+        ent.vehicle.trip.route_id = ROUTE_T0501
+        ent.vehicle.timestamp = AHORA - 60
+        ent.vehicle.occupancy_status = 1
+        ent = feed.entity.add()
+        ent.id = "vp-occ-2"
+        ent.vehicle.trip.trip_id = "viaje-sin-lookup"
+        ent.vehicle.trip.route_id = ROUTE_T0501
+        ent.vehicle.timestamp = AHORA - 30
+        ent.vehicle.occupancy_status = 5
+
+        self.assertEqual(
+            registro_mod.extraer_ocupaciones_vehiclepositions(
+                feed.SerializeToString(), AHORA),
+            [(TRIP_T0501, AHORA - 60, 1, None)],
+        )
+
+    def test_ocupacion_persiste_y_formato_antiguo_sigue_valiendo(self):
+        # Formato anterior a la ocupación: carga sin ocupaciones.
+        self.ruta.write_text(json.dumps({
+            "fecha": _hoy_iso(),
+            "pasos": {TRIP_T0501: {STOP_FRAGA: AHORA - 300}},
+        }), encoding="utf-8")
+        registro_mod.cargar_registro()
+        self.assertEqual(registro_mod._store["ocupaciones"], {})
+        self.assertIsNotNone(
+            registro_mod.paso_registrado(TRIP_T0501, STOP_FRAGA))
+
+        with patch.object(
+                registro_mod, "FECHAS_OCUPACION_T0501",
+                frozenset({_hoy_iso()})):
+            self.assertTrue(registro_mod.registrar_ocupacion(
+                TRIP_T0501, AHORA - 120, estado=3))
+        self.assertTrue(registro_mod.guardar_registro())
+        registro_mod.cargar_registro()
+        self.assertEqual(
+            registro_mod._store["ocupaciones"][TRIP_T0501],
+            [{"epoch": AHORA - 120, "estado": 3}],
         )
 
     def test_asegurar_tick_no_repite_antes_de_60s_y_revive_hilo(self):

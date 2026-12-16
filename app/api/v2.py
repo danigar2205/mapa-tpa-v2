@@ -2000,8 +2000,8 @@ def get_pasos_registro():
 
     El registro poda el día anterior, así que quien necesite
     conservar una semana debe copiar esta respuesta cada noche.
-    Solo expone trip_id, stop_id, epoch y fuente del paso, los
-    mismos datos que ya se enseñan en el detalle de cada viaje.
+    Expone trip_id, stop_id, epoch y fuente de cada paso y, en la
+    semana de recogida T05-01, las observaciones de ocupación.
     """
     try:
         from ..gtfsrt import registro as registro_mod
@@ -2013,6 +2013,9 @@ def get_pasos_registro():
             "total_expediciones": 0,
             "total_pasos": 0,
             "pasos": {},
+            "total_expediciones_con_ocupacion": 0,
+            "total_observaciones_ocupacion": 0,
+            "ocupaciones": {},
         })
     respuesta.headers["Cache-Control"] = "no-store"
     return respuesta

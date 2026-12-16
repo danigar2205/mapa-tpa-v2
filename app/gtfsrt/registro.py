@@ -25,6 +25,11 @@ Reglas:
 - De VehiclePositions aportan horas observadas los vehículos con
   ``current_status == STOPPED_AT``: la parada de
   ``current_stop_sequence`` con el timestamp del vehículo.
+- Solo durante la recogida pedida por Daniel (2026-12-16 a
+  2026-12-23) se guardan también las observaciones de ocupación
+  (``occupancy_status`` y, si viene, ``occupancy_percentage``) de
+  las expediciones T05-01, para la estadística semanal. Fuera de
+  esas fechas no se acumula ocupación.
 - Paso estimado por GPS (aceptado por Daniel el 2026-12-13): con
   dos posiciones consecutivas del mismo vehículo/expedición, si el
   segmento entre ambas cruza claramente la ubicación de una parada
@@ -87,9 +92,18 @@ _HEADERS = {
     "Accept": "*/*",
 }
 
-# Store en memoria: {"fecha": "YYYY-MM-DD", "pasos": {trip_id: {stop_id: epoch}}}.
+# Store en memoria: {"fecha": "YYYY-MM-DD", "pasos": {...},
+# "ocupaciones": {trip_id: [{epoch, estado, porcentaje?}]}}.
+# La clave ocupaciones solo se llena en la semana T05-01 indicada.
 _BLOQUEO = threading.RLock()
-_store: dict = {"fecha": "", "pasos": {}}
+_store: dict = {"fecha": "", "pasos": {}, "ocupaciones": {}}
+
+LINEA_OCUPACION_REGISTRO = "T05-01"
+FECHAS_OCUPACION_T0501 = frozenset({
+    "2026-12-16", "2026-12-17", "2026-12-18", "2026-12-19",
+    "2026-12-20", "2026-12-21", "2026-12-22", "2026-12-23",
+})
+MAX_OBSERVACIONES_OCUPACION_POR_EXPEDICION = 1000
 _sucio = False
 
 # Cliente Redis (perezoso; ver _obtener_cliente_redis) y si la última
@@ -209,6 +223,7 @@ def _asegurar_hoy_bloqueado() -> None:
     if _store.get("fecha") != hoy:
         _store["fecha"] = hoy
         _store["pasos"] = {}
+        _store["ocupaciones"] = {}
         _sucio = False
 
 
@@ -264,6 +279,88 @@ def _validar_pasos(datos) -> dict | None:
     return limpios
 
 
+def _normalizar_ocupacion(valor) -> dict | None:
+    """Observación limpia {epoch, estado?, porcentaje?} o None.
+
+    ``estado`` es el OccupancyStatus GTFS-RT (0-8) y ``porcentaje``
+    el occupancy_percentage (0-100) solo si el feed lo publica.
+    """
+    if not isinstance(valor, dict):
+        return None
+    try:
+        epoch = int(valor.get("epoch"))
+    except (TypeError, ValueError):
+        return None
+    if epoch <= 0:
+        return None
+    limpia: dict = {"epoch": epoch}
+    if valor.get("estado") is not None:
+        try:
+            estado = int(valor["estado"])
+        except (TypeError, ValueError):
+            estado = None
+        if estado is not None and 0 <= estado <= 8:
+            limpia["estado"] = estado
+    if valor.get("porcentaje") is not None:
+        try:
+            porcentaje = float(valor["porcentaje"])
+        except (TypeError, ValueError):
+            porcentaje = None
+        if porcentaje is not None and math.isfinite(porcentaje) \
+                and 0 <= porcentaje <= 100:
+            limpia["porcentaje"] = (
+                int(porcentaje) if porcentaje.is_integer() else porcentaje)
+    if "estado" not in limpia and "porcentaje" not in limpia:
+        return None
+    return limpia
+
+
+def _validar_ocupaciones(datos) -> dict:
+    """Ocupaciones limpias de un store cargado; {} si no trae.
+
+    Los datos antiguos sin la clave siguen siendo válidos: la
+    ocupación es una clave añadida, no un cambio de formato.
+    """
+    if not isinstance(datos, dict):
+        return {}
+    ocupaciones = datos.get("ocupaciones")
+    if not isinstance(ocupaciones, dict):
+        return {}
+    limpias: dict[str, list[dict]] = {}
+    for trip_id, observaciones in ocupaciones.items():
+        if not isinstance(observaciones, list):
+            continue
+        vistas = set()
+        entradas = []
+        for valor in observaciones:
+            ocupacion = _normalizar_ocupacion(valor)
+            if ocupacion is None:
+                continue
+            clave = (
+                ocupacion["epoch"],
+                ocupacion.get("estado"),
+                ocupacion.get("porcentaje"),
+            )
+            if clave in vistas:
+                continue
+            vistas.add(clave)
+            entradas.append(ocupacion)
+            if len(entradas) >= MAX_OBSERVACIONES_OCUPACION_POR_EXPEDICION:
+                break
+        if entradas:
+            entradas.sort(key=lambda o: o["epoch"])
+            limpias[str(trip_id)] = entradas
+    return limpias
+
+
+def _validar_store(datos):
+    """(pasos, ocupaciones) de hoy o None si el store no vale."""
+    pasos = _validar_pasos(datos)
+    if pasos is None:
+        return None
+    return pasos, _validar_ocupaciones(datos)
+
+
 def _obtener_cliente_redis():
     """Cliente Redis del registro, o None si no hay URL o no hay
     librería. No conecta hasta el primer comando (from_url es
@@ -308,9 +405,9 @@ def _segundos_hasta_fin_dia() -> int:
 
 
 def _leer_redis():
-    """Pasos de hoy guardados en Redis, o None si no hay nada válido
-    (sin Redis, clave ausente, fecha de otro día o error). Nunca
-    lanza."""
+    """(pasos, ocupaciones) de hoy en Redis, o None si no hay nada
+    válido (sin Redis, clave ausente, fecha de otro día o error).
+    Nunca lanza."""
     global _redis_ok
     cliente = _obtener_cliente_redis()
     if cliente is None:
@@ -327,7 +424,7 @@ def _leer_redis():
         datos = json.loads(crudo)
     except (ValueError, TypeError, UnicodeError):
         return None
-    limpios = _validar_pasos(datos)
+    limpios = _validar_store(datos)
     if limpios is not None:
         _redis_ok = True
     return limpios
@@ -396,23 +493,27 @@ def cargar_registro() -> None:
     """
     global _sucio
     hoy = _hoy_iso()
-    pasos_redis = _leer_redis()
-    pasos_fichero = None
+    store_redis = _leer_redis()
+    store_fichero = None
     try:
         datos = json.loads(RUTA_REGISTRO.read_text(encoding="utf-8"))
-        pasos_fichero = _validar_pasos(datos)
+        store_fichero = _validar_store(datos)
     except (OSError, ValueError, UnicodeError):
-        pasos_fichero = None
+        store_fichero = None
+    elegido = store_redis if store_redis is not None else store_fichero
     with _BLOQUEO:
         _store["fecha"] = hoy
         _store["pasos"] = {}
+        _store["ocupaciones"] = {}
         _sucio = False
-        if pasos_redis is not None:
-            _store["pasos"] = pasos_redis
-        elif pasos_fichero is not None:
-            _store["pasos"] = pasos_fichero
-    if pasos_redis is not None and pasos_fichero != pasos_redis:
-        _guardar_fichero({"fecha": hoy, "pasos": pasos_redis})
+        if elegido is not None:
+            _store["pasos"], _store["ocupaciones"] = elegido
+    if store_redis is not None and store_fichero != store_redis:
+        _guardar_fichero({
+            "fecha": hoy,
+            "pasos": store_redis[0],
+            "ocupaciones": store_redis[1],
+        })
 
 
 def guardar_registro() -> bool:
@@ -426,7 +527,11 @@ def guardar_registro() -> bool:
     with _BLOQUEO:
         global _sucio
         _asegurar_hoy_bloqueado()
-        datos = {"fecha": _store["fecha"], "pasos": _store["pasos"]}
+        datos = {
+            "fecha": _store["fecha"],
+            "pasos": _store["pasos"],
+            "ocupaciones": _store.get("ocupaciones", {}),
+        }
         ok_fichero = _guardar_fichero(datos)
         ok_redis = _escribir_redis(datos)
         if ok_fichero:
@@ -475,6 +580,7 @@ def exportar_pasos_registrados() -> dict:
     diaria antes de perderlos. Si el proceso lleva vivo desde ayer
     o arrancó sin pasos en memoria, se recarga antes desde Redis o
     el fichero espejo para no exportar un día vacío por error.
+    Incluye las ocupaciones T05-01 de la semana de recogida.
     """
     hoy = _hoy_iso()
     with _BLOQUEO:
@@ -485,6 +591,7 @@ def exportar_pasos_registrados() -> dict:
         cargar_registro()
 
     pasos: dict[str, dict[str, dict]] = {}
+    ocupaciones: dict[str, list[dict]] = {}
     with _BLOQUEO:
         fecha = _store.get("fecha", "")
         if fecha == hoy:
@@ -499,12 +606,19 @@ def exportar_pasos_registrados() -> dict:
                         entradas[str(stop_id)] = paso
                 if entradas:
                     pasos[str(trip_id)] = entradas
+            ocupaciones = _validar_ocupaciones({
+                "ocupaciones": _store.get("ocupaciones", {}),
+            })
     return {
         "fecha": fecha,
         "generado_en": datetime.now(config.ZONA_HORARIA).isoformat(),
         "total_expediciones": len(pasos),
         "total_pasos": sum(len(v) for v in pasos.values()),
         "pasos": pasos,
+        "total_expediciones_con_ocupacion": len(ocupaciones),
+        "total_observaciones_ocupacion": sum(
+            len(v) for v in ocupaciones.values()),
+        "ocupaciones": ocupaciones,
     }
 
 
@@ -541,6 +655,51 @@ def registrar_paso(trip_id, stop_id, epoch, fuente="tu") -> bool:
                 return True
             return False
         por_viaje[stop_id] = {"epoch": epoch, "fuente": fuente}
+        _sucio = True
+        return True
+
+
+def registrar_ocupacion(trip_id, epoch, estado=None,
+                        porcentaje=None) -> bool:
+    """Guarda una observación de ocupación T05-01 de la semana.
+
+    Solo entre el 2026-12-16 y el 2026-12-23. Deduplica la misma
+    observación repetida por la caché del feed y pone un tope por
+    expedición. Devuelve True si el store cambió.
+    """
+    global _sucio
+    trip_id = str(trip_id or "")
+    if not trip_id:
+        return False
+    ocupacion = _normalizar_ocupacion({
+        "epoch": epoch,
+        "estado": estado,
+        "porcentaje": porcentaje,
+    })
+    if ocupacion is None:
+        return False
+    with _BLOQUEO:
+        _asegurar_hoy_bloqueado()
+        if _store.get("fecha") not in FECHAS_OCUPACION_T0501:
+            return False
+        observaciones = _store.setdefault("ocupaciones", {}).setdefault(
+            trip_id, [])
+        clave = (
+            ocupacion["epoch"],
+            ocupacion.get("estado"),
+            ocupacion.get("porcentaje"),
+        )
+        for existente in observaciones:
+            if (
+                existente.get("epoch"),
+                existente.get("estado"),
+                existente.get("porcentaje"),
+            ) == clave:
+                return False
+        if len(observaciones) >= MAX_OBSERVACIONES_OCUPACION_POR_EXPEDICION:
+            return False
+        observaciones.append(ocupacion)
+        observaciones.sort(key=lambda o: o["epoch"])
         _sucio = True
         return True
 
@@ -749,6 +908,60 @@ def extraer_pasos_vehiclepositions(contenido, concesion, ahora_epoch) -> list:
     except Exception:
         return []
     return pasos
+
+
+def extraer_ocupaciones_vehiclepositions(contenido, ahora_epoch) -> list:
+    """Ocupaciones T05-01 de un FeedMessage VehiclePositions.
+
+    Devuelve [(trip_id_interno, epoch, estado, porcentaje)] solo
+    para vehículos identificados como línea T05-01 que publiquen
+    occupancy_status y/o occupancy_percentage. GMV publica el
+    estado (muestra real 2026-12-16: estado 1 en la T05-01); el
+    porcentaje solo se guarda si viene en el feed.
+    """
+    try:
+        feed = cliente.parsear_feed(_descomprimir(contenido))
+    except Exception:
+        return []
+    ocupaciones = []
+    try:
+        for entidad in feed.entity:
+            if not entidad.HasField("vehicle"):
+                continue
+            v = entidad.vehicle
+            if not v.HasField("trip"):
+                continue
+            identidad_viaje = _identidad_filtrada(v.trip, None)
+            if identidad_viaje is None:
+                continue
+            if identidad_viaje.get("linea") != LINEA_OCUPACION_REGISTRO:
+                continue
+            estado = cliente.leer_campo_protobuf_opcional(
+                v, "occupancy_status")
+            porcentaje = cliente.leer_campo_protobuf_opcional(
+                v, "occupancy_percentage")
+            if estado is None and porcentaje is None:
+                continue
+            epoch = (
+                int(v.timestamp) if _tiene_campo(v, "timestamp")
+                else int(ahora_epoch)
+            )
+            ocupacion = _normalizar_ocupacion({
+                "epoch": epoch,
+                "estado": estado,
+                "porcentaje": porcentaje,
+            })
+            if ocupacion is None:
+                continue
+            ocupaciones.append((
+                identidad_viaje["trip_id_interno"],
+                ocupacion["epoch"],
+                ocupacion.get("estado"),
+                ocupacion.get("porcentaje"),
+            ))
+    except Exception:
+        return []
+    return ocupaciones
 
 
 def _coordenadas_paradas(concesion) -> dict:
@@ -1114,6 +1327,15 @@ def procesar_tick(ahora=None) -> int:
                             res.content, concesion, ahora_epoch)
                         if registrar_paso(trip_id, stop_id, epoch,
                                           fuente="gps"))
+                    # Ocupación T05-01 solo en la semana de
+                    # recogida: registrar_ocupacion pone la fecha
+                    # y marca el store para guardarlo aunque no
+                    # haya pasos nuevos en este tick.
+                    for trip_id, epoch, estado, porcentaje in \
+                            extraer_ocupaciones_vehiclepositions(
+                                res.content, ahora_epoch):
+                        registrar_ocupacion(
+                            trip_id, epoch, estado, porcentaje)
                 else:
                     nuevos_sondeo = sum(
                         1 for trip_id, stop_id, epoch in extractor(
@@ -1303,6 +1525,8 @@ def estado_registrador() -> dict:
     global _ultimo_tick_epoch, _ultimo_tick_nuevos
     with _BLOQUEO:
         total = sum(len(v) for v in _store.get("pasos", {}).values())
+        total_ocupaciones = sum(
+            len(v) for v in _store.get("ocupaciones", {}).values())
         fecha = _store.get("fecha", "")
     return {
         "activo": _hilo is not None and _hilo.is_alive(),
@@ -1310,6 +1534,7 @@ def estado_registrador() -> dict:
         "ultimo_tick": _iso(_ultimo_tick_epoch),
         "ultimo_tick_nuevos": _ultimo_tick_nuevos,
         "pasos_registrados": total,
+        "observaciones_ocupacion_registradas": total_ocupaciones,
         # Observabilidad del arranque/bucle: distinguir «hilo no
         # arrancó» de «tick colgado» de «hilo muerto con error»
         # sin mirar logs (2026-12-13 16:20 en vivo no se podía).
