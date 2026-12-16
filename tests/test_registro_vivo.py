@@ -156,13 +156,15 @@ def _feed_vehiclepositions():
     ent.vehicle.current_stop_sequence = 2
     ent.vehicle.timestamp = AHORA - 60
 
-    # 3. STOPPED_AT sin current_stop_sequence -> se ignora.
+    # 3. STOPPED_AT sin current_stop_sequence pero con stop_id de
+    # la expedición (formato GMV) -> se registra por stop_id.
     ent = feed.entity.add()
     ent.id = "vp-3"
     ent.vehicle.trip.trip_id = TRIP_T0501
     ent.vehicle.trip.route_id = ROUTE_T0501
     ent.vehicle.vehicle.id = "veh-3"
     ent.vehicle.current_status = gtfs_realtime_pb2.VehiclePosition.STOPPED_AT
+    ent.vehicle.stop_id = STOP_PENALBA
     ent.vehicle.timestamp = AHORA - 60
 
     # 4. STOPPED_AT de un viaje sin lookup -> se ignora.
@@ -173,6 +175,16 @@ def _feed_vehiclepositions():
     ent.vehicle.vehicle.id = "veh-4"
     ent.vehicle.current_status = gtfs_realtime_pb2.VehiclePosition.STOPPED_AT
     ent.vehicle.current_stop_sequence = 1
+    ent.vehicle.timestamp = AHORA - 60
+
+    # 5. STOPPED_AT con stop_id ajeno a la expedición -> se ignora.
+    ent = feed.entity.add()
+    ent.id = "vp-5"
+    ent.vehicle.trip.trip_id = TRIP_T0501
+    ent.vehicle.trip.route_id = ROUTE_T0501
+    ent.vehicle.vehicle.id = "veh-5"
+    ent.vehicle.current_status = gtfs_realtime_pb2.VehiclePosition.STOPPED_AT
+    ent.vehicle.stop_id = "parada-ajena"
     ent.vehicle.timestamp = AHORA - 60
 
     return feed.SerializeToString()
@@ -230,7 +242,9 @@ class RegistroVivoTests(unittest.TestCase):
             _feed_vehiclepositions(), "T05", AHORA
         )
         self.assertEqual(
-            pasos, [(TRIP_T0501, STOP_CANDASNOS, AHORA - 120)]
+            pasos,
+            [(TRIP_T0501, STOP_CANDASNOS, AHORA - 120),
+             (TRIP_T0501, STOP_PENALBA, AHORA - 60)],
         )
 
     def test_vehiclepositions_sin_timestamp_usa_ahora(self):
@@ -919,6 +933,31 @@ class RegistroPasosGpsTests(unittest.TestCase):
             _feed_posicion_gps(lat + 0.01, lon + 0.005, AHORA),
             "T05", AHORA)
         self.assertEqual(pasos, [])
+
+    def test_posicion_en_la_parada_aunque_proyeccion_fuera(self):
+        # Visto en vivo en Condado (2026-12-16): una posición a
+        # pocos metros de la parada cuya proyección cae justo
+        # fuera del segmento no debe perderse; el paso es esa
+        # posición. Y al salir de la parada, lo mismo al revés.
+        lat, lon = _coords_parada(STOP_CANDASNOS)
+        self.assertEqual(
+            registro_mod._cruce_gps(
+                (lat + 0.0036, lon + 0.0036, AHORA - 60),
+                (lat + 0.0002, lon + 0.0001, AHORA),
+                lat, lon),
+            1.0)
+        self.assertEqual(
+            registro_mod._cruce_gps(
+                (lat + 0.0002, lon + 0.0001, AHORA - 60),
+                (lat + 0.0036, lon + 0.0036, AHORA),
+                lat, lon),
+            0.0)
+        # Pero un extremo lejos de la parada sigue sin ser cruce.
+        self.assertIsNone(
+            registro_mod._cruce_gps(
+                (lat + 0.0036, lon + 0.0036, AHORA - 60),
+                (lat + 0.002, lon + 0.002, AHORA),
+                lat, lon))
 
     def test_hueco_grande_o_sin_timestamp_no_registra(self):
         lat, lon = _coords_parada(STOP_CANDASNOS)

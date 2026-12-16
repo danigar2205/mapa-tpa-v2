@@ -640,9 +640,11 @@ def extraer_pasos_vehiclepositions(contenido, concesion, ahora_epoch) -> list:
 
     Solo los vehículos con current_status == STOPPED_AT: el stop de
     current_stop_sequence con el timestamp del vehículo (si no hay
-    timestamp, ahora_epoch). IN_TRANSIT_TO e INCOMING_AT no aportan
-    horas. Si el stop no se puede resolver con el lookup, se ignora
-    ese vehículo.
+    timestamp, ahora_epoch). GMV no publica current_stop_sequence
+    pero sí stop_id: si falta la secuencia se usa ese stop_id,
+    siempre que pertenezca a la expedición. IN_TRANSIT_TO e
+    INCOMING_AT no aportan horas. Si el stop no se puede resolver
+    con el lookup, se ignora ese vehículo.
     """
     try:
         from google.transit import gtfs_realtime_pb2
@@ -676,11 +678,21 @@ def extraer_pasos_vehiclepositions(contenido, concesion, ahora_epoch) -> list:
                 identidad_viaje["concesion"])
             if v.current_status != gtfs_realtime_pb2.VehiclePosition.STOPPED_AT:
                 continue
-            if not _tiene_campo(v, "current_stop_sequence"):
-                continue
-            stop_id = _resolver_stop_id(
-                dataset, trip_id, v.current_stop_sequence
-            )
+            stop_id = None
+            if _tiene_campo(v, "current_stop_sequence"):
+                stop_id = _resolver_stop_id(
+                    dataset, trip_id, v.current_stop_sequence
+                )
+            if not stop_id and v.HasField("stop_id") and v.stop_id:
+                # GMV publica stop_id sin current_stop_sequence. Solo
+                # vale si esa parada es de esta expedición: un stop_id
+                # ajeno no debe crear un paso inventado.
+                candidato = str(v.stop_id)
+                paradas_viaje = {
+                    sid for _seq, sid in _paradas_ordenadas_viaje(
+                        dataset, trip_id)}
+                if candidato in paradas_viaje:
+                    stop_id = candidato
             if not stop_id:
                 continue
             if _tiene_campo(v, "timestamp"):
@@ -747,8 +759,14 @@ def _cruce_gps(pos_a, pos_b, lat_parada, lon_parada):
 
     Cruce claro: la parada queda a <= DISTANCIA_MAX_CRUCE_GPS_METROS
     del segmento y su proyección cae dentro del segmento (entre las
-    dos posiciones, no antes ni después). Sin eso no se registra:
-    no se inventan pasos sin posiciones que lo respalden."""
+    dos posiciones, no antes ni después). También es cruce claro
+    que una de las dos posiciones esté ella misma a esa distancia
+    de la parada aunque la proyección caiga justo fuera del
+    segmento: visto en vivo el 2026-12-16 en Condado, con una
+    posición a 8 m de la parada rechazada por proyección > 1 y la
+    siguiente a punto de rechazarse por proyección < 0. Sin eso no
+    se registra: no se inventan pasos sin posiciones que lo
+    respalden."""
     lat0 = math.radians((pos_a[0] + pos_b[0]) / 2.0)
     metros_por_grado_lon = 111320.0 * math.cos(lat0)
     metros_por_grado_lat = 110540.0
@@ -763,7 +781,16 @@ def _cruce_gps(pos_a, pos_b, lat_parada, lon_parada):
     if longitud2 <= 0:
         return None
     fraccion = (sx * bx + sy * by) / longitud2
-    if fraccion < 0.0 or fraccion > 1.0:
+    if fraccion < 0.0:
+        # La posición A ya está en la parada (o justo pasada):
+        # el paso es esa posición, no una extrapolación.
+        if math.hypot(sx, sy) <= DISTANCIA_MAX_CRUCE_GPS_METROS:
+            return 0.0
+        return None
+    if fraccion > 1.0:
+        if math.hypot(sx - bx, sy - by) \
+                <= DISTANCIA_MAX_CRUCE_GPS_METROS:
+            return 1.0
         return None
     cercano_x = fraccion * bx
     cercano_y = fraccion * by
