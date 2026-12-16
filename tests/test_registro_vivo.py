@@ -259,12 +259,14 @@ class RegistroVivoTests(unittest.TestCase):
         ent.vehicle.current_status = (
             gtfs_realtime_pb2.VehiclePosition.STOPPED_AT
         )
-        ent.vehicle.current_stop_sequence = 0
+        # Parada intermedia: en origen, AHORA (muy anterior a la
+        # salida programada) se ignoraría por la guarda de salida.
+        ent.vehicle.current_stop_sequence = 1
         contenido = feed.SerializeToString()
         pasos = registro_mod.extraer_pasos_vehiclepositions(
             contenido, "T05", AHORA
         )
-        self.assertEqual(pasos, [(TRIP_T0501, STOP_FRAGA, AHORA)])
+        self.assertEqual(pasos, [(TRIP_T0501, STOP_CANDASNOS, AHORA)])
 
     def test_registrar_paso_el_primero_gana(self):
         self.assertTrue(
@@ -1074,6 +1076,86 @@ class RegistroPasosGpsTests(unittest.TestCase):
             TRIP_T0501, STOP_FRAGA, 900, fuente="gps"))
         self.assertEqual(
             registro_mod.hora_real_paso(TRIP_T0501, STOP_FRAGA), 1100)
+
+    def test_presencia_en_origen_mucho_antes_de_salir_no_es_salida(self):
+        # Visto en vivo el 2026-12-16: falsa «salida» de la
+        # Intermodal 7,2 min antes, con la siguiente parada ya con
+        # retraso. La presencia en origen (cruce GPS o STOPPED_AT)
+        # más de 2 min antes de la salida programada se ignora; a
+        # 1 min antes sí puede ser la salida real.
+        from google.transit import gtfs_realtime_pb2
+
+        lat, lon = _coords_parada(STOP_FRAGA)
+        salida = int(datetime.combine(
+            datetime.now(ZONA).date(),
+            datetime.min.time().replace(hour=7, minute=30),
+            tzinfo=ZONA).timestamp())
+        # Cruce estimado a salida-435 s (7,2 min antes): nada.
+        registro_mod.extraer_pasos_gps(
+            _feed_posicion_gps(
+                lat - 0.005, lon - 0.005, salida - 495,
+                secuencia_actual=1),
+            "T05", salida)
+        pasos = registro_mod.extraer_pasos_gps(
+            _feed_posicion_gps(
+                lat + 0.005, lon + 0.005, salida - 375,
+                secuencia_actual=1),
+            "T05", salida)
+        self.assertEqual(pasos, [])
+        # Cruce estimado a salida-60 s: salida real plausible.
+        registro_mod._ultimas_posiciones_gps.clear()
+        registro_mod.extraer_pasos_gps(
+            _feed_posicion_gps(
+                lat - 0.005, lon - 0.005, salida - 120,
+                secuencia_actual=1),
+            "T05", salida)
+        pasos = registro_mod.extraer_pasos_gps(
+            _feed_posicion_gps(
+                lat + 0.005, lon + 0.005, salida,
+                secuencia_actual=1),
+            "T05", salida)
+        self.assertEqual(len(pasos), 1)
+        self.assertEqual(pasos[0][1], STOP_FRAGA)
+        self.assertAlmostEqual(pasos[0][2], salida - 60, delta=5)
+        # STOPPED_AT en origen a salida-435 s: tampoco es salida.
+        feed = gtfs_realtime_pb2.FeedMessage()
+        feed.header.gtfs_realtime_version = "2.0"
+        ent = feed.entity.add()
+        ent.id = "vp-origen-temprano"
+        ent.vehicle.trip.trip_id = TRIP_T0501
+        ent.vehicle.trip.route_id = ROUTE_T0501
+        ent.vehicle.vehicle.id = "veh-origen"
+        ent.vehicle.current_status = (
+            gtfs_realtime_pb2.VehiclePosition.STOPPED_AT)
+        ent.vehicle.stop_id = STOP_FRAGA
+        ent.vehicle.timestamp = salida - 435
+        self.assertEqual(
+            registro_mod.extraer_pasos_vehiclepositions(
+                feed.SerializeToString(), "T05", salida),
+            [])
+
+    def test_purga_al_cargar_falso_paso_de_origen(self):
+        salida = int(datetime.combine(
+            datetime.now(ZONA).date(),
+            datetime.min.time().replace(hour=7, minute=30),
+            tzinfo=ZONA).timestamp())
+        self.ruta.write_text(
+            json.dumps({
+                "fecha": _hoy_iso(),
+                "pasos": {TRIP_T0501: {
+                    STOP_FRAGA: {
+                        "epoch": salida - 435, "fuente": "gps"},
+                    STOP_CANDASNOS: {
+                        "epoch": salida + 22 * 60, "fuente": "gps"},
+                }},
+            }),
+            encoding="utf-8",
+        )
+        registro_mod.cargar_registro()
+        self.assertIsNone(
+            registro_mod.paso_registrado(TRIP_T0501, STOP_FRAGA))
+        self.assertIsNotNone(
+            registro_mod.paso_registrado(TRIP_T0501, STOP_CANDASNOS))
 
     def test_formato_legado_solo_epoch_se_carga_como_observado(self):
         self.ruta.write_text(

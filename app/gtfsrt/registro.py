@@ -39,6 +39,16 @@ Reglas:
   nunca se inventan pasos sin posiciones que lo respalden. Un paso
   observado (TripUpdates o STOPPED_AT) siempre gana a uno estimado
   por GPS del mismo par viaje/parada.
+- En la parada de origen, la mera presencia no es la salida: un
+  cruce GPS o un STOPPED_AT más de 2 minutos antes de la salida
+  programada se ignora (el autobús puede estar aparcado,
+  maniobrando o llegando de otro servicio; visto en vivo el
+  2026-12-16 con una falsa salida de la Intermodal 7,2 min antes).
+  Se espera a una señal dentro de ese margen o posterior; un
+  evento de salida de TripUpdates sigue valiendo como señal real.
+  La regla no toca paradas intermedias ni la llegada anticipada a
+  destino. Al cargar, los pasos GPS/STOPPED_AT antiguos que la
+  incumplan se purgan para no contaminar el registro del día.
 - Arranque como la v1 (que funciona incluso reiniciada): al
   arrancar el proceso no se descarga nada del feed, sin tick
   inicial, sin calentamiento y sin auto-ping inmediato. La primera
@@ -191,6 +201,9 @@ _bloqueo_arranque = threading.Lock()
 # ubicación de una parada de esa expedición. Umbrales conservadores:
 # sin cruce claro no se registra.
 DISTANCIA_MAX_CRUCE_GPS_METROS = 100.0
+# Presencia en origen (cruce GPS o STOPPED_AT) más de 2 min antes
+# de la salida programada no es una salida: se ignora.
+MARGEN_SALIDA_ORIGEN_SEGUNDOS = 120
 DT_MAX_CRUCE_GPS_SEGUNDOS = 240
 SEGMENTO_MIN_CRUCE_GPS_METROS = 30.0
 VELOCIDAD_MAX_CRUCE_GPS_MPS = 45.0
@@ -254,6 +267,99 @@ def _normalizar_paso(valor) -> dict | None:
         return None
 
 
+# Cache (id(dataset), trip_id) -> (dataset, (stop_id, segundos) | None)
+# con la parada de origen y su salida programada en segundos GTFS.
+_cache_origen_viaje: dict = {}
+
+
+def _segundos_horario(valor) -> int | None:
+    """Segundos desde medianoche de una hora GTFS (admite >24:00)."""
+    try:
+        horas, minutos, segundos = (
+            int(parte) for parte in str(valor).split(":"))
+    except (TypeError, ValueError):
+        return None
+    if horas < 0 or minutos not in range(60) or segundos not in range(60):
+        return None
+    return horas * 3600 + minutos * 60 + segundos
+
+
+def _info_origen_viaje(dataset, trip_id):
+    """(stop_id, segundos programados) del origen, o None.
+
+    El origen es la secuencia mínima del lookup; la hora sale de
+    los stop_times de esa parada (la más temprana si la misma
+    parada es también término de una circular). Sin lookup o sin
+    hora no se aplica ninguna guarda: no se inventa el origen."""
+    trip_id = str(trip_id or "")
+    clave = (id(dataset), trip_id)
+    cacheado = _cache_origen_viaje.get(clave)
+    if cacheado is not None and cacheado[0] is dataset:
+        return cacheado[1]
+    info = None
+    secuencias = (
+        dataset.get("lookup", {}).get("trips", {}).get(trip_id, {}))
+    if isinstance(secuencias, dict) and secuencias:
+        try:
+            secuencia_origen = min(int(s) for s in secuencias)
+            stop_origen = str(secuencias.get(
+                str(secuencia_origen),
+                secuencias.get(secuencia_origen, "")) or "")
+        except (TypeError, ValueError):
+            stop_origen = ""
+        if stop_origen:
+            segundos = [
+                valor for valor in (
+                    _segundos_horario(
+                        registro.get("departure_time")
+                        or registro.get("arrival_time"))
+                    for registro in dataset.get("schedule", {}).get(
+                        "stop_times", [])
+                    if str(registro.get("trip_id") or "") == trip_id
+                    and str(registro.get("stop_id") or "") == stop_origen)
+                if valor is not None]
+            if segundos:
+                info = (stop_origen, min(segundos))
+    if len(_cache_origen_viaje) >= 1024:
+        _cache_origen_viaje.clear()
+    _cache_origen_viaje[clave] = (dataset, info)
+    return info
+
+
+def _paso_origen_demasiado_temprano(dataset, trip_id, stop_id,
+                                    epoch) -> bool:
+    """True si el paso es presencia en origen muy antes de salir.
+
+    Solo para la parada de origen y solo si el epoch cae más de
+    MARGEN_SALIDA_ORIGEN_SEGUNDOS antes de la salida programada
+    (candidata más cercana al epoch, para servicios que cruzan la
+    medianoche)."""
+    info = _info_origen_viaje(dataset, trip_id)
+    if info is None or str(stop_id or "") != info[0]:
+        return False
+    from datetime import timedelta
+
+    fecha = datetime.fromtimestamp(
+        int(epoch), config.ZONA_HORARIA).date()
+    candidatos = []
+    for desplazamiento in (-1, 0, 1):
+        base = datetime.combine(
+            fecha + timedelta(days=desplazamiento),
+            datetime.min.time(), tzinfo=config.ZONA_HORARIA)
+        candidatos.append(int(base.timestamp()) + info[1])
+    programada = min(candidatos, key=lambda c: abs(c - int(epoch)))
+    return int(epoch) < programada - MARGEN_SALIDA_ORIGEN_SEGUNDOS
+
+
+def _dataset_de_viaje(trip_id):
+    """Dataset de la concesión cuyo lookup conoce el viaje, o None."""
+    for codigo in datasets.CATALOGO_CONCESIONES:
+        dataset = state.obtener_dataset_gtfs(codigo)
+        if str(trip_id) in dataset.get("lookup", {}).get("trips", {}):
+            return dataset
+    return None
+
+
 def _validar_pasos(datos) -> dict | None:
     """Pasos limpios {trip_id: {stop_id: {epoch, fuente}}} de un
     dict cargado
@@ -276,6 +382,21 @@ def _validar_pasos(datos) -> dict | None:
                 entradas[str(stop_id)] = paso
         if entradas:
             limpios[str(trip_id)] = entradas
+    # Purga de falsos pasos de origen guardados antes de la guarda:
+    # presencia GPS/STOPPED_AT muy antes de la salida programada no
+    # fue una salida. TripUpdates (señal real) y el formato legado
+    # no se tocan.
+    for trip_id in list(limpios):
+        dataset = _dataset_de_viaje(trip_id)
+        if dataset is None:
+            continue
+        for stop_id, paso in list(limpios[trip_id].items()):
+            if paso["fuente"] in ("gps", "vp") and \
+                    _paso_origen_demasiado_temprano(
+                        dataset, trip_id, stop_id, paso["epoch"]):
+                del limpios[trip_id][stop_id]
+        if not limpios[trip_id]:
+            del limpios[trip_id]
     return limpios
 
 
@@ -509,11 +630,16 @@ def cargar_registro() -> None:
         if elegido is not None:
             _store["pasos"], _store["ocupaciones"] = elegido
     if store_redis is not None and store_fichero != store_redis:
-        _guardar_fichero({
+        datos_limpios = {
             "fecha": hoy,
             "pasos": store_redis[0],
             "ocupaciones": store_redis[1],
-        })
+        }
+        _guardar_fichero(datos_limpios)
+        # Reescribe también Redis con la versión validada/purgada,
+        # para que un falso paso de origen no reaparezca en la
+        # siguiente carga ni en la copia diaria.
+        _escribir_redis(datos_limpios)
 
 
 def guardar_registro() -> bool:
@@ -900,6 +1026,11 @@ def extraer_pasos_vehiclepositions(contenido, concesion, ahora_epoch) -> list:
                 epoch = int(v.timestamp)
             else:
                 epoch = int(ahora_epoch)
+            # STOPPED_AT en origen mucho antes de la salida es el
+            # autobús esperando/maniobrando, no la salida.
+            if _paso_origen_demasiado_temprano(
+                    dataset, trip_id, stop_id, epoch):
+                continue
             pasos.append((trip_id, stop_id, epoch))
         identidad.registrar_presencia(
             "vehiclepositions", identidades)
@@ -1167,9 +1298,14 @@ def extraer_pasos_gps(contenido, concesion, ahora_epoch) -> list:
                     anterior, (lat, lon), coords[0], coords[1])
                 if fraccion is None:
                     continue
-                cruces.append((
-                    fraccion, stop_id,
-                    int(round(anterior[2] + fraccion * dt))))
+                epoch_cruce = int(round(anterior[2] + fraccion * dt))
+                # Cruzar/estar en el origen mucho antes de la
+                # salida programada no es salir (aparcado,
+                # maniobras o llegada de otro servicio).
+                if _paso_origen_demasiado_temprano(
+                        dataset, trip_id, stop_id, epoch_cruce):
+                    continue
+                cruces.append((fraccion, stop_id, epoch_cruce))
             cruces.sort()
             pasos.extend(
                 (trip_id, stop_id, epoch_cruce)
