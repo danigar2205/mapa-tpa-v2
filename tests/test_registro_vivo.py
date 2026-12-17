@@ -893,6 +893,100 @@ class RegistroVivoRedisTests(unittest.TestCase):
         self.assertTrue(estado["redis_ok"])
         self.assertEqual(estado["pasos_registrados"], 1)
 
+    def test_cargar_fusiona_redis_y_fichero_sin_perder_pasos(self):
+        # Regresión 2026-12-17: memoria/fichero y Redis divergieron
+        # y al reiniciar se perdió un paso (Osera) porque cargar
+        # elegía Redis y descartaba el fichero. La carga fusiona.
+        self.fake.set(
+            self._clave_redis(),
+            json.dumps({
+                "fecha": _hoy_iso(),
+                "pasos": {TRIP_T0501: {
+                    STOP_FRAGA: {"epoch": 1000, "fuente": "gps"},
+                }},
+                "ocupaciones": {TRIP_T0501: [
+                    {"epoch": 1000, "estado": 0},
+                ]},
+            }),
+        )
+        self.ruta.write_text(
+            json.dumps({
+                "fecha": _hoy_iso(),
+                "pasos": {TRIP_T0501: {
+                    STOP_FRAGA: {"epoch": 1100, "fuente": "tu"},
+                    STOP_CANDASNOS: {"epoch": 2000, "fuente": "gps"},
+                }},
+                "ocupaciones": {TRIP_T0501: [
+                    {"epoch": 2000, "estado": 1},
+                ]},
+            }),
+            encoding="utf-8",
+        )
+        registro_mod.cargar_registro()
+        # Observado gana a GPS aunque llegue de la otra copia, y el
+        # paso que solo tenía el fichero no se pierde.
+        paso = registro_mod.paso_registrado(TRIP_T0501, STOP_FRAGA)
+        self.assertEqual(paso["epoch"], 1100)
+        self.assertEqual(paso["fuente"], "tu")
+        self.assertEqual(
+            registro_mod.hora_real_paso(TRIP_T0501, STOP_CANDASNOS),
+            2000,
+        )
+        exportado = registro_mod.exportar_pasos_registrados()
+        self.assertEqual(exportado["total_pasos"], 2)
+        self.assertEqual(exportado["total_observaciones_ocupacion"], 2)
+        # Y la unión queda reescrita en Redis.
+        en_redis = json.loads(self.fake.get(self._clave_redis()))
+        self.assertEqual(
+            en_redis["pasos"][TRIP_T0501][STOP_CANDASNOS]["epoch"],
+            2000,
+        )
+
+    def test_guardar_no_pisa_pasos_que_solo_tiene_redis(self):
+        # Otro escritor guardó en Redis un paso que este proceso no
+        # tiene en memoria: guardar debe fusionarlo, no pisarlo.
+        registro_mod.registrar_paso(TRIP_T0501, STOP_FRAGA, 1000)
+        self.assertTrue(registro_mod.guardar_registro())
+        self.fake.set(
+            self._clave_redis(),
+            json.dumps({
+                "fecha": _hoy_iso(),
+                "pasos": {TRIP_T0501: {
+                    STOP_CANDASNOS: {"epoch": 2000, "fuente": "gps"},
+                }},
+            }),
+        )
+        registro_mod.registrar_paso(TRIP_T0501, STOP_PENALBA, 3000)
+        self.assertTrue(registro_mod.guardar_registro())
+        self.assertEqual(
+            registro_mod.hora_real_paso(TRIP_T0501, STOP_CANDASNOS),
+            2000,
+        )
+        en_redis = json.loads(self.fake.get(self._clave_redis()))
+        self.assertEqual(
+            sorted(en_redis["pasos"][TRIP_T0501]),
+            sorted([STOP_FRAGA, STOP_CANDASNOS, STOP_PENALBA]),
+        )
+
+    def test_recuperacion_fusiona_copia_exportada_de_hoy(self):
+        # El fichero de recuperación (copia exportada del propio
+        # registro) restaura pasos perdidos sin inventar horas.
+        recuperacion = self.ruta.with_name("registro_recuperacion.json")
+        recuperacion.write_text(
+            json.dumps({
+                "fecha": _hoy_iso(),
+                "pasos": {TRIP_T0501: {
+                    STOP_CANDASNOS: {"epoch": 2000, "fuente": "gps"},
+                }},
+            }),
+            encoding="utf-8",
+        )
+        registro_mod.cargar_registro()
+        self.assertEqual(
+            registro_mod.hora_real_paso(TRIP_T0501, STOP_CANDASNOS),
+            2000,
+        )
+
     def test_ttl_hasta_fin_de_dia(self):
         segundos = registro_mod._segundos_hasta_fin_dia()
         self.assertGreaterEqual(segundos, 60)

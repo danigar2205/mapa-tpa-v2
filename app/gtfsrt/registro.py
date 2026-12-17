@@ -490,6 +490,76 @@ def _validar_store(datos):
     return pasos, _validar_ocupaciones(datos)
 
 
+def _mejor_paso(actual, candidato):
+    """El paso que debe quedar entre dos del mismo par viaje/parada.
+
+    Misma precedencia que registrar_paso: observado (tu/vp/legado)
+    gana a estimado por GPS; dentro de la misma clase queda el
+    primero (epoch menor, la observación más cercana a la real)."""
+    if actual is None:
+        return candidato
+    if candidato is None:
+        return actual
+    actual_obs = actual["fuente"] != "gps"
+    candidato_obs = candidato["fuente"] != "gps"
+    if candidato_obs and not actual_obs:
+        return candidato
+    if actual_obs and not candidato_obs:
+        return actual
+    return candidato if candidato["epoch"] < actual["epoch"] else actual
+
+
+def _fusionar_stores(*stores):
+    """Unión de stores (pasos, ocupaciones) ya validados.
+
+    El registro puede divergir entre memoria, Redis y fichero si
+    dos escritores se pisan (visto en vivo el 2026-12-17: al
+    reiniciar, el total bajó de 104 a 103 pasos y desapareció
+    Osera de la expedición de las 07:30, porque cargar elegía
+    Redis y descartaba la copia en memoria/fichero, que tenía
+    pasos y horas distintas). Fusionar por unión hace que ninguna
+    copia pise a otra: ningún paso se pierde por recargar."""
+    pasos: dict[str, dict[str, dict]] = {}
+    ocupaciones: dict[str, list[dict]] = {}
+    vistas: dict[str, set] = {}
+    for store in stores:
+        if store is None:
+            continue
+        pasos_store, ocupaciones_store = store
+        for trip_id, por_parada in pasos_store.items():
+            destino = pasos.setdefault(trip_id, {})
+            for stop_id, paso in por_parada.items():
+                destino[stop_id] = _mejor_paso(destino.get(stop_id), paso)
+        for trip_id, observaciones in ocupaciones_store.items():
+            destino = ocupaciones.setdefault(trip_id, [])
+            claves = vistas.setdefault(trip_id, set())
+            for ocupacion in observaciones:
+                clave = (
+                    ocupacion["epoch"],
+                    ocupacion.get("estado"),
+                    ocupacion.get("porcentaje"),
+                )
+                if clave not in claves:
+                    claves.add(clave)
+                    destino.append(ocupacion)
+    for trip_id in ocupaciones:
+        ocupaciones[trip_id] = sorted(
+            ocupaciones[trip_id], key=lambda o: o["epoch"]
+        )[:MAX_OBSERVACIONES_OCUPACION_POR_EXPEDICION]
+    return pasos, ocupaciones
+
+
+def _ruta_recuperacion() -> Path:
+    """Fichero opcional de recuperación junto al registro local.
+
+    Si existe un registro_recuperacion.json con fecha de hoy (una
+    copia exportada del propio registro, p. ej. la de las 20:51
+    del 2026-12-17), cargar lo fusiona por unión para restaurar
+    pasos perdidos en un reinicio sin inventar ninguna hora. Con
+    fecha de otro día se ignora, así que caduca solo."""
+    return Path(RUTA_REGISTRO).with_name("registro_recuperacion.json")
+
+
 def _obtener_cliente_redis():
     """Cliente Redis del registro, o None si no hay URL o no hay
     librería. No conecta hasta el primer comando (from_url es
@@ -609,13 +679,25 @@ def _guardar_fichero(datos) -> bool:
     return True
 
 
+def _leer_store_fichero(ruta):
+    """(pasos, ocupaciones) de hoy de un fichero JSON, o None."""
+    try:
+        datos = json.loads(Path(ruta).read_text(encoding="utf-8"))
+    except (OSError, ValueError, UnicodeError):
+        return None
+    return _validar_store(datos)
+
+
 def cargar_registro() -> None:
     """Carga el registro en el store en memoria.
 
-    Fuente principal: Redis (sobrevive a los reinicios del servicio
-    web). Si Redis no tiene nada válido para hoy, se usa el fichero
-    local; si el fichero tampoco, se empieza vacío. Cuando los pasos
-    vienen de Redis, se escriben también en el fichero como espejo.
+    Fusiona por unión Redis, el fichero local y el fichero de
+    recuperación si lo hay: ninguna copia descarta a otra (antes
+    se elegía Redis y se perdía lo que solo tuviera el fichero;
+    visto en vivo el 2026-12-17 al reiniciar tras un despliegue).
+    La unión se reescribe en fichero y Redis para que todas las
+    copias converjan y un falso paso de origen purgado no
+    reaparezca en la siguiente carga ni en la copia diaria.
 
     Tolera fichero inexistente o JSON corrupto (empieza vacío, sin
     lanzar). Si la fecha guardada no es hoy, se descarta el contenido.
@@ -623,54 +705,63 @@ def cargar_registro() -> None:
     global _sucio
     hoy = _hoy_iso()
     store_redis = _leer_redis()
-    store_fichero = None
-    try:
-        datos = json.loads(RUTA_REGISTRO.read_text(encoding="utf-8"))
-        store_fichero = _validar_store(datos)
-    except (OSError, ValueError, UnicodeError):
-        store_fichero = None
-    elegido = store_redis if store_redis is not None else store_fichero
+    store_fichero = _leer_store_fichero(RUTA_REGISTRO)
+    store_recuperacion = _leer_store_fichero(_ruta_recuperacion())
+    fusionado = _fusionar_stores(
+        store_redis, store_fichero, store_recuperacion)
     with _BLOQUEO:
         _store["fecha"] = hoy
-        _store["pasos"] = {}
-        _store["ocupaciones"] = {}
+        _store["pasos"], _store["ocupaciones"] = fusionado
         _sucio = False
-        if elegido is not None:
-            _store["pasos"], _store["ocupaciones"] = elegido
-    if store_redis is not None and store_fichero != store_redis:
-        datos_limpios = {
-            "fecha": hoy,
-            "pasos": store_redis[0],
-            "ocupaciones": store_redis[1],
-        }
-        _guardar_fichero(datos_limpios)
-        # Reescribe también Redis con la versión validada/purgada,
-        # para que un falso paso de origen no reaparezca en la
-        # siguiente carga ni en la copia diaria.
-        _escribir_redis(datos_limpios)
+    if store_redis is not None or store_fichero is not None \
+            or store_recuperacion is not None:
+        if fusionado != store_redis or fusionado != store_fichero:
+            datos_limpios = {
+                "fecha": hoy,
+                "pasos": fusionado[0],
+                "ocupaciones": fusionado[1],
+            }
+            _guardar_fichero(datos_limpios)
+            _escribir_redis(datos_limpios)
 
 
 def guardar_registro() -> bool:
     """Escribe el store en el fichero local y en Redis (si hay).
 
-    Devuelve True si al menos uno de los dos guardó, False si los
-    dos fallaron (sin lanzar). Si el fichero falla, el store queda
-    marcado como modificado para que el próximo tick reintente el
-    espejo local.
+    Antes de escribir fusiona lo que ya hubiera en Redis/fichero
+    con la memoria: si otro escritor guardó pasos que este proceso
+    no tiene, la unión se conserva en vez de pisarla con la copia
+    local (causa de la pérdida del 2026-12-17). Devuelve True si
+    al menos uno de los dos guardó. Si algún destino configurado
+    falla, el store queda marcado como modificado para reintentar
+    en el próximo tick en vez de darlo por guardado.
     """
+    global _sucio
+    store_redis = _leer_redis()
+    store_fichero = _leer_store_fichero(RUTA_REGISTRO)
     with _BLOQUEO:
-        global _sucio
         _asegurar_hoy_bloqueado()
-        datos = {
+        memoria = (
+            _store.get("pasos", {}),
+            _store.get("ocupaciones", {}),
+        )
+        fusionado = _fusionar_stores(memoria, store_redis, store_fichero)
+        _store["pasos"], _store["ocupaciones"] = fusionado
+        # Foto profunda: lo que se escribe no debe mutar mientras
+        # otro hilo registra pasos nuevos.
+        datos = json.loads(json.dumps({
             "fecha": _store["fecha"],
-            "pasos": _store["pasos"],
-            "ocupaciones": _store.get("ocupaciones", {}),
-        }
-        ok_fichero = _guardar_fichero(datos)
-        ok_redis = _escribir_redis(datos)
-        if ok_fichero:
-            _sucio = False
-        return ok_fichero or ok_redis
+            "pasos": fusionado[0],
+            "ocupaciones": fusionado[1],
+        }, ensure_ascii=False))
+        _sucio = False
+    ok_fichero = _guardar_fichero(datos)
+    hay_redis = _obtener_cliente_redis() is not None
+    ok_redis = _escribir_redis(datos)
+    if not ok_fichero or (hay_redis and not ok_redis):
+        with _BLOQUEO:
+            _sucio = True
+    return ok_fichero or ok_redis
 
 
 def paso_registrado(trip_id, stop_id) -> dict | None:
