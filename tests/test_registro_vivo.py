@@ -247,7 +247,7 @@ class RegistroVivoTests(unittest.TestCase):
              (TRIP_T0501, STOP_PENALBA, AHORA - 60)],
         )
 
-    def test_vehiclepositions_sin_timestamp_usa_ahora(self):
+    def test_vehiclepositions_sin_timestamp_no_inventa_hora(self):
         from google.transit import gtfs_realtime_pb2
 
         feed = gtfs_realtime_pb2.FeedMessage()
@@ -259,14 +259,39 @@ class RegistroVivoTests(unittest.TestCase):
         ent.vehicle.current_status = (
             gtfs_realtime_pb2.VehiclePosition.STOPPED_AT
         )
-        # Parada intermedia: en origen, AHORA (muy anterior a la
-        # salida programada) se ignoraría por la guarda de salida.
         ent.vehicle.current_stop_sequence = 1
         contenido = feed.SerializeToString()
         pasos = registro_mod.extraer_pasos_vehiclepositions(
             contenido, "T05", AHORA
         )
-        self.assertEqual(pasos, [(TRIP_T0501, STOP_CANDASNOS, AHORA)])
+        # Sin timestamp no hay hora observada: no se inventa «ahora»
+        # (auditoría de fiabilidad 2026-12-17).
+        self.assertEqual(pasos, [])
+
+    def test_cruce_gps_corrige_prevision_tripupdates(self):
+        # TripUpdates con hora pasada es previsión, no observación:
+        # un cruce GPS posterior (posiciones reales) lo corrige, y
+        # una previsión posterior no pisa el cruce.
+        self.assertTrue(registro_mod.registrar_paso(
+            TRIP_T0501, STOP_FRAGA, 1000, fuente="tu"))
+        self.assertTrue(registro_mod.registrar_paso(
+            TRIP_T0501, STOP_FRAGA, 1100, fuente="gps",
+            metodo="cruce", dt=60))
+        self.assertEqual(
+            registro_mod.hora_real_paso(TRIP_T0501, STOP_FRAGA), 1100)
+        self.assertFalse(registro_mod.registrar_paso(
+            TRIP_T0501, STOP_FRAGA, 900, fuente="tu"))
+        # STOPPED_AT sí gana al cruce.
+        self.assertTrue(registro_mod.registrar_paso(
+            TRIP_T0501, STOP_FRAGA, 1150, fuente="vp"))
+        self.assertEqual(
+            registro_mod.hora_real_paso(TRIP_T0501, STOP_FRAGA), 1150)
+
+    def test_fuente_desconocida_no_es_observado(self):
+        self.assertFalse(registro_mod.registrar_paso(
+            TRIP_T0501, STOP_FRAGA, 1000, fuente="inventada"))
+        self.assertIsNone(
+            registro_mod.hora_real_paso(TRIP_T0501, STOP_FRAGA))
 
     def test_registrar_paso_el_primero_gana(self):
         self.assertTrue(

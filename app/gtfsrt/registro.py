@@ -114,6 +114,13 @@ _HEADERS = {
 # "ocupaciones": {trip_id: [{epoch, estado, porcentaje?}]}}.
 # La clave ocupaciones solo se llena en la semana T05-01 indicada.
 _BLOQUEO = threading.RLock()
+# Serializa leer-fusionar-escribir de cargar/guardar en este proceso:
+# sin él, un tick y una exportación simultáneos podían pisarse con
+# fotos distintas (auditoría de fiabilidad 2026-12-17).
+_BLOQUEO_PERSISTENCIA = threading.RLock()
+# Un solo tick a la vez: dos ticks concurrentes compiten por las
+# últimas posiciones GPS y pueden invertir segmentos.
+_BLOQUEO_TICK = threading.Lock()
 _store: dict = {"fecha": "", "pasos": {}, "ocupaciones": {}}
 
 LINEA_OCUPACION_REGISTRO = "T05-01"
@@ -267,7 +274,9 @@ def _normalizar_paso(valor) -> dict | None:
             return None
         fuente = str(valor.get("fuente") or "observado")
         if fuente not in FUENTES_PASO_OBSERVADO + ("gps",):
-            fuente = "observado"
+            # Fuente desconocida (formato de otra versión): se
+            # descarta el paso antes que leerlo como observado.
+            return None
         paso = {"epoch": epoch, "fuente": fuente}
         # Metadatos de calidad del paso GPS: método (cruce
         # interpolado o presencia en la parada) y dt del segmento
@@ -517,9 +526,18 @@ def _mejor_paso(actual, candidato):
     if candidato is None:
         return actual
     def clase(paso):
-        if paso["fuente"] != "gps":
+        # STOPPED_AT/legado es observación directa; el cruce GPS
+        # interpola posiciones reales; TripUpdates con hora ya
+        # pasada es una previsión del feed, no una observación, así
+        # que un cruce posterior lo corrige; la presencia GPS es
+        # solo una cota. Auditoría 2026-12-17.
+        if paso["fuente"] in ("vp", "observado"):
+            return 4
+        if paso["fuente"] == "gps" and paso.get("metodo") == "cruce":
+            return 3
+        if paso["fuente"] == "tu":
             return 2
-        return 1 if paso.get("metodo") == "cruce" else 0
+        return 1
     if clase(candidato) != clase(actual):
         return candidato if clase(candidato) > clase(actual) else actual
     return candidato if candidato["epoch"] < actual["epoch"] else actual
@@ -718,11 +736,19 @@ def cargar_registro() -> None:
     Tolera fichero inexistente o JSON corrupto (empieza vacío, sin
     lanzar). Si la fecha guardada no es hoy, se descarta el contenido.
     """
+    with _BLOQUEO_PERSISTENCIA:
+        _cargar_registro_bloqueado()
+
+
+def _cargar_registro_bloqueado() -> None:
     global _sucio
     hoy = _hoy_iso()
     store_redis = _leer_redis()
     store_fichero = _leer_store_fichero(RUTA_REGISTRO)
     store_recuperacion = _leer_store_fichero(_ruta_recuperacion())
+    # No se fusiona la memoria: cargar es recarga desde las copias
+    # persistentes (arranque o cambio de día); lo solo-en-memoria
+    # sin guardar ya lo fusiona guardar_registro antes de escribir.
     fusionado = _fusionar_stores(
         store_redis, store_fichero, store_recuperacion)
     with _BLOQUEO:
@@ -752,6 +778,11 @@ def guardar_registro() -> bool:
     falla, el store queda marcado como modificado para reintentar
     en el próximo tick en vez de darlo por guardado.
     """
+    with _BLOQUEO_PERSISTENCIA:
+        return _guardar_registro_bloqueado()
+
+
+def _guardar_registro_bloqueado() -> bool:
     global _sucio
     store_redis = _leer_redis()
     store_fichero = _leer_store_fichero(RUTA_REGISTRO)
@@ -895,7 +926,7 @@ def registrar_paso(trip_id, stop_id, epoch, fuente="tu",
         return False
     fuente = str(fuente or "tu")
     if fuente not in FUENTES_PASO_OBSERVADO + ("gps",):
-        fuente = "tu"
+        return False
     nuevo = {"epoch": epoch, "fuente": fuente}
     if str(metodo or "") in ("cruce", "presencia"):
         nuevo["metodo"] = str(metodo)
@@ -910,13 +941,21 @@ def registrar_paso(trip_id, stop_id, epoch, fuente="tu",
         por_viaje = _store["pasos"].setdefault(trip_id, {})
         existente = _normalizar_paso(por_viaje.get(stop_id))
         if existente is not None:
-            # Observado gana a GPS; dentro de GPS, un cruce
-            # interpolado gana a una presencia (cota tardía o
-            # temprana al entrar en el radio de la parada).
-            if existente["fuente"] == "gps" and (
-                    fuente != "gps"
-                    or (nuevo.get("metodo") == "cruce"
-                        and existente.get("metodo") != "cruce")):
+            # Misma precedencia que la fusión (_mejor_paso):
+            # STOPPED_AT > cruce GPS > TripUpdates > presencia.
+            # Dentro de la misma clase queda el primero registrado
+            # (la primera observación es la más cercana a la real),
+            # así que solo sustituye una clase estrictamente mejor.
+            def _clase(paso):
+                if paso["fuente"] in ("vp", "observado"):
+                    return 4
+                if paso["fuente"] == "gps" and \
+                        paso.get("metodo") == "cruce":
+                    return 3
+                if paso["fuente"] == "tu":
+                    return 2
+                return 1
+            if _clase(nuevo) > _clase(existente):
                 por_viaje[stop_id] = nuevo
                 _sucio = True
                 return True
@@ -969,6 +1008,25 @@ def registrar_ocupacion(trip_id, epoch, estado=None,
         observaciones.sort(key=lambda o: o["epoch"])
         _sucio = True
         return True
+
+
+def _epoch_de_hoy(epoch, ahora_epoch) -> bool:
+    """Epoch dentro del mismo día (Madrid) que ahora y no futuro.
+
+    Un paso/ocupación de ayer que siga en el feed tras medianoche,
+    o con timestamp futuro, bloquearía el paso real de hoy al
+    ganar por precedencia/primer registro (auditoría 2026-12-17).
+    """
+    try:
+        epoch = int(epoch)
+        ahora_epoch = int(ahora_epoch)
+    except (TypeError, ValueError):
+        return False
+    if epoch <= 0 or epoch > ahora_epoch + 120:
+        return False
+    return (
+        datetime.fromtimestamp(epoch, config.ZONA_HORARIA).date()
+        == datetime.fromtimestamp(ahora_epoch, config.ZONA_HORARIA).date())
 
 
 def _resolver_stop_id(dataset, trip_id: str, stop_sequence) -> str | None:
@@ -1081,13 +1139,22 @@ def extraer_pasos_tripupdates(contenido, concesion, ahora_epoch) -> list:
                     if candidato.HasField("time"):
                         evento_time = int(candidato.time)
                         break
-                if evento_time is None or evento_time > ahora_epoch:
+                if evento_time is None or evento_time > ahora_epoch \
+                        or not _epoch_de_hoy(evento_time, ahora_epoch):
                     continue
                 stop_id = (
                     str(stu.stop_id)
                     if stu.HasField("stop_id") and stu.stop_id
                     else None
                 )
+                paradas_viaje = {
+                    sid for _seq, sid in _paradas_ordenadas_viaje(
+                        dataset, trip_id)}
+                if stop_id and paradas_viaje \
+                        and stop_id not in paradas_viaje:
+                    # stop_id ajeno a la expedición: no crear un
+                    # paso fantasma; probar por secuencia.
+                    stop_id = None
                 if not stop_id and stu.HasField("stop_sequence"):
                     stop_id = _resolver_stop_id(
                         dataset, trip_id, stu.stop_sequence
@@ -1163,10 +1230,13 @@ def extraer_pasos_vehiclepositions(contenido, concesion, ahora_epoch) -> list:
                     stop_id = candidato
             if not stop_id:
                 continue
-            if _tiene_campo(v, "timestamp"):
-                epoch = int(v.timestamp)
-            else:
-                epoch = int(ahora_epoch)
+            if not _tiene_campo(v, "timestamp"):
+                # Sin timestamp no hay hora observada: usar «ahora»
+                # inventaría la hora del paso.
+                continue
+            epoch = int(v.timestamp)
+            if not _epoch_de_hoy(epoch, ahora_epoch):
+                continue
             # STOPPED_AT en origen mucho antes de la salida es el
             # autobús esperando/maniobrando, no la salida.
             if _paso_origen_demasiado_temprano(
@@ -1214,10 +1284,11 @@ def extraer_ocupaciones_vehiclepositions(contenido, ahora_epoch) -> list:
                 v, "occupancy_percentage")
             if estado is None and porcentaje is None:
                 continue
-            epoch = (
-                int(v.timestamp) if _tiene_campo(v, "timestamp")
-                else int(ahora_epoch)
-            )
+            if not _tiene_campo(v, "timestamp"):
+                continue
+            epoch = int(v.timestamp)
+            if not _epoch_de_hoy(epoch, ahora_epoch):
+                continue
             ocupacion = _normalizar_ocupacion({
                 "epoch": epoch,
                 "estado": estado,
@@ -1426,7 +1497,7 @@ def extraer_pasos_gps(contenido, concesion, ahora_epoch) -> list:
             if not (math.isfinite(lat) and math.isfinite(lon)
                     and -90 <= lat <= 90 and -180 <= lon <= 180):
                 continue
-            if epoch > int(ahora_epoch) + 120:
+            if not _epoch_de_hoy(epoch, ahora_epoch):
                 # Reloj del vehículo adelantado: un paso «del
                 # futuro» bloquearía el real. Se ignora la
                 # posición entera, sin tocar la anterior.
@@ -1623,6 +1694,15 @@ def procesar_tick(ahora=None) -> int:
 
     Devuelve el número de pasos nuevos. Nunca lanza excepciones.
     """
+    if not _BLOQUEO_TICK.acquire(blocking=False):
+        return 0
+    try:
+        return _procesar_tick_bloqueado(ahora)
+    finally:
+        _BLOQUEO_TICK.release()
+
+
+def _procesar_tick_bloqueado(ahora=None) -> int:
     try:
         ahora_epoch = int(ahora if ahora is not None else time.time())
     except (TypeError, ValueError):
@@ -1815,6 +1895,9 @@ def asegurar_tick(
         # hasta la siguiente petición pasados 20 s nadie lo revivía.
         if _hilo is None or not _hilo.is_alive():
             iniciar_registrador()
+            # El hilo recién creado ya hace su tick inmediato: no
+            # lanzar además uno de emergencia en paralelo.
+            return
         elif _hilo.is_alive():
             # El hilo registrador ya sondea cada 60 s: lanzar además
             # un tick de emergencia desde cada petición compite por
