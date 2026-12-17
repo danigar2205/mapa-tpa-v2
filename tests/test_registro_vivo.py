@@ -1097,7 +1097,8 @@ class RegistroPasosGpsTests(unittest.TestCase):
             _feed_posicion_gps(lat + 0.005, lon + 0.005, AHORA),
             "T05", AHORA)
         self.assertEqual(len(pasos), 1)
-        trip_id, stop_id, epoch = pasos[0]
+        trip_id, stop_id, epoch, metodo, dt = pasos[0]
+        self.assertEqual((metodo, dt), ("cruce", 60))
         self.assertEqual((trip_id, stop_id), (TRIP_T0501, STOP_CANDASNOS))
         self.assertAlmostEqual(epoch, AHORA - 30, delta=5)
         self.assertTrue(registro_mod.registrar_paso(
@@ -1174,7 +1175,8 @@ class RegistroPasosGpsTests(unittest.TestCase):
                 lat, lon, AHORA, secuencia_actual=14),
             "T05", AHORA)
         self.assertEqual(
-            pasos, [(TRIP_T0501, stop_intermodal, AHORA)])
+            pasos, [(TRIP_T0501, stop_intermodal, AHORA,
+                     "presencia", 600)])
 
     def test_primera_posicion_en_la_parada_registra_presencia(self):
         lat, lon = _coords_parada(STOP_CANDASNOS)
@@ -1182,7 +1184,8 @@ class RegistroPasosGpsTests(unittest.TestCase):
             _feed_posicion_gps(lat, lon, AHORA),
             "T05", AHORA)
         self.assertEqual(
-            pasos, [(TRIP_T0501, STOP_CANDASNOS, AHORA)])
+            pasos, [(TRIP_T0501, STOP_CANDASNOS, AHORA,
+                     "presencia", None)])
         # Lejos de toda parada de la expedición no hay presencia.
         registro_mod._ultimas_posiciones_gps.clear()
         pasos = registro_mod.extraer_pasos_gps(
@@ -1200,6 +1203,57 @@ class RegistroPasosGpsTests(unittest.TestCase):
             _feed_posicion_gps(
                 lat, lon, salida - 435, secuencia_actual=1),
             "T05", salida)
+        self.assertEqual(pasos, [])
+
+    def test_metodo_y_dt_se_conservan_y_cruce_gana_a_presencia(self):
+        # Auditoría de fiabilidad 2026-12-17: presencia y cruce no
+        # se distinguían en el store (ambos «gps») y una presencia
+        # bloqueaba un cruce posterior con mejor hora.
+        self.assertTrue(registro_mod.registrar_paso(
+            TRIP_T0501, STOP_CANDASNOS, 1000, fuente="gps",
+            metodo="presencia", dt=600))
+        self.assertTrue(registro_mod.registrar_paso(
+            TRIP_T0501, STOP_CANDASNOS, 900, fuente="gps",
+            metodo="cruce", dt=25))
+        paso = registro_mod.paso_registrado(TRIP_T0501, STOP_CANDASNOS)
+        self.assertEqual(paso["epoch"], 900)
+        self.assertEqual(paso["metodo"], "cruce")
+        self.assertEqual(paso["dt"], 25)
+        exportado = registro_mod.exportar_pasos_registrados()
+        guardado = exportado["pasos"][TRIP_T0501][STOP_CANDASNOS]
+        self.assertEqual(guardado["metodo"], "cruce")
+        self.assertEqual(guardado["dt"], 25)
+
+    def test_secuencia_desde_stop_id_y_epoch_futuro(self):
+        # GMV no publica current_stop_sequence, solo stop_id: la
+        # guarda de secuencia debe derivarse de esa parada. Y una
+        # posición con reloj adelantado no registra nada.
+        from google.transit import gtfs_realtime_pb2
+        lat, lon = _coords_parada(STOP_CANDASNOS)
+
+        def feed(stop_id, epoch):
+            f = gtfs_realtime_pb2.FeedMessage()
+            f.header.gtfs_realtime_version = "2.0"
+            ent = f.entity.add()
+            ent.id = "vp-stop-id"
+            ent.vehicle.trip.trip_id = TRIP_T0501
+            ent.vehicle.trip.route_id = ROUTE_T0501
+            ent.vehicle.vehicle.id = "veh-stop-id"
+            ent.vehicle.stop_id = stop_id
+            ent.vehicle.position.latitude = lat
+            ent.vehicle.position.longitude = lon
+            ent.vehicle.timestamp = epoch
+            return f.SerializeToString()
+
+        # En Candasnos pero el feed dice que la parada actual es
+        # Fraga (secuencia anterior): presencia descartada.
+        pasos = registro_mod.extraer_pasos_gps(
+            feed(STOP_FRAGA, AHORA), "T05", AHORA)
+        self.assertEqual(pasos, [])
+        # Epoch en el futuro: ignorado aunque esté en la parada.
+        registro_mod._ultimas_posiciones_gps.clear()
+        pasos = registro_mod.extraer_pasos_gps(
+            feed(STOP_CANDASNOS, AHORA + 3600), "T05", AHORA)
         self.assertEqual(pasos, [])
 
     def test_observado_gana_a_gps_y_al_reves_no(self):

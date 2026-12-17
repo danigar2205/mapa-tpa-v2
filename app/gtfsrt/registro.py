@@ -268,7 +268,23 @@ def _normalizar_paso(valor) -> dict | None:
         fuente = str(valor.get("fuente") or "observado")
         if fuente not in FUENTES_PASO_OBSERVADO + ("gps",):
             fuente = "observado"
-        return {"epoch": epoch, "fuente": fuente}
+        paso = {"epoch": epoch, "fuente": fuente}
+        # Metadatos de calidad del paso GPS: método (cruce
+        # interpolado o presencia en la parada) y dt del segmento
+        # entre posiciones. Aditivos: la fuente sigue siendo
+        # «gps» y la web no cambia, pero el informe puede
+        # estratificar (la presencia tras un hueco es una cota
+        # tardía, el cruce una estimación centrada).
+        metodo = str(valor.get("metodo") or "")
+        if metodo in ("cruce", "presencia"):
+            paso["metodo"] = metodo
+        try:
+            dt = int(valor.get("dt"))
+        except (TypeError, ValueError):
+            dt = None
+        if dt is not None and dt >= 0:
+            paso["dt"] = dt
+        return paso
     try:
         return {"epoch": int(valor), "fuente": "observado"}
     except (TypeError, ValueError):
@@ -500,12 +516,12 @@ def _mejor_paso(actual, candidato):
         return candidato
     if candidato is None:
         return actual
-    actual_obs = actual["fuente"] != "gps"
-    candidato_obs = candidato["fuente"] != "gps"
-    if candidato_obs and not actual_obs:
-        return candidato
-    if actual_obs and not candidato_obs:
-        return actual
+    def clase(paso):
+        if paso["fuente"] != "gps":
+            return 2
+        return 1 if paso.get("metodo") == "cruce" else 0
+    if clase(candidato) != clase(actual):
+        return candidato if clase(candidato) > clase(actual) else actual
     return candidato if candidato["epoch"] < actual["epoch"] else actual
 
 
@@ -778,11 +794,16 @@ def paso_registrado(trip_id, stop_id) -> dict | None:
             .get(str(stop_id)))
     if paso is None:
         return None
-    return {
+    resultado = {
         "epoch": paso["epoch"],
         "fuente": paso["fuente"],
         "estimado_gps": paso["fuente"] == "gps",
     }
+    if paso.get("metodo"):
+        resultado["metodo"] = paso["metodo"]
+    if paso.get("dt") is not None:
+        resultado["dt"] = paso["dt"]
+    return resultado
 
 
 def hora_real_paso(trip_id, stop_id) -> int | None:
@@ -808,11 +829,16 @@ def exportar_pasos_registrados() -> dict:
     Incluye las ocupaciones T05-01 de la semana de recogida.
     """
     hoy = _hoy_iso()
+    # Siempre fusionar antes de exportar: si otro proceso escribió
+    # pasos en Redis/fichero que esta memoria no tiene, la copia
+    # diaria no debe exportar un subconjunto (auditoría 2026-12-17).
+    # guardar_registro fusiona memoria+Redis+fichero y deja la
+    # unión en memoria; si el proceso viene de ayer, cargar.
     with _BLOQUEO:
-        necesita_recarga = (
-            _store.get("fecha") != hoy or not _store.get("pasos")
-        )
-    if necesita_recarga:
+        es_hoy = _store.get("fecha") == hoy
+    if es_hoy:
+        guardar_registro()
+    else:
         cargar_registro()
 
     pasos: dict[str, dict[str, dict]] = {}
@@ -847,7 +873,8 @@ def exportar_pasos_registrados() -> dict:
     }
 
 
-def registrar_paso(trip_id, stop_id, epoch, fuente="tu") -> bool:
+def registrar_paso(trip_id, stop_id, epoch, fuente="tu",
+                   metodo=None, dt=None) -> bool:
     """Registra un paso de (trip_id, stop_id) con su fuente.
 
     Precedencia: un paso observado («tu»/«vp») gana siempre a uno
@@ -869,17 +896,32 @@ def registrar_paso(trip_id, stop_id, epoch, fuente="tu") -> bool:
     fuente = str(fuente or "tu")
     if fuente not in FUENTES_PASO_OBSERVADO + ("gps",):
         fuente = "tu"
+    nuevo = {"epoch": epoch, "fuente": fuente}
+    if str(metodo or "") in ("cruce", "presencia"):
+        nuevo["metodo"] = str(metodo)
+    try:
+        dt_int = int(dt)
+    except (TypeError, ValueError):
+        dt_int = None
+    if dt_int is not None and dt_int >= 0:
+        nuevo["dt"] = dt_int
     with _BLOQUEO:
         _asegurar_hoy_bloqueado()
         por_viaje = _store["pasos"].setdefault(trip_id, {})
         existente = _normalizar_paso(por_viaje.get(stop_id))
         if existente is not None:
-            if existente["fuente"] == "gps" and fuente != "gps":
-                por_viaje[stop_id] = {"epoch": epoch, "fuente": fuente}
+            # Observado gana a GPS; dentro de GPS, un cruce
+            # interpolado gana a una presencia (cota tardía o
+            # temprana al entrar en el radio de la parada).
+            if existente["fuente"] == "gps" and (
+                    fuente != "gps"
+                    or (nuevo.get("metodo") == "cruce"
+                        and existente.get("metodo") != "cruce")):
+                por_viaje[stop_id] = nuevo
                 _sucio = True
                 return True
             return False
-        por_viaje[stop_id] = {"epoch": epoch, "fuente": fuente}
+        por_viaje[stop_id] = nuevo
         _sucio = True
         return True
 
@@ -1286,7 +1328,7 @@ def _cruce_gps(pos_a, pos_b, lat_parada, lon_parada):
 
 
 def _pasos_presencia_gps(dataset, trip_id, coordenadas, lat, lon,
-                         epoch, secuencia_actual) -> list:
+                         epoch, secuencia_actual, dt=None) -> list:
     """Pasos por presencia: la posición ya está en la parada.
 
     Cuando no hay segmento válido que evaluar (primera posición
@@ -1297,7 +1339,7 @@ def _pasos_presencia_gps(dataset, trip_id, coordenadas, lat, lon,
     (primera vez visto en la parada; si el feed venía cortado, la
     llegada real pudo ser algo antes, nunca después). Respeta la
     guarda de secuencia del feed y la de presencia temprana en
-    origen. Devuelve [(trip_id, stop_id, epoch)].
+    origen. Devuelve [(trip_id, stop_id, epoch, "presencia", dt)].
     """
     pasos = []
     lat0 = math.radians(lat)
@@ -1318,7 +1360,7 @@ def _pasos_presencia_gps(dataset, trip_id, coordenadas, lat, lon,
         if _paso_origen_demasiado_temprano(
                 dataset, trip_id, stop_id, epoch):
             continue
-        pasos.append((trip_id, stop_id, int(epoch)))
+        pasos.append((trip_id, stop_id, int(epoch), "presencia", dt))
     return pasos
 
 
@@ -1335,7 +1377,9 @@ def extraer_pasos_gps(contenido, concesion, ahora_epoch) -> list:
     posición, hueco demasiado grande o segmento demasiado corto)
     vale la presencia en la parada (ver _pasos_presencia_gps); con
     velocidad implausible no se registra nada. Devuelve
-    [(trip_id, stop_id, epoch)].
+    [(trip_id, stop_id, epoch, metodo, dt)] con metodo «cruce» o
+    «presencia» y dt = segundos entre las dos posiciones (None en
+    la primera posición vista).
     """
     try:
         from google.transit import gtfs_realtime_pb2
@@ -1382,6 +1426,11 @@ def extraer_pasos_gps(contenido, concesion, ahora_epoch) -> list:
             if not (math.isfinite(lat) and math.isfinite(lon)
                     and -90 <= lat <= 90 and -180 <= lon <= 180):
                 continue
+            if epoch > int(ahora_epoch) + 120:
+                # Reloj del vehículo adelantado: un paso «del
+                # futuro» bloquearía el real. Se ignora la
+                # posición entera, sin tocar la anterior.
+                continue
             vehiculo = ""
             if v.HasField("vehicle"):
                 vehiculo = str(v.vehicle.id or v.vehicle.label or "")
@@ -1407,6 +1456,17 @@ def extraer_pasos_gps(contenido, concesion, ahora_epoch) -> list:
                     secuencia_actual = int(v.current_stop_sequence)
                 except (TypeError, ValueError):
                     secuencia_actual = None
+            if secuencia_actual is None and str(
+                    getattr(v, "stop_id", "") or ""):
+                # GMV no publica current_stop_sequence, solo
+                # stop_id (ver extraer_pasos_vehiclepositions):
+                # derivar la secuencia de esa parada activa la
+                # guarda que excluye paradas posteriores.
+                for secuencia, stop_id in _paradas_ordenadas_viaje(
+                        dataset, trip_id):
+                    if stop_id == str(v.stop_id):
+                        secuencia_actual = secuencia
+                        break
             if anterior is None:
                 # Primera posición vista: sin segmento, pero si ya
                 # está en una parada de la expedición, es un paso.
@@ -1423,7 +1483,7 @@ def extraer_pasos_gps(contenido, concesion, ahora_epoch) -> list:
                 # parada, esa presencia es la primera evidencia.
                 pasos.extend(_pasos_presencia_gps(
                     dataset, trip_id, coordenadas, lat, lon, epoch,
-                    secuencia_actual))
+                    secuencia_actual, dt=dt))
                 continue
             lat0 = math.radians((anterior[0] + lat) / 2.0)
             distancia = math.hypot(
@@ -1434,7 +1494,7 @@ def extraer_pasos_gps(contenido, concesion, ahora_epoch) -> list:
                 # en la parada): la presencia manda.
                 pasos.extend(_pasos_presencia_gps(
                     dataset, trip_id, coordenadas, lat, lon, epoch,
-                    secuencia_actual))
+                    secuencia_actual, dt=dt))
                 continue
             if distancia / dt > VELOCIDAD_MAX_CRUCE_GPS_MPS:
                 continue
@@ -1464,7 +1524,7 @@ def extraer_pasos_gps(contenido, concesion, ahora_epoch) -> list:
                 cruces.append((fraccion, stop_id, epoch_cruce))
             cruces.sort()
             pasos.extend(
-                (trip_id, stop_id, epoch_cruce)
+                (trip_id, stop_id, epoch_cruce, "cruce", dt)
                 for _fraccion, stop_id, epoch_cruce in cruces)
         identidad.registrar_presencia(
             "vehiclepositions", identidades)
@@ -1614,11 +1674,12 @@ def procesar_tick(ahora=None) -> int:
                         if registrar_paso(trip_id, stop_id, epoch,
                                           fuente="vp"))
                     nuevos_sondeo += sum(
-                        1 for trip_id, stop_id, epoch in
+                        1 for trip_id, stop_id, epoch, metodo, dt in
                         extraer_pasos_gps(
                             res.content, concesion, ahora_epoch)
                         if registrar_paso(trip_id, stop_id, epoch,
-                                          fuente="gps"))
+                                          fuente="gps", metodo=metodo,
+                                          dt=dt))
                     # Ocupación T05-01 solo en la semana de
                     # recogida: registrar_ocupacion pone la fecha
                     # y marca el store para guardarlo aunque no
