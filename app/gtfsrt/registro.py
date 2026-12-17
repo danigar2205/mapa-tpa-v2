@@ -35,8 +35,16 @@ Reglas:
   segmento entre ambas cruza claramente la ubicación de una parada
   de esa expedición, se registra el paso con la hora estimada de
   cruce, rotulado con fuente «gps» (en la web «pasó sobre las
-  HH:MM · estimado por GPS»). Sin cruce claro no se registra nada:
-  nunca se inventan pasos sin posiciones que lo respalden. Un paso
+  HH:MM · estimado por GPS»). Si no hay segmento válido (primera
+  posición vista, hueco del feed demasiado grande o autobús casi
+  parado maniobrando) pero la posición ya está en la parada, se
+  registra esa presencia con su timestamp, también rotulada
+  «gps»: visto en vivo el 2026-12-17 en la Intermodal, donde el
+  feed se cortó 20:45-20:50 durante la llegada y el cruce solo se
+  registró maniobrando a las 20:52, tarde; y en la expedición de
+  las 13:00, donde la llegada se perdió entera. Sin cruce ni
+  presencia en la parada no se registra nada: nunca se inventan
+  pasos sin posiciones que lo respalden. Un paso
   observado (TripUpdates o STOPPED_AT) siempre gana a uno estimado
   por GPS del mismo par viaje/parada.
 - En la parada de origen, la mera presencia no es la salida: un
@@ -1186,6 +1194,43 @@ def _cruce_gps(pos_a, pos_b, lat_parada, lon_parada):
     return fraccion
 
 
+def _pasos_presencia_gps(dataset, trip_id, coordenadas, lat, lon,
+                         epoch, secuencia_actual) -> list:
+    """Pasos por presencia: la posición ya está en la parada.
+
+    Cuando no hay segmento válido que evaluar (primera posición
+    vista, hueco del feed > DT_MAX_CRUCE_GPS_SEGUNDOS o autobús
+    casi parado), una posición a <= DISTANCIA_MAX_CRUCE_GPS_METROS
+    de una parada de la expedición es evidencia real de paso: se
+    registra con el timestamp de esa posición, rotulado «gps»
+    (primera vez visto en la parada; si el feed venía cortado, la
+    llegada real pudo ser algo antes, nunca después). Respeta la
+    guarda de secuencia del feed y la de presencia temprana en
+    origen. Devuelve [(trip_id, stop_id, epoch)].
+    """
+    pasos = []
+    lat0 = math.radians(lat)
+    metros_por_grado_lon = 111320.0 * math.cos(lat0)
+    for secuencia, stop_id in _paradas_ordenadas_viaje(
+            dataset, trip_id):
+        if (secuencia_actual is not None
+                and secuencia > secuencia_actual):
+            continue
+        coords = coordenadas.get(stop_id)
+        if coords is None:
+            continue
+        distancia = math.hypot(
+            (lon - coords[1]) * metros_por_grado_lon,
+            (lat - coords[0]) * 110540.0)
+        if distancia > DISTANCIA_MAX_CRUCE_GPS_METROS:
+            continue
+        if _paso_origen_demasiado_temprano(
+                dataset, trip_id, stop_id, epoch):
+            continue
+        pasos.append((trip_id, stop_id, int(epoch)))
+    return pasos
+
+
 def extraer_pasos_gps(contenido, concesion, ahora_epoch) -> list:
     """Pasos estimados por GPS de un FeedMessage VehiclePositions.
 
@@ -1195,9 +1240,11 @@ def extraer_pasos_gps(contenido, concesion, ahora_epoch) -> list:
     ambas cruza claramente alguna parada de esa expedición (ver
     _cruce_gps). La hora registrada es la estimada de cruce,
     interpolada entre los dos timestamps; la fuente «gps» la
-    distingue del paso observado. Sin dos posiciones con timestamp,
-    con un hueco demasiado grande o con velocidad implausible, no
-    se registra nada. Devuelve [(trip_id, stop_id, epoch)].
+    distingue del paso observado. Sin segmento válido (primera
+    posición, hueco demasiado grande o segmento demasiado corto)
+    vale la presencia en la parada (ver _pasos_presencia_gps); con
+    velocidad implausible no se registra nada. Devuelve
+    [(trip_id, stop_id, epoch)].
     """
     try:
         from google.transit import gtfs_realtime_pb2
@@ -1263,25 +1310,43 @@ def extraer_pasos_gps(contenido, concesion, ahora_epoch) -> list:
                     # sin segmento nuevo no hay cruce que estimar.
                     continue
                 _ultimas_posiciones_gps[clave] = (lat, lon, epoch)
-            if anterior is None:
-                continue
-            dt = epoch - anterior[2]
-            if dt <= 0 or dt > DT_MAX_CRUCE_GPS_SEGUNDOS:
-                continue
-            lat0 = math.radians((anterior[0] + lat) / 2.0)
-            distancia = math.hypot(
-                (lon - anterior[1]) * 111320.0 * math.cos(lat0),
-                (lat - anterior[0]) * 110540.0)
-            if distancia < SEGMENTO_MIN_CRUCE_GPS_METROS:
-                continue
-            if distancia / dt > VELOCIDAD_MAX_CRUCE_GPS_MPS:
-                continue
             secuencia_actual = None
             if _tiene_campo(v, "current_stop_sequence"):
                 try:
                     secuencia_actual = int(v.current_stop_sequence)
                 except (TypeError, ValueError):
                     secuencia_actual = None
+            if anterior is None:
+                # Primera posición vista: sin segmento, pero si ya
+                # está en una parada de la expedición, es un paso.
+                pasos.extend(_pasos_presencia_gps(
+                    dataset, trip_id, coordenadas, lat, lon, epoch,
+                    secuencia_actual))
+                continue
+            dt = epoch - anterior[2]
+            if dt <= 0:
+                continue
+            if dt > DT_MAX_CRUCE_GPS_SEGUNDOS:
+                # Hueco del feed: el segmento no vale para estimar
+                # el cruce, pero si al reaparecer ya está en la
+                # parada, esa presencia es la primera evidencia.
+                pasos.extend(_pasos_presencia_gps(
+                    dataset, trip_id, coordenadas, lat, lon, epoch,
+                    secuencia_actual))
+                continue
+            lat0 = math.radians((anterior[0] + lat) / 2.0)
+            distancia = math.hypot(
+                (lon - anterior[1]) * 111320.0 * math.cos(lat0),
+                (lat - anterior[0]) * 110540.0)
+            if distancia < SEGMENTO_MIN_CRUCE_GPS_METROS:
+                # Casi parado (maniobrando en la terminal, detenido
+                # en la parada): la presencia manda.
+                pasos.extend(_pasos_presencia_gps(
+                    dataset, trip_id, coordenadas, lat, lon, epoch,
+                    secuencia_actual))
+                continue
+            if distancia / dt > VELOCIDAD_MAX_CRUCE_GPS_MPS:
+                continue
             cruces = []
             for secuencia, stop_id in _paradas_ordenadas_viaje(
                     dataset, trip_id):

@@ -1062,6 +1062,52 @@ class RegistroPasosGpsTests(unittest.TestCase):
             "T05", AHORA)
         self.assertEqual(pasos, [])
 
+    def test_reaparicion_tras_hueco_en_destino_registra_presencia(self):
+        # Visto en vivo el 2026-12-17: el feed se cortó durante la
+        # llegada a la Intermodal (20:45-20:50) y el cruce solo se
+        # registró maniobrando a las 20:52, tarde; en la expedición
+        # de las 13:00 la llegada se perdió entera. Si al reaparecer
+        # el autobús ya está en la parada, esa presencia es el paso.
+        stop_intermodal = "8ddaeb32-d3d4-4d85-85b9-b553093d0507"
+        lat, lon = _coords_parada(stop_intermodal)
+        registro_mod.extraer_pasos_gps(
+            _feed_posicion_gps(
+                lat - 0.05, lon + 0.05, AHORA - 600,
+                secuencia_actual=14),
+            "T05", AHORA)
+        pasos = registro_mod.extraer_pasos_gps(
+            _feed_posicion_gps(
+                lat, lon, AHORA, secuencia_actual=14),
+            "T05", AHORA)
+        self.assertEqual(
+            pasos, [(TRIP_T0501, stop_intermodal, AHORA)])
+
+    def test_primera_posicion_en_la_parada_registra_presencia(self):
+        lat, lon = _coords_parada(STOP_CANDASNOS)
+        pasos = registro_mod.extraer_pasos_gps(
+            _feed_posicion_gps(lat, lon, AHORA),
+            "T05", AHORA)
+        self.assertEqual(
+            pasos, [(TRIP_T0501, STOP_CANDASNOS, AHORA)])
+        # Lejos de toda parada de la expedición no hay presencia.
+        registro_mod._ultimas_posiciones_gps.clear()
+        pasos = registro_mod.extraer_pasos_gps(
+            _feed_posicion_gps(lat + 0.01, lon, AHORA),
+            "T05", AHORA)
+        self.assertEqual(pasos, [])
+
+    def test_presencia_en_origen_demasiado_temprano_no_registra(self):
+        lat, lon = _coords_parada(STOP_FRAGA)
+        salida = int(datetime.combine(
+            datetime.now(ZONA).date(),
+            datetime.min.time().replace(hour=7, minute=30),
+            tzinfo=ZONA).timestamp())
+        pasos = registro_mod.extraer_pasos_gps(
+            _feed_posicion_gps(
+                lat, lon, salida - 435, secuencia_actual=1),
+            "T05", salida)
+        self.assertEqual(pasos, [])
+
     def test_observado_gana_a_gps_y_al_reves_no(self):
         self.assertTrue(registro_mod.registrar_paso(
             TRIP_T0501, STOP_FRAGA, 1000, fuente="gps"))
