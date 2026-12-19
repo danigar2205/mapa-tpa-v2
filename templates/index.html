@@ -12,9 +12,15 @@
   <link rel="icon" type="image/svg+xml" href="/static/mapa-tpa-mark.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  <!-- Fuentes e iconos externos sin bloquear: si el CDN no responde
+       desde el móvil, la web arranca igual con fuentes del sistema
+       e iconos SVG propios (Daniel, 2026-12-19: mapa sin calles ni
+       iconos porque los recursos externos no cargaron en su móvil). -->
+  <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" onload="this.onload=null;this.rel='stylesheet'">
+  <noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet"></noscript>
   <title>Mapa TPA · Transporte público de Aragón</title>
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <link rel="preload" as="style" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" onload="this.onload=null;this.rel='stylesheet'">
+  <noscript><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"></noscript>
   <link rel="stylesheet" href="/static/leaflet/leaflet.css">
   <style>
     /* ══════════════════════════════════════════════════════════════
@@ -1913,13 +1919,16 @@
       maxBounds: [[39.7, -2.5], [43.1, 1.0]], maxBoundsViscosity: 0.8
     }).setView([41.65, -0.88], 11);
     capaRecorridos = L.layerGroup().addTo(mapa);
-    // Teselas: OpenStreetMap primero; si ese servidor no responde
-    // desde el móvil (mapa beige sin calles, Daniel 2026-12-19), se
-    // cambia una sola vez a la fuente de reserva para que el mapa
-    // se pinte entero igualmente.
-    var capaTeselas = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    // Teselas servidas por nuestro propio servidor (/teselas/...):
+    // en el móvil de Daniel los servidores externos de teselas no
+    // cargaron y el mapa salía beige sin calles (2026-12-19), igual
+    // que la fuente de iconos externa. El servidor pide la tesela a
+    // OpenStreetMap y, si falla, a CARTO, con caché propia; el móvil
+    // solo habla con mapa-tpa-v2.onrender.com. Si aun así fallaran,
+    // queda la reserva directa a CARTO de abajo.
+    var capaTeselas = L.tileLayer("/teselas/{z}/{x}/{y}.png", {
       maxZoom: 19,
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
     }).addTo(mapa);
     var teselasFallidas = 0;
     capaTeselas.on("tileerror", function () {
@@ -2489,11 +2498,20 @@
     if (estado.refrescoBusesEnCurso) return;
     estado.refrescoBusesEnCurso = true;
     var concesionRefresco = estado.concesion;
-    fetchConTimeout("/api/buses/" + encodeURIComponent(concesionRefresco),
-                    {}, 15000).then(function (r) {
-      if (r.status === 503) throw new Error("feed");
-      if (!r.ok) throw new Error("HTTP " + r.status);
-      return r.json();
+    function pedirBuses(url) {
+      return fetchConTimeout(url, { cache: "no-store" }, 15000).then(function (r) {
+        if (r.status === 503) throw new Error("feed");
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        return r.json();
+      });
+    }
+    // Si /api/buses falla en el móvil, se prueba el otro endpoint
+    // del mismo feed antes de decir «sin conexión» (Daniel,
+    // 2026-12-19: el autobús estaba en el feed y no salía).
+    pedirBuses("/api/buses/" + encodeURIComponent(concesionRefresco))
+    .catch(function () {
+      return pedirBuses("/api/v2/vehiculos?concesion=" +
+                        encodeURIComponent(concesionRefresco));
     }).then(function (lista) {
       estado.refrescoBusesEnCurso = false;
       if (concesionRefresco !== estado.concesion) return;
@@ -3021,10 +3039,26 @@
       });
     });
   })();
-  // Web instalable: service worker prudente, sin cachear datos en vivo.
+  // Web instalable: service worker prudente, sin cachear datos en
+  // vivo y sin interceptar la red. Si había una versión anterior
+  // controlando la página y entra una nueva, se recarga una sola
+  // vez para no quedarse con código viejo en el móvil.
   if ("serviceWorker" in navigator) {
+    var habiaControlador = !!navigator.serviceWorker.controller;
+    var recargadoPorSW = false;
+    navigator.serviceWorker.addEventListener("controllerchange", function () {
+      if (!habiaControlador || recargadoPorSW) return;
+      try {
+        if (sessionStorage.getItem("sw-recarga")) return;
+        sessionStorage.setItem("sw-recarga", "1");
+      } catch (e) { /* sin sessionStorage, recarga igualmente una vez */ }
+      recargadoPorSW = true;
+      window.location.reload();
+    });
     window.addEventListener("load", function () {
-      navigator.serviceWorker.register("/sw.js").catch(function () { /* sin instalación, la web sigue igual */ });
+      navigator.serviceWorker.register("/sw.js").then(function (reg) {
+        if (reg && reg.update) reg.update();
+      }).catch(function () { /* sin instalación, la web sigue igual */ });
     });
   }
 

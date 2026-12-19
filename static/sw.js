@@ -1,6 +1,8 @@
 /* Mapa TPA — service worker prudente para poder instalar la web.
-   No cachea nada: horarios, tiempo real y registro van siempre a la
-   red, para no servir datos viejos ni romper actualizaciones. */
+   Versión 2 (2026-12-19): no cachea nada y ya no intercepta la
+   red; horarios, tiempo real, teselas y registro van directos a
+   la red, para no servir datos viejos ni romper actualizaciones
+   en el móvil. Al activarse borra cualquier caché anterior. */
 self.addEventListener("install", function () {
   self.skipWaiting();
 });
@@ -12,7 +14,4 @@ self.addEventListener("activate", function (evento) {
       }));
     }).then(function () { return self.clients.claim(); })
   );
-});
-self.addEventListener("fetch", function (evento) {
-  evento.respondWith(fetch(evento.request));
 });

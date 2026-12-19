@@ -286,6 +286,55 @@ def create_app():
         respuesta.headers["Cache-Control"] = "no-cache"
         return respuesta
 
+    # Teselas del mapa servidas por este servidor (2026-12-19): en
+    # el móvil de Daniel los servidores externos de teselas no
+    # cargaron y el mapa salía beige sin calles, igual que la
+    # fuente de iconos externa. El móvil solo habla con este
+    # servidor; aquí se pide la tesela a OpenStreetMap y, si falla,
+    # a CARTO, con una caché en memoria acotada. Solo zooms y
+    # coordenadas del entorno de Aragón que enseña el mapa.
+    _cache_teselas = {}
+    _orden_teselas = []
+
+    @app.route("/teselas/<int:z>/<int:x>/<int:y>.png")
+    def tesela_mapa(z, x, y):
+        if z < 7 or z > 19:
+            return jsonify({"error": "No encontrado",
+                            "codigo": "NO_ENCONTRADO"}), 404
+        limite = 2 ** z
+        if x < 0 or y < 0 or x >= limite or y >= limite:
+            return jsonify({"error": "No encontrado",
+                            "codigo": "NO_ENCONTRADO"}), 404
+        clave = (z, x, y)
+        datos = _cache_teselas.get(clave)
+        if datos is None:
+            fuentes = (
+                "https://tile.openstreetmap.org/%d/%d/%d.png" % clave,
+                "https://basemaps.cartocdn.com/rastertiles/voyager/"
+                "%d/%d/%d.png" % clave,
+            )
+            for url in fuentes:
+                try:
+                    r = requests.get(
+                        url, timeout=6,
+                        headers={"User-Agent":
+                                 "MapaTPA/2.0 (transporte publico de Aragon)"})
+                    if r.status_code == 200 and r.content:
+                        datos = r.content
+                        break
+                except Exception:
+                    continue
+            if datos is None:
+                return jsonify({"error": "Tesela no disponible",
+                                "codigo": "TESELA_NO_DISPONIBLE"}), 502
+            _cache_teselas[clave] = datos
+            _orden_teselas.append(clave)
+            while len(_orden_teselas) > 600:
+                _cache_teselas.pop(_orden_teselas.pop(0), None)
+        respuesta = Response(datos, mimetype="image/png")
+        respuesta.headers["Cache-Control"] = "public, max-age=86400"
+        return respuesta
+
     @app.route("/")
     def index():
         # Sin caché: tras cada publicación el móvil recibe la

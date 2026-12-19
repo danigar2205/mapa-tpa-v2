@@ -70,7 +70,8 @@ class WebInstalableTests(unittest.TestCase):
 
     def test_service_worker_no_cachea_datos(self):
         sw = (RAIZ / "static" / "sw.js").read_text(encoding="utf-8")
-        self.assertIn("fetch(evento.request)", sw)
+        # Sin interceptar la red: todo directo, nada cacheado.
+        self.assertNotIn('addEventListener("fetch"', sw)
         self.assertNotIn("cache.put", sw)
         self.assertNotIn("caches.open", sw)
         self.assertIn('navigator.serviceWorker.register("/sw.js")', HTML)
@@ -171,6 +172,20 @@ class MapaEnVivoCapturaTests(unittest.TestCase):
         self.assertIn("tileerror", HTML)
         self.assertIn("basemaps.cartocdn.com", HTML)
         self.assertIn("teselasReserva", HTML)
+
+    def test_teselas_desde_nuestro_servidor(self):
+        # En el móvil de Daniel los servidores externos no cargaron:
+        # las teselas salen de /teselas/ y el CSS externo no bloquea.
+        self.assertIn('"/teselas/{z}/{x}/{y}.png"', HTML)
+        self.assertNotIn("tile.openstreetmap.org/{z}", HTML)
+        self.assertIn('rel="preload" as="style"', HTML)
+        app_py = (RAIZ / "app" / "__init__.py").read_text(encoding="utf-8")
+        self.assertIn("/teselas/<int:z>/<int:x>/<int:y>.png", app_py)
+        self.assertIn("tile.openstreetmap.org", app_py)
+
+    def test_buses_con_endpoint_de_reserva(self):
+        self.assertIn("/api/v2/vehiculos?concesion=", HTML)
+        self.assertIn('cache: "no-store"', HTML)
 
     def test_leyenda_en_lenguaje_de_movil(self):
         self.assertIn("Pellizca con dos dedos", HTML)
