@@ -357,7 +357,7 @@ class ParadaAutobusRehechosTests(unittest.TestCase):
             self.assertIn(clase, HTML)
         self.assertIn("Próximos autobuses", HTML)
         self.assertIn("En tiempo real", HTML)
-        self.assertIn("Horario programado, aún sin GPS", HTML)
+        self.assertIn("Aún sin posición en vivo", HTML)
         self.assertIn("movilParada", HTML)
         self.assertIn("movilSalidas", HTML)
         # Ordenador conserva su estructura y encabezado.
@@ -372,8 +372,8 @@ class ParadaAutobusRehechosTests(unittest.TestCase):
                       "pill-hora"):
             self.assertIn(clase, HTML)
         self.assertIn("Seguir en el mapa", HTML)
-        self.assertIn("ESTIMADO POR GPS", HTML)
-        self.assertIn("SIN REGISTRO DE PASO", HTML)
+        self.assertIn(">ESTIMADO</span>", HTML)
+        self.assertIn(">SIN REGISTRO</span>", HTML)
         self.assertIn("puede decir que va vacío aunque lleve gente", HTML)
         self.assertIn("movilDetalle", HTML)
         # Ordenador conserva la ficha de siempre.
@@ -410,3 +410,29 @@ class MapaIntegradoEnFichaTests(unittest.TestCase):
             'body[data-vista="detalle"] main.mapa-pequeno > #mapa '
             '{ display:none; }', HTML)
         self.assertIn(".mapa-ficha-proto #mapa", HTML)
+
+
+class RevisionBugsVisual20261219Tests(unittest.TestCase):
+    """Capturas Intermodal 16:50: tarjeta estrangulada y muro de líneas."""
+
+    def test_tarjeta_salida_no_se_estrangula(self):
+        self.assertIn(
+            ".salida-proto-fila { display:grid; "
+            "grid-template-columns:minmax(0,1fr) auto;", HTML)
+        self.assertIn(".salida-proto .info { grid-column:1 / -1;", HTML)
+        self.assertIn("font-size:clamp(20px,6vw,26px)", HTML)
+
+    def test_lineas_parada_plegables_y_salidas_primero(self):
+        self.assertIn('class="lineas-parada-proto"', HTML)
+        self.assertIn("Pasan ' + numLineasParada", HTML)
+        self.assertIn(
+            'body[data-vista="parada"] .cuerpo-proto > #salidas-parada '
+            "{ order:1; }", HTML)
+
+    def test_salidas_limitadas_con_ver_mas(self):
+        self.assertIn("indiceSalida > 30", HTML)
+        self.assertIn("ver-mas-salidas", HTML)
+
+    def test_demanda_solo_donde_toca_reservar(self):
+        self.assertIn("nombreParada.indexOf(tramoNorm)", HTML)
+        self.assertIn("destinoSalida.indexOf(tramoNorm)", HTML)

@@ -66,11 +66,12 @@
     // Navegación interna (un toque dentro de la app): se marca para
     // que «Volver» sepa que hay historial dentro de la app al que
     // regresar. El popstate (botón Atrás) no lleva la marca.
-    resuelta.interno = true;
+    resuelta.interno = !reemplazar;
     if (!reemplazar &&
         window.location.pathname + window.location.search === ruta) {
       // Ya estamos en esa ruta (p. ej. Volver al mapa desde un detalle):
       // volver a despachar la vista sin duplicar la entrada del historial.
+      resuelta.interno = false;
       window.dispatchEvent(
         new CustomEvent("mapatpa:navegar", { detail: resuelta })
       );

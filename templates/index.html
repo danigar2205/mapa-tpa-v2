@@ -1479,6 +1479,63 @@
       .pill-hora.prevista { background:#e3e8fb; color:#26306b; }
       .pill-hora.programada-pill { background:#f3ecdd; color:var(--texto-sec); }
       .nota-proto { color:var(--texto-sec); font-size:14.5px; line-height:1.5; margin:0 2px 14px; }
+      /* ── Revisión bugs/visual 2026-12-19 16:50 (capturas Intermodal) ── */
+      .salida-proto-fila { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:6px 14px; align-items:center; }
+      .salida-proto .chapa { max-width:100%; justify-self:start; }
+      .salida-proto .info { grid-column:1 / -1; order:3; min-width:0; }
+      .salida-proto .info b, .salida-proto .info small { overflow-wrap:normal; word-break:normal; }
+      .salida-proto .cuenta { margin-left:0; }
+      .salida-proto .cuenta b { font-size:clamp(20px,6vw,26px); white-space:normal; }
+      .salida-proto.oculta-salida { display:none; }
+      .lineas-parada-proto { background:#fff; border:1px solid var(--borde); border-radius:20px; padding:6px 16px; margin-bottom:14px; }
+      .lineas-parada-proto summary { cursor:pointer; font-weight:800; font-size:16px; min-height:52px; display:flex; align-items:center; gap:8px; list-style:none; }
+      .lineas-parada-proto summary::-webkit-details-marker { display:none; }
+      .lineas-parada-proto summary .ico-svg { width:18px; height:18px; margin-left:auto; color:var(--texto-sec); }
+      .lineas-parada-proto .chips-proto { margin:4px 0 14px; }
+      body[data-vista="parada"] .cuerpo-proto { display:flex; flex-direction:column; }
+      body[data-vista="parada"] .cuerpo-proto > #salidas-parada { order:1; }
+      body[data-vista="parada"] .cuerpo-proto > .lineas-parada-proto { order:2; }
+      body[data-vista="parada"] .cuerpo-proto > .fecha-proto { order:3; }
+      body[data-vista="parada"] .cuerpo-proto > .acciones-proto { order:4; }
+      body[data-vista="parada"] .cuerpo-proto > .demanda-proto { order:0; }
+      body[data-vista="parada"] .cuerpo-proto > .mapa-ficha-proto { order:6; }
+      body[data-vista="parada"] .cuerpo-proto > .nota { order:5; }
+      .etiqueta-demanda { white-space:normal; }
+      .recorrido-proto .hora-recorrido { max-width:48%; min-width:0; }
+      .recorrido-proto .hora-recorrido .cuando,
+      .recorrido-proto .hora-recorrido .programada { white-space:normal; overflow-wrap:break-word; }
+      .pill-hora.real, .pill-hora.gps { color:#0d6e4f; }
+      #nav-inferior button.activo { color:#c22e14; }
+      .tarjeta-fav { flex-wrap:wrap; }
+      .tarjeta-fav .info { flex:1 1 55%; }
+      .tarjeta-fav .cuenta { max-width:none; }
+      .tarjeta-fav .cuenta b { white-space:normal; }
+      .stat-proto .tarjeta-proto { flex:1 1 0; min-width:0; }
+      .stat-proto .num { font-size:clamp(24px,8vw,32px); white-space:nowrap; }
+      .cabecera-proto .seccion-resultados > h3,
+      .cabecera-proto .subtitulo-localidad,
+      .cabecera-proto .resultados-busqueda .nota { color:#c9cede; }
+      body[data-vista="lista"] #btn-centrar { bottom:calc(var(--hoja-mapa) + var(--alto-nav) + min(132px, max(12px, 100dvh - var(--hoja-mapa) - var(--alto-nav) - 330px))); }
+      body[data-vista="lista"] #btn-zoom-mas { bottom:calc(var(--hoja-mapa) + var(--alto-nav) + min(72px, max(12px, 100dvh - var(--hoja-mapa) - var(--alto-nav) - 270px))); }
+      body[data-vista="lista"] .leaflet-bottom { bottom:calc(var(--hoja-mapa) + 6px); right:auto; left:0; }
+      .acciones-bus-proto { flex-wrap:wrap; }
+      .acciones-bus-proto .boton-proto, .acciones-bus-proto .boton-secundario-proto { flex:1 1 150px; }
+      header h1 a { min-height:44px; }
+      summary { min-height:44px; }
+      .avanzado-concesiones summary, .opciones-proto summary { list-style:none; }
+      .avanzado-concesiones summary::-webkit-details-marker,
+      .opciones-proto summary::-webkit-details-marker { display:none; }
+      /* Vistas sin rama móvil propia: cabecera y tarjetas del diseño nuevo */
+      body[data-vista="linea"] .cabecera-contenido, body[data-vista="ruta"] .cabecera-contenido,
+      body[data-vista="localidad"] .cabecera-contenido, body[data-vista="favoritos"] .cabecera-contenido {
+        background:#0d1330; color:#fff; margin:-22px -20px 18px; padding:14px 20px 24px; border-radius:0 0 28px 28px; }
+      body[data-vista="linea"] .cabecera-contenido h2, body[data-vista="ruta"] .cabecera-contenido h2,
+      body[data-vista="localidad"] .cabecera-contenido h2, body[data-vista="favoritos"] .cabecera-contenido h2 { color:#fff; }
+      body[data-vista="linea"] .cabecera-contenido .btn, body[data-vista="ruta"] .cabecera-contenido .btn,
+      body[data-vista="localidad"] .cabecera-contenido .btn, body[data-vista="favoritos"] .cabecera-contenido .btn {
+        background:transparent; border-color:#3a4266; color:#fff; }
+      .ficha-detalle { border-left:1px solid var(--borde); }
+      .estado-servicio { border-left:1px solid var(--borde); background:#fff; }
     }
     /* Texto de respaldo para botones solo-icono: oculto visualmente,
        pero legible por lectores de pantalla y visible si se desactiva
@@ -1976,14 +2033,14 @@
     if (real) {
       cuando = (estimadoGPS ? "pasó sobre las " : "pasó ") + "<b>" + esc(real) + "</b>";
       pill = estimadoGPS
-        ? '<span class="pill-hora gps">ESTIMADO POR GPS</span>'
+        ? '<span class="pill-hora gps">ESTIMADO</span>'
         : '<span class="pill-hora real">REAL</span>';
     } else if (prevista && !esPasada) {
       cuando = "prevista <b>" + esc(prevista) + "</b>";
       pill = '<span class="pill-hora prevista">EN TIEMPO REAL</span>';
     } else if (esPasada && hayDatosReales) {
       cuando = prog ? "programada <b>" + esc(prog) + "</b>" : "sin hora publicada";
-      pill = '<span class="pill-hora programada-pill">SIN REGISTRO DE PASO</span>';
+      pill = '<span class="pill-hora programada-pill">SIN REGISTRO</span>';
     } else if (prog) {
       cuando = "programada <b>" + esc(prog) + "</b>";
       pill = '<span class="pill-hora programada-pill">PROGRAMADA</span>';
@@ -2249,7 +2306,7 @@
     limpiarTimerParada();
     var ms = intervaloRefrescoParada(salidas);
     estado.timerParada = setInterval(function () {
-      if (estado.vista === "parada") {
+      if (estado.vista === "parada" && !document.hidden) {
         cargarSalidasParada(estado.paradaSeleccionada, estado.paradaFecha);
       }
     }, ms);
@@ -3323,7 +3380,7 @@
           return e.telefono || e.nota;
         });
         // Marcar ANTES de repintar: si no, la vista nueva volvía a
-        // pintar «Comprobando líneas de otras concesiones…» y ya
+        // pintar «Comprobando más líneas…» y ya
         // nadie lo quitaba (visto en la Intermodal, 2026-12-13).
         estado.grupoParadaComprobado = String(stopId);
         if (esGrupo || p.a_demanda_exclusiva || hayReserva || localidadNueva) {
@@ -3343,7 +3400,7 @@
           if (btnGrupo) {
             btnGrupo.addEventListener("click", function () {
               indicador.innerHTML = htmlRuletaPequena() +
-                "Comprobando líneas de otras concesiones…";
+                "Comprobando más líneas…";
               completarGrupoParada(stopId, codigo);
             });
           }
@@ -3535,8 +3592,7 @@
   (function vigilarCorteMovil() {
     var mq = window.matchMedia("(max-width: 899px)");
     var alCambiar = function () {
-      if (["inicio", "paradas", "en-vivo", "planificar", "datos", "lista"]
-          .indexOf(estado.vista) !== -1) {
+      if (estado.vista) {
         renderContenido();
         actualizarSelectorLineas();
         actualizarBarraEstado();
@@ -4201,8 +4257,18 @@
     var vistos = {};
     salidas.forEach(function (s) {
       (s.tramo_a_demanda || []).forEach(function (tramo) {
+        // Solo avisar donde toca reservar: si esta parada es la
+        // de demanda o si se viaja hacia ella. En Sádaba hacia
+        // Zaragoza no hay que reservar aunque el tramo sea Alera;
+        // hacia Alera sí (nivel exacto del PDF).
+        var nombreParada = String((parada && parada.name) || "").toLowerCase();
+        var destinoSalida = String(s.sentido || s.destino || "").toLowerCase();
+        var tramoNorm = String(tramo || "").toLowerCase();
+        if (nombreParada.indexOf(tramoNorm) === -1 &&
+            destinoSalida.indexOf(tramoNorm) === -1) return;
         var clave = "tel|" + (s.telefono_reserva || "") + "|" +
-          (s.nota_reserva || "") + "|" + (s.linea || "");
+          (s.nota_reserva || "") + "|" + (s.linea || "") + "|" +
+          (s.sentido || s.destino || "") + "|" + tramo;
         if (vistos[clave]) return;
         vistos[clave] = true;
         bloques.push(bloqueDemandaHTML({
@@ -4517,12 +4583,22 @@
       : '<i class="fa-' + (favActual ? "solid" : "regular") + ' fa-star"></i>';
     var iconoAvisos = movilParada ? iconoProto("i-bell")
       : '<i class="fa-solid ' + (favAvisos ? "fa-bell" : "fa-bell-slash") + '"></i>';
-    var cuerpoParada =
-      '<div class="' + (movilParada ? "chips-proto" : "chips-lineas-parada") + '">' + chips +
-      (estado.grupoParadaComprobado === String(p.id)
-        ? ""
-        : '<span class="nota" id="cargando-chips-parada" role="status">' + htmlRuletaPequena() + 'Comprobando líneas de otras concesiones…</span>') +
-      '</div>' +
+    var numLineasParada = (p.lineas || []).length;
+    var bloqueLineasParada = movilParada
+      ? '<details class="lineas-parada-proto"><summary>Pasan ' + numLineasParada +
+        (numLineasParada === 1 ? ' línea' : ' líneas') +
+        iconoProto("i-chevron") + '</summary>' +
+        '<div class="chips-proto">' + chips +
+        (estado.grupoParadaComprobado === String(p.id)
+          ? ""
+          : '<span class="nota" id="cargando-chips-parada" role="status">' + htmlRuletaPequena() + 'Comprobando más líneas…</span>') +
+        '</div></details>'
+      : '<div class="chips-lineas-parada">' + chips +
+        (estado.grupoParadaComprobado === String(p.id)
+          ? ""
+          : '<span class="nota" id="cargando-chips-parada" role="status">' + htmlRuletaPequena() + 'Comprobando más líneas…</span>') +
+        '</div>';
+    var cuerpoParada = (movilParada ? "" : bloqueLineasParada) +
       '<div class="' + (movilParada ? "acciones-proto" : "fila-acciones") + '">' +
       '<button class="' + claseAccion + (favActual ? " guardado" : "") + '" type="button" data-accion="favorito-parada">' +
       iconoFav +
@@ -4547,13 +4623,13 @@
       '" min="' + esc(fechaMadridISO()) + '">' +
       '<span class="vigencia" id="vigencia-horarios"></span>' +
       '<p class="nota" id="aviso-fecha-parada" role="status" hidden></p></div>' +
+      (movilParada ? bloqueLineasParada : "") +
       '<div id="salidas-parada">' + htmlCargando("Cargando próximas salidas…") + '</div>' +
       (movilParada
         ? '<section class="mapa-ficha-proto" aria-label="Dónde está esta parada">' +
           '<div class="mapa-ficha-cab"><div class="textos">' +
           '<h3>Dónde está esta parada</h3>' +
-          '<p>La parada y los autobuses que vienen, en el mapa.</p></div>' +
-          '<span class="vivo-proto"><i></i>EN VIVO</span></div>' +
+          '<p>La parada en el mapa.</p></div></div>' +
           '<div id="hueco-mapa-ficha"></div></section>'
         : '');
     if (movilParada) {
@@ -4790,7 +4866,9 @@
           html += demandaHTML;
         } else {
           html += demandaHTML;
+          var indiceSalida = 0;
           salidas.forEach(function (s) {
+            indiceSalida += 1;
             var min = s.minutos != null ? s.minutos : (esHoy ? minutosHasta(s.timestamp) : null);
             var enMin = min == null || min < 0 ? "" : (min === 0 ? "Llegando" : "en " + formatoMinutos(min));
             if (enMin && s.fecha && s.fecha !== fechaMadridISO()) {
@@ -4817,12 +4895,12 @@
               var subSalida = estadoSalida
                 ? estadoSalida.charAt(0).toUpperCase() + estadoSalida.slice(1)
                 : (esTiempoReal ? "En tiempo real"
-                  : "Horario programado, aún sin GPS");
+                  : "Aún sin posición en vivo");
               var cuentaSalida = enMin || esc(s.hora || "");
               var subCuenta = enMin
                 ? (s.hora ? esc(s.hora) : "")
                 : "programado";
-              html += '<button class="salida-proto" type="button" data-linea-salida="' + esc(s.linea || "") +
+              html += '<button class="salida-proto' + (indiceSalida > 30 ? " oculta-salida" : "") + '" type="button" data-linea-salida="' + esc(s.linea || "") +
                 '" data-concesion-salida="' + esc(s.concesion || estado.concesion) +
                 '" data-enlace-salida="' + esc(enlace) + '">' +
                 '<span class="vivo-proto' + (esTiempoReal ? "" : " programado") + '"><i></i>' +
@@ -4855,6 +4933,10 @@
                 : "") +
               '</span></button>';
           });
+          if (movilSalidas && salidas.length > 30) {
+            html += '<button class="boton-secundario-proto" type="button" data-accion="ver-mas-salidas">' +
+              'Ver las ' + salidas.length + ' salidas del día</button>';
+          }
           if (!movilSalidas) html += '</div>';
         }
         var focoSalidas = claveFocoContenido();
@@ -4883,6 +4965,15 @@
               estado.rutaActualClave = claveRutaActual();
             } catch (e) { /* sin historial */ }
             renderParadaContenido();
+          });
+        }
+        var btnMasSalidas = zona.querySelector('[data-accion="ver-mas-salidas"]');
+        if (btnMasSalidas) {
+          btnMasSalidas.addEventListener("click", function () {
+            zona.querySelectorAll(".oculta-salida").forEach(function (el) {
+              el.classList.remove("oculta-salida");
+            });
+            btnMasSalidas.remove();
           });
         }
         zona.querySelectorAll("[data-linea-salida]").forEach(function (el) {
@@ -6350,7 +6441,7 @@
     });
     cargarProximasFavoritas();
     estado.timerFavoritos = setInterval(function () {
-      if (estado.vista === "favoritos") cargarProximasFavoritas();
+      if (estado.vista === "favoritos" && !document.hidden) cargarProximasFavoritas();
     }, 60000);
   }
 
@@ -6881,15 +6972,21 @@
           });
       });
   }
+  var secuenciaBusesAhora = 0;
   function cargarBusesAhora(zonaId) {
     var zona = $(zonaId);
     if (!zona) return;
+    var miSecuencia = ++secuenciaBusesAhora;
     fetchConTimeout("/api/v2/vehiculos", {}, 20000)
       .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
       .then(function (buses) {
+        if (miSecuencia !== secuenciaBusesAhora) return;
         var z = $(zonaId);
         if (!z) return;
         buses = buses || [];
+        estado.busesAhoraComprobados = buses.length;
+        var btnMapaVivo = document.querySelector('[data-accion="ir-mapa-vivo"]');
+        if (btnMapaVivo) btnMapaVivo.hidden = !buses.length;
         if (!buses.length) {
           z.innerHTML = esMovilDiseno()
             ? '<div class="vacio"><svg class="ico-svg" aria-hidden="true"><use href="#i-bus"/></svg>' +
@@ -6912,8 +7009,9 @@
         });
       })
       .catch(function () {
+        if (miSecuencia !== secuenciaBusesAhora) return;
         var z = $(zonaId);
-        if (!z) return;
+        if (!z || z.querySelector("[data-bus-ahora]")) return;
         z.innerHTML = esMovilDiseno()
           ? '<div class="vacio"><svg class="ico-svg" aria-hidden="true"><use href="#i-bus"/></svg>' +
             '<p><strong>No se ha podido comprobar</strong></p>' +
@@ -7054,7 +7152,7 @@
         '<p class="sub">Línea T05-01 · 17 y 18 de diciembre · datos en recogida</p></div>' +
         '<div class="cuerpo-proto">' +
         '<div class="stat-proto">' +
-        '<div class="tarjeta-proto"><div class="num">30 %</div>' +
+        '<div class="tarjeta-proto"><div class="num">29,7 %</div>' +
         '<small>autobuses en hora<br>(±2 minutos)</small></div>' +
         '<div class="tarjeta-proto"><div class="num">+5 min</div>' +
         '<small>retraso habitual al llegar a Zaragoza<br>(mediana de 5 llegadas)</small></div>' +
@@ -7123,8 +7221,8 @@
         z.innerHTML =
           '<div class="datos-grid">' +
           '<div class="estadistica"><strong>' + (buses ? esc(buses.length) : "—") + '</strong>autobuses en vivo ahora</div>' +
-          '<div class="estadistica"><strong>' + esc(d.pasos_registrados || 0) + '</strong>pasos por parada registrados hoy</div>' +
-          '<div class="estadistica"><strong>' + (res[0] ? (d.activo ? "Activo" : "Parado") : "—") + '</strong>registro de pasos</div>' +
+          '<div class="estadistica"><strong>' + esc(res[0] && d.pasos_registrados != null ? d.pasos_registrados : '—') + '</strong>pasos registrados hoy en toda la red</div>' +
+          '<div class="estadistica"><strong>' + (res[0] ? (d.activo ? "Activo" : "Parado") : "—") + '</strong>seguimiento en vivo</div>' +
           '</div>' +
           '<p class="nota">Si se corta la señal, los huecos quedan sin registrar, ' +
           'nunca con una hora inventada.</p>';
@@ -7133,9 +7231,9 @@
       z.innerHTML =
         '<div class="datos-grid">' +
         '<div class="estadistica"><strong>' + (buses ? esc(buses.length) : "—") + '</strong>autobuses en vivo ahora</div>' +
-        '<div class="estadistica"><strong>' + esc(d.pasos_registrados || 0) + '</strong>pasos por parada registrados hoy</div>' +
+        '<div class="estadistica"><strong>' + esc(res[0] && d.pasos_registrados != null ? d.pasos_registrados : '—') + '</strong>pasos registrados hoy en toda la red</div>' +
         '<div class="estadistica"><strong>' + esc(d.observaciones_ocupacion_registradas || 0) + '</strong>observaciones de ocupación hoy</div>' +
-        '<div class="estadistica"><strong>' + (res[0] ? (d.activo ? "Activo" : "Parado") : "—") + '</strong>registro de pasos</div>' +
+        '<div class="estadistica"><strong>' + (res[0] ? (d.activo ? "Activo" : "Parado") : "—") + '</strong>seguimiento en vivo</div>' +
         '</div>' +
         '<p class="nota">Fecha de los datos: ' + esc(d.fecha || "hoy") +
         '. Si se corta la señal, los huecos quedan sin registrar, nunca con una hora inventada.</p>';
@@ -7826,7 +7924,7 @@
       aviso: aviso,
       form: {
         origen: origen, destino: destino, fecha: fecha,
-        maxTransbordos: (mt === "0" || mt === "1" || mt === "2") ? mt : "2",
+        maxTransbordos: (mt === "0" || mt === "1" || mt === "2" || mt === "3") ? mt : "2",
         evitarDemanda: params.get("ed") === "1"
       }
     };
@@ -8283,6 +8381,7 @@
     // fecha es hoy, desde la hora actual.
     var cuerpo = cuerpoPlanificacion(form);
     if (!cuerpo) return;
+    var firmaEnviada = parametrosTrayecto(form);
     estado.planCargando = true;
     estado.planRutaReintentada = null;
     var botonBuscar = $("btn-buscar-rutas");
@@ -8314,8 +8413,8 @@
         criterio_mejor_opcion: datos.criterio_mejor_opcion,
         avisos: datos.avisos || []
       };
-      estado.planObsoleto = false;
-      estado.planFirma = parametrosTrayecto(estado.planForm);
+      estado.planFirma = firmaEnviada;
+      estado.planObsoleto = parametrosTrayecto(estado.planForm) !== firmaEnviada;
       guardarUltimaPlanificacion();
       if (zonaResultado) zonaResultado.textContent = avisoPrevio || "";
       pintarOpcionesRuta(estado.planOpciones, estado.planMotivo, true);
@@ -8777,7 +8876,9 @@
             (pd.sin_hora || !horaPd
               ? '<span class="hora-parada sin-hora">sin hora publicada</span>'
               : '<span class="hora-parada">' + esc(horaPd) + '</span>') +
-            '<button type="button" data-parada-nombre="' + esc(pd.name || "") + '">' +
+            '<button type="button" data-parada-nombre="' + esc(pd.name || "") +
+            '" data-parada-id="' + esc(pd.stop_id || "") +
+            '" data-parada-concesion="' + esc(tramo.concesion || "") + '">' +
             esc(pd.name || "") +
             (pd.a_demanda ? '<span class="etiqueta-demanda">a demanda</span>' : "") +
             (pd.fecha && fechaRuta && pd.fecha !== fechaRuta
@@ -8819,6 +8920,13 @@
     });
     cont.querySelectorAll("[data-parada-nombre]").forEach(function (el) {
       el.addEventListener("click", function () {
+        var idDirecto = el.getAttribute("data-parada-id");
+        if (idDirecto && window.MapaTPARouter) {
+          MapaTPARouter.navegar("/parada/" +
+            encodeURIComponent(el.getAttribute("data-parada-concesion") || estado.concesion) +
+            "/" + encodeURIComponent(idDirecto));
+          return;
+        }
         var nombre = el.getAttribute("data-parada-nombre");
         var aviso = $("aviso-parada-ruta");
         if (aviso) { aviso.textContent = "Buscando «" + nombre + "»…"; aviso.hidden = false; }
@@ -8975,11 +9083,12 @@
       }
       var stopId = decodeSeguro(resuelta.params[1] || "");
       var fechaParadaParam = new URLSearchParams(window.location.search).get("fecha");
+      var rutaParadaPedida = window.location.pathname + window.location.search;
       asegurarConcesion(codigoParada).then(function () {
         // Si el usuario ya volvió atrás mientras cargaba, esta
         // resolución tardía no debe resucitar la vista Parada ni
         // volver a ocultar el resto de marcadores del mapa.
-        if (!/^\/parada\//.test(window.location.pathname)) return;
+        if (window.location.pathname + window.location.search !== rutaParadaPedida) return;
         estado.vista = "parada";
         // Enlace con fecha pasada o inválida: hoy, como el selector.
         estado.paradaFecha = (fechaValidaISO(fechaParadaParam) &&
@@ -8996,7 +9105,7 @@
           "?concesion=" + encodeURIComponent(codigoParada), {}, 20000)
           .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
           .then(function (d) {
-            if (!/^\/parada\//.test(window.location.pathname)) return;
+            if (window.location.pathname + window.location.search !== rutaParadaPedida) return;
             estado.grupoParadaComprobado = String(stopId);
             mostrarParada({
               id: d.stop_id, stop_ids: d.stop_ids, name: d.name,
@@ -9008,7 +9117,7 @@
             });
           })
           .catch(function () {
-            if (!/^\/parada\//.test(window.location.pathname)) return;
+            if (window.location.pathname + window.location.search !== rutaParadaPedida) return;
             estado.paradaSeleccionada = {
               id: stopId, name: "Parada no encontrada", lineas: [], noEncontrada: true
             };

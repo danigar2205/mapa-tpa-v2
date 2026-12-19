@@ -307,12 +307,12 @@ class TarjetaSalidaSinSolapeTests(unittest.TestCase):
         # En la tarjeta de ordenador la cuenta atrás va antes que
         # la desviación; en móvil la tarjeta proto la pone grande
         # a la derecha (salida-proto, 2026-12-19).
-        inicio_tarjeta = self.html.index('class="salida boton"')
+        inicio_tarjeta = self.html.index('class="salida boton" type="button" data-linea-salida')
         self.assertLess(
             self.html.index('\'<span class="en-min">\'', inicio_tarjeta),
             self.html.index("retrasoTextoSalida(s.retraso_segundos)",
                             inicio_tarjeta))
-        self.assertIn('class="salida-proto"', self.html)
+        self.assertIn('class="salida-proto', self.html)
         self.assertIn(
             ".salida .en-min { font-size: 18px; font-weight: 800;",
             self.html)
@@ -602,8 +602,7 @@ class AuditoriaFrontend20261213Tests(unittest.TestCase):
         self.assertIn("actualizarVisibilidadParadas();", detalle)
         # Una carga de parada/línea/bus que resuelve tras volver
         # atrás no resucita la vista abandonada ni reoculta paradas.
-        self.assertIn(r"if (!/^\/parada\//.test(window.location.pathname)) return;",
-                      self.html)
+        self.assertIn("rutaParadaPedida) return;", self.html)
         self.assertIn(r"if (!/^\/lineas?\//.test(window.location.pathname)) return;",
                       self.html)
         self.assertIn(r"!/^\/bus\//.test(window.location.pathname)) return;",
