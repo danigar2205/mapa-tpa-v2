@@ -188,8 +188,11 @@ class MapaEnVivoCapturaTests(unittest.TestCase):
         self.assertIn('cache: "no-store"', HTML)
 
     def test_leyenda_en_lenguaje_de_movil(self):
-        self.assertIn("Pellizca con dos dedos", HTML)
-        self.assertIn(".leyenda { flex-direction:column;", HTML)
+        # Leyenda mínima en móvil (2026-12-19, rediseño En vivo/mapa):
+        # fuera el párrafo heredado con cómo hacer zoom.
+        self.assertIn("Pulsa una parada para ver sus salidas", HTML)
+        self.assertIn("hay que reservar antes", HTML)
+        self.assertIn('body[data-vista="lista"] .leyenda {', HTML)
 
 
 class MarcadorBusSinConexionTests(unittest.TestCase):
@@ -220,3 +223,68 @@ class MarcadorBusSinConexionTests(unittest.TestCase):
         self.assertIn("try { actualizarBuses(lista || []); }", trozo)
         # Y si el marcador falla, el autobús sigue en la lista.
         self.assertIn("try { marcador = crearMarcadorBus(bus); }", HTML)
+
+
+class EnVivoMapaPrototipoTests(unittest.TestCase):
+    """Daniel (2026-12-19 16:11): la parada le gusta, pero En vivo y
+    ver mapa parecían heredados de la versión antigua. En móvil
+    esas pantallas siguen el prototipo; ordenador intacto."""
+
+    def test_barras_del_mapa_fundidas_con_la_cabecera(self):
+        self.assertIn('body[data-vista="lista"] #barra-estado {', HTML)
+        self.assertIn('body[data-vista="lista"] #barra-herramientas {', HTML)
+        self.assertIn("border-radius:0 0 28px 28px", HTML)
+        # Selector de líneas como la tarjeta blanca del buscador.
+        self.assertIn('body[data-vista="lista"] #selector-lineas {', HTML)
+        self.assertIn('body[data-vista="lista"] #panel-lineas {', HTML)
+        # Sin el código técnico de la concesión en móvil.
+        self.assertIn('esVistaMovil() ? "" : esc(estado.concesion)', HTML)
+        self.assertIn("Centrar en los autobuses", HTML)
+        self.assertNotIn("Centrar en los buses", HTML)
+
+    def test_lista_del_mapa_con_tarjetas_del_prototipo(self):
+        self.assertIn("tarjetaBusProtoHTML", HTML)
+        self.assertIn("movilLista", HTML)
+        self.assertIn('"Autobuses ahora mismo" : "Autobuses en circulación"', HTML)
+        self.assertIn("' en vivo</span>'", HTML)
+        # Estado en palabras con el criterio ±2 min, sin signos.
+        self.assertIn("retrasoTextoSalida(b.retraso_segundos)", HTML)
+        # La tarjeta técnica antigua queda solo en ordenador.
+        self.assertIn('class="tarjeta-bus', HTML)
+
+    def test_en_vivo_boton_coral_y_vacio_en_tarjeta(self):
+        self.assertIn('class="boton-proto" type="button" data-accion="ir-mapa-vivo"', HTML)
+        self.assertIn("Sin autobuses en vivo ahora mismo", HTML)
+        self.assertIn("No se ha podido comprobar", HTML)
+
+    def test_iconos_svg_sin_fontawesome_en_el_mapa(self):
+        self.assertIn("#i-nav", HTML)
+        self.assertNotIn("fa-location-arrow", HTML)
+
+
+class DatosPrototipoTests(unittest.TestCase):
+    """Daniel (2026-12-19 16:13): Datos debe ser como la pantalla 5
+    del prototipo y mostrar lo mismo más o menos, con cifras
+    reales: copias del estudio T05-01 del 17 y 18 de diciembre
+    (158 pasos, en hora ±2 min). Nada de la cifra de ejemplo."""
+
+    def test_presentacion_pantalla_5(self):
+        for clase in ("stat-proto", "barra-puntualidad", "leyenda-datos",
+                      "titulo-datos"):
+            self.assertIn(clase, HTML)
+        self.assertIn("Fraga – Zaragoza", HTML)
+        self.assertIn("Puntualidad de esos dos días", HTML)
+        self.assertIn("Donde más tiempo se pierde", HTML)
+        self.assertIn("Entre Pina de Ebro y Osera de Ebro", HTML)
+
+    def test_cifras_reales_rotuladas(self):
+        self.assertIn("17 y 18 de diciembre · datos en recogida", HTML)
+        self.assertIn("158 pasos registrados", HTML)
+        self.assertIn("20 observados y 138 estimados por GPS", HTML)
+        self.assertIn("Adelantado 25,9 %", HTML)
+        self.assertIn("En hora 29,7 %", HTML)
+        self.assertIn("Tarde 44,3 %", HTML)
+        self.assertIn("mediana de 5 llegadas", HTML)
+        # La cifra de ejemplo del prototipo no se finge como real.
+        self.assertNotIn("86 %", HTML)
+        self.assertNotIn("Últimos 7 días", HTML)

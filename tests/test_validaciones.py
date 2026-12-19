@@ -4650,7 +4650,7 @@ class MapaEnVivoInterfazTests(unittest.TestCase):
         self.assertNotIn("insignia-vivo", cuerpo)
 
     def test_pagina_contiene_controles_del_mapa_en_vivo(self):
-        self.assertIn("Centrar en los buses", self.html)
+        self.assertIn("Centrar en los autobuses", self.html)
         self.assertIn("Dejar de seguir", self.html)
         self.assertIn("Volver", self.html)
 

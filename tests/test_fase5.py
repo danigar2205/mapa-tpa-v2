@@ -197,7 +197,7 @@ class FavoritosFormatoTests(unittest.TestCase):
 
         Al pulsar una parada no deben verse la barra de estado
         («Horarios programados…») ni la barra de herramientas de la
-        concesión («Centrar en los buses», chips T13-01, T13-02…):
+        concesión («Centrar en los autobuses», chips T13-01, T13-02…):
         solo la parada, sus líneas y sus salidas (visto el 2026-12-09).
         El mapa se queda, porque muestra dónde está la parada.
         """
@@ -1021,7 +1021,7 @@ class CorreccionInterfazTests(unittest.TestCase):
 
     def test_m17_etiquetas_y_accesibilidad(self):
         self.assertIn("Centrar en las paradas", self.html)
-        self.assertIn("Centrar en los buses", self.html)
+        self.assertIn("Centrar en los autobuses", self.html)
         self.assertIn("function actualizarTextoBotonCentrar(", self.html)
         self.assertNotIn("<h2>Mapa TPA</h2>", self.html)
         self.assertNotIn("CTAZ: pendiente de datos", self.html)

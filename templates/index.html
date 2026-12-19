@@ -1143,6 +1143,129 @@
         background:transparent; border-color:#3a4266; color:#fff; }
       body[data-vista="parada"] .cabecera-contenido .etiqueta-demanda { vertical-align:middle; }
       .boton-secundario-proto { display:block; width:100%; border:1.5px solid var(--borde-fuerte); background:#fff; color:var(--texto); font-size:16px; font-weight:700; padding:14px; border-radius:16px; cursor:pointer; font-family:inherit; min-height:52px; }
+
+      /* ── En vivo y mapa como el prototipo (Daniel, 2026-12-19):
+         la pantalla del mapa seguía heredada de la versión antigua
+         (barras blancas de estado y herramientas, leyenda larga y
+         tarjetas técnicas). En móvil las dos barras se funden con
+         la cabecera azul noche del prototipo, el selector de
+         líneas es la tarjeta blanca del buscador y la lista va
+         sobre papel con tarjetas del prototipo. Ordenador intacto. */
+      body[data-vista="lista"] #barra-estado {
+        background:#0d1330; border-bottom:0; color:#c6cbe8;
+        padding:8px 20px 0; font-size:13.5px; gap:2px 10px;
+      }
+      body[data-vista="lista"] #barra-estado .estado {
+        font-family:inherit; font-size:16px; font-weight:800; color:#fff;
+      }
+      body[data-vista="lista"] #barra-estado .estado.ok { color:#7ee2b8; }
+      body[data-vista="lista"] #barra-estado .estado.aviso { color:#ffd166; }
+      body[data-vista="lista"] #barra-estado .estado.error { color:#ffb4a2; }
+      body[data-vista="lista"] #barra-estado .sep { display:none; }
+      body[data-vista="lista"] #barra-estado #estado-detalle { flex:1 1 100%; line-height:1.35; }
+      body[data-vista="lista"] #barra-estado .actualizacion {
+        margin-left:0; color:#9aa3c7; font-size:12.5px;
+      }
+      body[data-vista="lista"] #barra-herramientas {
+        background:#0d1330; border-bottom:0; border-radius:0 0 28px 28px;
+        padding:14px 20px 20px; gap:10px;
+      }
+      body[data-vista="lista"] #barra-herramientas .btn {
+        border-radius:16px; min-height:52px; font-size:15px; box-shadow:none;
+      }
+      body[data-vista="lista"] #btn-centrar {
+        flex:1 1 auto; background:#ff4a2d; border-color:#ff4a2d; color:#fff;
+      }
+      body[data-vista="lista"] #btn-centrar:active { background:#e63e22; }
+      body[data-vista="lista"] #btn-seguir {
+        background:#fff; border-color:#fff; color:var(--texto);
+      }
+      body[data-vista="lista"] #barra-herramientas .btn.icono {
+        width:52px; min-height:52px; background:#fff; border-color:#fff;
+        color:var(--texto); border-radius:16px;
+      }
+      body[data-vista="lista"] #selector-lineas {
+        background:#fff; border-radius:18px; padding:6px 6px 6px 16px;
+      }
+      body[data-vista="lista"] #linea-seleccionada { font-size:15px; }
+      body[data-vista="lista"] #btn-lineas {
+        background:#fff1e6; border:0; color:#d63a1f; border-radius:12px;
+        min-height:44px; padding:0 14px;
+      }
+      body[data-vista="lista"] #panel-lineas {
+        left:20px; right:20px; top:calc(100% - 8px); background:var(--papel);
+        border:1px solid var(--borde); border-radius:20px; padding:16px;
+        box-shadow:0 18px 40px rgba(13,19,48,.28);
+      }
+      body[data-vista="lista"] #filtro-lineas {
+        border:1px solid var(--borde); border-radius:14px; min-height:52px;
+        font-size:16px; margin-bottom:12px;
+      }
+      body[data-vista="lista"] #chips-lineas { gap:8px; }
+      body[data-vista="lista"] .chip-linea {
+        border:1.5px solid var(--borde); border-radius:14px; min-height:48px;
+        padding:0 14px; font-size:14px; background:#fff;
+      }
+      body[data-vista="lista"] .chip-linea.aislada { background:#0d1330; color:#fff; border-color:#0d1330; }
+      body[data-vista="lista"] .chip-linea.apagado { opacity:.65; }
+      body[data-vista="lista"] #contenido {
+        padding:22px 20px 24px; background:var(--papel); border-top:0;
+      }
+      body[data-vista="lista"] .cabecera-contenido { margin-bottom:12px; }
+      body[data-vista="lista"] .cabecera-contenido h2 { font-size:19px; font-weight:800; }
+      body[data-vista="lista"] .contador {
+        background:#e2f4ec; color:#12805c; box-shadow:none; font-family:inherit;
+        font-size:13px; font-weight:800; padding:5px 11px;
+      }
+      /* Leyenda mínima del prototipo: tres cosas, sin párrafo. */
+      body[data-vista="lista"] .leyenda {
+        flex-direction:row; flex-wrap:wrap; gap:8px 16px; background:transparent;
+        border:0; box-shadow:none; padding:0; margin:0 0 14px; font-size:13px;
+      }
+      body[data-vista="lista"] .grupo-linea { margin-bottom:18px; }
+      body[data-vista="lista"] .grupo-linea > h3 {
+        font-size:15px; font-weight:800; color:var(--texto); margin-bottom:10px;
+      }
+      body[data-vista="lista"] .grupo-linea > h3 small { color:var(--texto-sec); font-weight:600; }
+      .tarjeta-bus-ahora.siguiendo { outline:2px solid #ff4a2d; outline-offset:1px; background:#fff8ef; }
+      .bus-proto .cuenta b.temprano { color:#0369a1; }
+      body[data-vista="lista"] .btn.primario {
+        background:#ff4a2d; border-color:#ff4a2d; border-radius:16px;
+        min-height:52px; font-size:16px; box-shadow:none;
+      }
+      body[data-vista="lista"] .vacio, body[data-vista="en-vivo"] .vacio {
+        background:#fff; border:1px solid var(--borde); border-radius:20px;
+        padding:20px 16px; color:var(--texto-sec);
+      }
+      body[data-vista="lista"] .vacio p, body[data-vista="en-vivo"] .vacio p { font-size:15px; line-height:1.45; }
+      body[data-vista="lista"] .vacio p strong, body[data-vista="en-vivo"] .vacio p strong {
+        color:var(--texto); font-size:17px;
+      }
+      #btn-ampliar-mapa {
+        border-radius:16px; min-height:48px; padding:0 18px; font-size:15px;
+        border:1px solid var(--borde); box-shadow:0 8px 24px rgba(13,19,48,.18);
+      }
+      .leaflet-control-attribution {
+        font-size:10px; background:rgba(255,255,255,.88); border-radius:8px 0 0 0;
+      }
+      /* En vivo: el paso al mapa es el botón coral del prototipo y
+         el estado vacío es una tarjeta, no una nota suelta. */
+      body[data-vista="en-vivo"] .boton-proto .ico-svg { margin-right:8px; vertical-align:-4px; }
+      /* Datos como la pantalla 5 del prototipo: dos cifras grandes,
+         barra de puntualidad y dónde más tiempo se pierde. */
+      .stat-proto { display:flex; gap:12px; margin-bottom:12px; }
+      .stat-proto .tarjeta-proto { flex:1; text-align:center; margin:0; }
+      .stat-proto .num { font-size:32px; font-weight:800; color:#0d1330; line-height:1.15; }
+      .stat-proto small { color:var(--texto-sec); font-size:13px; display:block; line-height:1.35; margin-top:4px; }
+      .barra-puntualidad {
+        height:14px; border-radius:99px; background:#f1ead9; overflow:hidden;
+        display:flex; margin:12px 0 10px;
+      }
+      .barra-puntualidad i { display:block; height:100%; }
+      .leyenda-datos { font-size:13px; color:var(--texto-sec); display:flex; gap:8px 14px; flex-wrap:wrap; }
+      .leyenda-datos .puntito { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:5px; }
+      .tarjeta-proto .titulo-datos { font-size:17px; font-weight:800; }
+      .tarjeta-proto .texto-datos { margin-top:8px; font-size:15px; line-height:1.45; }
     }
     /* Texto de respaldo para botones solo-icono: oculto visualmente,
        pero legible por lectores de pantalla y visible si se desactiva
@@ -1168,6 +1291,7 @@
 <symbol id="i-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
 <symbol id="i-zoom" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5M10.5 8v5M8 10.5h5"/></symbol>
 <symbol id="i-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></symbol>
+<symbol id="i-nav" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 3 10.5 13.5"/><path d="M21 3 14 21l-3.5-7.5L3 10z"/></symbol>
 </defs></svg>
 
   <header>
@@ -1183,10 +1307,10 @@
 
   <div id="barra-herramientas">
     <button id="btn-centrar" class="btn primario" type="button" title="Encuadrar los vehículos en vivo o las paradas">
-      <svg class="ico-svg" aria-hidden="true"><use href="#i-target"/></svg>Centrar en los buses
+      <svg class="ico-svg" aria-hidden="true"><use href="#i-target"/></svg>Centrar en los autobuses
     </button>
     <button id="btn-seguir" class="btn" type="button" hidden>
-      <i class="fa-solid fa-location-arrow" aria-hidden="true"></i><span>Dejar de seguir</span>
+      <svg class="ico-svg" aria-hidden="true"><use href="#i-nav"/></svg><span>Dejar de seguir</span>
     </button>
     <button id="btn-zoom-mas" class="btn icono" type="button" title="Acercar" aria-label="Acercar"><svg class="ico-svg" aria-hidden="true"><use href="#i-plus"/></svg><span class="sr-only">Acercar</span></button>
     <button id="btn-zoom-menos" class="btn icono" type="button" title="Alejar" aria-label="Alejar"><svg class="ico-svg" aria-hidden="true"><use href="#i-minus"/></svg><span class="sr-only">Alejar</span></button>
@@ -1204,7 +1328,7 @@
         </button>
       </div>
       <div id="panel-lineas" hidden>
-        <input type="search" id="filtro-lineas" placeholder="Filtrar por código o destino (p. ej. T01-20 o Jaca)" aria-label="Filtrar líneas por código o destino" autocomplete="off">
+        <input type="search" id="filtro-lineas" placeholder="Buscar una línea" aria-label="Filtrar líneas por código o destino" autocomplete="off">
         <div id="chips-lineas" role="group" aria-label="Filtros de línea"></div>
         <p class="nota" id="sin-lineas-filtro" hidden>Ninguna línea coincide con ese filtro.</p>
       </div>
@@ -1866,7 +1990,7 @@
       }
     }, ms);
   }
-  // «Centrar en los buses» solo tiene sentido con tiempo real: en las
+  // «Centrar en los autobuses» solo tiene sentido con tiempo real: en las
   // demás concesiones el botón centra las paradas.
   function actualizarTextoBotonCentrar() {
     var boton = $("btn-centrar");
@@ -1875,7 +1999,7 @@
     estado.buses.forEach(function (b) { if (lineaVisible(b.datos.linea)) nBusesCentrar++; });
     boton.innerHTML = '<svg class="ico-svg" aria-hidden="true"><use href="#i-target"/></svg>' +
       (estado.tieneTiempoReal && nBusesCentrar > 0
-        ? "Centrar en los buses" : "Centrar en las paradas");
+        ? "Centrar en los autobuses" : "Centrar en las paradas");
   }
 
   /* ---------- Mapa ---------- */
@@ -2019,10 +2143,16 @@
     var btnSeguir = $("btn-seguir");
     if (btnSeguir) btnSeguir.hidden = !estado.busSeguido;
 
+    // En móvil la barra va fundida con la cabecera del prototipo y
+    // habla como el resto de pantallas nuevas: frases cortas de
+    // viajero. En ordenador, los textos de siempre.
+    var movilEstado = esVistaMovil();
     if (!estado.tieneTiempoReal) {
       texto.textContent = "Horarios programados";
       texto.className = "estado";
-      detalle.textContent = "Ahora mismo no hay seguimiento en vivo en esta concesión: se muestran paradas y horarios oficiales.";
+      detalle.textContent = movilEstado
+        ? "Sin seguimiento en vivo aquí: pulsa una parada para ver sus salidas."
+        : "Ahora mismo no hay seguimiento en vivo en esta concesión: se muestran paradas y horarios oficiales.";
       actualizacion.textContent = "";
       actualizarTextoBotonCentrar();
       return;
@@ -2031,23 +2161,32 @@
     if (estado.feedError) {
       texto.textContent = "Sin conexión con el seguimiento en vivo";
       texto.className = "estado error";
-      detalle.textContent = (estado.feedErrorMsg || "No se pudo conectar con el seguimiento de posiciones.") +
-        " Se reintentará automáticamente.";
+      detalle.textContent = movilEstado
+        ? "No se ha podido comprobar dónde van los autobuses. Se reintenta solo."
+        : (estado.feedErrorMsg || "No se pudo conectar con el seguimiento de posiciones.") +
+          " Se reintentará automáticamente.";
     } else if (datosObsoletos()) {
       texto.textContent = "Datos sin actualizar desde " + horaHHMM(estado.ultimoDato);
       texto.className = "estado aviso";
-      detalle.textContent = "Los marcadores aparecen atenuados porque los datos no se han actualizado.";
+      detalle.textContent = movilEstado
+        ? "La posición puede no estar al día."
+        : "Los marcadores aparecen atenuados porque los datos no se han actualizado.";
     } else if (nBuses === 0) {
       texto.textContent = "Sin autobuses en circulación";
       texto.className = "estado aviso";
-      detalle.textContent = "No hay vehículos en vivo ahora mismo en esta concesión.";
+      detalle.textContent = movilEstado
+        ? "Ahora mismo no hay ningún autobús en vivo aquí."
+        : "No hay vehículos en vivo ahora mismo en esta concesión.";
     } else {
       texto.textContent = nBuses + (nBuses === 1 ? " autobús en circulación" : " autobuses en circulación");
       texto.className = "estado ok";
-      detalle.textContent = "Posiciones en vivo, actualizadas cada 5 s.";
+      detalle.textContent = movilEstado
+        ? "Posición real de cada autobús, se actualiza sola."
+        : "Posiciones en vivo, actualizadas cada 5 s.";
     }
     actualizacion.textContent = estado.ultimoDato
-      ? "Última actualización " + horaHHMMSS(estado.ultimoDato)
+      ? (movilEstado ? "Actualizado " : "Última actualización ") +
+        horaHHMMSS(estado.ultimoDato)
       : "";
     actualizarTextoBotonCentrar();
   }
@@ -2297,7 +2436,9 @@
       : null;
     var etiqueta = $("linea-seleccionada");
     if (etiqueta) {
-      etiqueta.innerHTML = esc(estado.concesion) + " · " + (rutaAislada
+      // En móvil, sin el código técnico de la concesión delante:
+      // «Todas las líneas» o la línea elegida, como el prototipo.
+      etiqueta.innerHTML = (esVistaMovil() ? "" : esc(estado.concesion) + " · ") + (rutaAislada
         ? esc(rutaAislada.short_name) +
           (rutaAislada.long_name
             ? ' <span class="destino-chip">' + esc(rutaAislada.long_name) + "</span>"
@@ -2964,7 +3105,7 @@
     }
     // Vista Parada y Detalle: solo la parada o el autobús, nada de la
     // concesión (ni la barra de estado «Horarios programados…» ni la
-    // barra con «Centrar en los buses» y los chips de líneas). El mapa
+    // barra con «Centrar en los autobuses» y los chips de líneas). El mapa
     // se queda, pero como tira pequeña (ver `mapa-pequeno`).
     document.body.classList.toggle("sin-barras",
       estado.vista === "parada" || estado.vista === "detalle");
@@ -3024,8 +3165,12 @@
   (function vigilarCorteMovil() {
     var mq = window.matchMedia("(max-width: 899px)");
     var alCambiar = function () {
-      if (["inicio", "paradas", "en-vivo", "planificar", "datos"]
-          .indexOf(estado.vista) !== -1) renderContenido();
+      if (["inicio", "paradas", "en-vivo", "planificar", "datos", "lista"]
+          .indexOf(estado.vista) !== -1) {
+        renderContenido();
+        actualizarSelectorLineas();
+        actualizarBarraEstado();
+      }
     };
     if (mq.addEventListener) mq.addEventListener("change", alCambiar);
     else if (mq.addListener) mq.addListener(alCambiar);
@@ -3128,6 +3273,16 @@
     if (estado.tieneTiempoReal && nBuses > 0) {
       vivo = '<span class="item"><span class="punto-vivo" aria-hidden="true"></span>En vivo: el autobús está circulando ahora</span>';
     }
+    if (esVistaMovil()) {
+      // Leyenda mínima del prototipo: qué es cada punto y el aviso
+      // de reserva. Fuera el párrafo heredado (horario oficial,
+      // cómo hacer zoom) que ocupaba media pantalla.
+      return '<div class="leyenda" role="note">' +
+        (vivo ? '<span class="item"><span class="punto-vivo" aria-hidden="true"></span>Autobús en vivo</span>' : "") +
+        '<span class="item"><span class="punto-parada" aria-hidden="true"></span>Pulsa una parada para ver sus salidas</span>' +
+        '<span class="item"><span class="etiqueta-demanda">A DEMANDA</span>hay que reservar antes</span>' +
+        '</div>';
+    }
     return '<div class="leyenda" role="note">' + vivo +
       '<span class="item"><span class="punto-parada" aria-hidden="true"></span>Parada: pulsa un punto para ver sus salidas (todos los puntos son iguales)</span>' +
       '<span class="item"><svg class="ico-svg" aria-hidden="true"><use href="#i-clock"/></svg>Horario oficial: hora de salida según el horario</span>' +
@@ -3148,7 +3303,7 @@
     if (!aislada) return "";
     return '<p style="margin-bottom:12px;"><button class="btn primario" type="button" ' +
       'data-accion="ver-linea-aislada" data-linea-aislada="' + esc(aislada) + '">' +
-      '<i class="fa-solid fa-clock" aria-hidden="true"></i>Ver horarios de la ' +
+      '<svg class="ico-svg" aria-hidden="true"><use href="#i-clock"/></svg>Ver horarios de la ' +
       esc(aislada) + '</button></p>';
   }
   function conectarBotonLineaAislada(cont) {
@@ -3177,13 +3332,21 @@
       return String(a.destino || "").localeCompare(String(b.destino || ""));
     });
 
+    var movilLista = esVistaMovil();
     if (!estado.tieneTiempoReal) {
       cont.innerHTML =
-        '<div class="cabecera-contenido"><h2>Paradas y horarios programados</h2></div>' +
+        '<div class="cabecera-contenido"><h2>' +
+        (movilLista ? "Paradas y horarios" : "Paradas y horarios programados") +
+        '</h2></div>' +
         botonLineaAisladaHTML() +
         leyendaHTML() +
-        '<div class="vacio"><i class="fa-solid fa-clock"></i>' +
-        '<p>La ' + esc(estado.concesion) + ' no tiene seguimiento en vivo ahora mismo.</p>' +
+        '<div class="vacio">' +
+        (movilLista
+          ? '<svg class="ico-svg" aria-hidden="true"><use href="#i-clock"/></svg>'
+          : '<i class="fa-solid fa-clock"></i>') +
+        (movilLista
+          ? '<p><strong>Sin seguimiento en vivo aquí</strong></p>'
+          : '<p>La ' + esc(estado.concesion) + ' no tiene seguimiento en vivo ahora mismo.</p>') +
         '<p>Pulsa una parada en el mapa para ver sus próximas salidas programadas.</p></div>';
       conectarBotonLineaAislada(cont);
       cont.scrollTop = scrollLista;
@@ -3192,8 +3355,17 @@
       return;
     }
 
-    var html = '<div class="cabecera-contenido"><h2>Autobuses en circulación</h2>' +
-      '<span class="contador">' + buses.length + '</span></div>' +
+    // En móvil, como el prototipo: «Autobuses ahora mismo» y el
+    // contador en palabras. Si no se ha podido comprobar, no se
+    // enseña un 0 que parecería un dato.
+    var contadorLista = movilLista
+      ? ((estado.feedError || !estado.busesComprobados)
+          ? ""
+          : '<span class="contador">' + buses.length + ' en vivo</span>')
+      : '<span class="contador">' + buses.length + '</span>';
+    var html = '<div class="cabecera-contenido"><h2>' +
+      (movilLista ? "Autobuses ahora mismo" : "Autobuses en circulación") +
+      '</h2>' + contadorLista + '</div>' +
       botonLineaAisladaHTML() +
       leyendaHTML();
 
@@ -3211,7 +3383,10 @@
       } else {
         html += '<div class="vacio"><svg class="ico-svg" aria-hidden="true"><use href="#i-bus"/></svg>' +
           '<p><strong>Sin autobuses en circulación</strong></p>' +
-          '<p>No hay vehículos en vivo ahora mismo. La lista se actualiza sola cada 5 segundos.</p></div>';
+          '<p>' + (movilLista
+            ? "Ahora mismo no hay ningún autobús en vivo. Esta lista se actualiza sola."
+            : "No hay vehículos en vivo ahora mismo. La lista se actualiza sola cada 5 segundos.") +
+          '</p></div>';
       }
       cont.innerHTML = html;
       conectarBotonLineaAislada(cont);
@@ -3240,6 +3415,15 @@
         esc(colorLinea(linea)) + '"></span>' + esc(linea) +
         ' <small>' + esc(nombreLargoLinea(linea)) + '</small></h3>';
       lista.forEach(function (b) {
+        if (movilLista) {
+          // Tarjeta del prototipo, la misma que en Inicio y En
+          // vivo. Fuera la tarjeta técnica heredada con velocidad,
+          // ocupación y número de coche (eso sigue en el detalle).
+          html += tarjetaBusProtoHTML(b,
+            'data-bus="' + esc(b.id) + '"',
+            estado.busSeguido === String(b.id) ? " siguiendo" : "");
+          return;
+        }
         var velocidad = (b.velocidad_kmh == null) ? "Sin datos" : Math.round(b.velocidad_kmh) + " km/h";
         html += '<button class="tarjeta-bus' + (estado.busSeguido === String(b.id) ? " siguiendo" : "") +
           '" type="button" data-bus="' + esc(b.id) + '" style="--color-linea:' + esc(colorLinea(linea)) + '">' +
@@ -3295,8 +3479,8 @@
 
     html += '<div class="acciones-detalle">' +
       (estado.busSeguido === String(b.id)
-        ? '<button class="btn peligro" type="button" data-accion="dejar-seguir"><i class="fa-solid fa-location-arrow"></i>Dejar de seguir</button>'
-        : '<button class="btn primario" type="button" data-accion="seguir"><i class="fa-solid fa-location-arrow"></i>Seguir</button>') +
+        ? '<button class="btn peligro" type="button" data-accion="dejar-seguir"><svg class="ico-svg" aria-hidden="true"><use href="#i-nav"/></svg>Dejar de seguir</button>'
+        : '<button class="btn primario" type="button" data-accion="seguir"><svg class="ico-svg" aria-hidden="true"><use href="#i-nav"/></svg>Seguir</button>') +
       '<button class="btn" type="button" data-accion="centrar-bus"><i class="fa-solid fa-location-crosshairs"></i>Centrar</button>' +
       '</div>';
 
@@ -5973,22 +6157,34 @@
   /* ----- Vista Inicio / Buscador (P1) ----- */
 
   // ── Diseño sencillo (2026-12-19): secciones en lenguaje de viajero ──
-  function tarjetaBusAhora(b) {
+  // Tarjeta de autobús del prototipo: etiqueta EN VIVO, chapa
+  // línea → destino, próxima parada y estado en palabras con el
+  // criterio de Daniel (en hora hasta 2 min antes o después).
+  // La usan Inicio, En vivo y la lista del mapa en móvil; nada de
+  // velocidad, ocupación ni número de coche en la tarjeta.
+  function tarjetaBusProtoHTML(b, atributos, claseExtra) {
     var estadoTxt = (b.retraso_segundos == null)
       ? "Ahora" : retrasoTextoSalida(b.retraso_segundos);
     estadoTxt = estadoTxt.charAt(0).toUpperCase() + estadoTxt.slice(1);
-    var tarde = b.retraso_segundos != null && b.retraso_segundos > 120;
+    var claseEstado = "";
+    if (b.retraso_segundos != null && b.retraso_segundos > 120) claseEstado = ' class="tarde"';
+    else if (b.retraso_segundos != null && b.retraso_segundos < -120) claseEstado = ' class="temprano"';
     var proxima = String(b.proxima_parada || "").replace(/\s*\(\d+ min\)\s*$/, "");
-    return '<button class="tarjeta-bus-ahora" type="button" data-bus-ahora="' +
-      esc(b.trip_id || "") + '" data-concesion-bus="' + esc(b.concesion || "") + '">' +
+    return '<button class="tarjeta-bus-ahora' + (claseExtra || "") +
+      '" type="button" ' + atributos + '>' +
       '<span class="vivo-proto"><i></i>En vivo</span>' +
       '<span class="bus-proto"><span class="chapa">' + esc(b.linea || "") +
       (b.destino ? ' \u2192 ' + esc(b.destino) : "") + '</span>' +
       '<span class="info"><b>' + (proxima
         ? "Próxima parada: " + esc(proxima) : "En trayecto") + '</b>' +
       '<small>Hacia ' + esc(b.destino || "su destino") + '</small></span>' +
-      '<span class="cuenta"><b' + (tarde ? ' class="tarde"' : "") + '>' +
+      '<span class="cuenta"><b' + claseEstado + '>' +
       esc(estadoTxt) + '</b></span></span></button>';
+  }
+  function tarjetaBusAhora(b) {
+    return tarjetaBusProtoHTML(b,
+      'data-bus-ahora="' + esc(b.trip_id || "") +
+      '" data-concesion-bus="' + esc(b.concesion || "") + '"', "");
   }
   // Favorita como el prototipo: estrella en pastilla, nombre y
   // cuenta atrás real a la derecha (se rellena al consultar).
@@ -6080,8 +6276,12 @@
         if (!z) return;
         buses = buses || [];
         if (!buses.length) {
-          z.innerHTML = '<p class="nota">Ahora mismo el feed no publica ningún autobús. ' +
-            'Los horarios oficiales siguen disponibles buscando tu parada o tu pueblo.</p>';
+          z.innerHTML = esMovilDiseno()
+            ? '<div class="vacio"><svg class="ico-svg" aria-hidden="true"><use href="#i-bus"/></svg>' +
+              '<p><strong>Sin autobuses en vivo ahora mismo</strong></p>' +
+              '<p>Los horarios oficiales siguen disponibles buscando tu parada o tu pueblo.</p></div>'
+            : '<p class="nota">Ahora mismo el feed no publica ningún autobús. ' +
+              'Los horarios oficiales siguen disponibles buscando tu parada o tu pueblo.</p>';
           return;
         }
         estado.concesionBusesAhora = (buses[0] && buses[0].concesion) || "T05";
@@ -6098,8 +6298,14 @@
       })
       .catch(function () {
         var z = $(zonaId);
-        if (z) z.innerHTML = '<p class="nota">No se pudo consultar el tiempo real. ' +
-          'Los horarios oficiales siguen disponibles buscando tu parada o tu pueblo.</p>';
+        if (!z) return;
+        z.innerHTML = esMovilDiseno()
+          ? '<div class="vacio"><svg class="ico-svg" aria-hidden="true"><use href="#i-bus"/></svg>' +
+            '<p><strong>No se ha podido comprobar</strong></p>' +
+            '<p>Ahora mismo no se puede consultar el tiempo real. ' +
+            'Los horarios oficiales siguen disponibles buscando tu parada o tu pueblo.</p></div>'
+          : '<p class="nota">No se pudo consultar el tiempo real. ' +
+            'Los horarios oficiales siguen disponibles buscando tu parada o tu pueblo.</p>';
       });
   }
 
@@ -6186,8 +6392,12 @@
     var movil = esMovilDiseno();
     var cuerpo =
       '<div id="buses-ahora">' + htmlCargando("Buscando autobuses en vivo…") + '</div>' +
-      '<button class="boton-secundario-proto" type="button" data-accion="ir-mapa-vivo">' +
-      'Verlos en el mapa</button>';
+      (movil
+        ? '<button class="boton-proto" type="button" data-accion="ir-mapa-vivo">' +
+          '<svg class="ico-svg" aria-hidden="true"><use href="#i-pin"/></svg>' +
+          'Verlos en el mapa</button>'
+        : '<button class="boton-secundario-proto" type="button" data-accion="ir-mapa-vivo">' +
+          'Verlos en el mapa</button>');
     if (movil) {
       cont.innerHTML =
         '<div class="cabecera-proto"><h2>Autobuses ahora mismo</h2>' +
@@ -6217,17 +6427,42 @@
     tituloVista("Datos");
     var movil = esMovilDiseno();
     if (movil) {
+      // Pantalla 5 del prototipo, con cifras reales de las copias
+      // del estudio T05-01 del 17 y 18 de diciembre de 2026 (158
+      // pasos registrados: 20 observados y 138 estimados por GPS;
+      // en hora = ±2 minutos). Nada de la cifra de ejemplo del
+      // prototipo. La recogida sigue hasta el 23 y estas cifras se
+      // actualizarán con la semana completa; hoy va aparte, en
+      // directo, debajo.
       cont.innerHTML =
-        '<div class="cabecera-proto"><h2>Datos de hoy</h2>' +
-        '<p class="sub">Datos reales de hoy, registrados por la propia web.</p></div>' +
+        '<div class="cabecera-proto"><h2>Fraga – Zaragoza</h2>' +
+        '<p class="sub">Línea T05-01 · 17 y 18 de diciembre · datos en recogida</p></div>' +
         '<div class="cuerpo-proto">' +
+        '<div class="stat-proto">' +
+        '<div class="tarjeta-proto"><div class="num">30 %</div>' +
+        '<small>autobuses en hora<br>(±2 minutos)</small></div>' +
+        '<div class="tarjeta-proto"><div class="num">+5 min</div>' +
+        '<small>retraso habitual al llegar a Zaragoza<br>(mediana de 5 llegadas)</small></div>' +
+        '</div>' +
+        '<div class="tarjeta-proto"><b class="titulo-datos">Puntualidad de esos dos días</b>' +
+        '<div class="barra-puntualidad" role="img" aria-label="Adelantado 25,9 por ciento, en hora 29,7 por ciento, tarde 44,3 por ciento">' +
+        '<i style="width:25.9%;background:#5b8def"></i>' +
+        '<i style="width:29.7%;background:#12805c"></i>' +
+        '<i style="width:44.3%;background:#ff4a2d"></i></div>' +
+        '<div class="leyenda-datos">' +
+        '<span><span class="puntito" style="background:#5b8def"></span>Adelantado 25,9 %</span>' +
+        '<span><span class="puntito" style="background:#12805c"></span>En hora 29,7 %</span>' +
+        '<span><span class="puntito" style="background:#ff4a2d"></span>Tarde 44,3 %</span>' +
+        '</div></div>' +
+        '<div class="tarjeta-proto"><b class="titulo-datos">Donde más tiempo se pierde</b>' +
+        '<p class="texto-datos">Entre Pina de Ebro y Osera de Ebro se pierden ' +
+        'unos 2 minutos de media de camino a Zaragoza.</p>' +
+        '<p class="nota" style="margin-top:6px">Calculado con 158 pasos registrados ' +
+        'el 17 y 18 de diciembre (20 observados y 138 estimados por GPS). ' +
+        'La recogida sigue hasta el 23; ningún dato inventado.</p></div>' +
+        '<h3 style="font-size:19px;font-weight:800;margin:22px 0 12px">Hoy, en directo</h3>' +
         '<div id="datos-hoy">' + htmlCargando("Cargando datos de hoy…") + '</div>' +
-        '<div class="tarjeta-proto"><b>Qué cuenta como en hora</b>' +
-        '<p style="margin-top:8px;font-size:15px">Un autobús cuenta como en hora si pasa ' +
-        'hasta 2 minutos antes o después de su hora.</p>' +
-        '<p class="nota" style="margin-top:6px">La estadística completa de puntualidad por ' +
-        'línea y parada se está preparando con el histórico de pasos; aquí no se muestra ' +
-        'ningún dato inventado.</p></div></div>';
+        '</div>';
     } else {
       cont.innerHTML =
         '<div class="cabecera-contenido">' + botonVolver() + '<h2>Cómo funciona el servicio</h2></div>' +
@@ -6266,6 +6501,20 @@
         return;
       }
       d = d || {};
+      if (esMovilDiseno()) {
+        // Hoy en directo, sin ocupación: el estado que publica el
+        // feed no debe leerse como «bus vacío» sin su advertencia,
+        // y en esta pantalla no aporta.
+        z.innerHTML =
+          '<div class="datos-grid">' +
+          '<div class="estadistica"><strong>' + (buses ? esc(buses.length) : "—") + '</strong>autobuses en vivo ahora</div>' +
+          '<div class="estadistica"><strong>' + esc(d.pasos_registrados || 0) + '</strong>pasos por parada registrados hoy</div>' +
+          '<div class="estadistica"><strong>' + (res[0] ? (d.activo ? "Activo" : "Parado") : "—") + '</strong>registro de pasos</div>' +
+          '</div>' +
+          '<p class="nota">Si se corta la señal, los huecos quedan sin registrar, ' +
+          'nunca con una hora inventada.</p>';
+        return;
+      }
       z.innerHTML =
         '<div class="datos-grid">' +
         '<div class="estadistica"><strong>' + (buses ? esc(buses.length) : "—") + '</strong>autobuses en vivo ahora</div>' +
