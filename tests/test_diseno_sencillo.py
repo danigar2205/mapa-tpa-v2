@@ -78,3 +78,16 @@ class WebInstalableTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SoloMovilTests(unittest.TestCase):
+    def test_diseno_nuevo_solo_en_movil(self):
+        # Corrección de Daniel (2026-12-19): en ordenador, la
+        # interfaz anterior tal cual; el rediseño solo entra en móvil.
+        self.assertIn("esMovilDiseno", HTML)
+        self.assertIn('matchMedia("(max-width: 899px)")', HTML)
+        self.assertIn("¿Adónde quieres ir?", HTML)  # héroe de escritorio
+        self.assertIn("Planificar un trayecto", HTML)
+        self.assertIn("<h3>Concesiones</h3>", HTML)
+        # Sin aviso permanente de Zaragoza ciudad en el planificador.
+        self.assertNotIn("dentro de Zaragoza ciudad no se puede viajar", HTML)

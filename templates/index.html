@@ -946,6 +946,12 @@
     .datos-grid .estadistica { flex:1 1 42%; text-align:center; padding:16px 10px; }
     .datos-grid .estadistica strong { font-size:30px; }
     #nav-inferior { display:none; }
+    @media (min-width: 900px) {
+      /* Diseño nuevo solo para móvil (Daniel, 2026-12-19): en
+         ordenador se mantiene la interfaz anterior tal cual. */
+      .marca-sub { display:none; }
+      .hero-viaje, .hero-buscar-parada label { display:none; }
+    }
     @media (max-width: 899px) {
       #nav-inferior { display:flex; flex:0 0 auto; background:#fff; border-top:1px solid var(--borde); padding:6px 4px calc(8px + env(safe-area-inset-bottom)); z-index:20; }
       #nav-inferior button { flex:1; border:0; background:none; font-family:inherit; font-size:11.5px; color:var(--texto-sec); padding:6px 2px; border-radius:12px; cursor:pointer; min-height:52px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; }
@@ -2742,6 +2748,17 @@
   }
 
 
+  function esMovilDiseno() {
+    return window.matchMedia("(max-width: 899px)").matches;
+  }
+  (function vigilarCorteMovil() {
+    var mq = window.matchMedia("(max-width: 899px)");
+    var alCambiar = function () {
+      if (estado.vista === "inicio") renderContenido();
+    };
+    if (mq.addEventListener) mq.addEventListener("change", alCambiar);
+    else if (mq.addListener) mq.addListener(alCambiar);
+  })();
   function actualizarNavInferior() {
     var nav = $("nav-inferior");
     if (!nav) return;
@@ -5789,9 +5806,11 @@
     dejarDeSeguir(false);
     tituloVista("");
     var favoritos = leerFavoritos();
+    var movil = esMovilDiseno();
     var resumenFavoritos = "";
     if (favoritos.length) {
-      resumenFavoritos = '<div class="seccion-vista"><h3>Tus paradas</h3>';
+      resumenFavoritos = '<div class="seccion-vista"><h3>' +
+        (movil ? "Tus paradas" : "Favoritos (" + favoritos.length + ")") + '</h3>';
       favoritos.slice(0, 3).forEach(function (f) {
         var esLineaFav = (f.tipo || "parada") === "linea";
         resumenFavoritos += '<button class="resultado" type="button" data-fav-tipo="' +
@@ -5803,16 +5822,15 @@
       });
       resumenFavoritos += '<button class="btn" type="button" data-accion="ver-favoritos">Ver todos los favoritos</button></div>';
     } else {
-      resumenFavoritos = '<div class="seccion-vista"><h3>Tus paradas</h3>' +
+      resumenFavoritos = '<div class="seccion-vista"><h3>' +
+        (movil ? "Tus paradas" : "Favoritos") + '</h3>' +
         '<p class="nota">Aún no tienes paradas favoritas. Guárdalas desde la vista de una parada.</p></div>';
     }
     if (!estado.planForm) {
       estado.planForm = { origen: null, destino: null,
         fecha: fechaMadridISO(), maxTransbordos: "2", evitarDemanda: false };
     }
-    cont.innerHTML =
-      '<div class="hero-inicio"><h2>¿Dónde quieres ir?</h2>' +
-      '<p class="sub">Horarios oficiales y autobuses en vivo, sin complicaciones.</p>' +
+    var heroViaje = !movil ? "" :
       '<div class="hero-viaje">' +
       '<div class="campo-viaje"><span class="punto-viaje"></span>' +
       '<input type="text" id="campo-origen" placeholder="¿Desde dónde sales?" ' +
@@ -5823,22 +5841,36 @@
       '<input type="text" id="campo-destino" placeholder="¿Dónde quieres ir?" ' +
       'aria-label="¿Dónde quieres ir?" autocomplete="off" value="' +
       esc(estado.planForm.destino ? estado.planForm.destino.name : "") + '"></div>' +
-      '<div class="autocompletado" id="autocompletado-destino"></div></div>' +
-      '<button class="btn primario" type="button" id="btn-ir-planificar" style="width:100%;margin-top:12px;">Buscar autobuses</button>' +
-      '<div class="hero-buscar-parada"><label for="buscador-inicio">O busca una parada, una línea o un pueblo</label>' +
+      '<div class="autocompletado" id="autocompletado-destino"></div></div>';
+    cont.innerHTML =
+      '<div class="hero-inicio"><h2>' + (movil ? "¿Dónde quieres ir?" : "¿Adónde quieres ir?") + '</h2>' +
+      '<p class="sub">' + (movil
+        ? "Horarios oficiales y autobuses en vivo, sin complicaciones."
+        : "Busca una parada, una línea o un pueblo y te decimos qué autobús sale, a qué hora y si va en vivo.") + '</p>' +
+      heroViaje +
+      (movil
+        ? '<button class="btn primario" type="button" id="btn-ir-planificar" style="width:100%;margin-top:12px;">Buscar autobuses</button>' +
+          '<div class="hero-buscar-parada"><label for="buscador-inicio">O busca una parada, una línea o un pueblo</label>'
+        : '<div class="hero-buscar-parada">') +
       '<div class="buscador">' +
       '<i class="fa-solid fa-magnifying-glass icono-busqueda" aria-hidden="true"></i>' +
       '<input type="search" id="buscador-inicio" placeholder="Parada, línea o localidad" ' +
       'aria-label="Buscar parada, línea o localidad" autocomplete="off" value="' +
       esc(estado.busquedaUltima || "") + '">' +
       '<div class="resultados-busqueda" id="resultados-busqueda" aria-live="polite"></div></div></div>' +
+      (movil ? "" :
+        '<button class="btn primario" type="button" id="btn-ir-planificar" style="width:100%;">' +
+        '<i class="fa-solid fa-route" aria-hidden="true"></i>Planificar un trayecto</button>') +
       '</div>' +
       resumenFavoritos +
-      '<div class="seccion-vista"><h3>Autobuses ahora mismo</h3>' +
-      '<div id="buses-ahora">' + htmlCargando("Buscando autobuses en vivo…") + '</div></div>' +
-      '<details class="avanzado-concesiones"><summary>¿Conoces tu línea? Filtros avanzados por concesión</summary>' +
-      '<p class="nota">Las quince concesiones de Aragón, para quien las conoce. Para viajar no hace falta saberlas: busca tu pueblo o tu parada arriba.</p>' +
-      '<div class="lista-concesiones" id="lista-concesiones"></div></details>' +
+      (movil
+        ? '<div class="seccion-vista"><h3>Autobuses ahora mismo</h3>' +
+          '<div id="buses-ahora">' + htmlCargando("Buscando autobuses en vivo…") + '</div></div>' +
+          '<details class="avanzado-concesiones"><summary>¿Conoces tu línea? Filtros avanzados por concesión</summary>' +
+          '<p class="nota">Las quince concesiones de Aragón, para quien las conoce. Para viajar no hace falta saberlas: busca tu pueblo o tu parada arriba.</p>' +
+          '<div class="lista-concesiones" id="lista-concesiones"></div></details>'
+        : '<div class="seccion-vista"><h3>Concesiones</h3>' +
+          '<div class="lista-concesiones" id="lista-concesiones"></div></div>') +
       '<div class="seccion-vista"><h3>Paradas cercanas</h3>' +
       '<div id="paradas-cercanas"><button class="btn" type="button" id="btn-ubicacion">' +
       '<i class="fa-solid fa-location-crosshairs" aria-hidden="true"></i>Usar mi ubicación</button>' +
@@ -5865,6 +5897,7 @@
     $("btn-ubicacion").addEventListener("click", cargarParadasCercanas);
     ["origen", "destino"].forEach(function (campo) {
       var input = $("campo-" + campo);
+      if (!input) return;
       var timer = null;
       input.addEventListener("input", function () {
         estado.planForm[campo] = null;
@@ -5881,7 +5914,7 @@
       }
       if (window.MapaTPARouter) MapaTPARouter.navegar("/planificar");
     });
-    cargarBusesAhora("buses-ahora");
+    if (movil) cargarBusesAhora("buses-ahora");
     var btnBuzon = cont.querySelector('[data-accion="ir-buzon"]');
     if (btnBuzon) {
       btnBuzon.addEventListener("click", function () {
