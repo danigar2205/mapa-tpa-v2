@@ -188,8 +188,7 @@ class ApiRenfeAragonTests(unittest.TestCase):
         self.assertEqual(regional[0]["tipo_tren"], "Regional")
         self.assertEqual(regional[0]["destino"], "Huesca")
         self.assertFalse(regional[0]["necesita_reserva"])
-        self.assertIn("no es un Cercanías C1",
-                      regional[0]["aviso_billete"])
+        self.assertIsNone(regional[0]["aviso_billete"])
         for salida in d["salidas"]:
             self.assertEqual(
                 salida["necesita_reserva"],
@@ -299,8 +298,7 @@ class PlanificadorRenfeAragonTests(unittest.TestCase):
                       if t.get("tipo_tren") == "Regional"
                       and t.get("numero_tren") == "15646"]
         self.assertEqual(len(regionales), 1)
-        self.assertIn("no es un Cercanías C1",
-                      regionales[0]["aviso_billete"])
+        self.assertIsNone(regionales[0]["aviso_billete"])
         self.assertFalse(regionales[0]["necesita_reserva"])
 
     def test_calatayud_zaragoza_avant_y_ave(self):

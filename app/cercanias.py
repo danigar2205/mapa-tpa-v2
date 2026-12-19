@@ -76,15 +76,14 @@ NOMBRES_TIPO = {
     "Avant": "Avant Calatayud - Zaragoza",
     "AVE": "AVE en Aragón",
 }
-# AVE y Avant se venden con plaza reservada; en un Regional hay que
-# avisar de que no es un Cercanías C1 a efectos de billete. Sin
-# precios ni plazas: eso no lo dan estos datos.
+# AVE y Avant se venden con plaza reservada y llevan aviso de
+# billete; en Regional y C1 no se avisa. Sin precios ni plazas:
+# eso no lo dan estos datos.
 NECESITA_RESERVA = {"C1": False, "Regional": False,
                     "Avant": True, "AVE": True}
 AVISOS_BILLETE = {
     "C1": None,
-    "Regional": ("Tren Regional: comprueba que tu billete vale "
-                 "para este tren; no es un Cercanías C1."),
+    "Regional": None,
     "Avant": ("Necesita reserva: compra el billete con plaza "
               "antes de viajar."),
     "AVE": ("Necesita reserva: compra el billete con plaza "

@@ -26,7 +26,7 @@ GTFS de Cercanias ensena como C1 y en realidad es Regional entra
 una sola vez, como Regional (los ``c1_suprimidos`` del recorte LD
 no se agregan). Cada tramo de tren lleva ``tipo_tren``,
 ``numero_tren``, ``necesita_reserva`` (AVE/Avant) y
-``aviso_billete`` (Regional), sin precios ni plazas. El tren si
+``aviso_billete`` (solo AVE/Avant), sin precios ni plazas. El tren si
 puede hacer trayectos dentro de Zaragoza entre sus estaciones; un
 tramo de autobus TPA que suba y baje ambos en Zaragoza ciudad sigue
 prohibido, y si origen y destino estan ambos en Zaragoza no se
@@ -151,8 +151,7 @@ NECESITA_RESERVA = {"C1": False, "Regional": False,
                     "Avant": True, "AVE": True}
 AVISOS_BILLETE = {
     "C1": None,
-    "Regional": ("Tren Regional: comprueba que tu billete vale "
-                 "para este tren; no es un Cercanías C1."),
+    "Regional": None,
     "Avant": ("Necesita reserva: compra el billete con plaza "
               "antes de viajar."),
     "AVE": ("Necesita reserva: compra el billete con plaza "
