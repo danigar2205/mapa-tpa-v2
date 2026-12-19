@@ -188,11 +188,10 @@ class MapaEnVivoCapturaTests(unittest.TestCase):
         self.assertIn('cache: "no-store"', HTML)
 
     def test_leyenda_en_lenguaje_de_movil(self):
-        # Leyenda mínima en móvil (2026-12-19, rediseño En vivo/mapa):
-        # fuera el párrafo heredado con cómo hacer zoom.
-        self.assertIn("Pulsa una parada para ver sus salidas", HTML)
-        self.assertIn("hay que reservar antes", HTML)
-        self.assertIn('body[data-vista="lista"] .leyenda {', HTML)
+        # Mapa rehecho en móvil (2026-12-19 16:20): sin leyenda; la
+        # hoja inferior dice el estado en una frase de viajero.
+        self.assertIn("cabeceraHojaMapaHTML", HTML)
+        self.assertIn('body[data-vista="lista"] .leyenda { display:none; }', HTML)
 
 
 class MarcadorBusSinConexionTests(unittest.TestCase):
@@ -245,8 +244,8 @@ class EnVivoMapaPrototipoTests(unittest.TestCase):
     def test_lista_del_mapa_con_tarjetas_del_prototipo(self):
         self.assertIn("tarjetaBusProtoHTML", HTML)
         self.assertIn("movilLista", HTML)
-        self.assertIn('"Autobuses ahora mismo" : "Autobuses en circulación"', HTML)
-        self.assertIn("' en vivo</span>'", HTML)
+        self.assertIn('cabeceraHojaMapaHTML("Autobuses ahora mismo", buses.length)', HTML)
+        self.assertIn('"1 autobús en vivo"', HTML)
         # Estado en palabras con el criterio ±2 min, sin signos.
         self.assertIn("retrasoTextoSalida(b.retraso_segundos)", HTML)
         # La tarjeta técnica antigua queda solo en ordenador.
@@ -288,3 +287,31 @@ class DatosPrototipoTests(unittest.TestCase):
         # La cifra de ejemplo del prototipo no se finge como real.
         self.assertNotIn("86 %", HTML)
         self.assertNotIn("Últimos 7 días", HTML)
+
+
+class MapaRehechoMovilTests(unittest.TestCase):
+    """Daniel (2026-12-19 16:20): el menú del mapa parecía heredado
+    con el estilo cambiado. Estructura nueva en móvil: mapa
+    protagonista, marca y selector flotantes, controles circulares
+    y hoja inferior; fuera barras y leyenda heredadas."""
+
+    def test_estructura_nueva_sin_barras(self):
+        self.assertIn('body[data-vista="lista"] #barra-estado { display:none; }', HTML)
+        self.assertIn('body[data-vista="lista"] #mapa {', HTML)
+        self.assertIn("position:absolute; inset:0", HTML)
+        self.assertIn('body[data-vista="lista"] #contenido {', HTML)
+        self.assertIn("border-radius:28px 28px 0 0", HTML)
+        self.assertIn("hoja-asa", HTML)
+        self.assertIn("hoja-estado", HTML)
+
+    def test_controles_flotantes_sobrios(self):
+        self.assertIn('body[data-vista="lista"] #btn-centrar {', HTML)
+        self.assertIn("border-radius:50%", HTML)
+        self.assertIn('boton.setAttribute("aria-label", textoCentrar)', HTML)
+        self.assertIn('body[data-vista="lista"] #selector-lineas {', HTML)
+
+    def test_estado_honesto_en_la_hoja(self):
+        self.assertIn("No se ha podido comprobar dónde van los autobuses", HTML)
+        self.assertIn("Comprobando autobuses en vivo", HTML)
+        # Sin contador heredado en móvil.
+        self.assertNotIn("' en vivo</span>'", HTML)

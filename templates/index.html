@@ -1144,58 +1144,51 @@
       body[data-vista="parada"] .cabecera-contenido .etiqueta-demanda { vertical-align:middle; }
       .boton-secundario-proto { display:block; width:100%; border:1.5px solid var(--borde-fuerte); background:#fff; color:var(--texto); font-size:16px; font-weight:700; padding:14px; border-radius:16px; cursor:pointer; font-family:inherit; min-height:52px; }
 
-      /* ── En vivo y mapa como el prototipo (Daniel, 2026-12-19):
-         la pantalla del mapa seguía heredada de la versión antigua
-         (barras blancas de estado y herramientas, leyenda larga y
-         tarjetas técnicas). En móvil las dos barras se funden con
-         la cabecera azul noche del prototipo, el selector de
-         líneas es la tarjeta blanca del buscador y la lista va
-         sobre papel con tarjetas del prototipo. Ordenador intacto. */
-      body[data-vista="lista"] #barra-estado {
-        background:#0d1330; border-bottom:0; color:#c6cbe8;
-        padding:8px 20px 0; font-size:13.5px; gap:2px 10px;
+      /* ── Mapa rehecho en móvil (Daniel, 2026-12-19 16:20): no
+         otro restilado de la vista heredada. Estructura nueva:
+         mapa a pantalla casi completa como protagonista, marca
+         flotante en pastilla, selector de líneas flotante,
+         controles circulares flotantes y los autobuses en una
+         hoja inferior sobre papel, como las tarjetas del
+         prototipo. Fuera la cabecera en flujo, la barra de
+         estado, la barra de herramientas, la leyenda y el
+         reparto mapa/lista de la versión antigua. El DOM se
+         comparte con ordenador, que queda como estaba. ── */
+      body[data-vista="lista"] { position:relative; }
+      body[data-vista="lista"] header {
+        position:absolute; top:calc(12px + env(safe-area-inset-top));
+        left:16px; z-index:1200; padding:8px 16px 8px 8px;
+        border-radius:18px; box-shadow:0 10px 28px rgba(13,19,48,.35);
       }
-      body[data-vista="lista"] #barra-estado .estado {
-        font-family:inherit; font-size:16px; font-weight:800; color:#fff;
-      }
-      body[data-vista="lista"] #barra-estado .estado.ok { color:#7ee2b8; }
-      body[data-vista="lista"] #barra-estado .estado.aviso { color:#ffd166; }
-      body[data-vista="lista"] #barra-estado .estado.error { color:#ffb4a2; }
-      body[data-vista="lista"] #barra-estado .sep { display:none; }
-      body[data-vista="lista"] #barra-estado #estado-detalle { flex:1 1 100%; line-height:1.35; }
-      body[data-vista="lista"] #barra-estado .actualizacion {
-        margin-left:0; color:#9aa3c7; font-size:12.5px;
-      }
+      body[data-vista="lista"] header h1 { font-size:17px; }
+      /* La barra de estado heredada desaparece en móvil: el estado
+         se dice dentro de la hoja, en lenguaje de viajero. */
+      body[data-vista="lista"] #barra-estado { display:none; }
+      /* La barra de herramientas deja de ser una barra: es solo el
+         contenedor de los controles flotantes sobre el mapa. */
       body[data-vista="lista"] #barra-herramientas {
-        background:#0d1330; border-bottom:0; border-radius:0 0 28px 28px;
-        padding:14px 20px 20px; gap:10px;
+        position:absolute; inset:0; z-index:1150; background:transparent;
+        border:0; padding:0; pointer-events:none; display:block;
       }
-      body[data-vista="lista"] #barra-herramientas .btn {
-        border-radius:16px; min-height:52px; font-size:15px; box-shadow:none;
-      }
-      body[data-vista="lista"] #btn-centrar {
-        flex:1 1 auto; background:#ff4a2d; border-color:#ff4a2d; color:#fff;
-      }
-      body[data-vista="lista"] #btn-centrar:active { background:#e63e22; }
-      body[data-vista="lista"] #btn-seguir {
-        background:#fff; border-color:#fff; color:var(--texto);
-      }
-      body[data-vista="lista"] #barra-herramientas .btn.icono {
-        width:52px; min-height:52px; background:#fff; border-color:#fff;
-        color:var(--texto); border-radius:16px;
-      }
+      body[data-vista="lista"] #barra-herramientas > * { pointer-events:auto; }
+      body[data-vista="lista"] #btn-abrir-buzon,
+      body[data-vista="lista"] #btn-planificar { display:none; }
+      /* Selector de líneas: pastilla blanca flotante bajo la marca,
+         sin códigos técnicos. */
       body[data-vista="lista"] #selector-lineas {
-        background:#fff; border-radius:18px; padding:6px 6px 6px 16px;
+        position:absolute; top:calc(76px + env(safe-area-inset-top));
+        left:16px; right:16px; background:#fff; border-radius:18px;
+        padding:6px 6px 6px 16px; box-shadow:0 10px 28px rgba(13,19,48,.22);
       }
       body[data-vista="lista"] #linea-seleccionada { font-size:15px; }
       body[data-vista="lista"] #btn-lineas {
         background:#fff1e6; border:0; color:#d63a1f; border-radius:12px;
-        min-height:44px; padding:0 14px;
+        min-height:44px; padding:0 14px; font-size:15px; box-shadow:none;
       }
       body[data-vista="lista"] #panel-lineas {
-        left:20px; right:20px; top:calc(100% - 8px); background:var(--papel);
+        left:0; right:0; top:calc(100% + 8px); background:var(--papel);
         border:1px solid var(--borde); border-radius:20px; padding:16px;
-        box-shadow:0 18px 40px rgba(13,19,48,.28);
+        box-shadow:0 18px 40px rgba(13,19,48,.28); max-height:52dvh;
       }
       body[data-vista="lista"] #filtro-lineas {
         border:1px solid var(--borde); border-radius:14px; min-height:52px;
@@ -1208,27 +1201,63 @@
       }
       body[data-vista="lista"] .chip-linea.aislada { background:#0d1330; color:#fff; border-color:#0d1330; }
       body[data-vista="lista"] .chip-linea.apagado { opacity:.65; }
+      /* Controles flotantes circulares a la derecha, sobre la hoja:
+         centrar en coral y +/− en blanco, solo icono. */
+      body[data-vista="lista"] #btn-centrar {
+        position:absolute; right:16px; bottom:calc(min(42dvh, 380px) + 128px);
+        width:52px; height:52px; min-height:52px; padding:0; border-radius:50%;
+        background:#ff4a2d; border:0; color:#fff; font-size:0;
+        box-shadow:0 10px 24px rgba(255,74,45,.45);
+      }
+      body[data-vista="lista"] #btn-centrar .ico-svg { width:24px; height:24px; }
+      body[data-vista="lista"] #btn-centrar:active { background:#e63e22; }
+      body[data-vista="lista"] #barra-herramientas .btn.icono {
+        position:absolute; right:16px; width:52px; height:52px; min-height:52px;
+        padding:0; border-radius:50%; background:#fff; border:1px solid var(--borde);
+        color:var(--texto); box-shadow:0 8px 20px rgba(13,19,48,.18);
+      }
+      body[data-vista="lista"] #btn-zoom-mas { bottom:calc(min(42dvh, 380px) + 68px); }
+      body[data-vista="lista"] #btn-zoom-menos { bottom:calc(min(42dvh, 380px) + 8px); }
+      body[data-vista="lista"] #btn-seguir {
+        position:absolute; left:16px; bottom:calc(min(42dvh, 380px) + 12px);
+        background:#0d1330; border:0; color:#fff; border-radius:999px;
+        min-height:48px; padding:0 18px; font-size:15px;
+        box-shadow:0 10px 24px rgba(13,19,48,.35);
+      }
+      /* Mapa protagonista a pantalla completa y hoja inferior. */
+      body[data-vista="lista"] main { position:relative; }
+      body[data-vista="lista"] #mapa {
+        position:absolute; inset:0; flex:none; min-height:0;
+      }
+      body[data-vista="lista"] main.mapa-encogido #mapa {
+        flex:none; min-height:0;
+      }
+      body[data-vista="lista"] #btn-ampliar-mapa { display:none; }
       body[data-vista="lista"] #contenido {
-        padding:22px 20px 24px; background:var(--papel); border-top:0;
+        position:absolute; left:0; right:0; bottom:0; z-index:1100;
+        height:min(42dvh, 380px); min-height:0; overflow-y:auto;
+        background:var(--papel); border:0; border-radius:28px 28px 0 0;
+        padding:10px 20px 24px; box-shadow:0 -14px 36px rgba(13,19,48,.22);
       }
-      body[data-vista="lista"] .cabecera-contenido { margin-bottom:12px; }
-      body[data-vista="lista"] .cabecera-contenido h2 { font-size:19px; font-weight:800; }
-      body[data-vista="lista"] .contador {
-        background:#e2f4ec; color:#12805c; box-shadow:none; font-family:inherit;
-        font-size:13px; font-weight:800; padding:5px 11px;
+      .hoja-asa {
+        width:44px; height:5px; border-radius:99px; background:#d9cfba;
+        margin:2px auto 14px;
       }
-      /* Leyenda mínima del prototipo: tres cosas, sin párrafo. */
-      body[data-vista="lista"] .leyenda {
-        flex-direction:row; flex-wrap:wrap; gap:8px 16px; background:transparent;
-        border:0; box-shadow:none; padding:0; margin:0 0 14px; font-size:13px;
+      .hoja-cabecera h2 { font-size:21px; font-weight:800; line-height:1.15; }
+      .hoja-estado {
+        display:flex; align-items:center; gap:8px; margin-top:5px;
+        font-size:14px; color:var(--texto-sec); line-height:1.35;
       }
-      body[data-vista="lista"] .grupo-linea { margin-bottom:18px; }
-      body[data-vista="lista"] .grupo-linea > h3 {
-        font-size:15px; font-weight:800; color:var(--texto); margin-bottom:10px;
+      .hoja-estado .puntito-vivo {
+        width:9px; height:9px; border-radius:50%; background:#12805c; flex:none;
       }
-      body[data-vista="lista"] .grupo-linea > h3 small { color:var(--texto-sec); font-weight:600; }
-      .tarjeta-bus-ahora.siguiendo { outline:2px solid #ff4a2d; outline-offset:1px; background:#fff8ef; }
-      .bus-proto .cuenta b.temprano { color:#0369a1; }
+      .hoja-estado.aviso .puntito-vivo { background:#d97706; }
+      .hoja-estado.error { color:#b91c1c; font-weight:700; }
+      .hoja-estado.error .puntito-vivo { background:#d63a1f; }
+      body[data-vista="lista"] .cabecera-contenido { display:none; }
+      body[data-vista="lista"] .leyenda { display:none; }
+      body[data-vista="lista"] .grupo-linea { margin-bottom:0; }
+      body[data-vista="lista"] .grupo-linea > h3 { display:none; }
       body[data-vista="lista"] .btn.primario {
         background:#ff4a2d; border-color:#ff4a2d; border-radius:16px;
         min-height:52px; font-size:16px; box-shadow:none;
@@ -1241,9 +1270,11 @@
       body[data-vista="lista"] .vacio p strong, body[data-vista="en-vivo"] .vacio p strong {
         color:var(--texto); font-size:17px;
       }
-      #btn-ampliar-mapa {
-        border-radius:16px; min-height:48px; padding:0 18px; font-size:15px;
-        border:1px solid var(--borde); box-shadow:0 8px 24px rgba(13,19,48,.18);
+      .tarjeta-bus-ahora.siguiendo { outline:2px solid #ff4a2d; outline-offset:1px; background:#fff8ef; }
+      .bus-proto .cuenta b.temprano { color:#0369a1; }
+      /* Atribución discreta, justo encima de la hoja. */
+      body[data-vista="lista"] .leaflet-bottom {
+        bottom:min(42dvh, 380px);
       }
       .leaflet-control-attribution {
         font-size:10px; background:rgba(255,255,255,.88); border-radius:8px 0 0 0;
@@ -1997,9 +2028,12 @@
     if (!boton) return;
     var nBusesCentrar = 0;
     estado.buses.forEach(function (b) { if (lineaVisible(b.datos.linea)) nBusesCentrar++; });
+    var textoCentrar = (estado.tieneTiempoReal && nBusesCentrar > 0
+      ? "Centrar en los autobuses" : "Centrar en las paradas");
     boton.innerHTML = '<svg class="ico-svg" aria-hidden="true"><use href="#i-target"/></svg>' +
-      (estado.tieneTiempoReal && nBusesCentrar > 0
-        ? "Centrar en los autobuses" : "Centrar en las paradas");
+      textoCentrar;
+    boton.setAttribute("aria-label", textoCentrar);
+    boton.setAttribute("title", textoCentrar);
   }
 
   /* ---------- Mapa ---------- */
@@ -3152,6 +3186,9 @@
     }
   }
   function onScrollContenido() {
+    // Mapa rehecho en móvil: el mapa no se encoge al bajar en la
+    // hoja inferior; ese comportamiento era de la vista heredada.
+    if (esVistaMovil()) return;
     var cont = $("contenido");
     if (!cont || estado.vista !== "lista") return;
     if (cont.scrollTop > 60) cambiarMapaEncogido(true);
@@ -3274,14 +3311,9 @@
       vivo = '<span class="item"><span class="punto-vivo" aria-hidden="true"></span>En vivo: el autobús está circulando ahora</span>';
     }
     if (esVistaMovil()) {
-      // Leyenda mínima del prototipo: qué es cada punto y el aviso
-      // de reserva. Fuera el párrafo heredado (horario oficial,
-      // cómo hacer zoom) que ocupaba media pantalla.
-      return '<div class="leyenda" role="note">' +
-        (vivo ? '<span class="item"><span class="punto-vivo" aria-hidden="true"></span>Autobús en vivo</span>' : "") +
-        '<span class="item"><span class="punto-parada" aria-hidden="true"></span>Pulsa una parada para ver sus salidas</span>' +
-        '<span class="item"><span class="etiqueta-demanda">A DEMANDA</span>hay que reservar antes</span>' +
-        '</div>';
+      // En móvil no hay leyenda: la hoja inferior dice el estado
+      // en una frase y la demanda se explica en parada y línea.
+      return "";
     }
     return '<div class="leyenda" role="note">' + vivo +
       '<span class="item"><span class="punto-parada" aria-hidden="true"></span>Parada: pulsa un punto para ver sus salidas (todos los puntos son iguales)</span>' +
@@ -3317,6 +3349,36 @@
     });
   }
 
+  // Cabecera de la hoja inferior del mapa en móvil: título y
+  // estado en una frase de viajero. Sustituye a la barra de
+  // estado y al contador heredados; nunca afirma que no hay
+  // autobuses si no se ha podido comprobar.
+  function cabeceraHojaMapaHTML(titulo, nBuses) {
+    var estadoHoja, claseHoja = "";
+    if (!estado.tieneTiempoReal) {
+      estadoHoja = "Sin seguimiento en vivo aquí: pulsa una parada para ver sus salidas.";
+    } else if (estado.feedError) {
+      claseHoja = " error";
+      estadoHoja = "No se ha podido comprobar dónde van los autobuses. Se reintenta solo.";
+    } else if (!estado.busesComprobados) {
+      estadoHoja = "Comprobando autobuses en vivo\u2026";
+    } else if (datosObsoletos()) {
+      claseHoja = " aviso";
+      estadoHoja = "Posición sin actualizar desde las " +
+        horaHHMM(estado.ultimoDato) + ".";
+    } else if (nBuses === 0) {
+      estadoHoja = "Ahora mismo no hay ningún autobús en vivo aquí.";
+    } else {
+      estadoHoja = (nBuses === 1 ? "1 autobús en vivo" : nBuses + " autobuses en vivo") +
+        (estado.ultimoDato ? " \u00b7 actualizado " + horaHHMMSS(estado.ultimoDato) : "");
+    }
+    return '<div class="hoja-asa" aria-hidden="true"></div>' +
+      '<div class="hoja-cabecera"><h2>' + esc(titulo) + '</h2>' +
+      '<p class="hoja-estado' + claseHoja + '">' +
+      '<span class="puntito-vivo" aria-hidden="true"></span>' +
+      esc(estadoHoja) + '</p></div>';
+  }
+
   function renderListaContenido() {
     var cont = $("contenido");
     var focoLista = claveFocoContenido();
@@ -3334,12 +3396,11 @@
 
     var movilLista = esVistaMovil();
     if (!estado.tieneTiempoReal) {
-      cont.innerHTML =
-        '<div class="cabecera-contenido"><h2>' +
-        (movilLista ? "Paradas y horarios" : "Paradas y horarios programados") +
-        '</h2></div>' +
+      cont.innerHTML = (movilLista
+        ? cabeceraHojaMapaHTML("Paradas y horarios", 0)
+        : '<div class="cabecera-contenido"><h2>Paradas y horarios programados</h2></div>' +
+          leyendaHTML()) +
         botonLineaAisladaHTML() +
-        leyendaHTML() +
         '<div class="vacio">' +
         (movilLista
           ? '<svg class="ico-svg" aria-hidden="true"><use href="#i-clock"/></svg>'
@@ -3358,16 +3419,12 @@
     // En móvil, como el prototipo: «Autobuses ahora mismo» y el
     // contador en palabras. Si no se ha podido comprobar, no se
     // enseña un 0 que parecería un dato.
-    var contadorLista = movilLista
-      ? ((estado.feedError || !estado.busesComprobados)
-          ? ""
-          : '<span class="contador">' + buses.length + ' en vivo</span>')
-      : '<span class="contador">' + buses.length + '</span>';
-    var html = '<div class="cabecera-contenido"><h2>' +
-      (movilLista ? "Autobuses ahora mismo" : "Autobuses en circulación") +
-      '</h2>' + contadorLista + '</div>' +
-      botonLineaAisladaHTML() +
-      leyendaHTML();
+    var html = (movilLista
+      ? cabeceraHojaMapaHTML("Autobuses ahora mismo", buses.length)
+      : '<div class="cabecera-contenido"><h2>Autobuses en circulación</h2>' +
+        '<span class="contador">' + buses.length + '</span></div>' +
+        leyendaHTML()) +
+      botonLineaAisladaHTML();
 
     if (!buses.length) {
       if (estado.feedError) {
