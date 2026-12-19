@@ -1140,7 +1140,7 @@
   }
   function retrasoCorto(retrasoSegundos, retrasoTexto) {
     if (retrasoSegundos == null) return retrasoTexto || "Sin datos";
-    if (retrasoSegundos === 0) return "En hora";
+    if (Math.abs(retrasoSegundos) <= 120) return "En hora";
     var min = Math.round(Math.abs(retrasoSegundos) / 60);
     if (retrasoSegundos > 0) return "+" + min + " min";
     return "−" + min + " min";
@@ -1162,7 +1162,8 @@
   // tarde de lo programado; negativo = llega antes.
   function retrasoTextoSalida(retrasoSegundos) {
     var min = Math.round(Math.abs(retrasoSegundos) / 60);
-    if (min === 0) return "va en hora";
+    // Criterio de Daniel (2026-12-19): en hora hasta 2 min antes/después.
+    if (Math.abs(retrasoSegundos) <= 120) return "va en hora";
     if (retrasoSegundos > 0) return "lleva " + formatoMinutos(min) + " de retraso";
     return "va " + formatoMinutos(min) + " adelantado";
   }
@@ -1313,7 +1314,7 @@
   }
   function textoDiferenciaHTML(dif) {
     if (dif == null) return "";
-    if (dif === 0) return ' <span class="dif-hora">(en hora)</span>';
+    if (Math.abs(dif) <= 2) return ' <span class="dif-hora">(en hora)</span>';
     if (dif > 0) return ' <span class="dif-tarde">(+' + dif + ' min)</span>';
     return ' <span class="dif-temprano">(' + dif + ' min)</span>';
   }

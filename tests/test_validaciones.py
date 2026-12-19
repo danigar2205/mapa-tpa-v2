@@ -992,6 +992,11 @@ class RetrasosGTFSRTTests(unittest.TestCase):
         self.assertEqual(formatear_retraso_gtfs(None), "Sin datos")
         self.assertEqual(formatear_retraso_gtfs(0), "En hora")
         self.assertEqual(formatear_retraso_gtfs(20), "En hora")
+        # Criterio de Daniel (2026-12-19): en hora hasta ±2 min.
+        self.assertEqual(formatear_retraso_gtfs(-120), "En hora")
+        self.assertEqual(formatear_retraso_gtfs(120), "En hora")
+        self.assertEqual(formatear_retraso_gtfs(-121), "-2 min adelanto")
+        self.assertEqual(formatear_retraso_gtfs(121), "+2 min retraso")
         self.assertEqual(formatear_retraso_gtfs(300), "+5 min retraso")
         self.assertEqual(formatear_retraso_gtfs(-180), "-3 min adelanto")
 

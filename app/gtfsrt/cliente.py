@@ -974,7 +974,8 @@ def formatear_retraso_gtfs(delay_segundos):
         return "Sin datos"
     if not math.isfinite(delay):
         return "Sin datos"
-    if abs(delay) < 30:
+    # Criterio de Daniel (2026-12-19): en hora hasta 2 min antes/después.
+    if abs(delay) <= 120:
         return "En hora"
 
     minutos = round(abs(delay) / 60.0, 1)

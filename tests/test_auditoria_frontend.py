@@ -299,6 +299,10 @@ class TarjetaSalidaSinSolapeTests(unittest.TestCase):
         self.assertIn('"lleva " + formatoMinutos(min) + " de retraso"', self.html)
         self.assertIn('"va " + formatoMinutos(min) + " adelantado"', self.html)
         self.assertIn('return "va en hora";', self.html)
+        # Criterio de Daniel (2026-12-19): en hora hasta ±2 min,
+        # también en el menú de paradas al tocar el autobús.
+        self.assertIn("Math.abs(retrasoSegundos) <= 120", self.html)
+        self.assertIn("Math.abs(dif) <= 2", self.html)
         self.assertNotIn("retrasoCorto(s.retraso_segundos", self.html)
         self.assertLess(
             self.html.index('\'<span class="en-min">\''),
