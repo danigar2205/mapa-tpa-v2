@@ -37,6 +37,7 @@ try:
 except ImportError:  # pragma: no cover - Redis es opcional en local
     redis = None
 
+from .. import cercanias as cercanias
 from .. import config as config
 from .. import state as state
 from ..data import catalogo as catalogo
@@ -167,6 +168,7 @@ def _construir_mapa(dataset, codigo):
         for parada_original in mapa.get("stops", {}).get(nombre_linea, []):
             parada = dict(parada_original)
             parada["concesion"] = codigo
+            parada["modo"] = "autobus"
             stop_id = str(parada.get("id") or parada.get("stop_id") or "")
             if not stop_id:
                 continue
@@ -218,6 +220,8 @@ def _construir_mapa(dataset, codigo):
 def get_mapa_lineas(linea):
     """Devuelve las paradas GTFS y las líneas que pasan por cada una."""
     concesion = linea.upper()
+    if concesion == cercanias.CONCESION:
+        return jsonify(cercanias.mapa_payload())
     if concesion not in datasets.CATALOGO_CONCESIONES:
         return jsonify({"error": "Concesión no reconocida", "routes": [], "stops": []}), 404
     if concesion not in datasets.CONCESIONES_REVISADAS:
@@ -292,6 +296,17 @@ def get_recorrido_linea(concesion, linea):
     de parada sin hora publicada, y vigencia caducada de vigente.
     """
     codigo = str(concesion or "").upper()
+    if codigo == cercanias.CONCESION:
+        # Cercanías C1 con la misma forma de recorrido que autobús.
+        if str(linea or "").upper() != cercanias.LINEA:
+            return jsonify({"error": "Línea no encontrada"}), 404
+        codigo_http, payload = cercanias.recorrido(
+            request.args.get("fecha"),
+            request.args.get("expedicion")
+            or request.args.get("trip_id"))
+        respuesta = jsonify(payload)
+        respuesta.headers["Cache-Control"] = "no-store"
+        return respuesta, codigo_http
     if codigo not in datasets.CATALOGO_CONCESIONES:
         return jsonify({"error": "Concesión no reconocida"}), 404
     if codigo not in datasets.CONCESIONES_REVISADAS:
@@ -811,6 +826,7 @@ def get_recorrido_linea(concesion, linea):
         if proximas_linea else None)
 
     payload_recorrido = {
+        "modo": "autobus",
         "concesion": codigo,
         "linea": info_ruta.get("short_name", nombre_buscado),
         "long_name": info_ruta.get("long_name", ""),
@@ -872,6 +888,27 @@ def get_concesiones():
 @bp.route("/paradas/<stop_id>/llegadas", methods=["GET"])
 def get_llegadas_parada(stop_id):
     """Próximas llegadas para una parada de una concesión."""
+    estacion_renfe = cercanias.normalizar_id_estacion(stop_id)
+    if estacion_renfe is not None or (
+            request.args.get("concesion", "").upper()
+            == cercanias.CONCESION):
+        if estacion_renfe is None:
+            return jsonify({"error": "Parada no encontrada",
+                            "llegadas": []}), 404
+        codigo_http, payload = cercanias.salidas_estacion(
+            estacion_renfe)
+        if codigo_http != 200:
+            return jsonify(payload), codigo_http
+        return jsonify({
+            "llegadas": payload["salidas"],
+            "tiempo_real_disponible":
+                payload["tiempo_real_disponible"],
+            "actualizado": payload["actualizado"],
+            "alertas_cercanias": payload["alertas_cercanias"],
+            "mensaje": payload["mensaje_tiempo_real"]
+            or payload["mensaje"],
+            "atribucion_renfe": cercanias.ATRIBUCION,
+        })
     concesion = request.args.get("concesion", "T05").upper()
     puerta = _puerta_i1_v2(concesion)
     if puerta is not None:
@@ -1278,6 +1315,7 @@ def obtener_horarios_parada(stop_id, concesion="T05", fecha_texto=None,
             # &expedicion=<trip_id>), nunca con la concesión de la
             # vista ni con la fecha de hoy; enlace_linea ya lo trae
             # montado.
+            "modo": "autobus",
             "concesion": concesion,
             "linea": linea_salida,
             "route_id": registro.get("route_id"),
@@ -1446,6 +1484,19 @@ def obtener_horarios_parada(stop_id, concesion="T05", fecha_texto=None,
 @bp.route("/paradas/<stop_id>/horarios", methods=["GET"])
 def get_horarios_parada(stop_id):
     """Devuelve salidas programadas para la concesión solicitada."""
+    estacion_renfe = cercanias.normalizar_id_estacion(stop_id)
+    if estacion_renfe is not None or (
+            request.args.get("concesion", "").upper()
+            == cercanias.CONCESION):
+        if estacion_renfe is None:
+            return jsonify({"error": "Parada no encontrada",
+                            "horarios": []}), 404
+        estado, payload = cercanias.salidas_estacion(
+            estacion_renfe, request.args.get("fecha"))
+        if estado == 200:
+            payload = dict(payload)
+            payload["horarios"] = payload["salidas"]
+        return jsonify(payload), estado
     puerta = _puerta_i1_v2(request.args.get("concesion", "T05"))
     if puerta is not None:
         return puerta
@@ -2199,6 +2250,23 @@ def diag_red():
 def get_concesion(codigo):
     """Detalle de una concesion: catalogo + numero de lineas y paradas."""
     codigo = str(codigo or "").upper()
+    if codigo == cercanias.CONCESION:
+        # RENFE no entra en el catálogo de concesiones TPA; su
+        # detalle directo sí existe para enlaces de la C1.
+        return jsonify({
+            "codigo": cercanias.CONCESION,
+            "descripcion": "Cercanías C1 Casetas - Miraflores",
+            "operador": cercanias.OPERADOR,
+            "logo": None,
+            "disponible": True,
+            "modo": "tren",
+            "lineas": 1,
+            "paradas": len(cercanias.estaciones_payload()),
+            "funciones": {"paradas": True, "horarios": True,
+                          "tiempo_real": True},
+            "vigencia": cercanias.vigencia(),
+            "atribucion": cercanias.ATRIBUCION,
+        })
     catalogo_v2 = catalogo.construir_catalogo_publico_v2(state.GTFS_DATASETS)
     entrada = next((c for c in catalogo_v2 if c["codigo"] == codigo), None)
     if entrada is None:
@@ -2219,6 +2287,12 @@ def get_concesion(codigo):
 def get_lineas_concesion(codigo):
     """Lista ligera de lineas de una concesion (para filtros, sin paradas)."""
     codigo = str(codigo or "").upper()
+    if codigo == cercanias.CONCESION:
+        return jsonify({
+            "concesion": cercanias.CONCESION,
+            "lineas": [cercanias.linea_payload()],
+            "atribucion": cercanias.ATRIBUCION,
+        })
     if codigo not in datasets.CATALOGO_CONCESIONES:
         return _error("Concesión no reconocida", 404)
     puerta = _puerta_i1_v2(codigo)
@@ -2241,6 +2315,8 @@ def _payload_lineas_concesion(codigo, dataset):
             "short_name": nombre,
             "long_name": info.get("long_name", ""),
             "color": "#" + str(info.get("color", "2563EB")).lstrip("#"),
+            "concesion": codigo,
+            "modo": "autobus",
             "a_demanda": bool(info.get("a_demanda")),
             "telefono_reserva": info.get("telefono_reserva", "") or "",
             "nota_reserva": info.get("nota_reserva", "") or "",
@@ -2278,7 +2354,9 @@ def buscar_lineas():
     if error_limite is not None:
         return _error(error_limite, 400)
     concesion_param = (request.args.get("concesion") or "").upper()
-    codigos = ([concesion_param] if concesion_param
+    incluir_trenes = concesion_param in ("", cercanias.CONCESION)
+    codigos = ([] if concesion_param == cercanias.CONCESION
+               else [concesion_param] if concesion_param
                else sorted(datasets.CONCESIONES_REVISADAS))
     for codigo in codigos:
         if codigo not in datasets.CATALOGO_CONCESIONES:
@@ -2309,6 +2387,7 @@ def buscar_lineas():
                 "long_name": largo,
                 "color": "#" + str(info.get("color", "2563EB")).lstrip("#"),
                 "concesion": codigo,
+                "modo": "autobus",
                 "operador": catalogo.OPERADORES.get(codigo, ""),
                 "a_demanda": bool(info.get("a_demanda")),
                 "telefono_reserva": info.get("telefono_reserva", "") or "",
@@ -2321,6 +2400,10 @@ def buscar_lineas():
                     info.get("a_demanda_expediciones") or []),
                 "paradas": len(paradas),
             })
+    if incluir_trenes and _tokens_en_texto(
+            tokens, "C1 Casetas Miraflores tren cercanias renfe "
+                    "Zaragoza Delicias Portillo Goya Utebo"):
+        lineas.append(cercanias.linea_payload())
     # Relevancia: código exacto, código que empieza por la consulta,
     # código que la contiene y, por último, coincidencia en el nombre
     # del recorrido; por código dentro de cada grupo.
@@ -2354,33 +2437,92 @@ def buscar_lineas():
             cola = por_concesion[codigo]
             if cola:
                 ordenadas.append(cola.pop(0))
-    return jsonify({
+    payload_lineas = {
         "lineas": ordenadas[:limite],
         "total": len(ordenadas),
         "truncado": len(ordenadas) > limite,
         "limite": limite,
-    })
+    }
+    if any(linea.get("modo") == "tren" for linea in ordenadas):
+        payload_lineas["atribucion_renfe"] = cercanias.ATRIBUCION
+    return jsonify(payload_lineas)
 
 
 @bp.route("/vehiculos", methods=["GET"])
 def get_vehiculos():
-    """Vehiculos en vivo del feed único de GMV.
+    """Vehiculos en vivo: autobuses GMV y, en conjunto, trenes C1.
 
-    Sin ?concesion= devuelve todos los que traiga el feed, de la
-    concesión que sean; con ?concesion=T13 solo los de esa, y
-    ?linea=T13-01 filtra por línea. 404 concesión desconocida,
-    503 si ningun feed responde, 200 [] si el feed responde y no
-    trae vehículos de esa concesión.
+    Sin ?concesion= devuelve los autobuses que traiga el feed GMV
+    más los trenes C1 que traiga el feed de Renfe, distinguidos por
+    ``modo``; con ?concesion=RENFE solo trenes; con ?concesion=T13
+    solo autobuses de esa concesión, sin trenes. ?linea= filtra por
+    línea (T13-01 o C1). 404 concesión desconocida, 503 si ningún
+    feed de los pedidos responde, 200 [] si responde y no trae
+    vehículos de esa concesión/línea.
     """
     concesion = (request.args.get("concesion") or "").upper() or None
     linea = (request.args.get("linea") or "").upper()
-    if concesion and concesion not in datasets.CATALOGO_CONCESIONES:
+    if concesion and concesion != cercanias.CONCESION \
+            and concesion not in datasets.CATALOGO_CONCESIONES:
         return _error("Concesión desconocida: " + concesion, 404)
-    estado, payload = _con_presupuesto(
-        lambda: vehiculos.obtener_vehiculos(concesion),
-        12.0, (503, {"error": "Tiempo real no disponible"}))
-    if estado != 200:
-        return jsonify(payload), estado
+    quiere_trenes = concesion in (None, cercanias.CONCESION) \
+        and linea in ("", cercanias.LINEA)
+    quiere_autobuses = concesion != cercanias.CONCESION \
+        and linea != cercanias.LINEA
+
+    # Trenes en paralelo al feed de autobús: ninguno espera al otro
+    # más allá de su propio presupuesto/timeout corto.
+    futuro_trenes = None
+    executor_trenes = None
+    if quiere_trenes:
+        executor_trenes = ThreadPoolExecutor(
+            max_workers=1, thread_name_prefix="renfe-vehiculos")
+        futuro_trenes = executor_trenes.submit(cercanias.vehiculos)
+
+    estado_bus, payload_bus = (200, [])
+    if quiere_autobuses:
+        estado_bus, payload_bus = _con_presupuesto(
+            lambda: vehiculos.obtener_vehiculos(concesion),
+            12.0, (503, {"error": "Tiempo real no disponible"}))
+
+    trenes = []
+    estado_trenes = None
+    mensaje_trenes = None
+    if futuro_trenes is not None:
+        try:
+            trenes, estado_trenes, mensaje_trenes = \
+                futuro_trenes.result(timeout=6.0)
+        except Exception:
+            trenes = []
+            estado_trenes = {"disponible": False}
+            mensaje_trenes = ("No se pudo consultar el tiempo real "
+                              "de Renfe.")
+        finally:
+            executor_trenes.shutdown(wait=False, cancel_futures=True)
+
+    if concesion == cercanias.CONCESION:
+        if estado_trenes is not None \
+                and not estado_trenes.get("disponible"):
+            return jsonify({
+                "error": mensaje_trenes
+                or "Tiempo real de Renfe no disponible",
+                "atribucion_renfe": cercanias.ATRIBUCION,
+            }), 503
+        payload = trenes
+    elif estado_bus != 200:
+        if trenes:
+            # GMV caído pero Renfe trae trenes reales: se enseñan
+            # esos, sin inventar autobuses.
+            payload = trenes
+        else:
+            return jsonify(payload_bus), estado_bus
+    else:
+        payload = []
+        for bus in payload_bus if isinstance(payload_bus, list) else []:
+            bus = dict(bus)
+            bus.setdefault("modo", "autobus")
+            payload.append(bus)
+        payload.extend(trenes)
     if linea:
         payload = [b for b in payload
                    if str(b.get("linea", "")).upper() == linea]
@@ -2396,11 +2538,21 @@ def get_viaje(concesion, trip_id):
     ?fecha=YYYY-MM-DD (por defecto hoy): la fecha pedida y si el
     viaje circula ese día van en el payload (M4), para que la vista
     Bus no enseñe como «pasada» una expedición que ese día no
-    circula.
+    circula. Con concesion=RENFE, detalle de la expedición C1 con
+    la misma forma.
     """
     fecha_texto = request.args.get("fecha")
+    if str(concesion or "").upper() == cercanias.CONCESION:
+        estado, payload = cercanias.detalle_viaje(
+            trip_id, fecha_texto)
+        respuesta = jsonify(payload)
+        respuesta.headers["Cache-Control"] = "no-store"
+        return respuesta, estado
     estado, payload = _con_presupuesto(
         lambda: vehiculos.obtener_detalle_viaje(
             concesion, trip_id, fecha_texto),
         4.0, (503, {"error": "Tiempo real no disponible"}))
+    if estado == 200 and isinstance(payload, dict):
+        payload = dict(payload)
+        payload.setdefault("modo", "autobus")
     return jsonify(payload), estado
