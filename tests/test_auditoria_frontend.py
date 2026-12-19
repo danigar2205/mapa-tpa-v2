@@ -304,9 +304,15 @@ class TarjetaSalidaSinSolapeTests(unittest.TestCase):
         self.assertIn("Math.abs(retrasoSegundos) <= 120", self.html)
         self.assertIn("Math.abs(dif) <= 2", self.html)
         self.assertNotIn("retrasoCorto(s.retraso_segundos", self.html)
+        # En la tarjeta de ordenador la cuenta atrás va antes que
+        # la desviación; en móvil la tarjeta proto la pone grande
+        # a la derecha (salida-proto, 2026-12-19).
+        inicio_tarjeta = self.html.index('class="salida boton"')
         self.assertLess(
-            self.html.index('\'<span class="en-min">\''),
-            self.html.index("retrasoTextoSalida(s.retraso_segundos)"))
+            self.html.index('\'<span class="en-min">\'', inicio_tarjeta),
+            self.html.index("retrasoTextoSalida(s.retraso_segundos)",
+                            inicio_tarjeta))
+        self.assertIn('class="salida-proto"', self.html)
         self.assertIn(
             ".salida .en-min { font-size: 18px; font-weight: 800;",
             self.html)

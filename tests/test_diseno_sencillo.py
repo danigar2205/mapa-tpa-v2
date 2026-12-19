@@ -332,3 +332,47 @@ class MapaMovilVisibleTests(unittest.TestCase):
         self.assertIn("var(--hoja-mapa) + var(--alto-nav) + 12px", HTML)
         self.assertIn("var(--hoja-mapa) + var(--alto-nav) + 132px", HTML)
         self.assertNotIn("min(42dvh, 380px)", HTML)
+
+
+class ParadaAutobusRehechosTests(unittest.TestCase):
+    """Daniel (2026-12-19 16:30): parada y detalle de autobús se
+    notaban heredados con el estilo cambiado. En móvil, DOM nuevo
+    del prototipo (pantallas 2 y 3); ordenador con su DOM."""
+
+    def test_parada_dom_proto_solo_movil(self):
+        for clase in ("salida-proto", "chips-proto", "chip-proto",
+                      "acciones-proto", "accion-proto", "fecha-proto",
+                      "demanda-proto", "estado-proto",
+                      "salidas-cabecera-proto", "volver-proto"):
+            self.assertIn(clase, HTML)
+        self.assertIn("Próximos autobuses", HTML)
+        self.assertIn("En tiempo real", HTML)
+        self.assertIn("Horario programado, aún sin GPS", HTML)
+        self.assertIn("movilParada", HTML)
+        self.assertIn("movilSalidas", HTML)
+        # Ordenador conserva su estructura y encabezado.
+        self.assertIn('class="salida boton"', HTML)
+        self.assertIn("Salidas · ", HTML)
+        self.assertIn('"chips-lineas-parada"', HTML)
+
+    def test_autobus_dom_proto_solo_movil(self):
+        for clase in ("datos-bus-proto", "dato-proto",
+                      "recorrido-proto", "paradaRecorridoProtoHTML",
+                      "acciones-bus-proto", "nota-ocupacion-proto",
+                      "pill-hora"):
+            self.assertIn(clase, HTML)
+        self.assertIn("Seguir en el mapa", HTML)
+        self.assertIn("ESTIMADO POR GPS", HTML)
+        self.assertIn("SIN REGISTRO DE PASO", HTML)
+        self.assertIn("puede decir que va vacío aunque lleve gente", HTML)
+        self.assertIn("movilDetalle", HTML)
+        # Ordenador conserva la ficha de siempre.
+        self.assertIn('class="ficha-detalle"', HTML)
+        self.assertIn("Detalle del autobús", HTML)
+
+    def test_iconos_svg_sin_fontawesome_en_lo_nuevo(self):
+        for icono in ("i-arrow-left", "i-bell", "i-gauge", "i-users"):
+            self.assertIn(icono, HTML)
+        # Mini mapa en flujo bajo el contenido, sin tapar nada.
+        self.assertIn('body[data-vista="parada"] main.mapa-pequeno #mapa', HTML)
+        self.assertIn("flex:0 0 168px", HTML)

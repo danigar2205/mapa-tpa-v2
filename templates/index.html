@@ -1297,6 +1297,168 @@
       .leyenda-datos .puntito { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:5px; }
       .tarjeta-proto .titulo-datos { font-size:17px; font-weight:800; }
       .tarjeta-proto .texto-datos { margin-top:8px; font-size:15px; line-height:1.45; }
+
+      /* ── Parada y autobús rehechos en móvil (Daniel, 2026-12-19
+         16:30): estructura del prototipo (pantallas 2 y 3), no el
+         DOM heredado con el estilo cambiado. Cabecera oscura
+         pegada a la marca, cuerpo sobre papel, tarjetas blancas
+         de radio 20 y el mini mapa en flujo bajo el contenido,
+         sin tapar nada. Ordenador con su DOM de siempre. ── */
+      body[data-vista="parada"] #contenido, body[data-vista="detalle"] #contenido { padding:0; background:var(--papel); }
+      body[data-vista="parada"] main.mapa-pequeno #contenido,
+      body[data-vista="detalle"] main.mapa-pequeno #contenido { order:1; }
+      body[data-vista="parada"] main.mapa-pequeno #mapa,
+      body[data-vista="detalle"] main.mapa-pequeno #mapa {
+        order:2; flex:0 0 168px; min-height:168px;
+        border-top:1px solid var(--borde); }
+      .volver-proto {
+        display:inline-flex; align-items:center; gap:7px; min-height:44px;
+        background:transparent; border:1.5px solid #3a4266; color:#fff;
+        border-radius:999px; padding:0 16px 0 12px; font-family:inherit;
+        font-size:15px; font-weight:700; cursor:pointer; margin-bottom:14px; }
+      .volver-proto .ico-svg { width:18px; height:18px; }
+      .volver-proto:active { background:#1a2148; }
+      .cabecera-proto .pill-demanda {
+        display:inline-block; margin-top:12px; background:#fff3d6; color:#7c4a03;
+        font-size:13px; font-weight:800; border-radius:999px; padding:6px 12px; }
+      .cabecera-proto .estado-bus-cab { font-weight:800; }
+      .cabecera-proto .estado-bus-cab.hora { color:#4ade80; }
+      .cabecera-proto .estado-bus-cab.temprano { color:#7dd3fc; }
+      .cabecera-proto .estado-bus-cab.tarde { color:#fca5a5; }
+      /* Líneas que pasan por la parada: pastillas blancas tocables */
+      .chips-proto { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:14px; }
+      .chip-proto {
+        display:inline-flex; align-items:center; gap:8px; min-height:48px;
+        background:#fff; border:1.5px solid var(--borde); border-radius:999px;
+        padding:0 16px; font-family:inherit; font-size:15px; font-weight:800;
+        color:var(--texto); cursor:pointer; }
+      .chip-proto .punto-linea { width:11px; height:11px; border-radius:50%; flex:none; background:var(--color-linea,#475569); }
+      .chip-proto .etiqueta-demanda { margin:0; }
+      .chips-proto .nota { align-self:center; }
+      /* Acciones de la parada: favorita y avisos, botones limpios */
+      .acciones-proto { display:flex; flex-wrap:wrap; gap:10px; margin-bottom:14px; }
+      .accion-proto {
+        display:inline-flex; align-items:center; gap:9px; min-height:52px;
+        background:#fff; border:1.5px solid var(--borde); border-radius:16px;
+        padding:0 18px; font-family:inherit; font-size:15.5px; font-weight:700;
+        color:var(--texto); cursor:pointer; }
+      .accion-proto .ico-svg { width:20px; height:20px; color:#ff4a2d; }
+      .accion-proto.guardado { background:#fff1e6; border-color:#ffd9c4; }
+      .accion-proto.avisos-activos { background:#e8f6ee; border-color:#bfe6cf; }
+      .accion-proto.avisos-activos .ico-svg { color:#12805c; }
+      .acciones-proto .nota { align-self:center; }
+      /* Fecha en tarjeta blanca, como el buscador del prototipo */
+      .fecha-proto {
+        background:#fff; border:1px solid var(--borde); border-radius:20px;
+        padding:14px 16px; margin-bottom:18px; }
+      .fecha-proto label { display:block; font-size:13px; font-weight:800; color:var(--texto-sec); margin-bottom:8px; }
+      .fecha-proto input[type="date"] {
+        width:100%; min-height:52px; font-size:17px; font-family:inherit;
+        border:1.5px solid var(--borde-fuerte); border-radius:14px;
+        padding:0 12px; background:#fff; color:var(--texto); }
+      .fecha-proto .vigencia { display:block; margin-top:9px; font-size:13.5px; color:var(--texto-sec); }
+      .fecha-proto .nota { margin-top:8px; }
+      /* Próximos autobuses: tarjeta de la pantalla 2 del prototipo */
+      .salidas-cabecera-proto { margin:2px 0 14px; }
+      .salidas-cabecera-proto h3 { font-size:21px; font-weight:800; line-height:1.15; }
+      .salidas-cabecera-proto p { color:var(--texto-sec); font-size:14.5px; margin-top:4px; }
+      .salida-proto {
+        display:block; width:100%; text-align:left; font-family:inherit;
+        background:#fff; border:1px solid var(--borde); border-radius:20px;
+        padding:16px; margin-bottom:12px; cursor:pointer; color:var(--texto); }
+      .salida-proto:active { background:#fbf9f3; }
+      .salida-proto .vivo-proto { margin-bottom:10px; }
+      .salida-proto .vivo-proto.programado { color:var(--texto-sec); }
+      .salida-proto .vivo-proto.programado i { background:#b6ad99; }
+      .salida-proto-fila { display:flex; align-items:center; gap:14px; }
+      .salida-proto .chapa {
+        background:#0d1330; color:#fff; font-weight:800; border-radius:12px;
+        padding:10px 12px; font-size:15px; flex:none; max-width:42%;
+        overflow-wrap:break-word; text-align:center; }
+      .salida-proto .info { flex:1 1 40%; min-width:0; }
+      .salida-proto .info b { font-size:18px; line-height:1.25; display:block; overflow-wrap:break-word; }
+      .salida-proto .info small { color:var(--texto-sec); font-size:14.5px; line-height:1.35; display:block; margin-top:3px; }
+      .salida-proto .info small.estado-hora { color:#12805c; font-weight:700; }
+      .salida-proto .info small.estado-temprano { color:#0369a1; font-weight:700; }
+      .salida-proto .info small.estado-tarde { color:#d63a1f; font-weight:700; }
+      .salida-proto .cuenta { margin-left:auto; text-align:right; flex:none; }
+      .salida-proto .cuenta b { font-size:26px; font-weight:800; line-height:1.1; display:block; white-space:nowrap; }
+      .salida-proto .cuenta small { color:var(--texto-sec); font-size:14px; display:block; margin-top:2px; white-space:nowrap; }
+      .salida-proto .etiqueta-demanda { margin:10px 0 0; }
+      /* Reserva: bloque cálido del prototipo, teléfono grande */
+      .demanda-proto {
+        background:#fff3d6; border:1px solid #f0dcb2; border-radius:20px;
+        padding:16px; margin-bottom:12px; font-size:15.5px; line-height:1.45; }
+      .demanda-proto .titulo { font-weight:800; color:#7c4a03; margin-bottom:6px; font-size:16px; }
+      .demanda-proto .telefono-reserva { margin-top:10px; font-size:17px; }
+      .demanda-proto .telefono-reserva a {
+        color:#b45309; font-weight:800; text-decoration:none;
+        display:inline-flex; min-height:44px; align-items:center; }
+      .demanda-proto .nota-reserva { margin-top:8px; font-size:13.5px; color:#57534e; }
+      /* Sin servicio: tarjeta limpia, no bloque heredado */
+      .estado-proto {
+        background:#fff; border:1px solid var(--borde); border-radius:20px;
+        padding:18px 16px; margin-bottom:12px; }
+      .estado-proto .titulo { font-size:18px; font-weight:800; margin-bottom:8px; }
+      .estado-proto p { color:var(--texto-sec); font-size:15px; line-height:1.5; margin-bottom:8px; }
+      .estado-proto p b { color:var(--texto); }
+      .estado-proto .boton-proto { margin-top:8px; }
+      /* Autobús: datos limpios en tarjetas, no ficha técnica */
+      .datos-bus-proto { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:14px; }
+      .dato-proto {
+        background:#fff; border:1px solid var(--borde); border-radius:20px;
+        padding:14px 16px; min-width:0; }
+      .dato-proto .etiqueta {
+        display:flex; align-items:center; gap:7px; font-size:13px;
+        font-weight:800; color:var(--texto-sec); margin-bottom:6px; }
+      .dato-proto .etiqueta .ico-svg { width:18px; height:18px; color:#ff4a2d; }
+      .dato-proto .valor { font-size:21px; font-weight:800; line-height:1.2; overflow-wrap:break-word; }
+      .dato-proto .valor small { font-size:14px; font-weight:700; color:var(--texto-sec); }
+      .dato-proto.ancho { grid-column:1 / -1; }
+      .nota-ocupacion-proto { color:var(--texto-sec); font-size:13.5px; line-height:1.45; margin:-4px 2px 16px; }
+      .acciones-bus-proto { display:flex; gap:10px; margin-bottom:20px; }
+      .acciones-bus-proto .boton-proto { margin:0; flex:1.4; }
+      .acciones-bus-proto .boton-secundario-proto { flex:1; width:auto; }
+      .acciones-bus-proto .boton-proto .ico-svg,
+      .acciones-bus-proto .boton-secundario-proto .ico-svg { width:19px; height:19px; vertical-align:-4px; margin-right:7px; }
+      /* Recorrido: línea de paradas de la pantalla 3 del prototipo */
+      .recorrido-cabecera-proto { font-size:21px; font-weight:800; margin:2px 0 14px; }
+      .recorrido-proto {
+        list-style:none; background:#fff; border:1px solid var(--borde);
+        border-radius:20px; padding:10px 16px; margin-bottom:12px; }
+      .recorrido-proto li {
+        position:relative; display:flex; align-items:flex-start; gap:14px;
+        padding:13px 0; }
+      .recorrido-proto li + li { border-top:1px solid #f3ecdd; }
+      .recorrido-proto .punto-recorrido {
+        position:relative; z-index:1; width:18px; height:18px; border-radius:50%;
+        flex:none; margin-top:3px; background:#fff;
+        border:3px solid #c9bfa8; box-sizing:border-box; }
+      .recorrido-proto li.pasada .punto-recorrido { background:#12805c; border-color:#12805c; }
+      .recorrido-proto li.proxima .punto-recorrido {
+        background:#ff4a2d; border-color:#ff4a2d;
+        box-shadow:0 0 0 6px rgba(255,74,45,.18); }
+      .recorrido-proto li::before {
+        content:""; position:absolute; left:8px; top:34px; bottom:-16px;
+        width:2px; background:#e3d9c4; }
+      .recorrido-proto li:last-child::before { display:none; }
+      .recorrido-proto .nombre-recorrido { flex:1 1 auto; min-width:0; font-size:17px; line-height:1.3; overflow-wrap:break-word; }
+      .recorrido-proto li.pasada .nombre-recorrido { color:var(--texto-sec); }
+      .recorrido-proto li.proxima .nombre-recorrido,
+      .recorrido-proto li.futura .nombre-recorrido { font-weight:700; }
+      .recorrido-proto .etiqueta-demanda { margin:6px 0 0; }
+      .recorrido-proto .hora-recorrido { flex:none; text-align:right; max-width:46%; }
+      .recorrido-proto .hora-recorrido .cuando { color:var(--texto-sec); font-size:14.5px; white-space:nowrap; }
+      .recorrido-proto .hora-recorrido .cuando b { color:var(--texto); font-size:18px; font-weight:800; }
+      .recorrido-proto .hora-recorrido .programada { color:var(--texto-sec); font-size:13.5px; margin-top:3px; white-space:nowrap; }
+      .pill-hora {
+        display:inline-block; margin-top:6px; font-size:11px; font-weight:800;
+        letter-spacing:.5px; border-radius:999px; padding:4px 9px; }
+      .pill-hora.real { background:#e8f6ee; color:#12805c; }
+      .pill-hora.gps { background:#e8f6ee; color:#12805c; }
+      .pill-hora.prevista { background:#e3e8fb; color:#26306b; }
+      .pill-hora.programada-pill { background:#f3ecdd; color:var(--texto-sec); }
+      .nota-proto { color:var(--texto-sec); font-size:14.5px; line-height:1.5; margin:0 2px 14px; }
     }
     /* Texto de respaldo para botones solo-icono: oculto visualmente,
        pero legible por lectores de pantalla y visible si se desactiva
@@ -1322,6 +1484,10 @@
 <symbol id="i-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
 <symbol id="i-zoom" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5M10.5 8v5M8 10.5h5"/></symbol>
 <symbol id="i-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></symbol>
+<symbol id="i-arrow-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H5"/><path d="m11 6-6 6 6 6"/></symbol>
+<symbol id="i-bell" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 3h-15z"/><path d="M10 21a2.2 2.2 0 0 0 4 0"/></symbol>
+<symbol id="i-gauge" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15a8 8 0 1 1 16 0"/><path d="m12 15 4.5-5.5"/><path d="M4 19h16"/></symbol>
+<symbol id="i-users" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 20c.6-3.2 2.7-5 5.5-5s4.9 1.8 5.5 5"/><path d="M16 5.4a3.2 3.2 0 0 1 0 5.9M17.8 15.3c1.6.7 2.5 2.2 2.9 4.7"/></symbol>
 <symbol id="i-nav" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 3 10.5 13.5"/><path d="M21 3 14 21l-3.5-7.5L3 10z"/></symbol>
 </defs></svg>
 
@@ -1767,6 +1933,53 @@
         ' · sin registro de paso</span>';
     }
     return "";
+  }
+
+  // Parada del recorrido en móvil, pantalla 3 del prototipo:
+  // punto verde si ya pasó, coral la próxima, hueco las que
+  // faltan; a la derecha «pasó / prevista / programada» con su
+  // hora y la pastilla que dice de dónde sale. Nunca se inventa
+  // una hora: sin registro se dice, y el paso estimado por GPS
+  // va rotulado como estimado, no como real observado.
+  function paradaRecorridoProtoHTML(parada, hayDatosReales) {
+    var prog = normalizarHora(parada.programada);
+    var real = normalizarHora(valorCampo(parada, CAMPOS_HORA_REAL));
+    var prevista = normalizarHora(valorCampo(parada, CAMPOS_HORA_PREVISTA));
+    var estimadoGPS = !!(parada.paso_estimado_gps ||
+      parada.hora_real_estimada_gps ||
+      parada.fuente_paso === "gps" ||
+      parada.fuente_hora_real === "gps");
+    var esPasada = !!(parada.ya_paso || parada.estado === "pasada" || real);
+    var esProxima = parada.estado === "proxima";
+    var clase = esPasada ? "pasada" : (esProxima ? "proxima" : "futura");
+    var cuando = "", pill = "";
+    if (real) {
+      cuando = (estimadoGPS ? "pasó sobre las " : "pasó ") + "<b>" + esc(real) + "</b>";
+      pill = estimadoGPS
+        ? '<span class="pill-hora gps">ESTIMADO POR GPS</span>'
+        : '<span class="pill-hora real">REAL</span>';
+    } else if (prevista && !esPasada) {
+      cuando = "prevista <b>" + esc(prevista) + "</b>";
+      pill = '<span class="pill-hora prevista">EN TIEMPO REAL</span>';
+    } else if (esPasada && hayDatosReales) {
+      cuando = prog ? "programada <b>" + esc(prog) + "</b>" : "sin hora publicada";
+      pill = '<span class="pill-hora programada-pill">SIN REGISTRO DE PASO</span>';
+    } else if (prog) {
+      cuando = "programada <b>" + esc(prog) + "</b>";
+      pill = '<span class="pill-hora programada-pill">PROGRAMADA</span>';
+    } else {
+      cuando = "sin hora publicada";
+      pill = '<span class="pill-hora programada-pill">A LA DEMANDA</span>';
+    }
+    var subProgramada = (prog && (real || prevista) && prog !== (real || prevista))
+      ? '<div class="programada">programada ' + esc(prog) + '</div>' : "";
+    return '<li class="' + clase + '">' +
+      '<span class="punto-recorrido" aria-hidden="true"></span>' +
+      '<span class="nombre-recorrido">' + esc(parada.nombre || parada.name || parada.stop_id || "") +
+      (parada.a_demanda ? '<span class="etiqueta-demanda">a demanda · hay que reservar</span>' : "") +
+      '</span>' +
+      '<span class="hora-recorrido"><span class="cuando">' + cuando + '</span>' +
+      subProgramada + pill + '</span></li>';
   }
 
   // Vigencia de los horarios: caducada se dice caducada, no vigente.
@@ -2928,9 +3141,15 @@
     estado.vista = "detalle";
     estado.detalleTripId = tripId;
     tituloVista("Autobús " + concesion);
-    cont.innerHTML = '<div class="cabecera-contenido">' + botonVolver() +
-      '<h2>Detalle del autobús</h2></div><div id="bus-sin-vivo">' +
-      htmlCargando("Cargando recorrido programado…") + '</div>';
+    var movilSinVivo = esVistaMovil();
+    cont.innerHTML = movilSinVivo
+      ? '<div class="cabecera-proto">' + botonVolverProto() +
+        '<h2>Autobús</h2><p class="sub">Recorrido programado</p></div>' +
+        '<div class="cuerpo-proto"><div id="bus-sin-vivo">' +
+        htmlCargando("Cargando recorrido programado…") + '</div></div>'
+      : '<div class="cabecera-contenido">' + botonVolver() +
+        '<h2>Detalle del autobús</h2></div><div id="bus-sin-vivo">' +
+        htmlCargando("Cargando recorrido programado…") + '</div>';
     cont.querySelector('[data-accion="volver"]').addEventListener("click", function () { volverAtras(); });
     fetchConTimeout("/api/v2/viaje/" + encodeURIComponent(concesion) + "/" + encodeURIComponent(tripId), {}, 20000)
       .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
@@ -2939,29 +3158,43 @@
         if (!zona || estado.vista !== "detalle" ||
             String(estado.detalleTripId) !== String(tripId)) return;
         if (data.linea) tituloVista(data.linea + " · " + (data.destino || concesion));
-        var html = '<div class="ficha-detalle"><div class="linea-destino"><span class="codigo">' +
-          esc(data.linea || "") + '</span> → ' + esc(data.destino || "Sin datos") + '</div>' +
-          '<p class="nota">Este servicio ha terminado: ya no aparece en el seguimiento en vivo. ' +
-          'Se muestra su recorrido programado.</p></div>' +
-          '<h3 style="font-size:14px;margin-bottom:6px;">Recorrido programado</h3><ul class="recorrido">';
         var hayDatosRealesSinVivo = (data.paradas || []).some(tieneCampoHora);
-        (data.paradas || []).forEach(function (p) {
-          html += '<li>' + (p.programada
-            ? '<span class="hora">' + esc(p.programada) + '</span>'
-            : '<span class="sin-hora">Sin hora publicada</span>') +
-            '<span class="nombre">' + esc(p.nombre || p.stop_id || "") +
-            (p.a_demanda ? '<span class="etiqueta-demanda">a demanda</span>' : "") +
-            horasParadaDetalleHTML(Object.assign({}, p, { ya_paso: true }), p.programada, hayDatosRealesSinVivo) +
-            '</span></li>';
-        });
-        html += '</ul>';
+        var html;
+        if (esVistaMovil()) {
+          html = '<div class="estado-proto"><div class="titulo">' +
+            esc(data.linea || "") + ' \u2192 ' + esc(data.destino || "Sin datos") + '</div>' +
+            '<p>Este servicio ha terminado: ya no aparece en el seguimiento en vivo. ' +
+            'Se muestra su recorrido programado.</p></div>' +
+            '<h3 class="recorrido-cabecera-proto">Recorrido</h3>' +
+            '<ul class="recorrido-proto">' + (data.paradas || []).map(function (p) {
+              return paradaRecorridoProtoHTML(
+                Object.assign({}, p, { ya_paso: true }), hayDatosRealesSinVivo);
+            }).join("") + '</ul>';
+        } else {
+          html = '<div class="ficha-detalle"><div class="linea-destino"><span class="codigo">' +
+            esc(data.linea || "") + '</span> → ' + esc(data.destino || "Sin datos") + '</div>' +
+            '<p class="nota">Este servicio ha terminado: ya no aparece en el seguimiento en vivo. ' +
+            'Se muestra su recorrido programado.</p></div>' +
+            '<h3 style="font-size:14px;margin-bottom:6px;">Recorrido programado</h3><ul class="recorrido">';
+          (data.paradas || []).forEach(function (p) {
+            html += '<li>' + (p.programada
+              ? '<span class="hora">' + esc(p.programada) + '</span>'
+              : '<span class="sin-hora">Sin hora publicada</span>') +
+              '<span class="nombre">' + esc(p.nombre || p.stop_id || "") +
+              (p.a_demanda ? '<span class="etiqueta-demanda">a demanda</span>' : "") +
+              horasParadaDetalleHTML(Object.assign({}, p, { ya_paso: true }), p.programada, hayDatosRealesSinVivo) +
+              '</span></li>';
+          });
+          html += '</ul>';
+        }
         zona.innerHTML = html;
       })
       .catch(function () {
         var zona = $("bus-sin-vivo");
         if (zona && estado.vista === "detalle" &&
             String(estado.detalleTripId) === String(tripId)) {
-          zona.innerHTML = '<div class="vacio"><i class="fa-solid fa-bus"></i>' +
+          zona.innerHTML = '<div class="' + (esVistaMovil() ? "estado-proto" : "vacio") + '">' +
+            (esVistaMovil() ? "" : '<i class="fa-solid fa-bus"></i>') +
             '<p><strong>Viaje no encontrado</strong></p>' +
             '<p>Este servicio ya no aparece en el seguimiento en vivo ni en los horarios.</p>' +
             '<p><button class="btn primario" type="button" data-accion="reintentar">Reintentar</button></p></div>';
@@ -3363,6 +3596,16 @@
   function botonVolver() {
     return '<button class="btn" type="button" data-accion="volver"><i class="fa-solid fa-arrow-left"></i>Volver</button>';
   }
+  // Parada y autobús rehechos en móvil (2026-12-19 16:30): DOM
+  // nuevo del prototipo, no el heredado restilado. En ordenador
+  // se sigue pintando el DOM de siempre.
+  function botonVolverProto() {
+    return '<button class="volver-proto" type="button" data-accion="volver">' +
+      '<svg class="ico-svg" aria-hidden="true"><use href="#i-arrow-left"/></svg>Volver</button>';
+  }
+  function iconoProto(nombre) {
+    return '<svg class="ico-svg" aria-hidden="true"><use href="#' + nombre + '"/></svg>';
+  }
   // Leyenda didáctica: qué es en vivo, qué es horario oficial y qué es a demanda.
   function leyendaHTML() {
     var nBuses = 0;
@@ -3576,7 +3819,93 @@
     if (!reg) { volverALista(); return; }
     var b = reg.datos;
     tituloVista((b.linea || "Autobús") + " en vivo");
-    var html = '<div class="cabecera-contenido">' + botonVolver() +
+    var movilDetalle = esVistaMovil();
+    if (estado.detalleRecorridoHTML &&
+        (estado.detalleRecorridoHTML.indexOf("recorrido-proto") !== -1) !== movilDetalle) {
+      estado.detalleRecorridoHTML = null;
+      estado.detalleRecorridoEn = 0;
+    }
+    var html;
+    if (movilDetalle) {
+      // Pantalla 3 del prototipo: cabecera oscura con la ruta y el
+      // estado en palabras, datos en tarjetas limpias y recorrido
+      // como línea de paradas. Fuera la ficha técnica heredada.
+      var origenBus = String(b.headsign || "").split(" - ")[0].trim();
+      var tituloBus = (origenBus && b.destino &&
+          origenBus.toLowerCase() !== String(b.destino).toLowerCase())
+        ? origenBus + " \u2192 " + b.destino
+        : (b.linea || "Autobús") + (b.destino ? " \u2192 " + b.destino : "");
+      var estadoBus = b.retraso_segundos != null
+        ? retrasoTextoSalida(b.retraso_segundos) : "";
+      var claseEstadoBus = !estadoBus ? ""
+        : (Math.abs(b.retraso_segundos) <= 120 ? " hora"
+          : (b.retraso_segundos > 0 ? " tarde" : " temprano"));
+      var proximaBus = String(b.proxima_parada || "").replace(/\s*\(\d+ min\)\s*$/, "");
+      html = '<div class="cabecera-proto">' + botonVolverProto() +
+        '<h2>' + esc(tituloBus) + '</h2>' +
+        '<p class="sub">Línea ' + esc(b.linea || "") +
+        (estadoBus
+          ? ' \u00b7 <span class="estado-bus-cab' + claseEstadoBus + '">' +
+            esc(estadoBus) + '</span>'
+          : ' \u00b7 en vivo') + '</p></div>' +
+        '<div class="cuerpo-proto">' +
+        '<div class="datos-bus-proto">' +
+        '<div class="dato-proto"><div class="etiqueta">' + iconoProto("i-gauge") +
+        'Velocidad</div><div class="valor">' +
+        (b.velocidad_kmh == null ? "Sin datos"
+          : Math.round(b.velocidad_kmh) + ' <small>km/h</small>') + '</div></div>' +
+        '<div class="dato-proto"><div class="etiqueta">' + iconoProto("i-users") +
+        'Ocupación</div><div class="valor">' + esc(b.ocupacion || "Sin datos") + '</div></div>' +
+        '<div class="dato-proto ancho"><div class="etiqueta">' + iconoProto("i-pin") +
+        'Próxima parada</div><div class="valor">' +
+        esc(proximaBus || "En trayecto") + '</div></div>' +
+        (b.coche
+          ? '<div class="dato-proto"><div class="etiqueta">' + iconoProto("i-bus") +
+            'Coche</div><div class="valor">' + esc(b.coche) + '</div></div>' : '') +
+        (b.matricula
+          ? '<div class="dato-proto"><div class="etiqueta">' + iconoProto("i-bus") +
+            'Matrícula</div><div class="valor">' + esc(b.matricula) + '</div></div>' : '') +
+        '</div>' +
+        '<p class="nota-ocupacion-proto">La ocupación la manda el propio autobús ' +
+        'y a veces no es fiable: puede decir que va vacío aunque lleve gente.</p>' +
+        '<div class="acciones-bus-proto">' +
+        (estado.busSeguido === String(b.id)
+          ? '<button class="boton-proto" type="button" data-accion="dejar-seguir">' + iconoProto("i-nav") + 'Dejar de seguir</button>'
+          : '<button class="boton-proto" type="button" data-accion="seguir">' + iconoProto("i-nav") + 'Seguir en el mapa</button>') +
+        '<button class="boton-secundario-proto" type="button" data-accion="centrar-bus">' + iconoProto("i-target") + 'Centrar</button>' +
+        '</div>' +
+        '<h3 class="recorrido-cabecera-proto">Recorrido</h3>' +
+        '<div id="recorrido-viaje">' +
+        (estado.detalleRecorridoHTML || htmlCargando("Cargando recorrido…")) +
+        '</div></div>';
+      cont.innerHTML = html;
+      cont.querySelector('[data-accion="volver"]').addEventListener("click", function () { volverAtras(); });
+      var btnSeguirMovil = cont.querySelector('[data-accion="seguir"]');
+      if (btnSeguirMovil) btnSeguirMovil.addEventListener("click", function () { seguirBus(String(b.id)); renderContenido(); });
+      var btnDejarMovil = cont.querySelector('[data-accion="dejar-seguir"]');
+      if (btnDejarMovil) btnDejarMovil.addEventListener("click", function () { dejarDeSeguir(true); renderContenido(); });
+      cont.querySelector('[data-accion="centrar-bus"]').addEventListener("click", function () {
+        if (mapa) mapa.setView([reg.actual.lat, reg.actual.lon], Math.max(mapa.getZoom(), 13), { animate: true });
+      });
+      if (!cargar) {
+        cont.scrollTop = scrollDetalle;
+        restaurarFocoContenido(focoDetalle);
+      }
+      var btnReintentarMovil = cont.querySelector('#recorrido-viaje [data-accion="reintentar"]');
+      if (btnReintentarMovil) {
+        btnReintentarMovil.addEventListener("click", function () {
+          estado.detalleRecorridoHTML = null;
+          cargarRecorridoViaje(b);
+        });
+      }
+      if (cargar) cargarRecorridoViaje(b);
+      else if (!estado.detalleCargando &&
+               Date.now() - (estado.detalleRecorridoEn || 0) > 30000) {
+        cargarRecorridoViaje(b);
+      }
+      return;
+    }
+    html = '<div class="cabecera-contenido">' + botonVolver() +
       '<h2>Detalle del autobús</h2></div>';
 
     html += '<div class="ficha-detalle">' +
@@ -3664,23 +3993,34 @@
         estado.detalleRecorridoHTML = z.innerHTML;
         return;
       }
-      var html = '<ul class="recorrido">';
       var hayDatosRealesViaje = paradas.some(tieneCampoHora);
-      paradas.forEach(function (p) {
-        var clase = p.estado === "pasada" ? "pasada" : (p.estado === "proxima" ? "proxima" : "");
-        html += '<li class="' + clase + '">' +
-          (p.programada ? '<span class="hora">' + esc(p.programada) + '</span>'
-            : '<span class="sin-hora">Sin hora publicada</span>') +
-          '<span class="nombre">' + esc(p.nombre || p.stop_id || "") +
-          (p.a_demanda ? '<span class="etiqueta-demanda">a demanda</span>' : "") +
-          horasParadaDetalleHTML(p, p.programada, hayDatosRealesViaje) +
-          '</span></li>';
-      });
       var algunaHoraReal = paradas.some(function (p) { return !!p.hora_real; });
-      html += '</ul><p class="nota">En cada parada: hora programada y, si la hay, ' +
-        'la hora real de paso registrado o la previsión en tiempo real.' +
-        (data.vehiculo ? '' : ' Sin vehículo asignado en el seguimiento.') +
-        (algunaHoraReal ? ' Las paradas ya pasadas enseñan la hora real registrada.' : '') + '</p>';
+      var html;
+      if (esVistaMovil()) {
+        html = '<ul class="recorrido-proto">' + paradas.map(function (p) {
+          return paradaRecorridoProtoHTML(p, hayDatosRealesViaje);
+        }).join("") + '</ul>' +
+          '<p class="nota-proto">«Pasó» es la hora registrada del autobús y ' +
+          '«prevista» se calcula con su posición en tiempo real: ninguna de ' +
+          'las dos es la hora oficial, que va rotulada como programada.' +
+          (data.vehiculo ? '' : ' Sin vehículo asignado en el seguimiento.') + '</p>';
+      } else {
+        html = '<ul class="recorrido">';
+        paradas.forEach(function (p) {
+          var clase = p.estado === "pasada" ? "pasada" : (p.estado === "proxima" ? "proxima" : "");
+          html += '<li class="' + clase + '">' +
+            (p.programada ? '<span class="hora">' + esc(p.programada) + '</span>'
+              : '<span class="sin-hora">Sin hora publicada</span>') +
+            '<span class="nombre">' + esc(p.nombre || p.stop_id || "") +
+            (p.a_demanda ? '<span class="etiqueta-demanda">a demanda</span>' : "") +
+            horasParadaDetalleHTML(p, p.programada, hayDatosRealesViaje) +
+            '</span></li>';
+        });
+        html += '</ul><p class="nota">En cada parada: hora programada y, si la hay, ' +
+          'la hora real de paso registrado o la previsión en tiempo real.' +
+          (data.vehiculo ? '' : ' Sin vehículo asignado en el seguimiento.') +
+          (algunaHoraReal ? ' Las paradas ya pasadas enseñan la hora real registrada.' : '') + '</p>';
+      }
       z.innerHTML = html;
       estado.detalleRecorridoHTML = html;
     }
@@ -3707,14 +4047,23 @@
             estado.detalleRecorridoHTML = z.innerHTML;
             return;
           }
-          var html = '<ul class="recorrido">';
-          sentido.paradas.forEach(function (p) {
-            html += '<li><span class="sin-hora">Sin hora publicada</span><span class="hora-est">Sin datos</span>' +
-              '<span class="nombre">' + esc(p.name || p.id || "") +
-              (p.a_demanda ? '<span class="etiqueta-demanda">a demanda</span>' : "") + '</span>' +
-              '<span class="retraso-parada">Sin datos</span></li>';
-          });
-          html += '</ul><p class="nota">Recorrido programado de la línea (sin horas estimadas en vivo para este viaje).</p>';
+          var html;
+          if (esVistaMovil()) {
+            html = '<ul class="recorrido-proto">' + sentido.paradas.map(function (p) {
+              return paradaRecorridoProtoHTML(
+                { nombre: p.name || p.id || "", a_demanda: p.a_demanda }, false);
+            }).join("") + '</ul>' +
+              '<p class="nota-proto">Recorrido de la línea, sin horas en vivo para este viaje.</p>';
+          } else {
+            html = '<ul class="recorrido">';
+            sentido.paradas.forEach(function (p) {
+              html += '<li><span class="sin-hora">Sin hora publicada</span><span class="hora-est">Sin datos</span>' +
+                '<span class="nombre">' + esc(p.name || p.id || "") +
+                (p.a_demanda ? '<span class="etiqueta-demanda">a demanda</span>' : "") + '</span>' +
+                '<span class="retraso-parada">Sin datos</span></li>';
+            });
+            html += '</ul><p class="nota">Recorrido programado de la línea (sin horas estimadas en vivo para este viaje).</p>';
+          }
           z.innerHTML = html;
           estado.detalleRecorridoHTML = html;
         }).catch(function () {
@@ -3769,7 +4118,9 @@
     // El teléfono puede venir solo dentro de la nota (T14-53): se
     // extrae para el enlace tel:, sin tocar el texto de la nota.
     var telefono = datos.telefono || telefonoDeTexto(datos.nota);
-    var html = '<div class="demanda-bloque"><div class="titulo">' + esc(datos.titulo) + '</div>';
+    var movilDemanda = esVistaMovil();
+    var html = '<div class="' + (movilDemanda ? "demanda-proto" : "demanda-bloque") +
+      '"><div class="titulo">' + esc(datos.titulo) + '</div>';
     if (tramo) {
       html += '<div>Tramo a la demanda: ' +
         esc(sinPuntoFinal(textoTramoDemanda(tramo))) +
@@ -3780,8 +4131,11 @@
       html += '<div>Hay que reservar antes de viajar.</div>';
     }
     if (telefono) {
-      html += '<div>Reserva: <a href="' + esc(telefonoHref(telefono)) + '">' +
-        esc(telefono) + '</a></div>';
+      html += movilDemanda
+        ? '<div class="telefono-reserva">Llama al <a href="' +
+          esc(telefonoHref(telefono)) + '">' + esc(telefono) + '</a> para reservar.</div>'
+        : '<div>Reserva: <a href="' + esc(telefonoHref(telefono)) + '">' +
+          esc(telefono) + '</a></div>';
     }
     if (datos.nota) {
       html += '<div class="nota-reserva">' + esc(datos.nota) + '</div>';
@@ -4044,8 +4398,12 @@
     if (!zona || !nombre) return;
     cargarParadasLocalidad(nombre).then(function (res) {
       if (!zona.isConnected || res.paradas.length < 2) return;
-      zona.innerHTML = '<button class="btn" type="button" data-accion="todas-paradas-localidad">' +
-        '<i class="fa-solid fa-list" aria-hidden="true"></i>Todas las paradas de ' +
+      zona.innerHTML = '<button class="' +
+        (esVistaMovil() ? "accion-proto" : "btn") +
+        '" type="button" data-accion="todas-paradas-localidad">' +
+        (esVistaMovil() ? iconoProto("i-pin")
+          : '<i class="fa-solid fa-list" aria-hidden="true"></i>') +
+        'Todas las paradas de ' +
         esc(nombre) + ' (' + res.paradas.length + (res.puedeHaberMas ? "+" : "") + ')</button>';
       zona.querySelector('[data-accion="todas-paradas-localidad"]')
         .addEventListener("click", function () {
@@ -4063,20 +4421,37 @@
     estado.paradaFecha = fecha;
     if (p.noEncontrada) {
       tituloVista("Parada no encontrada");
-      cont.innerHTML = '<div class="cabecera-contenido">' + botonVolver() +
-        '<h2>Parada no encontrada</h2></div>' +
-        '<div class="vacio"><i class="fa-solid fa-map-marker-alt"></i>' +
-        '<p>Esta parada no existe en la ' + esc(estado.concesion) +
-        '. Revisa el enlace o busca la parada desde Inicio.</p>' +
-        '<p><button class="btn primario" type="button" data-accion="ir-inicio">Ir a Inicio</button></p></div>';
+      cont.innerHTML = esVistaMovil()
+        ? '<div class="cabecera-proto">' + botonVolverProto() +
+          '<h2>Parada no encontrada</h2></div>' +
+          '<div class="cuerpo-proto"><div class="estado-proto">' +
+          '<p>Esta parada no existe. Revisa el enlace o busca la parada desde Inicio.</p>' +
+          '<button class="boton-proto" type="button" data-accion="ir-inicio">Ir a Inicio</button></div></div>'
+        : '<div class="cabecera-contenido">' + botonVolver() +
+          '<h2>Parada no encontrada</h2></div>' +
+          '<div class="vacio"><i class="fa-solid fa-map-marker-alt"></i>' +
+          '<p>Esta parada no existe en la ' + esc(estado.concesion) +
+          '. Revisa el enlace o busca la parada desde Inicio.</p>' +
+          '<p><button class="btn primario" type="button" data-accion="ir-inicio">Ir a Inicio</button></p></div>';
       cont.querySelector('[data-accion="volver"]').addEventListener("click", function () { volverAtras(); });
       cont.querySelector('[data-accion="ir-inicio"]').addEventListener("click", function () {
         if (window.MapaTPARouter) MapaTPARouter.navegar("/");
       });
       return;
     }
+    var movilParada = esVistaMovil();
     var chips = (p.lineas || []).map(function (linea) {
       var concLinea = (p.linea_concesion && p.linea_concesion[linea]) || estado.concesion;
+      if (movilParada) {
+        // Pastilla del prototipo: línea y demanda, sin el código
+        // técnico de la concesión delante.
+        return '<button class="chip-proto" type="button" data-linea="' + esc(linea) +
+          '" data-concesion-linea="' + esc(concLinea) +
+          '" style="--color-linea:' + esc(colorLinea(linea, concLinea)) + '">' +
+          '<span class="punto-linea"></span>' + esc(linea) +
+          (lineaEsADemandaEnParada(p, linea) ? ' <span class="etiqueta-demanda">a demanda</span>' : "") +
+          '</button>';
+      }
       return '<button class="chip-linea" type="button" data-linea="' + esc(linea) +
         '" data-concesion-linea="' + esc(concLinea) +
         '" style="--color-linea:' + esc(colorLinea(linea, concLinea)) + '">' +
@@ -4087,46 +4462,64 @@
     }).join("");
     var favActual = buscarFavoritoParada(p.id, estado.concesion);
     var favAvisos = !!(favActual && favActual.avisos);
-    cont.innerHTML = '<div class="cabecera-contenido">' + botonVolver() +
-      '<h2>' + esc(p.name || "Parada") +
-      (p.a_demanda_exclusiva ? ' <span class="etiqueta-demanda">solo a la demanda</span>' : '') +
-      '</h2></div>' +
-      (p.localidad
-        ? '<p class="subtitulo" style="margin-bottom:10px;">' +
-          (String(p.name || "").toLowerCase().indexOf(String(p.localidad).toLowerCase()) === -1
-            ? esc(p.localidad) + " · " + esc(p.name || "")
-            : esc(p.localidad)) + '</p>'
-        : '') +
-      '<div class="chips-lineas-parada">' + chips +
+    var claseAccion = movilParada ? "accion-proto" : "btn";
+    var iconoFav = movilParada ? iconoProto("i-star")
+      : '<i class="fa-' + (favActual ? "solid" : "regular") + ' fa-star"></i>';
+    var iconoAvisos = movilParada ? iconoProto("i-bell")
+      : '<i class="fa-solid ' + (favAvisos ? "fa-bell" : "fa-bell-slash") + '"></i>';
+    var cuerpoParada =
+      '<div class="' + (movilParada ? "chips-proto" : "chips-lineas-parada") + '">' + chips +
       (estado.grupoParadaComprobado === String(p.id)
         ? ""
         : '<span class="nota" id="cargando-chips-parada" role="status">' + htmlRuletaPequena() + 'Comprobando líneas de otras concesiones…</span>') +
       '</div>' +
-      '<div class="fila-acciones">' +
-      '<button class="btn' + (favActual ? " guardado" : "") + '" type="button" data-accion="favorito-parada">' +
-      '<i class="fa-' + (favActual ? "solid" : "regular") + ' fa-star"></i>' +
+      '<div class="' + (movilParada ? "acciones-proto" : "fila-acciones") + '">' +
+      '<button class="' + claseAccion + (favActual ? " guardado" : "") + '" type="button" data-accion="favorito-parada">' +
+      iconoFav +
       (favActual ? "Guardada en favoritos" : "Guardar en favoritos") + '</button>' +
       (favActual
         ? (estado.tieneTiempoReal
-          ? '<button class="btn' + (favAvisos ? " avisos-activos" : "") + '" type="button" data-accion="avisos-parada">' +
-            '<i class="fa-solid ' + (favAvisos ? "fa-bell" : "fa-bell-slash") + '"></i>' +
+          ? '<button class="' + claseAccion + (favAvisos ? " avisos-activos" : "") + '" type="button" data-accion="avisos-parada">' +
+            iconoAvisos +
             (favAvisos ? "Avisos activados" : "Activar avisos") + '</button>'
           : '<span class="nota">Los avisos en tiempo real no están disponibles en esta concesión.</span>')
         : "") +
       '</div>' +
       '<p class="nota" id="aviso-favorito-parada" role="status" hidden></p>' +
       '<p class="nota aviso-posicion-bus" id="aviso-posicion-bus" role="status" hidden></p>' +
-      '<div class="fila-acciones" id="boton-localidad-parada"></div>' +
+      '<div class="' + (movilParada ? "acciones-proto" : "fila-acciones") + '" id="boton-localidad-parada"></div>' +
       (p.a_demanda_exclusiva
-        ? '<div class="demanda-bloque"><div class="titulo">Solo a la demanda</div>' +
+        ? '<div class="' + (movilParada ? "demanda-proto" : "demanda-bloque") + '"><div class="titulo">Solo a la demanda</div>' +
           'Esta parada solo tiene servicio a la demanda: hay que reservar antes de viajar.</div>'
         : '') +
-      '<div class="selector-fecha"><label for="selectorFecha">Fecha</label>' +
+      '<div class="' + (movilParada ? "fecha-proto" : "selector-fecha") + '"><label for="selectorFecha">Fecha</label>' +
       '<input type="date" id="selectorFecha" value="' + esc(fecha) +
       '" min="' + esc(fechaMadridISO()) + '">' +
       '<span class="vigencia" id="vigencia-horarios"></span>' +
       '<p class="nota" id="aviso-fecha-parada" role="status" hidden></p></div>' +
       '<div id="salidas-parada">' + htmlCargando("Cargando próximas salidas…") + '</div>';
+    if (movilParada) {
+      // Pantalla 2 del prototipo: cabecera oscura con el nombre de
+      // la parada y su pueblo, cuerpo sobre papel.
+      var subParada = p.localidad || "";
+      cont.innerHTML = '<div class="cabecera-proto">' + botonVolverProto() +
+        '<h2>' + esc(p.name || "Parada") + '</h2>' +
+        (subParada && String(p.name || "").toLowerCase().indexOf(String(subParada).toLowerCase()) === -1
+          ? '<p class="sub">' + esc(subParada) + '</p>' : '') +
+        (p.a_demanda_exclusiva ? '<span class="pill-demanda">Solo a la demanda · hay que reservar</span>' : '') +
+        '</div><div class="cuerpo-proto">' + cuerpoParada + '</div>';
+    } else {
+      cont.innerHTML = '<div class="cabecera-contenido">' + botonVolver() +
+        '<h2>' + esc(p.name || "Parada") +
+        (p.a_demanda_exclusiva ? ' <span class="etiqueta-demanda">solo a la demanda</span>' : '') +
+        '</h2></div>' +
+        (p.localidad
+          ? '<p class="subtitulo" style="margin-bottom:10px;">' +
+            (String(p.name || "").toLowerCase().indexOf(String(p.localidad).toLowerCase()) === -1
+              ? esc(p.localidad) + " · " + esc(p.name || "")
+              : esc(p.localidad)) + '</p>'
+          : '') + cuerpoParada;
+    }
     cont.querySelector('[data-accion="volver"]').addEventListener("click", function () { volverAtras(); });
     var btnFavParada = cont.querySelector('[data-accion="favorito-parada"]');
     if (btnFavParada) {
@@ -4136,16 +4529,18 @@
         alternarFavoritoParada(p);
         var favAhora = buscarFavoritoParada(p.id, estado.concesion);
         btnFavParada.classList.toggle("guardado", !!favAhora);
-        btnFavParada.innerHTML = '<i class="fa-' + (favAhora ? "solid" : "regular") +
-          ' fa-star"></i>' + (favAhora ? "Guardada en favoritos" : "Guardar en favoritos");
+        btnFavParada.innerHTML = (movilParada ? iconoProto("i-star")
+          : '<i class="fa-' + (favAhora ? "solid" : "regular") + ' fa-star"></i>') +
+          (favAhora ? "Guardada en favoritos" : "Guardar en favoritos");
         var btnAvisos = cont.querySelector('[data-accion="avisos-parada"]');
         if (!favAhora && btnAvisos) btnAvisos.remove();
         if (favAhora && estado.tieneTiempoReal && !btnAvisos) {
           var nuevoAvisos = document.createElement("button");
-          nuevoAvisos.className = "btn";
+          nuevoAvisos.className = movilParada ? "accion-proto" : "btn";
           nuevoAvisos.type = "button";
           nuevoAvisos.setAttribute("data-accion", "avisos-parada");
-          nuevoAvisos.innerHTML = '<i class="fa-solid fa-bell-slash"></i>Activar avisos';
+          nuevoAvisos.innerHTML = (movilParada ? iconoProto("i-bell")
+            : '<i class="fa-solid fa-bell-slash"></i>') + 'Activar avisos';
           nuevoAvisos.addEventListener("click", function () {
             alternarAvisosFavorito(buscarFavoritoParada(p.id, estado.concesion)).then(function () {
               if (estado.vista === "parada") renderParadaContenido();
@@ -4277,10 +4672,16 @@
         var salidas = datosHorario.salidas || [];
         var demandaHTML = demandaParadaHTML(salidas, p);
         var esHoy = fecha === fechaMadridISO();
+        var movilSalidas = esVistaMovil();
         // Encabezado siempre con día y fecha: «Ver próximo servicio»
-        // nunca cambia la fecha en silencio.
-        var html = '<div class="seccion-vista"><h3>Salidas · ' +
-          esc(fechaLarga(fecha)) + '</h3>';
+        // nunca cambia la fecha en silencio. En móvil, como la
+        // pantalla 2 del prototipo: «Próximos autobuses» y la fecha
+        // debajo, en lenguaje de viajero.
+        var html = movilSalidas
+          ? '<div class="salidas-cabecera-proto"><h3>Próximos autobuses</h3>' +
+            '<p>' + esc(fechaLarga(fecha)) + '</p></div>'
+          : '<div class="seccion-vista"><h3>Salidas · ' +
+            esc(fechaLarga(fecha)) + '</h3>';
         if (!salidas.length) {
           var mensaje = sinJerga(
             (datosHorario.motivo_sin_salidas &&
@@ -4293,7 +4694,8 @@
               datosHorario.terminado_hoy
             ? "El servicio de hoy ya ha terminado"
             : "Sin servicio en esta fecha";
-          html += '<div class="estado-servicio"><div class="titulo">' +
+          html += '<div class="' + (movilSalidas ? "estado-proto" : "estado-servicio") +
+            '"><div class="titulo">' +
             esc(tituloEstado) + '</div><p>' + esc(mensaje) + '</p>';
           if (datosHorario.dias_circulacion &&
               datosHorario.dias_circulacion.texto &&
@@ -4317,13 +4719,15 @@
           }
           html += '</div>';
           if (fechaSiguiente) {
-            html += '<button class="btn primario stop-next-service-button" type="button" data-fecha="' +
+            html += '<button class="' +
+              (movilSalidas ? "boton-proto" : "btn primario") +
+              ' stop-next-service-button" type="button" data-fecha="' +
               esc(fechaSiguiente) + '">Ver próximo servicio: ' +
               esc(fechaLarga(fechaSiguiente)) +
               (proxima && proxima.hora ? " · " + esc(proxima.hora) : "") +
               '</button>';
           }
-          html += '</div>';
+          if (!movilSalidas) html += '</div>';
           html += demandaHTML;
         } else {
           html += demandaHTML;
@@ -4341,6 +4745,40 @@
               encodeURIComponent(s.linea || "") + "?fecha=" +
               encodeURIComponent(s.fecha || fecha) + "&expedicion=" +
               encodeURIComponent(s.trip_id || ""));
+            if (movilSalidas) {
+              // Tarjeta de la pantalla 2 del prototipo: etiqueta de
+              // tiempo real u horario programado, chapa con el
+              // destino, línea y estado en palabras (±2 min) y
+              // cuenta atrás grande con su hora.
+              var estadoSalida = esTiempoReal && s.retraso_segundos != null
+                ? retrasoTextoSalida(s.retraso_segundos) : "";
+              var claseEstadoSalida = !estadoSalida ? ""
+                : (Math.abs(s.retraso_segundos) <= 120 ? " estado-hora"
+                  : (s.retraso_segundos > 0 ? " estado-tarde" : " estado-temprano"));
+              var subSalida = estadoSalida
+                ? estadoSalida.charAt(0).toUpperCase() + estadoSalida.slice(1)
+                : (esTiempoReal ? "En tiempo real"
+                  : "Horario programado, aún sin GPS");
+              var cuentaSalida = enMin || esc(s.hora || "");
+              var subCuenta = enMin
+                ? (s.hora ? esc(s.hora) : "")
+                : "programado";
+              html += '<button class="salida-proto" type="button" data-linea-salida="' + esc(s.linea || "") +
+                '" data-concesion-salida="' + esc(s.concesion || estado.concesion) +
+                '" data-enlace-salida="' + esc(enlace) + '">' +
+                '<span class="vivo-proto' + (esTiempoReal ? "" : " programado") + '"><i></i>' +
+                (esTiempoReal ? "En tiempo real" : "Horario programado") + '</span>' +
+                '<span class="salida-proto-fila">' +
+                '<span class="chapa">\u2192 ' + esc(s.destino || s.sentido || "") + '</span>' +
+                '<span class="info"><b>Línea ' + esc(s.linea || "") + '</b>' +
+                '<small class="' + claseEstadoSalida.trim() + '">' + esc(subSalida) + '</small></span>' +
+                '<span class="cuenta"><b>' + esc(cuentaSalida) + '</b>' +
+                (subCuenta ? '<small>' + subCuenta + '</small>' : "") +
+                '</span></span>' +
+                (s.a_demanda ? '<span class="etiqueta-demanda">a demanda · hay que reservar</span>' : "") +
+                '</button>';
+              return;
+            }
             html += '<button class="salida boton" type="button" data-linea-salida="' + esc(s.linea || "") +
               '" data-concesion-salida="' + esc(s.concesion || estado.concesion) +
               '" data-enlace-salida="' + esc(enlace) + '">' +
@@ -4358,7 +4796,7 @@
                 : "") +
               '</span></button>';
           });
-          html += '</div>';
+          if (!movilSalidas) html += '</div>';
         }
         var focoSalidas = claveFocoContenido();
         zona.innerHTML = html;
@@ -4411,7 +4849,7 @@
             estado.paradaFecha === fecha) {
           // Si ya había salidas pintadas, un fallo del refresco no
           // las borra: se conserva lo último bueno.
-          if (zona.querySelector(".salida")) return;
+          if (zona.querySelector(".salida, .salida-proto")) return;
           if (!reintentoAutomatico) {
             // Un fallo suelto (servidor despertando, red del móvil)
             // se reintenta solo una vez con la ruleta puesta, antes
