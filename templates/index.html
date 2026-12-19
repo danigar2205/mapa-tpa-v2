@@ -2394,8 +2394,8 @@
     var icono = L.divIcon({
         className: "",
         html: '<div class="marcador-parada-contenedor"><div class="marcador-parada"></div></div>',
-        iconSize: [44, 44],
-        iconAnchor: [22, 22]
+        iconSize: [ladoMarcador, ladoMarcador],
+        iconAnchor: [ladoMarcador / 2, ladoMarcador / 2]
       });
       var m = L.marker([p.lat, p.lon], { icon: icono, title: p.name || "" });
       m._paradaRef = p;
@@ -2461,6 +2461,13 @@
   /* ---------- Autobuses en vivo ---------- */
   function crearMarcadorBus(bus) {
     if (typeof L === "undefined") return null;
+    // 44 px en móvil (objetivo táctil), 36 en ordenador. Esta
+    // variable debe vivir aquí: al quedar solo definida dentro de
+    // dibujarParadas, crear el marcador lanzaba ReferenceError y
+    // el catch del refresco lo disfrazaba de «sin conexión»,
+    // dejando el mapa sin autobús aunque el feed lo trajera
+    // (Daniel, 2026-12-19 16:06).
+    var ladoMarcador = (window.matchMedia && window.matchMedia("(max-width: 899px)").matches) ? 44 : 36;
     // El autobús en el mapa es un dibujito de autobús (color de la
     // línea), no una pastilla con el número (petición de Daniel,
     // 2026-12-10). Es un SVG incrustado, no un icono de fuente
@@ -2527,12 +2534,17 @@
       // hacer zoom se aclara»). Si el feed se cae, el fetch falla
       // y feedError ya atenúa los marcadores.
       estado.ultimoDato = new Date();
-      actualizarBuses(lista || []);
-      marcarAtenuados();
-      actualizarBarraEstado();
-      if (estado.vista === "lista") renderContenido();
-      if (estado.vista === "detalle" && estado.busSeleccionado) renderDetalleContenido(false);
-    }).catch(function (err) {
+      // La respuesta ya llegó: un error pintando no es «sin
+      // conexión». Se pinta lo que se pueda y el estado del feed
+      // queda como bueno (ver ReferenceError de 2026-12-19).
+      try { actualizarBuses(lista || []); } catch (e) { /* marcador */ }
+      try {
+        marcarAtenuados();
+        actualizarBarraEstado();
+        if (estado.vista === "lista") renderContenido();
+        if (estado.vista === "detalle" && estado.busSeleccionado) renderDetalleContenido(false);
+      } catch (e) { /* pintado */ }
+    }, function (err) {
       estado.refrescoBusesEnCurso = false;
       if (concesionRefresco !== estado.concesion) return;
       estado.feedError = true;
@@ -2557,8 +2569,11 @@
       vistos.add(id);
       var reg = estado.buses.get(id);
       if (!reg) {
-        // Autobús nuevo: aparece en su posición real.
-        var marcador = crearMarcadorBus(bus);
+        // Autobús nuevo: aparece en su posición real. Si el
+        // marcador fallara, el autobús sigue en la lista: perder
+        // el dibujo no debe perder el dato.
+        var marcador = null;
+        try { marcador = crearMarcadorBus(bus); } catch (e) { marcador = null; }
         reg = {
           datos: bus,
           marcador: marcador,

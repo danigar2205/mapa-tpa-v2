@@ -690,8 +690,11 @@ class CorreccionInterfazTests(unittest.TestCase):
         self.assertIn("opciones", r.get_json())
 
     def test_i15_marcadores_grandes_y_con_teclado(self):
-        self.assertIn("iconSize: [44, 44]", self.html)
-        self.assertIn("iconAnchor: [22, 22]", self.html)
+        # 44 px en móvil, 36 en ordenador (ladoMarcador).
+        self.assertIn("? 44 : 36", self.html)
+        self.assertIn("iconSize: [ladoMarcador, ladoMarcador]", self.html)
+        self.assertIn("iconAnchor: [ladoMarcador / 2, ladoMarcador / 2]",
+                      self.html)
         self.assertIn("marcador-parada-contenedor", self.html)
         self.assertNotIn("keyboard: false", self.html)
         self.assertNotIn("iconSize: [14, 14]", self.html)
@@ -706,16 +709,19 @@ class CorreccionInterfazTests(unittest.TestCase):
         refresco de buses (cada 5 s) NO debe reescribir el contenido
         del marcador con el texto de la línea: ese era el fallo que
         hacía que al hacer zoom apareciera «T05» / «01» en vez del
-        dibujo (2026-12-10). El marcador es de 36 px porque a 44 px
-        Daniel lo veía demasiado grande."""
+        dibujo (2026-12-10). El marcador es de 36 px en ordenador
+        y 44 px en móvil como objetivo táctil (auditoría móvil
+        2026-12-19)."""
         inicio = self.html.index("function crearMarcadorBus")
-        trozo = self.html[inicio:inicio + 1600]
+        trozo = self.html[inicio:inicio + 2400]
         self.assertIn("<svg", trozo)
         self.assertIn('viewBox="0 0 24 24"', trozo)
         self.assertNotIn("fa-solid fa-bus", trozo)
         self.assertNotIn("esc(bus.linea)", trozo)
-        self.assertIn("iconSize: [36, 36]", trozo)
-        self.assertIn("iconAnchor: [18, 18]", trozo)
+        self.assertIn("var ladoMarcador", trozo)
+        self.assertIn("? 44 : 36", trozo)
+        self.assertIn("iconSize: [ladoMarcador, ladoMarcador]", trozo)
+        self.assertIn("iconAnchor: [ladoMarcador / 2, ladoMarcador / 2]", trozo)
         self.assertIn('m.on("click", function () { seleccionarBus(bus.id, true); });',
                       trozo)
         self.assertNotIn("inner.textContent = bus.linea", self.html)

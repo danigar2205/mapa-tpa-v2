@@ -190,3 +190,33 @@ class MapaEnVivoCapturaTests(unittest.TestCase):
     def test_leyenda_en_lenguaje_de_movil(self):
         self.assertIn("Pellizca con dos dedos", HTML)
         self.assertIn(".leyenda { flex-direction:column;", HTML)
+
+
+class MarcadorBusSinConexionTests(unittest.TestCase):
+    """Captura de Daniel (2026-12-19 16:06): mapa con calles pero
+    «Sin conexión» y ningún autobús, con el bus en el feed.
+
+    Causa: crearMarcadorBus usaba ladoMarcador, definida solo
+    dentro de dibujarParadas. Al llegar el primer autobús saltaba
+    ReferenceError dentro del .then del refresco y el .catch lo
+    convertía en error de conexión. Los endpoints respondían en
+    0,3-0,5 s con 560 bytes: no era la red ni el servidor."""
+
+    def test_lado_marcador_definido_en_crear_marcador_bus(self):
+        inicio = HTML.index("function crearMarcadorBus")
+        fin = HTML.index("function refrescarBuses", inicio)
+        trozo = HTML[inicio:fin]
+        self.assertIn("var ladoMarcador", trozo)
+        self.assertLess(trozo.index("var ladoMarcador"),
+                        trozo.index("iconSize: [ladoMarcador"))
+
+    def test_error_de_pintado_no_es_sin_conexion(self):
+        inicio = HTML.index("function refrescarBuses()")
+        fin = HTML.index("function actualizarBuses", inicio)
+        trozo = HTML[inicio:fin]
+        # Manejador de error separado: lo que falle tras recibir la
+        # respuesta no cae en el «sin conexión».
+        self.assertIn("}, function (err) {", trozo)
+        self.assertIn("try { actualizarBuses(lista || []); }", trozo)
+        # Y si el marcador falla, el autobús sigue en la lista.
+        self.assertIn("try { marcador = crearMarcadorBus(bus); }", HTML)
