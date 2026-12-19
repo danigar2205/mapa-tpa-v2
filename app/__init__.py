@@ -265,10 +265,18 @@ def create_app():
             import gzip as _gzip
             html = render_template(
                 "index.html", shell_vista=vista).encode("utf-8")
-            entrada = (html, _gzip.compress(html, compresslevel=6))
+            import hashlib as _hashlib
+            etag = '"' + _hashlib.sha256(html).hexdigest()[:32] + '"'
+            entrada = (html, _gzip.compress(html, compresslevel=6), etag)
             _shell_cache[vista] = entrada
-        html, html_gz = entrada
-        cabeceras = {"Cache-Control": "no-cache, no-store, must-revalidate"}
+        html, html_gz, etag = entrada
+        # Revalidar con ETag: tras cada publicación cambia el hash
+        # y se descarga la shell nueva; sin cambio, 304 sin cuerpo
+        # en vez de 110 KB gzip en cada recarga.
+        if request.headers.get("If-None-Match") == etag:
+            return Response(status=304, headers={
+                "Cache-Control": "no-cache", "ETag": etag})
+        cabeceras = {"Cache-Control": "no-cache", "ETag": etag}
         if "gzip" in (request.headers.get("Accept-Encoding") or ""):
             cabeceras["Content-Encoding"] = "gzip"
             cabeceras["Vary"] = "Accept-Encoding"

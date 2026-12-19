@@ -1177,7 +1177,7 @@ def obtener_horarios_parada(stop_id, concesion="T05", fecha_texto=None,
         route_id_registro = registro.get("route_id")
         if route_id_registro not in tramos_por_ruta:
             tramos_por_ruta[route_id_registro] = {
-                sentido_rec["direccion"]: sentido_rec.get("tramos_a_demanda", [])
+                sentido_rec["direccion"]: sentido_rec
                 for sentido_rec in recorrido.sentidos_recorrido_linea(
                     dataset, route_id_registro, info_ruta
                 )
@@ -1187,11 +1187,53 @@ def obtener_horarios_parada(stop_id, concesion="T05", fecha_texto=None,
             if direccion_registro is not None
             else direccion_final
         )
-        tramo_a_demanda = (
-            tramos_por_ruta[route_id_registro].get(direccion_tramo, [])
-            if direccion_tramo is not None
-            else []
-        )
+        # Tramo de ESTA expedición y aguas abajo de esta parada:
+        # el del sentido entero anunciaba demanda falsa (Aranda
+        # 13:30 con tramo Oseja sin parar en Oseja; Vía Hispanidad
+        # hacia Zaragoza con Oseja ya pasada).
+        tramo_a_demanda = []
+        sentido_rec = tramos_por_ruta[route_id_registro].get(
+            direccion_tramo) if direccion_tramo is not None else None
+        if sentido_rec:
+            paradas_sentido = sentido_rec.get("paradas") or []
+            ids_sentido = [str(x.get("id") or "") for x in paradas_sentido]
+            id_actual = str(registro.get("stop_id") or "")
+            if id_actual in ids_sentido:
+                indice_actual = ids_sentido.index(id_actual)
+                ids_viaje = {
+                    str(r.get("stop_id") or "")
+                    for r in horario.get("stop_times", [])
+                    if str(r.get("trip_id") or "")
+                    == str(registro.get("trip_id") or "")}
+                for tramo in sentido_rec.get("tramos_a_demanda") or []:
+                    nombres = tramo.get("paradas") or []
+                    cortas = tramo.get("paradas_cortas") or []
+                    quedan = []
+                    quedan_cortas = []
+                    for i, parada_s in enumerate(paradas_sentido):
+                        if i < indice_actual:
+                            continue
+                        if not parada_s.get("a_demanda"):
+                            continue
+                        if str(parada_s.get("id") or "") not in ids_viaje:
+                            continue
+                        if parada_s.get("name") not in nombres:
+                            continue
+                        quedan.append(parada_s.get("name"))
+                        pos = nombres.index(parada_s.get("name"))
+                        quedan_cortas.append(
+                            cortas[pos] if pos < len(cortas)
+                            else parada_s.get("name"))
+                    if quedan:
+                        tramo_a_demanda.append({
+                            **tramo,
+                            "desde": quedan[0],
+                            "hasta": quedan[-1],
+                            "desde_corto": quedan_cortas[0],
+                            "hasta_corto": quedan_cortas[-1],
+                            "paradas": quedan,
+                            "paradas_cortas": quedan_cortas,
+                        })
 
         # Demanda por expedición (T14-53 06:23): solo esa expedición
         # es a la demanda, no toda la línea. En una línea con demanda
@@ -1209,13 +1251,18 @@ def obtener_horarios_parada(stop_id, concesion="T05", fecha_texto=None,
             or expedicion_demanda is not None
         )
         if info_ruta.get("a_demanda_expediciones"):
+            # Teléfono/nota también si la parada es a la demanda
+            # aunque la expedición no lo sea entera (Aguatón:
+            # salidas a demanda sin teléfono).
             telefono_salida = (
                 str((expedicion_demanda or {}).get("telefono") or "")
-                if expedicion_demanda is not None else ""
+                or (str(info_ruta.get("telefono_reserva", "") or "")
+                    if a_demanda_salida else "")
             )
             nota_salida = (
                 str(info_ruta.get("nota_reserva", "") or "")
-                if expedicion_demanda is not None else ""
+                if (expedicion_demanda is not None
+                    or a_demanda_salida) else ""
             )
         else:
             telefono_salida = info_ruta.get("telefono_reserva", "") or ""

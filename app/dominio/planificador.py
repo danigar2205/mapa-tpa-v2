@@ -98,6 +98,15 @@ class ParadaNoEncontrada(LookupError):
     """El origen o el destino no existe o no tiene parada cerca (404)."""
 
 
+
+def _formato_espera(minutos):
+    minutos = max(0, int(minutos or 0))
+    if minutos < 60:
+        return f"{minutos} min"
+    horas, resto = divmod(minutos, 60)
+    return f"{horas} h {resto} min" if resto else f"{horas} h"
+
+
 def _distancia_m(lat1, lon1, lat2, lon2):
     """Distancia haversine en metros (linea recta, sin calles)."""
     radio = 6371000.0
@@ -834,7 +843,7 @@ def _anotar_transbordos(opcion):
                              f"de espera en "
                              f"{(tramo.get('desde') or {}).get('name')}.")
                 elif larga:
-                    aviso = (f"Espera larga: {espera_min} min en "
+                    aviso = (f"Espera larga: {_formato_espera(espera_min)} en "
                              f"{(tramo.get('desde') or {}).get('name')}.")
                 if aviso:
                     avisos.append(aviso)

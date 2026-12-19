@@ -155,7 +155,9 @@ def _tokens_en_nombre(tokens, *textos):
         if texto:
             palabras.extend(_tokenizar_consulta(
                 _canonizar_via(_normalizar_texto(texto))))
-    return all(any(palabra.startswith(token) for palabra in palabras)
+    return all(any(
+        palabra == token if token.isdigit()
+        else palabra.startswith(token) for palabra in palabras)
                for token in utiles)
 
 
@@ -440,8 +442,9 @@ def buscar_paradas():
             # explicación (no un 200 con []).
             return _error(
                 "Concesión no revisada (en preparación): " + codigo, 400)
-    clave_cache = (texto, cerca, radio, limite, concesion_param,
-                   localidad_param)
+    clave_cache = (" ".join(tokens), cerca, radio, limite,
+                   concesion_param,
+                   _normalizar_texto(localidad_param))
     if clave_cache in _CACHE_BUSQUEDA_PARADAS:
         return jsonify(_CACHE_BUSQUEDA_PARADAS[clave_cache])
     variantes = _variantes_tokens(tokens)
@@ -612,7 +615,9 @@ def buscar_paradas():
             # sigue devolviendo las calles exactas primero).
             localidad_buscada = bool(localidad_norm) and (
                 localidad_norm == texto_norm
-                or localidad_norm.startswith(texto_norm + " "))
+                or localidad_norm.startswith(texto_norm + " ")
+                or (len(tokens) == 1 and len(texto_norm) >= 4
+                    and localidad_norm.startswith(texto_norm)))
             detalle = nombre_norm
             if ". " in nombre_norm:
                 detalle = nombre_norm.split(". ", 1)[1].strip()
@@ -1144,6 +1149,7 @@ def get_salidas_parada(stop_id):
     fecha = None
     vigencias = []
     payloads = []
+    concesiones_sin_horarios = []
     for miembro in miembros:
         estado_h, payload_h = obtener_horarios_parada(
             miembro["stop_id"], miembro["concesion"],
@@ -1151,6 +1157,13 @@ def get_salidas_parada(stop_id):
         if estado_h != 200:
             if miembro is miembros[0]:
                 return jsonify(payload_h), estado_h
+            # Una concesión del grupo sin horarios en la fecha (p.
+            # ej. T06 caduca el 2027-01-02 y el resto el 03) no
+            # desaparece en silencio: se declara y su vigencia
+            # cuenta para el mínimo del grupo.
+            concesiones_sin_horarios.append(miembro["concesion"])
+            if payload_h.get("vigencia_gtfs_hasta"):
+                vigencias.append(payload_h["vigencia_gtfs_hasta"])
             continue
         fecha = payload_h["fecha"]
         if payload_h.get("vigencia_gtfs_hasta"):
@@ -1288,6 +1301,7 @@ def get_salidas_parada(stop_id):
         "sin_hora_publicada": sin_hora_publicada,
         "salidas": salidas,
         "concesiones": [m["concesion"] for m in miembros],
+        "concesiones_sin_horarios": concesiones_sin_horarios,
     }
     if clave_cache_salidas is not None:
         if len(_CACHE_SALIDAS_FUTURAS) >= 256:

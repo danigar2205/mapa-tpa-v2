@@ -434,5 +434,31 @@ class RevisionBugsVisual20261219Tests(unittest.TestCase):
         self.assertIn("ver-mas-salidas", HTML)
 
     def test_demanda_solo_donde_toca_reservar(self):
-        self.assertIn("nombreParada.indexOf(tramoNorm)", HTML)
-        self.assertIn("destinoSalida.indexOf(tramoNorm)", HTML)
+        self.assertIn("nombresTramo.some", HTML)
+        self.assertIn("tramo.paradas_cortas", HTML)
+
+
+class SegundaPasada20261219Tests(unittest.TestCase):
+    """Segunda búsqueda completa de bugs (19:00) + descargo."""
+
+    def test_descargo_visible_y_discreto(self):
+        self.assertIn("pieDescargoHTML", HTML)
+        self.assertIn("proyecto independiente y no oficial", HTML)
+        self.assertIn("No nos hacemos responsables", HTML)
+        self.assertIn("anadirPieDescargo();", HTML)
+
+    def test_guardas_asincronas_linea_y_bus(self):
+        self.assertIn("rutaLineaPedida", HTML)
+        self.assertIn("sigueEsteViaje", HTML)
+        self.assertIn("claveCarga", HTML)
+        self.assertIn("estado.busSeleccionado = null;", HTML)
+
+    def test_sin_fontawesome_fuera_de_avanza(self):
+        fuera = [l for l in HTML.splitlines()
+                 if "fa-solid" in l and "avanza" not in l.lower()
+                 and ".fa-solid" not in l]
+        self.assertEqual(fuera, [])
+
+    def test_teclado_buscador_y_hoja_arrastrable(self):
+        self.assertIn("ArrowDown", HTML)
+        self.assertIn("hojaArrastrable", HTML)

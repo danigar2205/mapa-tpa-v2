@@ -44,7 +44,7 @@
     { nombre: "planificar", patron: /^\/planificar\/?$/ },
     { nombre: "ruta", patron: /^\/planificar\/ruta\/(\d+)\/?$/ },
     { nombre: "favoritos", patron: /^\/favoritos\/?$/ },
-    { nombre: "localidad", patron: /^\/localidad\/(.+)\/?$/ },
+    { nombre: "localidad", patron: /^\/localidad\/(.+?)\/?$/ },
     { nombre: "buzon", patron: /^\/buzon\/?$/ },
     { nombre: "avanza", patron: /^\/avanza\/?$/ },
   ];

@@ -603,10 +603,8 @@ class AuditoriaFrontend20261213Tests(unittest.TestCase):
         # Una carga de parada/línea/bus que resuelve tras volver
         # atrás no resucita la vista abandonada ni reoculta paradas.
         self.assertIn("rutaParadaPedida) return;", self.html)
-        self.assertIn(r"if (!/^\/lineas?\//.test(window.location.pathname)) return;",
-                      self.html)
-        self.assertIn(r"!/^\/bus\//.test(window.location.pathname)) return;",
-                      self.html)
+        self.assertIn("rutaLineaPedida) return;", self.html)
+        self.assertIn("sigueEsteViaje()) return;", self.html)
 
     def test_proximo_servicio_no_crea_entrada_de_historial(self):
         # Daniel 2026-12-13: mapa T05 -> parada sin servicio hoy ->
