@@ -1154,7 +1154,7 @@
          estado, la barra de herramientas, la leyenda y el
          reparto mapa/lista de la versión antigua. El DOM se
          comparte con ordenador, que queda como estaba. ── */
-      body[data-vista="lista"] { position:relative; }
+      body[data-vista="lista"] { position:relative; --hoja-mapa:min(38dvh, 340px); --alto-nav:calc(82px + env(safe-area-inset-bottom)); }
       body[data-vista="lista"] header {
         position:absolute; top:calc(12px + env(safe-area-inset-top));
         left:16px; z-index:1200; padding:8px 16px 8px 8px;
@@ -1204,7 +1204,7 @@
       /* Controles flotantes circulares a la derecha, sobre la hoja:
          centrar en coral y +/− en blanco, solo icono. */
       body[data-vista="lista"] #btn-centrar {
-        position:absolute; right:16px; bottom:calc(min(42dvh, 380px) + 128px);
+        position:absolute; right:16px; bottom:calc(var(--hoja-mapa) + var(--alto-nav) + 132px);
         width:52px; height:52px; min-height:52px; padding:0; border-radius:50%;
         background:#ff4a2d; border:0; color:#fff; font-size:0;
         box-shadow:0 10px 24px rgba(255,74,45,.45);
@@ -1216,26 +1216,26 @@
         padding:0; border-radius:50%; background:#fff; border:1px solid var(--borde);
         color:var(--texto); box-shadow:0 8px 20px rgba(13,19,48,.18);
       }
-      body[data-vista="lista"] #btn-zoom-mas { bottom:calc(min(42dvh, 380px) + 68px); }
-      body[data-vista="lista"] #btn-zoom-menos { bottom:calc(min(42dvh, 380px) + 8px); }
+      body[data-vista="lista"] #btn-zoom-mas { bottom:calc(var(--hoja-mapa) + var(--alto-nav) + 72px); }
+      body[data-vista="lista"] #btn-zoom-menos { bottom:calc(var(--hoja-mapa) + var(--alto-nav) + 12px); }
       body[data-vista="lista"] #btn-seguir {
-        position:absolute; left:16px; bottom:calc(min(42dvh, 380px) + 12px);
+        position:absolute; left:16px; bottom:calc(var(--hoja-mapa) + var(--alto-nav) + 12px);
         background:#0d1330; border:0; color:#fff; border-radius:999px;
         min-height:48px; padding:0 18px; font-size:15px;
         box-shadow:0 10px 24px rgba(13,19,48,.35);
       }
       /* Mapa protagonista a pantalla completa y hoja inferior. */
-      body[data-vista="lista"] main { position:relative; }
+      body[data-vista="lista"] main { position:relative; flex:1 1 auto; min-height:0; }
       body[data-vista="lista"] #mapa {
-        position:absolute; inset:0; flex:none; min-height:0;
+        position:relative; width:100%; height:100%; flex:none; min-height:0;
       }
       body[data-vista="lista"] main.mapa-encogido #mapa {
-        flex:none; min-height:0;
+        flex:none; min-height:0; height:100%;
       }
       body[data-vista="lista"] #btn-ampliar-mapa { display:none; }
       body[data-vista="lista"] #contenido {
         position:absolute; left:0; right:0; bottom:0; z-index:1100;
-        height:min(42dvh, 380px); min-height:0; overflow-y:auto;
+        height:var(--hoja-mapa); min-height:0; overflow-y:auto;
         background:var(--papel); border:0; border-radius:28px 28px 0 0;
         padding:10px 20px 24px; box-shadow:0 -14px 36px rgba(13,19,48,.22);
       }
@@ -1274,7 +1274,7 @@
       .bus-proto .cuenta b.temprano { color:#0369a1; }
       /* Atribución discreta, justo encima de la hoja. */
       body[data-vista="lista"] .leaflet-bottom {
-        bottom:min(42dvh, 380px);
+        bottom:calc(var(--hoja-mapa) + 6px);
       }
       .leaflet-control-attribution {
         font-size:10px; background:rgba(255,255,255,.88); border-radius:8px 0 0 0;
@@ -2044,6 +2044,7 @@
   var capaParadas = null;
   var capaBuses = null;
   var capaRecorridos = null; // trazados si el payload del mapa los trae
+  var capaTeselas = null;
   var marcadoresParadas = new Map(); // stop_id -> marker
   if (typeof L === "undefined") {
     estado.mapaSinLeaflet = true;
@@ -2084,7 +2085,7 @@
     // OpenStreetMap y, si falla, a CARTO, con caché propia; el móvil
     // solo habla con mapa-tpa-v2.onrender.com. Si aun así fallaran,
     // queda la reserva directa a CARTO de abajo.
-    var capaTeselas = L.tileLayer("/teselas/{z}/{x}/{y}.png", {
+    capaTeselas = L.tileLayer("/teselas/{z}/{x}/{y}.png", {
       maxZoom: 19,
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
     }).addTo(mapa);
@@ -2094,7 +2095,7 @@
       if (teselasFallidas < 4 || estado.teselasReserva) return;
       estado.teselasReserva = true;
       mapa.removeLayer(capaTeselas);
-      L.tileLayer("https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png", {
+      capaTeselas = L.tileLayer("https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png", {
         maxZoom: 19,
         attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
       }).addTo(mapa);
@@ -2137,13 +2138,32 @@
 
   function centrarEnBuses() {
     if (!mapa) return;
+    var zonaMapa = $("mapa");
+    if (!zonaMapa || zonaMapa.clientWidth < 50 || zonaMapa.clientHeight < 50) {
+      // Entrando desde En vivo/Inicio el mapa aún puede estar oculto
+      // (sin-mapa) cuando llegan los datos: encuadrar con tamaño 0
+      // dejaba Leaflet sin teselas ni paradas al mostrarlo. Se
+      // reintenta en el siguiente pintado, ya con tamaño real.
+      requestAnimationFrame(function () {
+        if (estado.vista === "lista" || estado.vista === "detalle" ||
+            estado.vista === "parada") centrarEnBuses();
+      });
+      return;
+    }
     try { mapa.invalidateSize(); } catch (e) { /* aún no listo */ }
+    var opcionesEncuadre = { animate: false, maxZoom: 14 };
+    if (esVistaMovil() && estado.vista === "lista") {
+      var hoja = $("contenido");
+      var altoHoja = hoja ? hoja.getBoundingClientRect().height : 0;
+      opcionesEncuadre.paddingTopLeft = [24, 150];
+      opcionesEncuadre.paddingBottomRight = [24, altoHoja + 24];
+    }
     var puntos = [];
     estado.buses.forEach(function (b) {
       if (lineaVisible(b.datos.linea)) puntos.push([b.actual.lat, b.actual.lon]);
     });
     if (puntos.length) {
-      mapa.fitBounds(L.latLngBounds(puntos).pad(0.2), { animate: false });
+      mapa.fitBounds(L.latLngBounds(puntos).pad(0.2), opcionesEncuadre);
       return;
     }
     var puntosParadas = [];
@@ -2153,8 +2173,9 @@
       }
     });
     if (puntosParadas.length) {
+      opcionesEncuadre.maxZoom = 13;
       mapa.fitBounds(L.latLngBounds(puntosParadas).pad(0.08),
-                     { animate: false, maxZoom: 13 });
+                     opcionesEncuadre);
     }
   }
 
@@ -2340,6 +2361,9 @@
   function cambiarConcesion(codigo) {
     reiniciarEstadoConcesion(codigo);
     estado.vista = "lista";
+    // Layout del mapa ya, no al llegar los datos: si se viene de
+    // En vivo/Inicio, el mapa nace visible y con tamaño real.
+    renderContenido();
     cargarMapaConcesion().then(function () {
       gestionarTimerRefresco();
       if (!estado.tieneTiempoReal) {
@@ -2405,9 +2429,17 @@
       dibujarChipsLineas();
       dibujarParadas();
       dibujarRecorridosMapa();
+      // Primero el layout de la vista (el mapa puede venir oculto
+      // de En vivo/Inicio) y después encuadrar: al revés, Leaflet
+      // encuadraba con tamaño 0 y el mapa salía en blanco.
+      actualizarLayoutMapa();
+      if (renderizar !== false) renderContenido();
       centrarEnBuses();
       estado.mapaCentradoInicial = true;
-      if (renderizar !== false) renderContenido();
+      requestAnimationFrame(function () {
+        refrescarTamanoMapa();
+        if (estado.vista === "lista") centrarEnBuses();
+      });
       actualizarBarraEstado();
     }).catch(function (err) {
       if (seqCarga !== estado.cargaMapaSeq ||
@@ -2811,7 +2843,21 @@
   function bucleAnimacion() {
     if (estado.busSeguido && mapa) {
       var seguido = estado.buses.get(estado.busSeguido);
-      if (seguido) mapa.setView([seguido.actual.lat, seguido.actual.lon], mapa.getZoom(), { animate: false });
+      if (seguido) {
+        var zoomSeguido = mapa.getZoom();
+        if (!isFinite(zoomSeguido) || zoomSeguido < 7 || zoomSeguido > 16) zoomSeguido = 13;
+        var centroSeguido = [seguido.actual.lat, seguido.actual.lon];
+        if (esVistaMovil() && estado.vista === "lista") {
+          // La hoja inferior tapa la mitad baja: el autobús se
+          // coloca en la zona visible, no tras la hoja.
+          var hojaSeguida = $("contenido");
+          var altoHojaSeguida = hojaSeguida ? hojaSeguida.getBoundingClientRect().height : 0;
+          var puntoBus = mapa.latLngToContainerPoint(centroSeguido);
+          centroSeguido = mapa.containerPointToLatLng(
+            [puntoBus.x, puntoBus.y + Math.max(0, altoHojaSeguida / 2 - 30)]);
+        }
+        mapa.setView(centroSeguido, zoomSeguido, { animate: false });
+      }
     }
     estado.rafId = requestAnimationFrame(bucleAnimacion);
   }
@@ -3153,7 +3199,22 @@
     document.querySelector("main").classList.toggle("mapa-encogido",
       estado.vista === "lista" && !!estado.mapaEncogido);
     if (!sinMapa && mapa) {
-      try { mapa.invalidateSize(); } catch (e) { /* mapa aún no listo */ }
+      refrescarTamanoMapa();
+      // Tras el cambio de layout (p. ej. En vivo -> mapa), Leaflet
+      // necesita otro invalidate ya pintado para pedir las teselas
+      // del nuevo tamaño y recolocar paradas y autobús.
+      requestAnimationFrame(refrescarTamanoMapa);
+      setTimeout(refrescarTamanoMapa, 120);
+    }
+  }
+
+  function refrescarTamanoMapa() {
+    if (!mapa) return;
+    var zonaMapa = $("mapa");
+    if (!zonaMapa || zonaMapa.clientWidth < 50 || zonaMapa.clientHeight < 50) return;
+    try { mapa.invalidateSize(); } catch (e) { /* mapa aún no listo */ }
+    if (capaTeselas && capaTeselas.redraw) {
+      try { capaTeselas.redraw(); } catch (e) { /* teselas aún no listas */ }
     }
   }
 

@@ -298,7 +298,7 @@ class MapaRehechoMovilTests(unittest.TestCase):
     def test_estructura_nueva_sin_barras(self):
         self.assertIn('body[data-vista="lista"] #barra-estado { display:none; }', HTML)
         self.assertIn('body[data-vista="lista"] #mapa {', HTML)
-        self.assertIn("position:absolute; inset:0", HTML)
+        self.assertIn("position:relative; width:100%; height:100%", HTML)
         self.assertIn('body[data-vista="lista"] #contenido {', HTML)
         self.assertIn("border-radius:28px 28px 0 0", HTML)
         self.assertIn("hoja-asa", HTML)
@@ -315,3 +315,20 @@ class MapaRehechoMovilTests(unittest.TestCase):
         self.assertIn("Comprobando autobuses en vivo", HTML)
         # Sin contador heredado en móvil.
         self.assertNotIn("' en vivo</span>'", HTML)
+
+
+class MapaMovilVisibleTests(unittest.TestCase):
+    """Captura de Daniel (2026-12-19 16:25): en /mapa/T05 no se veía
+    el mapa y «Dejar de seguir» y el botón − tapaban la hoja."""
+
+    def test_no_encuadrar_con_mapa_oculto(self):
+        self.assertIn("zonaMapa.clientWidth < 50", HTML)
+        self.assertIn("actualizarLayoutMapa();\n      if (renderizar !== false) renderContenido();\n      centrarEnBuses();", HTML)
+        self.assertIn("function refrescarTamanoMapa()", HTML)
+        self.assertIn("capaTeselas.redraw()", HTML)
+
+    def test_controles_sin_solapar_la_hoja(self):
+        self.assertIn("--hoja-mapa:min(38dvh, 340px)", HTML)
+        self.assertIn("var(--hoja-mapa) + var(--alto-nav) + 12px", HTML)
+        self.assertIn("var(--hoja-mapa) + var(--alto-nav) + 132px", HTML)
+        self.assertNotIn("min(42dvh, 380px)", HTML)
