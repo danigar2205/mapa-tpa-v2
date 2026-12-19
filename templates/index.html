@@ -2312,19 +2312,19 @@
     }).setView([41.65, -0.88], 11);
     capaRecorridos = L.layerGroup().addTo(mapa);
     // Teselas servidas por nuestro propio servidor
-    // (/teselas/v2/...): en el móvil de Daniel los servidores
+    // (/teselas/v3/...): en el móvil de Daniel los servidores
     // externos de teselas no cargaron y el mapa salía beige sin
     // calles (2026-12-19). El servidor pide la tesela a
-    // OpenStreetMap France (uso libre con atribución) y, si
-    // falla, a tile.openstreetmap.org; el móvil solo habla con
-    // mapa-tpa-v2.onrender.com. CARTO se retiró del todo: sin
-    // clave devuelve teselas blancas con marca de agua
-    // «API KEY REQUIRED» (capturas de Daniel, 16:36). La v2 en
-    // la ruta salta las teselas con marca que el móvil hubiera
-    // guardado en caché.
-    capaTeselas = L.tileLayer("/teselas/v2/{z}/{x}/{y}.png", {
-      maxZoom: 19,
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors, teselas de <a href="https://www.openstreetmap.fr/">OpenStreetMap France</a>'
+    // tile.openstreetmap.org, el mapa OSM de siempre con
+    // rótulos en español; el móvil solo habla con
+    // mapa-tpa-v2.onrender.com. CARTO se retiró (marca de agua
+    // sin clave) y OpenStreetMap France también (rótulos en
+    // francés y grises al hacer zoom). La v3 en
+    // la ruta salta las teselas anteriores guardadas en caché.
+    // keepBuffer alto para que al hacer zoom no salgan grises.
+    capaTeselas = L.tileLayer("/teselas/v3/{z}/{x}/{y}.png", {
+      maxZoom: 19, keepBuffer: 4, updateWhenIdle: false,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
     }).addTo(mapa);
     capaParadas = L.layerGroup().addTo(mapa);
     capaBuses = L.layerGroup().addTo(mapa);

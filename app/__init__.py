@@ -289,19 +289,20 @@ def create_app():
     # Teselas del mapa servidas por este servidor (2026-12-19): en
     # el móvil de Daniel los servidores externos de teselas no
     # cargaron y el mapa salía beige sin calles. El móvil solo
-    # habla con este servidor. Fuente principal: OpenStreetMap
-    # France (uso libre con atribución «© OpenStreetMap
-    # contributors, teselas de OpenStreetMap France»), repartida
-    # entre sus tres servidores; reserva: tile.openstreetmap.org
-    # con User-Agent identificado y Referer, como exige su
-    # política, y caché de 7 días. CARTO se retiró: sin clave
-    # devuelve teselas blancas con marca de agua «API KEY
-    # REQUIRED» y un 200, que además quedaban cacheadas
-    # (capturas de Daniel, 16:36). Solo se cachea PNG válido.
+    # habla con este servidor. Fuente: tile.openstreetmap.org, el
+    # estilo OSM estándar de siempre con rótulos locales en
+    # español («Zaragoza»), con User-Agent identificado y
+    # Referer, como exige su política de uso, caché en servidor
+    # y de 7 días en el navegador, y un reintento si tarda.
+    # OpenStreetMap France se retiró el mismo día: rotula en
+    # francés («Saragosse») y al hacer zoom se quedaba en gris
+    # (Daniel, 16:46). CARTO también fuera: sin clave devuelve
+    # teselas blancas con marca de agua «API KEY REQUIRED».
+    # Solo se cachea PNG válido.
     _cache_teselas = {}
     _orden_teselas = []
 
-    @app.route("/teselas/v2/<int:z>/<int:x>/<int:y>.png")
+    @app.route("/teselas/v3/<int:z>/<int:x>/<int:y>.png")
     @app.route("/teselas/<int:z>/<int:x>/<int:y>.png")
     def tesela_mapa(z, x, y):
         if z < 7 or z > 19:
@@ -314,13 +315,8 @@ def create_app():
         clave = (z, x, y)
         datos = _cache_teselas.get(clave)
         if datos is None:
-            servidor_fr = "abc"[(x + y) % 3]
-            fuentes = (
-                "https://%s.tile.openstreetmap.fr/osmfr/%d/%d/%d.png"
-                % (servidor_fr, z, x, y),
-                "https://tile.openstreetmap.org/%d/%d/%d.png" % clave,
-            )
-            for url in fuentes:
+            url = "https://tile.openstreetmap.org/%d/%d/%d.png" % clave
+            for _intento in range(2):
                 try:
                     r = requests.get(
                         url, timeout=8,
@@ -340,7 +336,7 @@ def create_app():
                                 "codigo": "TESELA_NO_DISPONIBLE"}), 502
             _cache_teselas[clave] = datos
             _orden_teselas.append(clave)
-            while len(_orden_teselas) > 600:
+            while len(_orden_teselas) > 1500:
                 _cache_teselas.pop(_orden_teselas.pop(0), None)
         respuesta = Response(datos, mimetype="image/png")
         respuesta.headers["Cache-Control"] = "public, max-age=604800"

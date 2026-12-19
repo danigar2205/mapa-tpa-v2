@@ -172,20 +172,21 @@ class MapaEnVivoCapturaTests(unittest.TestCase):
         # Capturas de Daniel (2026-12-19 16:36): teselas blancas
         # con marca «API KEY REQUIRED» de CARTO, que sin clave
         # devuelve 200 con esa imagen y quedaba cacheada. CARTO
-        # fuera del cliente y del servidor; fuente OpenStreetMap
-        # France con reserva tile.openstreetmap.org, y ruta v2
-        # para saltar la caché con marca del móvil.
+        # fuera del cliente y del servidor; fuente
+        # tile.openstreetmap.org y ruta v3 para saltar la caché
+        # anterior del móvil.
         self.assertNotIn("basemaps.cartocdn.com", HTML)
         self.assertNotIn("teselasReserva", HTML)
         app_py = (RAIZ / "app" / "__init__.py").read_text(encoding="utf-8")
         self.assertNotIn("basemaps.cartocdn.com", app_py)
-        self.assertIn("tile.openstreetmap.fr/osmfr", app_py)
-        self.assertIn("/teselas/v2/<int:z>/<int:x>/<int:y>.png", app_py)
+        self.assertNotIn("tile.openstreetmap.fr", app_py)
+        self.assertNotIn("Saragosse", HTML)
+        self.assertIn("/teselas/v3/<int:z>/<int:x>/<int:y>.png", app_py)
 
     def test_teselas_desde_nuestro_servidor(self):
         # En el móvil de Daniel los servidores externos no cargaron:
         # las teselas salen de /teselas/ y el CSS externo no bloquea.
-        self.assertIn('"/teselas/v2/{z}/{x}/{y}.png"', HTML)
+        self.assertIn('"/teselas/v3/{z}/{x}/{y}.png"', HTML)
         self.assertNotIn("tile.openstreetmap.org/{z}", HTML)
         self.assertIn('rel="preload" as="style"', HTML)
         app_py = (RAIZ / "app" / "__init__.py").read_text(encoding="utf-8")
