@@ -29,6 +29,7 @@
 
   var RUTAS = [
     { nombre: "inicio", patron: /^\/$/ },
+    { nombre: "inicio", patron: /^\/inicio\/?$/ },
     { nombre: "mapa", patron: /^\/mapa\/([A-Za-z0-9]+)\/?$/ },
     // Alias en plural: enlaces a /lineas/T05 (o /lineas/T05/T05-01)
     // deben abrir la concesion/linea, no «Esta direccion no existe».

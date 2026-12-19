@@ -119,3 +119,26 @@ class FidelidadPrototipoTests(unittest.TestCase):
         self.assertIn("cargarCuentasFavoritas", HTML)
         # Estrella SVG de línea, sin emojis.
         self.assertIn("#i-star", HTML)
+
+
+class AuditoriaMovilTests(unittest.TestCase):
+    """Fallos encontrados auditando el móvil como usuario (2026-12-19)."""
+
+    def test_vistas_en_vivo_se_refrescan(self):
+        self.assertIn("programarRefrescoVista", HTML)
+        self.assertIn("timerVistaProto", HTML)
+
+    def test_favoritas_todas_y_fuente_real(self):
+        self.assertNotIn(".slice(0, 6).forEach", HTML)
+        self.assertIn('" · en vivo"', HTML)
+
+    def test_nav_raiz_no_apila_historial(self):
+        self.assertIn("enRaiz", HTML)
+        self.assertIn("/inicio", ROUTER)
+
+    def test_sin_duplicados_planificador(self):
+        self.assertIn("/^mejor opci/i", HTML)
+        self.assertIn("transbordos_detalle", HTML)
+
+    def test_shell_nace_con_vista(self):
+        self.assertIn('data-vista="inicio"', HTML)
