@@ -26,7 +26,7 @@ class DisenoSencilloTests(unittest.TestCase):
         self.assertIn("cargarBusesAhora", HTML)
 
     def test_concesiones_como_filtro_avanzado(self):
-        self.assertIn("¿Conoces tu línea? Filtros avanzados por concesión", HTML)
+        self.assertIn("<b>¿Conoces tu línea?</b> Filtros avanzados por concesión", HTML)
         self.assertIn('id="lista-concesiones"', HTML)
         # La lista sigue existiendo y pintándose: nada se pierde.
         self.assertIn("pintarConcesionesInicio", HTML)
@@ -91,3 +91,31 @@ class SoloMovilTests(unittest.TestCase):
         self.assertIn("<h3>Concesiones</h3>", HTML)
         # Sin aviso permanente de Zaragoza ciudad en el planificador.
         self.assertNotIn("dentro de Zaragoza ciudad no se puede viajar", HTML)
+
+
+class FidelidadPrototipoTests(unittest.TestCase):
+    """Daniel (2026-12-19): las pantallas móviles deben verse como
+    el prototipo aprobado, no como un apaño de la interfaz anterior."""
+
+    def test_cabecera_y_cuerpo_del_prototipo(self):
+        for clase in ("cabecera-proto", "cuerpo-proto", "boton-proto",
+                      "tarjeta-fav", "vivo-proto", "bus-proto",
+                      "tarjeta-proto", "opciones-proto"):
+            self.assertIn(clase, HTML)
+        # Bloque oscuro redondeado y papel cálido del prototipo.
+        self.assertIn("border-radius:0 0 28px 28px", HTML)
+        self.assertIn("--papel:#fff8ef", HTML)
+        self.assertIn("background:#ff4a2d", HTML)
+        # Sin degradado ni franja en la cabecera móvil.
+        self.assertIn("header::after { display:none; }", HTML)
+
+    def test_pantallas_con_su_cabecera(self):
+        for texto in ("¿Qué parada buscas?", "Autobuses ahora mismo",
+                      "Cómo funciona el servicio", "¿Dónde quieres ir?",
+                      "Planifica tu viaje", "Busca tu parada"):
+            self.assertIn(texto, HTML)
+        self.assertIn('data-vista', HTML)
+        self.assertIn("tarjetaFavoritaProto", HTML)
+        self.assertIn("cargarCuentasFavoritas", HTML)
+        # Estrella SVG de línea, sin emojis.
+        self.assertIn("#i-star", HTML)
