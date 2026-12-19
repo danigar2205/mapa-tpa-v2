@@ -409,5 +409,299 @@ class CercaniasTiempoRealTests(unittest.TestCase):
             self.assertEqual([v["modo"] for v in d], ["tren"])
 
 
+
+def _fecha_laborable():
+    """Primer laborable desde manana dentro de la vigencia C1."""
+    vig = cercanias_mod.vigencia()
+    dia = MANANA
+    while dia.isoformat() <= vig["hasta"]:
+        if dia.weekday() < 5 and dia.isoformat() >= vig["desde"]:
+            return dia.isoformat()
+        dia += timedelta(days=1)
+    return None
+
+
+FECHA_LABORABLE = _fecha_laborable()
+
+
+class PlanificadorCercaniasTests(unittest.TestCase):
+    """Combinado autobus + tren C1 en el planificador (web/API)."""
+
+    def setUp(self):
+        self.client = app.test_client()
+        if FECHA_LABORABLE is None:
+            self.skipTest("Sin laborable dentro de la vigencia C1")
+
+    def planificar(self, origen, destino, fecha=None, criterios=None):
+        cuerpo = {"origen": origen, "destino": destino,
+                  "fecha": fecha or FECHA_LABORABLE}
+        if criterios is not None:
+            cuerpo["criterios"] = criterios
+        r = self.client.post("/api/v2/rutas/planificar", json=cuerpo)
+        self.assertEqual(r.status_code, 200, r.get_json())
+        return r.get_json()
+
+    def parada_bus(self, texto, contiene=None):
+        paradas = self.client.get(
+            "/api/v2/paradas?q=" + texto + "&limite=20").get_json(
+            )["paradas"]
+        paradas = [p for p in paradas if p.get("modo") == "autobus"]
+        if contiene:
+            paradas = [p for p in paradas
+                       if contiene.lower() in p["name"].lower()]
+        self.assertTrue(paradas, texto)
+        return paradas[0]
+
+    def test_casetas_miraflores_tren_directo(self):
+        d = self.planificar(
+            {"stop_id": "renfe:70800", "concesion": "RENFE"},
+            {"stop_id": "renfe:71100", "concesion": "RENFE"})
+        self.assertTrue(d["opciones"])
+        self.assertEqual(d["atribucion_renfe"],
+                         "Datos: Renfe Operadora, CC BY 4.0")
+        self.assertEqual(d["origen"]["modo"], "tren")
+        directas = [o for o in d["opciones"] if o["transbordos"] == 0]
+        self.assertTrue(directas)
+        opcion = directas[0]
+        self.assertTrue(opcion["hay_tren"])
+        self.assertEqual(opcion["modos"], ["tren"])
+        self.assertEqual(opcion["atribucion_renfe"],
+                         "Datos: Renfe Operadora, CC BY 4.0")
+        tramo = opcion["tramos"][0]
+        # tipo "bus" por compatibilidad, modo tren de verdad.
+        self.assertEqual(tramo["tipo"], "bus")
+        self.assertEqual(tramo["modo"], "tren")
+        self.assertEqual(tramo["linea"], "C1")
+        self.assertEqual(tramo["concesion"], "RENFE")
+        self.assertEqual(tramo["atribucion_renfe"],
+                         "Datos: Renfe Operadora, CC BY 4.0")
+        self.assertEqual(tramo["desde"]["stop_id"], "renfe:70800")
+        self.assertEqual(tramo["hasta"]["stop_id"], "renfe:71100")
+        self.assertTrue(all(
+            pd["stop_id"].startswith("renfe:")
+            and pd["modo"] == "tren"
+            for pd in tramo["paradas_detalle"]))
+
+    def test_utebo_y_favorito_tren(self):
+        d = self.planificar({"favorito": "renfe:70801"},
+                            {"stop_id": "renfe:70807"})
+        self.assertTrue(any(o["modos"] == ["tren"]
+                            for o in d["opciones"]))
+
+    def test_goya_miraflores_dentro_de_zaragoza_en_tren(self):
+        d = self.planificar({"stop_id": "renfe:70807"},
+                            {"stop_id": "renfe:71100"})
+        self.assertTrue(d["opciones"])
+        for opcion in d["opciones"]:
+            self.assertTrue(all(
+                t.get("modo") in ("tren", "a_pie")
+                for t in opcion["tramos"]), opcion)
+
+    def test_intermodal_bus_a_estacion_y_viceversa(self):
+        intermodal = self.parada_bus("Zaragoza Intermodal",
+                                     "Estación Intermodal")
+        for origen, destino in (
+                ({"stop_id": intermodal["stop_id"]},
+                 {"stop_id": "renfe:70807"}),
+                ({"stop_id": "renfe:70807"},
+                 {"stop_id": intermodal["stop_id"]})):
+            d = self.planificar(origen, destino)
+            self.assertTrue(d["opciones"], (origen, destino))
+            enlaces = [t for o in d["opciones"] for t in o["tramos"]
+                       if t.get("enlace_interno")]
+            self.assertTrue(enlaces)
+            self.assertTrue(all(
+                t["distancia_m"] == 650 and t["duracion_min"] == 8
+                for t in enlaces))
+
+    def test_combinado_pueblo_goya_por_intermodal_delicias(self):
+        pina = self.parada_bus("Pina de Ebro", "Plaza de España")
+        d = self.planificar({"stop_id": pina["stop_id"]},
+                            {"stop_id": "renfe:70807"})
+        combinadas = []
+        for opcion in d["opciones"]:
+            detalle = opcion["transbordos_detalle"]
+            if (opcion["modos"] == ["autobus", "tren"] and detalle
+                    and detalle[0]["enlace_interno"]):
+                combinadas.append(opcion)
+        self.assertTrue(combinadas, d["opciones"])
+        opcion = combinadas[0]
+        self.assertGreaterEqual(opcion["transbordos"], 1)
+        td = opcion["transbordos_detalle"][0]
+        self.assertEqual(td["modo_llegada"], "autobus")
+        self.assertEqual(td["modo_salida"], "tren")
+        self.assertEqual(td["a_pie_min"], 8)
+        self.assertEqual(td["a_pie_m"], 650)
+        # Enlace minimo real: 8 min andando + margen, nunca cero.
+        self.assertGreaterEqual(td["tiempo_conexion_min"], 9)
+        self.assertGreaterEqual(td["espera_min"], 1)
+        # Con 0 transbordos el combinado no se ofrece.
+        d0 = self.planificar({"stop_id": pina["stop_id"]},
+                             {"stop_id": "renfe:70807"},
+                             criterios={"max_transbordos": 0})
+        self.assertFalse(any(o["hay_tren"] and o["transbordos"] > 0
+                             for o in d0["opciones"]))
+
+    def test_combinado_casetas_tren_a_pueblo(self):
+        pina = self.parada_bus("Pina de Ebro", "Plaza de España")
+        d = self.planificar({"stop_id": "renfe:70800"},
+                            {"stop_id": pina["stop_id"]})
+        combinadas = [o for o in d["opciones"]
+                      if o["modos"] == ["tren", "autobus"]
+                      and o["transbordos_detalle"]
+                      and o["transbordos_detalle"][0]["enlace_interno"]]
+        self.assertTrue(combinadas, d["opciones"])
+        td = combinadas[0]["transbordos_detalle"][0]
+        self.assertGreaterEqual(td["tiempo_conexion_min"], 9)
+        self.assertGreaterEqual(td["espera_min"], 1)
+
+    def test_autobus_dentro_de_zaragoza_sigue_bloqueado(self):
+        clinico = self.parada_bus("Hospital Clinico")
+        intermodal = self.parada_bus("Zaragoza Intermodal",
+                                     "Estación Intermodal")
+        d = self.planificar({"stop_id": clinico["stop_id"]},
+                            {"stop_id": intermodal["stop_id"]})
+        self.assertEqual(d["opciones"], [])
+        self.assertIn("autobuses urbanos", d["motivo"])
+        # Ni siquiera con una estacion como destino se cuela un
+        # tramo de autobus que suba y baje en Zaragoza.
+        d = self.planificar({"stop_id": clinico["stop_id"]},
+                            {"stop_id": "renfe:70807"})
+        for opcion in d["opciones"]:
+            self.assertFalse(any(t.get("modo") == "autobus"
+                                 for t in opcion["tramos"]))
+
+    def test_tiempo_real_renfe_sin_feed_gmv(self):
+        from app.api import planificador_api
+        hoy = HOY.isoformat()
+        alerta = {"texto": "Aviso de prueba C1", "modo": "tren",
+                  "linea": "C1", "concesion": "RENFE",
+                  "atribucion": "Datos: Renfe Operadora, CC BY 4.0"}
+        base_rt = {"retrasos": {}, "cancelados": [],
+                   "alertas": [alerta],
+                   "estado": {"disponible": True, "mensaje": None},
+                   "atribucion": "Datos: Renfe Operadora, CC BY 4.0"}
+        with patch.object(cercanias_mod, "tiempo_real_planificador",
+                          return_value=dict(base_rt)), \
+                patch.object(
+                    planificador_api.llegadas,
+                    "obtener_estimaciones_tripupdates",
+                    side_effect=AssertionError("RENFE no va al GMV")):
+            d = self.planificar({"stop_id": "renfe:70800"},
+                                {"stop_id": "renfe:71100"}, fecha=hoy)
+        self.assertEqual(d["alertas_cercanias"], [alerta])
+        self.assertEqual(d["atribucion_renfe"],
+                         "Datos: Renfe Operadora, CC BY 4.0")
+        if not d["opciones"]:
+            self.skipTest("Ya no quedan trenes hoy para el retraso")
+        trip_id = next(t["trip_id"] for o in d["opciones"]
+                       for t in o["tramos"] if t.get("modo") == "tren")
+        salida_antes = next(
+            o["salida"] for o in d["opciones"]
+            if any(t.get("trip_id") == trip_id for t in o["tramos"]))
+        con_retraso = dict(base_rt, retrasos={trip_id: 600})
+        with patch.object(cercanias_mod, "tiempo_real_planificador",
+                          return_value=con_retraso):
+            d2 = self.planificar({"stop_id": "renfe:70800"},
+                                 {"stop_id": "renfe:71100"}, fecha=hoy)
+        ajustada = next(
+            o for o in d2["opciones"]
+            if any(t.get("trip_id") == trip_id for t in o["tramos"]))
+        self.assertTrue(ajustada["tiempo_real"])
+        self.assertNotEqual(ajustada["salida"], salida_antes)
+        cancelado = dict(base_rt, cancelados=[trip_id])
+        with patch.object(cercanias_mod, "tiempo_real_planificador",
+                          return_value=cancelado):
+            d3 = self.planificar({"stop_id": "renfe:70800"},
+                                 {"stop_id": "renfe:71100"}, fecha=hoy)
+        self.assertFalse(any(
+            t.get("trip_id") == trip_id
+            for o in d3["opciones"] for t in o["tramos"]))
+
+    def test_tiempo_real_planificador_desde_feed_renfe(self):
+        # TripUpdates simulado: retraso y cancelado salen del feed,
+        # sin inventar nada si el feed viene vacio.
+        datos, indice = cercanias_mod._cargar()
+        viajes_hoy = indice["por_fecha"].get(HOY.isoformat(), [])
+        if len(viajes_hoy) < 2:
+            self.skipTest("Sin trenes C1 hoy en el horario")
+        from google.transit import gtfs_realtime_pb2
+        feed_tu = _feed_vacio()
+        entidad = feed_tu.entity.add()
+        entidad.id = "TU-PLAN"
+        entidad.trip_update.trip.trip_id = viajes_hoy[0]["trip_id"]
+        entidad.trip_update.delay = 420
+        entidad = feed_tu.entity.add()
+        entidad.id = "TU-CANCELADO"
+        entidad.trip_update.trip.trip_id = viajes_hoy[1]["trip_id"]
+        entidad.trip_update.trip.schedule_relationship = 3
+        with _mock_feeds({"trip_updates": feed_tu,
+                          "alertas": _feed_vacio()}):
+            rt = cercanias_mod.tiempo_real_planificador()
+        self.assertEqual(rt["retrasos"],
+                         {viajes_hoy[0]["trip_id"]: 420})
+        self.assertEqual(rt["cancelados"],
+                         [viajes_hoy[1]["trip_id"]])
+        self.assertEqual(rt["alertas"], [])
+        self.assertTrue(rt["estado"]["disponible"])
+        with _mock_feeds({}):
+            rt = cercanias_mod.tiempo_real_planificador()
+        self.assertEqual(rt["retrasos"], {})
+        self.assertFalse(rt["estado"]["disponible"])
+        self.assertIn("horario programado", rt["estado"]["mensaje"])
+
+    def test_web_selector_y_enlace_renfe(self):
+        import json as _json
+        import pathlib
+        import re
+        import shutil
+        import subprocess
+        html = (pathlib.Path(__file__).resolve().parent.parent
+                / "templates" / "index.html").read_text(
+                    encoding="utf-8")
+        self.assertNotIn("no combina tren y autobús", html)
+        self.assertIn("Buscar rutas", html)
+        self.assertIn("caminas unos 8 minutos entre autobuses y tren",
+                      html)
+        self.assertIn("paradaPlanSoloTren", html)
+        self.assertNotIn("return !esSoloTren(p);", html)
+        self.assertNotIn('return (f.tipo || "parada") === "parada" '
+                         '&& !esTren(f);', html)
+        self.assertIn("Tren ", html)
+        self.assertIn("Transbordo a pie dentro de la estación", html)
+        if not shutil.which("node"):
+            self.skipTest("sin node")
+        trozos = []
+        for nombre in ("fechaValidaISO", "parametrosTrayecto",
+                       "urlTrayecto", "formDesdeParametrosTrayecto"):
+            m = re.search(r"  function %s\(.*?\n  \}\n" % nombre,
+                          html, re.S)
+            self.assertIsNotNone(m, nombre)
+            trozos.append(m.group(0))
+        script = ("function fechaLarga(f){return f;}\n"
+                  + "\n".join(trozos) + """
+const form = {origen:{stop_id:"renfe:70800",concesion:"RENFE",modo:"tren",
+  name:"Casetas. Estación de tren"},
+ destino:{stop_id:"renfe:71100",concesion:"RENFE",modo:"tren",
+  name:"Zaragoza. Miraflores (tren C1)"},
+ fecha:"2026-12-21", maxTransbordos:"2", evitarDemanda:false};
+const url = urlTrayecto(form, null);
+const leido = formDesdeParametrosTrayecto(
+  new URLSearchParams(url.split("?")[1]), "2026-12-20");
+console.log(JSON.stringify({url, form: leido.form}));
+""")
+        salida = subprocess.run(["node", "-e", script],
+                                capture_output=True, text=True,
+                                timeout=30)
+        self.assertEqual(salida.returncode, 0, salida.stderr)
+        datos = _json.loads(salida.stdout.strip())
+        self.assertIn("o=renfe%3A70800", datos["url"])
+        self.assertEqual(datos["form"]["origen"]["stop_id"],
+                         "renfe:70800")
+        self.assertEqual(datos["form"]["origen"]["modo"], "tren")
+        self.assertEqual(datos["form"]["destino"]["concesion"],
+                         "RENFE")
+
+
 if __name__ == "__main__":
     unittest.main()

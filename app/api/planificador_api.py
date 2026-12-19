@@ -3,7 +3,10 @@
 Validacion de la entrada + llamada al dominio (RAPTOR puro). El tiempo
 real se aplica a tramos de cualquier concesión que el feed
 publique y solo para hoy: si el feed falla, la
-ruta queda programada (nunca se inventa un retraso).
+ruta queda programada (nunca se inventa un retraso). Los trenes de
+Cercanias C1 nunca van al feed GMV de autobuses: su retraso,
+cancelaciones y alertas vienen del GTFS-RT de Renfe
+(app.cercanias), con su atribucion CC BY 4.0 si hay tren.
 """
 from __future__ import annotations
 
@@ -15,6 +18,7 @@ from datetime import datetime, timedelta
 
 from flask import Blueprint, jsonify, request
 
+from .. import cercanias as cercanias
 from .. import config as config
 from .. import state as state
 from ..data import datasets as datasets
@@ -40,11 +44,15 @@ def _estimaciones_rt_si_hoy(fecha, opciones):
     hoy = datetime.now(config.ZONA_HORARIA).date()
     if fecha != hoy:
         return None
+    # RENFE fuera: el feed GMV es de autobuses; el tren va por
+    # el GTFS-RT de Renfe (ver _tiempo_real_renfe_si_hoy).
     concesiones = sorted({
         tramo.get("concesion")
         for opcion in opciones
         for tramo in opcion.get("tramos", [])
-        if tramo.get("tipo") == "bus" and tramo.get("concesion")})
+        if tramo.get("tipo") == "bus" and tramo.get("concesion")
+        and tramo.get("concesion") != cercanias.CONCESION
+        and tramo.get("modo") != "tren"})
     if not concesiones:
         return None
     retrasos = {}
@@ -68,10 +76,54 @@ def _estimaciones_rt_si_hoy(fecha, opciones):
             retraso = (info or {}).get("retraso_segundos")
             if retraso is not None:
                 try:
-                    retrasos[str(trip_id)] = int(retraso)
+                    # Clave por concesion: no mezcla autobus y tren.
+                    retrasos[(codigo, str(trip_id))] = int(retraso)
                 except (TypeError, ValueError):
                     continue
     return retrasos or None
+
+
+def _hay_tren_en_resultado(resultado):
+    if (resultado.get("origen") or {}).get("modo") == "tren":
+        return True
+    if (resultado.get("destino") or {}).get("modo") == "tren":
+        return True
+    return any(opcion.get("hay_tren")
+               or any(tramo.get("modo") == "tren"
+                      for tramo in opcion.get("tramos", []))
+               for opcion in resultado.get("opciones") or [])
+
+
+def _tiempo_real_renfe_si_hoy(fecha, resultado):
+    """Retrasos/cancelados/alertas Renfe de hoy si hay tren.
+
+    Best-effort con presupuesto de 2 s (los feeds de cercanias
+    cachean ~30 s): si no responde a tiempo, la ruta queda
+    programada y se declara, sin inventar retraso.
+    """
+    hoy = datetime.now(config.ZONA_HORARIA).date()
+    if fecha != hoy or not _hay_tren_en_resultado(resultado):
+        return None
+    try:
+        from concurrent.futures import ThreadPoolExecutor
+        executor = ThreadPoolExecutor(max_workers=1)
+        futuro = executor.submit(cercanias.tiempo_real_planificador)
+        try:
+            return futuro.result(timeout=2.0)
+        finally:
+            executor.shutdown(wait=False, cancel_futures=True)
+    except Exception:
+        return {
+            "retrasos": {}, "cancelados": [], "alertas": [],
+            "estado": {
+                "disponible": False, "actualizado": None,
+                "entidades_c1": 0, "error": "timeout",
+                "mensaje": ("No se pudo consultar el tiempo real de "
+                            "Renfe; se muestra el horario programado "
+                            "del tren."),
+            },
+            "atribucion": cercanias.ATRIBUCION,
+        }
 
 
 _CACHE_VIGENCIA_RED = None
@@ -212,7 +264,44 @@ def planificar_ruta():
 def _responder_planificacion(resultado, fecha, hora, todo_el_dia, ahora):
     # Tiempo real (solo hoy): se re-evalua la conexion con la hora
     # ajustada; si un transbordo se pierde, se busca la siguiente opcion.
-    estimaciones = _estimaciones_rt_si_hoy(fecha, resultado["opciones"])
+    estimaciones = _estimaciones_rt_si_hoy(fecha, resultado["opciones"]) or {}
+    renfe_rt = _tiempo_real_renfe_si_hoy(fecha, resultado)
+    if renfe_rt is not None:
+        for trip_id, retraso in (renfe_rt.get("retrasos") or {}).items():
+            estimaciones[(cercanias.CONCESION, str(trip_id))] = retraso
+        cancelados = set(renfe_rt.get("cancelados") or [])
+        if cancelados and resultado["opciones"]:
+            # Tren cancelado segun Renfe: esa opcion no se ofrece.
+            resultado = {**resultado, "opciones": [
+                opcion for opcion in resultado["opciones"]
+                if not any(tramo.get("modo") == "tren"
+                           and tramo.get("trip_id") in cancelados
+                           for tramo in opcion.get("tramos", []))]}
+            if not resultado["opciones"]:
+                resultado = {
+                    **resultado, "mejor_opcion_indice": None,
+                    "motivo": ("El tren de Cercanías C1 de esa opción "
+                               "está cancelado según Renfe y no hay "
+                               "otra conexión ese día."),
+                    "sugerencia": "Prueba con otra fecha."}
+        resultado = {
+            **resultado,
+            "atribucion": cercanias.ATRIBUCION,
+            "atribucion_renfe": cercanias.ATRIBUCION,
+            "alertas_cercanias": renfe_rt.get("alertas") or [],
+            "tiempo_real_cercanias": renfe_rt.get("estado"),
+            "mensaje_tiempo_real_cercanias": (
+                (renfe_rt.get("estado") or {}).get("mensaje")),
+        }
+    elif _hay_tren_en_resultado(resultado):
+        # Fecha futura con tren: atribucion si, alertas de ahora no.
+        resultado = {
+            **resultado,
+            "atribucion": cercanias.ATRIBUCION,
+            "atribucion_renfe": cercanias.ATRIBUCION,
+            "alertas_cercanias": resultado.get(
+                "alertas_cercanias") or [],
+        }
     if estimaciones and resultado["opciones"]:
         ajustadas = []
         for opcion in resultado["opciones"]:

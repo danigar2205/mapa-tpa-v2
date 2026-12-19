@@ -19,7 +19,7 @@ class DisenoSencilloTests(unittest.TestCase):
     def test_inicio_en_lenguaje_de_viajero(self):
         self.assertIn("¿Dónde quieres ir?", HTML)
         self.assertIn("¿Desde dónde sales?", HTML)
-        self.assertIn("Buscar autobuses", HTML)
+        self.assertIn("Buscar rutas", HTML)
         self.assertIn("Tus paradas", HTML)
         self.assertIn("Autobuses ahora mismo", HTML)
         self.assertIn('id="buses-ahora"', HTML)

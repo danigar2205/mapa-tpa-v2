@@ -1644,6 +1644,21 @@
     .tarjeta-fav .info .chapa-c1 { margin-left: 6px; }
     .favorito-fila .nombre .chapa-c1 { margin-left: 6px; }
     .concesion .codigo .chapa-c1 { font-size: 13px; }
+    /* Planificador combinado autobus + tren C1. */
+    .chip-linea-opcion.es-tren {
+      border-color: var(--cercanias); color: #9e041c; gap: 6px;
+    }
+    .chip-linea-opcion.es-tren .ico-svg {
+      width: 17px; height: 17px; color: var(--cercanias); flex: none;
+    }
+    .opcion-ruta .resumen .modo-viaje { font-weight: 800; color: #9e041c; }
+    .tramo.es-tren { border-left: 6px solid var(--cercanias); }
+    .tramo .tipo-tramo.es-tren { color: #9e041c; }
+    .favorito-rapido.es-tren {
+      display: inline-flex; align-items: center; gap: 6px;
+      border-color: var(--cercanias);
+    }
+    .favorito-rapido .chapa-c1 { font-size: 11.5px; padding: 2px 7px; }
     @media (max-width: 899px) {
       .marcador-tren { width: 44px; height: 44px; }
       .resultado.es-tren .tipo.tren { display: inline-flex; }
@@ -1738,7 +1753,7 @@
       buscador) ya está en la shell, sin esperar a que carguen los
       datos; renderInicioContenido lo sustituye al arrancar el JS.
       En rutas con mapa la sección nace vacía, como antes. -->
-    <section id="contenido" aria-live="polite">{% if shell_vista == "inicio" %}<div class="hero-inicio"><h2>¿Dónde quieres ir?</h2><p class="sub">Horarios oficiales, autobuses y trenes de Cercanías, sin complicaciones.</p><div class="hero-viaje"><div class="campo-viaje"><span class="punto-viaje"></span><input type="text" id="campo-origen" placeholder="¿Desde dónde sales?" aria-label="¿Desde dónde sales?" autocomplete="off"></div><div class="autocompletado" id="autocompletado-origen"></div><div class="campo-viaje"><span class="punto-viaje destino"></span><input type="text" id="campo-destino" placeholder="¿Dónde quieres ir?" aria-label="¿Dónde quieres ir?" autocomplete="off"></div><div class="autocompletado" id="autocompletado-destino"></div></div><button class="btn primario" type="button" id="btn-ir-planificar" style="width:100%;margin-top:12px;">Buscar autobuses</button><div class="hero-buscar-parada"><label for="buscador-inicio">O busca una parada, una estación o un pueblo</label><div class="buscador"><svg class="ico-svg icono-busqueda" aria-hidden="true"><use href="#i-search"/></svg><input type="search" id="buscador-inicio" placeholder="Parada, estación o localidad" aria-label="Buscar parada, estación, línea o localidad" autocomplete="off"><div class="resultados-busqueda" id="resultados-busqueda" aria-live="polite"></div></div></div></div>{% endif %}</section>
+    <section id="contenido" aria-live="polite">{% if shell_vista == "inicio" %}<div class="hero-inicio"><h2>¿Dónde quieres ir?</h2><p class="sub">Horarios oficiales, autobuses y trenes de Cercanías, sin complicaciones.</p><div class="hero-viaje"><div class="campo-viaje"><span class="punto-viaje"></span><input type="text" id="campo-origen" placeholder="¿Desde dónde sales?" aria-label="¿Desde dónde sales?" autocomplete="off"></div><div class="autocompletado" id="autocompletado-origen"></div><div class="campo-viaje"><span class="punto-viaje destino"></span><input type="text" id="campo-destino" placeholder="¿Dónde quieres ir?" aria-label="¿Dónde quieres ir?" autocomplete="off"></div><div class="autocompletado" id="autocompletado-destino"></div></div><button class="btn primario" type="button" id="btn-ir-planificar" style="width:100%;margin-top:12px;">Buscar rutas</button><div class="hero-buscar-parada"><label for="buscador-inicio">O busca una parada, una estación o un pueblo</label><div class="buscador"><svg class="ico-svg icono-busqueda" aria-hidden="true"><use href="#i-search"/></svg><input type="search" id="buscador-inicio" placeholder="Parada, estación o localidad" aria-label="Buscar parada, estación, línea o localidad" autocomplete="off"><div class="resultados-busqueda" id="resultados-busqueda" aria-live="polite"></div></div></div></div>{% endif %}</section>
   </main>
   <nav id="nav-inferior" aria-label="Secciones">
     <button type="button" data-nav="/" data-nav-vistas="inicio buzon preparacion"><svg class="ico-svg" aria-hidden="true"><use href="#i-home"/></svg>Inicio</button>
@@ -5008,14 +5023,12 @@
           : (paradaLocSoloTren ? "" : (parada.concesion || ""));
         var detalleLoc = [concesiones, detalleLineasParada(parada)]
           .filter(Boolean).join(" · ");
-        var noElegiblePlan = elegir && paradaLocSoloTren;
         html += '<button class="resultado' + (paradaLocTren ? " es-tren" : "") +
           '" type="button" data-parada-localidad="' +
           esc(parada.stop_id) + '" data-concesion-localidad="' +
           esc(parada.concesion || (paradaLocSoloTren ? "RENFE" : "")) +
           '" data-nombre-localidad="' +
-          esc(parada.name || "") + '"' +
-          (noElegiblePlan ? ' disabled aria-disabled="true"' : "") + '>' +
+          esc(parada.name || "") + '">' +
           (paradaLocSoloTren
             ? '<span class="tipo tren">Estación</span>'
             : '<span class="tipo parada">Parada</span>') +
@@ -5027,8 +5040,6 @@
               ? ' <span class="etiqueta-demanda">a la demanda en alguna línea · hay que reservar</span>' : "")) +
           '</span>' +
           '<span class="detalle">' + esc(detalleLoc) +
-          (noElegiblePlan
-            ? " · El planificador aún no combina tren y autobús" : "") +
           '</span></button>';
       });
       zona.innerHTML = html;
@@ -5040,6 +5051,10 @@
               concesion: el.getAttribute("data-concesion-localidad"),
               name: el.getAttribute("data-nombre-localidad")
             };
+            if (String(punto.stop_id || "").indexOf("renfe:") === 0 ||
+                String(punto.concesion || "").toUpperCase() === "RENFE") {
+              punto.modo = "tren";
+            }
             if (!estado.planForm) {
               estado.planForm = { origen: null, destino: null,
                 fecha: fechaMadridISO(), maxTransbordos: "2",
@@ -8009,7 +8024,7 @@
         : "Busca una parada, una estación, una línea o un pueblo y te decimos qué autobús o tren sale, a qué hora y si va en vivo.") + '</p>' +
       heroViaje +
       (movil
-        ? '<button class="boton-proto" type="button" id="btn-ir-planificar">Buscar autobuses</button></div>' +
+        ? '<button class="boton-proto" type="button" id="btn-ir-planificar">Buscar rutas</button></div>' +
           '<div class="cuerpo-proto">'
         : '<div class="hero-buscar-parada">' + buscadorHtml + '</div>' +
           '<button class="btn primario" type="button" id="btn-ir-planificar" style="width:100%;">' +
@@ -8662,8 +8677,15 @@
       }
       var id = params.get(prefijo);
       if (!id) return null;
-      return { stop_id: id, concesion: params.get(prefijo + "c") || "",
+      var concesionPunto = params.get(prefijo + "c") || "";
+      var puntoLeido = { stop_id: id, concesion: concesionPunto,
                name: params.get(prefijo + "n") || id };
+      if (id.indexOf("renfe:") === 0 ||
+          String(concesionPunto).toUpperCase() === "RENFE") {
+        puntoLeido.modo = "tren";
+        if (!puntoLeido.concesion) puntoLeido.concesion = "RENFE";
+      }
+      return puntoLeido;
     }
     var hayAlgo = ["o", "d", "olat", "dlat", "fecha"].some(function (k) {
       return params.get(k);
@@ -8787,20 +8809,25 @@
       }
     }
     estado.planForm = form;
-    // El planificador sigue siendo de autobuses: una estación
-    // solo de Cercanías no se ofrece como origen/destino hasta
-    // que exista el combinado autobús+tren.
+    // Favoritos de parada y de estación C1: el planificador
+    // combina autobús y tren.
     var favoritos = leerFavoritos().filter(function (f) {
-      return (f.tipo || "parada") === "parada" && !esTren(f);
+      return (f.tipo || "parada") === "parada";
     });
     function botonesFavoritos(campo) {
       if (!favoritos.length) return "";
       var html = '<div class="favoritos-rapidos">';
       favoritos.slice(0, 4).forEach(function (f) {
-        html += '<button class="favorito-rapido" type="button" data-fav-campo="' + campo +
+        var favTren = esTren(f);
+        html += '<button class="favorito-rapido' + (favTren ? " es-tren" : "") +
+          '" type="button" data-fav-campo="' + campo +
           '" data-fav-stop="' + esc(f.id) + '" data-fav-concesion="' +
-          esc(f.concesion || "") + '" data-fav-nombre="' + esc(f.nombre || f.id) +
-          '">' + esc(f.nombre || f.id) + '</button>';
+          esc(f.concesion || (favTren ? "RENFE" : "")) +
+          '" data-fav-nombre="' + esc(f.nombre || f.id) + '"' +
+          (favTren ? ' aria-label="' + esc(f.nombre || f.id) +
+            ', estación de Cercanías C1"' : "") + '>' +
+          esc(f.nombre || f.id) + (favTren ? chapaC1HTML() : "") +
+          '</button>';
       });
       return html + '</div>';
     }
@@ -8837,15 +8864,15 @@
       '</select></label>' +
       '<label><input type="checkbox" id="campo-evitar-demanda"' +
       (form.evitarDemanda ? " checked" : "") + '> Evitar tramos a la demanda</label></div>' +
-      '<p class="ayuda">Autobuses entre pueblos y ciudades de Aragón. Si hay que caminar ' +
-      'entre paradas, te lo decimos. Cuando un autobús va en vivo, su hora se ajusta sola. ' +
-      'El tren de Cercanías C1 se consulta en su estación: este planificador aún no combina tren y autobús.</p>';
+      '<p class="ayuda">Autobuses entre pueblos y ciudades de Aragón y tren de Cercanías C1 entre ' +
+      'Casetas, Utebo y Zaragoza (Delicias, Portillo, Goya y Miraflores). Se pueden ' +
+      'combinar: en la Intermodal caminas unos 8 minutos entre autobuses y tren. Si hay que caminar entre paradas, te lo decimos. Cuando un vehículo va en vivo, su hora se ajusta sola.</p>';
     if (movil) {
       cont.innerHTML =
         '<form class="form-proto" id="form-planificador">' +
         '<div class="cabecera-proto"><h2>¿Dónde quieres ir?</h2>' +
         '<div class="hero-viaje">' + camposViaje + '</div>' +
-        '<button class="boton-proto" type="submit" id="btn-buscar-rutas">Buscar autobuses</button></div>' +
+        '<button class="boton-proto" type="submit" id="btn-buscar-rutas">Buscar rutas</button></div>' +
         '<div class="cuerpo-proto">' +
         '<details class="opciones-proto"><summary>Más opciones</summary>' +
         opcionesViaje + '</details>' +
@@ -8857,7 +8884,7 @@
         '<h2>Planificar trayecto</h2></div>' +
         '<form class="form-planificador" id="form-planificador">' +
         '<div class="campo"><label for="campo-origen">Origen</label>' +
-        '<input type="text" id="campo-origen" placeholder="Parada o localidad" autocomplete="off" value="' +
+        '<input type="text" id="campo-origen" placeholder="Parada, estación o localidad" autocomplete="off" value="' +
         esc(form.origen ? form.origen.name : "") + '">' +
         '<div class="autocompletado" id="autocompletado-origen"></div>' +
         '<button class="btn" type="button" id="btn-mi-ubicacion" style="margin-top:6px;">' +
@@ -8867,7 +8894,7 @@
         '<button class="btn" type="button" id="btn-invertir" title="Invertir origen y destino">' +
         '<svg class="ico-svg" aria-hidden="true"><use href="#i-swap"/></svg>Invertir</button></div>' +
         '<div class="campo"><label for="campo-destino">Destino</label>' +
-        '<input type="text" id="campo-destino" placeholder="Parada o localidad" autocomplete="off" value="' +
+        '<input type="text" id="campo-destino" placeholder="Parada, estación o localidad" autocomplete="off" value="' +
         esc(form.destino ? form.destino.name : "") + '">' +
         '<div class="autocompletado" id="autocompletado-destino"></div>' +
         botonesFavoritos("destino") + '</div>' +
@@ -8888,9 +8915,9 @@
         (form.evitarDemanda ? " checked" : "") + '> Evitar tramos a la demanda</label>' +
         '</div>' +
         '<button class="btn primario" type="submit" id="btn-buscar-rutas">Buscar rutas</button>' +
-        '<p class="ayuda">Autobuses entre pueblos y ciudades de Aragón. Si hay que caminar ' +
-        'entre paradas, te lo decimos. Cuando un autobús va en vivo, su hora se ajusta sola. ' +
-        'El tren de Cercanías C1 se consulta en su estación: este planificador aún no combina tren y autobús.</p>' +
+        '<p class="ayuda">Autobuses entre pueblos y ciudades de Aragón y tren de Cercanías C1 entre ' +
+        'Casetas, Utebo y Zaragoza (Delicias, Portillo, Goya y Miraflores). Se pueden ' +
+        'combinar: en la Intermodal caminas unos 8 minutos entre autobuses y tren. Si hay que caminar entre paradas, te lo decimos. Cuando un vehículo va en vivo, su hora se ajusta sola.</p>' +
         '<p class="resultado-formulario" id="planificador-resultado" role="status"></p></form>' +
         '<div id="opciones-ruta"></div>';
       cont.querySelector('[data-accion="volver"]').addEventListener("click", function () {
@@ -8923,6 +8950,10 @@
           concesion: el.getAttribute("data-fav-concesion"),
           name: el.getAttribute("data-fav-nombre")
         };
+        if (String(punto.stop_id || "").indexOf("renfe:") === 0 ||
+            String(punto.concesion || "").toUpperCase() === "RENFE") {
+          punto.modo = "tren";
+        }
         if (campo === "origen") {
           estado.planForm.origen = punto;
           marcarPlanObsoleto();
@@ -9000,24 +9031,31 @@
         var campoEl = $(campo === "origen" ? "campo-origen" : "campo-destino");
         if (!campoEl || campoEl.value.trim() !== texto) return;
         var crudas = d.paradas || [];
-        // Solo autobuses en el planificador: las estaciones solo
-        // de Cercanías no salen como origen/destino (aún no hay
-        // combinado tren+autobús); una parada mixta sale por sus
-        // autobuses, sin anunciar el C1 aquí.
-        var paradas = fusionarParadasBusqueda(crudas).filter(function (p) {
-          return !esSoloTren(p);
-        });
-        if (!paradas.length) { z.innerHTML = '<p class="nota">Sin paradas de autobús con ese nombre. El tren de Cercanías se consulta en su estación.</p>'; return; }
+        // Autobuses y estaciones de Cercanías C1: Casetas y Utebo
+        // salen primero como estación de tren, con su chapa C1.
+        var paradas = fusionarParadasBusqueda(crudas);
+        if (!paradas.length) { z.innerHTML = '<p class="nota">Sin paradas ni estaciones con ese nombre.</p>'; return; }
         var html = "";
         paradas.forEach(function (p) {
-          var lineasBusPlan = (p.lineas || []).filter(function (l) {
-            return l !== "C1";
-          });
-          html += '<button class="resultado" type="button" data-parada="' + esc(p.stop_id) +
-            '" data-concesion="' + esc(p.concesion || "") + '" data-nombre="' + esc(p.name || "") + '">' +
-            '<span class="nombre">' + esc(p.name || "") + '</span>' +
+          var paradaPlanTren = tieneTren(p);
+          var paradaPlanSoloTren = esSoloTren(p);
+          var detallePlan = detalleLineasParada(p);
+          html += '<button class="resultado' + (paradaPlanTren ? " es-tren" : "") +
+            '" type="button" data-parada="' + esc(p.stop_id) +
+            '" data-concesion="' + esc(p.concesion || (paradaPlanSoloTren ? "RENFE" : "")) +
+            '" data-nombre="' + esc(p.name || "") + '"' +
+            (paradaPlanTren
+              ? ' aria-label="' + esc(p.name || "") + ", " +
+                (paradaPlanSoloTren ? "estación de Cercanías C1"
+                  : "parada con autobuses y Cercanías C1") + '"'
+              : "") + '>' +
+            (paradaPlanSoloTren
+              ? '<span class="tipo tren">Estación</span>'
+              : '<span class="tipo parada">Parada</span>') +
+            '<span class="nombre">' + esc(p.name || "") +
+            (paradaPlanTren ? chapaC1HTML() : "") + '</span>' +
             '<span class="detalle">' + esc(p.localidad || "") +
-            (lineasBusPlan.length ? " · " + esc(lineasBusPlan.join(", ")) : "") +
+            (detallePlan ? " · " + esc(detallePlan) : "") +
             '</span></button>';
         });
         if (crudas.length >= 6) {
@@ -9043,6 +9081,10 @@
               concesion: el.getAttribute("data-concesion"),
               name: el.getAttribute("data-nombre")
             };
+            if (String(punto.stop_id || "").indexOf("renfe:") === 0 ||
+                String(punto.concesion || "").toUpperCase() === "RENFE") {
+              punto.modo = "tren";
+            }
             if (campo === "origen") {
               estado.planForm.origen = punto;
               marcarPlanObsoleto();
@@ -9196,7 +9238,11 @@
       estado.planMeta = {
         mejor_opcion_indice: datos.mejor_opcion_indice,
         criterio_mejor_opcion: datos.criterio_mejor_opcion,
-        avisos: datos.avisos || []
+        avisos: datos.avisos || [],
+        atribucion_renfe: datos.atribucion_renfe || null,
+        alertas_cercanias: datos.alertas_cercanias || [],
+        mensaje_tiempo_real_cercanias:
+          datos.mensaje_tiempo_real_cercanias || null
       };
       estado.planFirma = firmaEnviada;
       estado.planObsoleto = parametrosTrayecto(estado.planForm) !== firmaEnviada;
@@ -9226,6 +9272,27 @@
   // demanda es solo de paradas intermedias (Concud en un
   // Teruel→Zaragoza), quien viaja entre los extremos no tiene que
   // reservar y la pastilla no debe decir que sí.
+  function esTramoTrenPlan(tramo) {
+    return !!tramo && (tramo.modo === "tren" ||
+      String(tramo.concesion || "").toUpperCase() === "RENFE");
+  }
+  function hayTrenOpcionPlan(opcion) {
+    return !!opcion && (opcion.hay_tren === true ||
+      (opcion.tramos || []).some(esTramoTrenPlan));
+  }
+  function textoModosOpcionPlan(opcion) {
+    var modos = [];
+    (opcion.tramos || []).forEach(function (t) {
+      if (t.tipo !== "bus") return;
+      var modo = esTramoTrenPlan(t) ? "tren" : "autobus";
+      if (modos.indexOf(modo) === -1) modos.push(modo);
+    });
+    if (modos.indexOf("tren") !== -1 && modos.indexOf("autobus") !== -1) {
+      return "Autobús + tren C1";
+    }
+    if (modos.indexOf("tren") !== -1) return "Tren C1";
+    return "";
+  }
   function textoDemandaPlan(tramos) {
     var afecta = (tramos || []).some(function (t) {
       return (t.paradas_detalle || []).some(function (pd) {
@@ -9270,7 +9337,10 @@
             esc(fechaLarga(fechaSugeridaPlan(motivo))) + '</button></p>' : "") +
         '</div>' +
         (estado.planForm && estado.planForm.origen && estado.planForm.destino
-          ? htmlCompartirTrayecto("aviso-enlace-resultados") : "");
+          ? htmlCompartirTrayecto("aviso-enlace-resultados") : "") +
+        alertasRenfeHTML(estado.planMeta || {}) +
+        atribucionRenfeHTML(estado.planMeta || {},
+          !!(estado.planMeta && estado.planMeta.atribucion_renfe));
       var btnSaltar = zona.querySelector("[data-saltar-fecha]");
       conectarCompartirTrayecto(
         zona.querySelector('[data-accion="compartir-trayecto"]'),
@@ -9303,14 +9373,27 @@
     ((estado.planMeta && estado.planMeta.avisos) || []).forEach(function (aviso) {
       html += '<p class="aviso-transbordo">' + esc(sinJerga(aviso)) + '</p>';
     });
+    html += alertasRenfeHTML(estado.planMeta || {});
+    if (estado.planMeta && estado.planMeta.mensaje_tiempo_real_cercanias &&
+        opciones.some(hayTrenOpcionPlan)) {
+      html += '<p class="nota">' +
+        esc(estado.planMeta.mensaje_tiempo_real_cercanias) + '</p>';
+    }
     if (estado.planForm && estado.planForm.origen && estado.planForm.destino) {
       html += htmlCompartirTrayecto("aviso-enlace-resultados");
     }
     opciones.forEach(function (op, i) {
       var lineas = [];
       (op.tramos || []).forEach(function (t) {
-        if (t.tipo === "bus" && lineas.indexOf(t.linea) === -1) lineas.push(t.linea);
+        if (t.tipo !== "bus" || !t.linea) return;
+        var claveLinea = String(t.concesion || "") + "|" + t.linea;
+        if (!lineas.some(function (l) { return l.clave === claveLinea; })) {
+          lineas.push({ clave: claveLinea, linea: t.linea,
+                        concesion: t.concesion || "",
+                        tren: esTramoTrenPlan(t) });
+        }
       });
+      var textoModosOp = textoModosOpcionPlan(op);
       var esMejor = !!op.es_mejor ||
         (estado.planMeta && estado.planMeta.mejor_opcion_indice === i);
       var yaSalio = estado.planForm &&
@@ -9329,13 +9412,17 @@
         '<span>' + (op.transbordos === 0 ? "Sin transbordo" : esc(String(op.transbordos)) +
           (op.transbordos === 1 ? " transbordo" : " transbordos")) + '</span>' +
         (op.espera_total_min ? '<span>espera total ' + esc(formatoMinutos(op.espera_total_min)) + '</span>' : "") +
+        (textoModosOp ? '<span class="modo-viaje">' + esc(textoModosOp) + '</span>' : "") +
         (op.a_demanda ? '<span class="etiqueta-demanda">' + esc(textoDemandaPlan(op.tramos)) + '</span>' : "") +
         (op.tiempo_real ? '<span class="fuente tiempo-real">Tiempo real</span>' : "") +
         '</span>' +
         '<span class="lineas-opcion">' +
         lineas.map(function (l) {
-          return '<span class="chip-linea-opcion" style="--color-linea:' +
-            esc(colorLinea(l)) + '">' + esc(l) + '</span>';
+          return '<span class="chip-linea-opcion' + (l.tren ? " es-tren" : "") +
+            '" style="--color-linea:' +
+            esc(colorLinea(l.linea, l.concesion)) + '">' +
+            (l.tren ? iconoTrenHTML() + "Tren " : "") +
+            esc(l.linea) + '</span>';
         }).join("") + '</span>';
       (op.lineas_alternativas || []).forEach(function (alt) {
         html += '<span class="alternativas-linea">también ' + esc(alt.linea || "") +
@@ -9351,6 +9438,12 @@
           (nombreTd ? " en " + esc(nombreTd) : "") +
           (td.llega ? ": llegas a las " + esc(td.llega) : "") +
           (td.sale ? ", sales a las " + esc(td.sale) : "") +
+          (td.enlace_interno
+            ? ' · caminas ' + esc(formatoMinutos(td.a_pie_min || 8)) +
+              ' dentro de la estación'
+            : (td.a_pie_min
+              ? ' · caminas ' + esc(formatoMinutos(td.a_pie_min))
+              : "")) +
           ' · espera de ' + esc(formatoMinutos(espera)) + '</span>';
       });
       (op.avisos || []).filter(function (aviso) {
@@ -9362,6 +9455,9 @@
       });
       html += '</button>';
     });
+    html += atribucionRenfeHTML(estado.planMeta || {},
+      opciones.some(hayTrenOpcionPlan) ||
+      !!(estado.planMeta && estado.planMeta.atribucion_renfe));
     html += '</div>';
     zona.innerHTML = html;
     conectarCompartirTrayecto(
@@ -9456,7 +9552,11 @@
         estado.planMeta = {
           mejor_opcion_indice: (res.data || {}).mejor_opcion_indice,
           criterio_mejor_opcion: (res.data || {}).criterio_mejor_opcion,
-          avisos: (res.data || {}).avisos || []
+          avisos: (res.data || {}).avisos || [],
+          atribucion_renfe: (res.data || {}).atribucion_renfe || null,
+          alertas_cercanias: (res.data || {}).alertas_cercanias || [],
+          mensaje_tiempo_real_cercanias:
+            (res.data || {}).mensaje_tiempo_real_cercanias || null
         };
         estado.planObsoleto = false;
         estado.planFirma = parametrosTrayecto(estado.planForm);
@@ -9579,8 +9679,18 @@
         esc(String(opcion.transbordos)) + (opcion.transbordos === 1 ? " transbordo" : " transbordos")) +
       (opcion.espera_total_min
         ? ' · espera total ' + esc(formatoMinutos(opcion.espera_total_min)) : "") +
+      (textoModosOpcionPlan(opcion)
+        ? ' · ' + esc(textoModosOpcionPlan(opcion)) : "") +
       (opcion.tiempo_real ? ' · <span class="fuente tiempo-real">Tiempo real</span>' : "") +
       '</div></div>';
+    if (hayTrenOpcionPlan(opcion)) {
+      html += alertasRenfeHTML(estado.planMeta || {});
+      if (estado.planMeta &&
+          estado.planMeta.mensaje_tiempo_real_cercanias) {
+        html += '<p class="nota">' +
+          esc(estado.planMeta.mensaje_tiempo_real_cercanias) + '</p>';
+      }
+    }
     (opcion.avisos || []).forEach(function (aviso) {
       html += '<p class="aviso-transbordo">' + esc(sinJerga(aviso)) + '</p>';
     });
@@ -9590,9 +9700,10 @@
         ' hace este tramo a la misma hora</p>';
     });
     var transbordos = opcion.transbordos_detalle || [];
+    var vehiculosVistos = 0;
     (opcion.tramos || []).forEach(function (tramo, idxTramo) {
-      if (idxTramo > 0) {
-        var td = transbordos[idxTramo - 1];
+      if (tramo.tipo === "bus" && vehiculosVistos > 0) {
+        var td = transbordos[vehiculosVistos - 1];
         var espera = tramo.espera_previa_min != null
           ? tramo.espera_previa_min
           : (td ? (td.espera_min != null ? td.espera_min : td.tiempo_conexion_min) : null);
@@ -9605,25 +9716,49 @@
             (nombreTdRuta ? " en " + esc(nombreTdRuta) : "") +
             (td && td.llega ? ": llegas a las " + esc(td.llega) : "") +
             (td && td.sale ? ", sales a las " + esc(td.sale) : "") +
+            (td && td.enlace_interno
+              ? ' · caminas ' + esc(formatoMinutos(td.a_pie_min || 8)) +
+                ' dentro de la estación'
+              : (td && td.a_pie_min
+                ? ' · caminas ' + esc(formatoMinutos(td.a_pie_min))
+                : "")) +
             (espera != null ? ' · espera de ' + esc(formatoMinutos(espera)) : "") +
             '</p>';
         }
       }
+      if (tramo.tipo === "bus") vehiculosVistos++;
       if (tramo.tipo === "a_pie") {
         html += '<div class="tramo"><div class="cabecera-tramo">' +
           '<span class="horas-tramo">' + esc(tramo.desde.hora) + ' → ' + esc(tramo.hasta.hora) + '</span>' +
-          '<span class="tipo-tramo">A pie (distancia en línea recta)</span></div>' +
+          '<span class="tipo-tramo">' +
+          (tramo.enlace_interno
+            ? "Transbordo a pie dentro de la estación"
+            : "A pie (distancia en línea recta)") +
+          '</span></div>' +
           '<p class="nota">' + esc(tramo.desde.name || "") + ' → ' + esc(tramo.hasta.name || "") +
-          ' · ' + esc(String(tramo.distancia_m)) + ' m · ' + esc(formatoMinutos(tramo.duracion_min)) + '</p></div>';
+          ' · ' + (tramo.enlace_interno ? "unos " : "") +
+          esc(String(tramo.distancia_m)) + ' m · ' +
+          esc(formatoMinutos(tramo.duracion_min)) +
+          (tramo.enlace_interno
+            ? '. Camina entre la Intermodal de autobuses y Delicias (tren C1).'
+            : "") +
+          '</p></div>';
         return;
       }
-      html += '<div class="tramo"><div class="cabecera-tramo">' +
+      var tramoEsTren = esTramoTrenPlan(tramo);
+      html += '<div class="tramo' + (tramoEsTren ? " es-tren" : "") +
+        '"><div class="cabecera-tramo">' +
         '<span class="horas-tramo">' + esc(tramo.desde.hora) + ' → ' + esc(tramo.hasta.hora) + '</span>' +
-        '<button class="chip-linea-opcion" type="button" data-linea-tramo="' + esc(tramo.linea || "") +
+        '<button class="chip-linea-opcion' + (tramoEsTren ? " es-tren" : "") +
+        '" type="button" data-linea-tramo="' + esc(tramo.linea || "") +
         '" data-concesion-tramo="' + esc(tramo.concesion || "") +
         '" data-fecha-tramo="' + esc(tramo.fecha_salida || fechaRuta || "") +
         '" data-trip-tramo="' + esc(tramo.trip_id || "") +
-        '" style="--color-linea:' + esc(colorLinea(tramo.linea, tramo.concesion)) + '">' + esc(tramo.linea || "") + '</button>' +
+        '" style="--color-linea:' + esc(colorLinea(tramo.linea, tramo.concesion)) + '">' +
+        (tramoEsTren ? iconoTrenHTML() + "Tren " : "") +
+        esc(tramo.linea || "") + '</button>' +
+        (tramoEsTren
+          ? '<span class="tipo-tramo es-tren">Cercanías</span>' : "") +
         (tramo.a_demanda ? '<span class="etiqueta-demanda">' + esc(textoDemandaPlan([tramo])) + '</span>' : "") +
         (tramo.tiempo_real ? '<span class="fuente tiempo-real">Tiempo real</span>' : "") +
         '</div>' +
@@ -9684,6 +9819,10 @@
       }
       html += '</ul></div>';
     });
+    html += atribucionRenfeHTML(
+      estado.planMeta || { atribucion_renfe: opcion.atribucion_renfe },
+      hayTrenOpcionPlan(opcion) || !!opcion.atribucion_renfe ||
+      !!(estado.planMeta && estado.planMeta.atribucion_renfe));
     cont.innerHTML = html;
     cont.scrollTop = 0;
     cont.querySelector('[data-accion="volver"]').addEventListener("click", function () {

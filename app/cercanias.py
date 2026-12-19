@@ -443,6 +443,83 @@ def alertas(estacion_id=None):
     return lista, estado
 
 
+def tiempo_real_planificador(ahora=None):
+    """Retrasos/cancelados/alertas C1 de hoy para el planificador.
+
+    Solo lo que trae el feed GTFS-RT de Renfe: retraso del viaje,
+    de una parada o derivado de su hora estimada frente al horario
+    programado de hoy. Sin feed o sin dato de un tren, ese tren
+    queda programado (nunca se inventa un retraso). Devuelve
+    {retrasos: {trip_id: segundos}, cancelados: [trip_id],
+     alertas: [...], estado: {...}, atribucion}.
+    """
+    ahora = ahora or datetime.now(config.ZONA_HORARIA)
+    hoy = ahora.date()
+    feeds = _descargar_varios(["trip_updates", "alertas"])
+    feed_tu, estado_tu = feeds["trip_updates"]
+    feed_al, estado_al = feeds["alertas"]
+    actualizaciones, total_c1 = _actualizaciones_viajes(feed_tu)
+    _, indice = _cargar()
+    retrasos = {}
+    cancelados = []
+    for trip_id, actualizacion in actualizaciones.items():
+        if actualizacion.get("cancelado"):
+            cancelados.append(trip_id)
+            continue
+        retraso = actualizacion.get("retraso_segundos")
+        if retraso is None:
+            viaje = indice["viajes"].get(trip_id) or {}
+            for estacion_id, parada_rt in (
+                    actualizacion.get("paradas") or {}).items():
+                if parada_rt.get("retraso_segundos") is not None:
+                    retraso = int(parada_rt["retraso_segundos"])
+                    break
+                timestamp = parada_rt.get("timestamp")
+                if timestamp is None or viaje.get("fecha") != \
+                        hoy.isoformat():
+                    continue
+                for parada in viaje.get("paradas") or []:
+                    if parada[0] == estacion_id:
+                        # Hora programada de salida (llegada en la
+                        # ultima estacion) frente a la estimada.
+                        programada = _instante(hoy, parada[2])
+                        retraso = int(timestamp) - int(
+                            programada.timestamp())
+                        break
+                if retraso is not None:
+                    break
+        if retraso is not None:
+            retrasos[trip_id] = int(retraso)
+    lista_alertas = _alertas_de_feed(feed_al)
+    estado = {
+        "disponible": bool(estado_tu.get("disponible")),
+        "actualizado": estado_tu.get("actualizado"),
+        "timestamp": estado_tu.get("timestamp"),
+        "entidades": estado_tu.get("entidades", 0),
+        "entidades_c1": total_c1,
+        "error": estado_tu.get("error"),
+        "alertas_disponible": bool(estado_al.get("disponible")),
+        "alertas_c1": len(lista_alertas),
+    }
+    if not estado["disponible"]:
+        estado["mensaje"] = ("No se pudo consultar el tiempo real de "
+                             "Renfe; se muestra el horario programado "
+                             "del tren.")
+    elif total_c1 == 0:
+        estado["mensaje"] = ("Ahora mismo el feed de Renfe no publica "
+                             "trenes C1; se muestra el horario "
+                             "programado del tren.")
+    else:
+        estado["mensaje"] = None
+    return {
+        "retrasos": retrasos,
+        "cancelados": sorted(cancelados),
+        "alertas": lista_alertas,
+        "estado": estado,
+        "atribucion": ATRIBUCION,
+    }
+
+
 def _actualizaciones_viajes(feed):
     """TripUpdates C1: {trip_id: {cancelado, retraso_segundos,
     paradas: {estacion_id: {timestamp, retraso_segundos, saltada}}}}.
