@@ -1,0 +1,19 @@
+{
+  "name": "Mapa TPA · Autobuses de Aragón",
+  "short_name": "Mapa TPA",
+  "description": "Horarios oficiales y autobuses en vivo de Aragón, sin complicaciones.",
+  "lang": "es",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0d1330",
+  "theme_color": "#0d1330",
+  "icons": [
+    {
+      "src": "/static/mapa-tpa-mark.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

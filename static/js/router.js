@@ -12,6 +12,9 @@
  *   /parada/:concesion/:stopId     Vista Parada
  *   /linea/:concesion/:linea       Vista Linea / Recorrido
  *   /bus/:concesion/:tripId        Vista Bus (detalle de vehiculo)
+ *   /paradas                       Buscar paradas y favoritos
+ *   /en-vivo                       Autobuses ahora mismo
+ *   /datos                         Datos reales del registro de hoy
  *   /planificar                    Planificador de trayectos
  *   /favoritos                     Favoritos y alertas
  *   /localidad/:pueblo             Todas las paradas de un pueblo
@@ -34,6 +37,9 @@
     { nombre: "parada", patron: /^\/parada\/([A-Za-z0-9]+)\/([^/]+)\/?$/ },
     { nombre: "linea", patron: /^\/linea\/([A-Za-z0-9]+)\/([^/]+)\/?$/ },
     { nombre: "bus", patron: /^\/bus\/([A-Za-z0-9]+)\/([^/]+)\/?$/ },
+    { nombre: "paradas", patron: /^\/paradas\/?$/ },
+    { nombre: "en-vivo", patron: /^\/en-vivo\/?$/ },
+    { nombre: "datos", patron: /^\/datos\/?$/ },
     { nombre: "planificar", patron: /^\/planificar\/?$/ },
     { nombre: "ruta", patron: /^\/planificar\/ruta\/(\d+)\/?$/ },
     { nombre: "favoritos", patron: /^\/favoritos\/?$/ },

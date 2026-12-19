@@ -533,12 +533,17 @@ class AuditoriaFrontend20261213Tests(unittest.TestCase):
         self.assertIn('window.location.pathname + "?fecha="', self.html)
 
     def test_inicio_concesiones_antes_que_como_funciona(self):
-        self.assertLess(self.html.index("resumenFavoritos +"),
-                        self.html.index('id="lista-concesiones"'))
-        self.assertLess(self.html.index('id="lista-concesiones"'),
-                        self.html.index("<h3>Paradas cercanas</h3>"))
-        self.assertLess(self.html.index("<h3>Paradas cercanas</h3>"),
-                        self.html.index('<div class="como-funciona">'))
+        # Diseño sencillo (2026-12-19): favoritos y autobuses en vivo
+        # primero; las concesiones quedan como filtro avanzado.
+        inicio = self.html[self.html.index("function renderInicioContenido"):]
+        self.assertLess(inicio.index("resumenFavoritos +"),
+                        inicio.index('id="buses-ahora"'))
+        self.assertLess(inicio.index('id="buses-ahora"'),
+                        inicio.index('id="lista-concesiones"'))
+        self.assertLess(inicio.index('id="lista-concesiones"'),
+                        inicio.index("<h3>Paradas cercanas</h3>"))
+        self.assertLess(inicio.index("<h3>Paradas cercanas</h3>"),
+                        inicio.index('<div class="como-funciona">'))
 
 
     def test_visual_transbordo_nunca_object_object(self):

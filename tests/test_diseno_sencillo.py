@@ -1,0 +1,80 @@
+"""Diseño sencillo aprobado por Daniel (2026-12-19) y web instalable.
+
+La entrada deja de ser el listado técnico de concesiones: inicio en
+lenguaje de viajero, navegación inferior en móvil con secciones en
+palabras normales, concesiones como filtro avanzado e iconos SVG de
+línea sin emojis. La web queda instalable con manifest y un service
+worker que no cachea datos en vivo.
+"""
+import json
+import pathlib
+import unittest
+
+RAIZ = pathlib.Path(__file__).resolve().parent.parent
+HTML = (RAIZ / "templates" / "index.html").read_text(encoding="utf-8")
+ROUTER = (RAIZ / "static" / "js" / "router.js").read_text(encoding="utf-8")
+
+
+class DisenoSencilloTests(unittest.TestCase):
+    def test_inicio_en_lenguaje_de_viajero(self):
+        self.assertIn("¿Dónde quieres ir?", HTML)
+        self.assertIn("¿Desde dónde sales?", HTML)
+        self.assertIn("Buscar autobuses", HTML)
+        self.assertIn("Tus paradas", HTML)
+        self.assertIn("Autobuses ahora mismo", HTML)
+        self.assertIn('id="buses-ahora"', HTML)
+        self.assertIn("cargarBusesAhora", HTML)
+
+    def test_concesiones_como_filtro_avanzado(self):
+        self.assertIn("¿Conoces tu línea? Filtros avanzados por concesión", HTML)
+        self.assertIn('id="lista-concesiones"', HTML)
+        # La lista sigue existiendo y pintándose: nada se pierde.
+        self.assertIn("pintarConcesionesInicio", HTML)
+
+    def test_navegacion_inferior_movil(self):
+        self.assertIn('id="nav-inferior"', HTML)
+        for etiqueta in ("Inicio", "Paradas", "En vivo", "Viajar", "Datos"):
+            self.assertIn(">" + etiqueta + "</button>", HTML)
+        for ruta in ('data-nav="/"', 'data-nav="/paradas"',
+                     'data-nav="/en-vivo"', 'data-nav="/planificar"',
+                     'data-nav="/datos"'):
+            self.assertIn(ruta, HTML)
+        # Iconos SVG de línea, sin emojis decorativos.
+        for icono in ("#i-home", "#i-pin", "#i-bus", "#i-swap", "#i-chart"):
+            self.assertIn(icono, HTML)
+        for emoji in ("🚌", "🚍", "★", "☎"):
+            self.assertNotIn(emoji, HTML)
+
+    def test_rutas_nuevas_en_router(self):
+        for nombre in ('"paradas"', '"en-vivo"', '"datos"'):
+            self.assertIn(nombre, ROUTER)
+        for funcion in ("renderParadasContenido", "renderEnVivoContenido",
+                        "renderDatosContenido"):
+            self.assertIn(funcion, HTML)
+
+    def test_datos_sin_inventar(self):
+        # La sección Datos lee el registro real de hoy.
+        self.assertIn("/api/v2/registro/estado", HTML)
+        self.assertIn("ningún dato inventado", HTML)
+
+
+class WebInstalableTests(unittest.TestCase):
+    def test_manifest(self):
+        manifiesto = json.loads(
+            (RAIZ / "static" / "manifest.webmanifest").read_text(encoding="utf-8"))
+        self.assertEqual(manifiesto["short_name"], "Mapa TPA")
+        self.assertEqual(manifiesto["display"], "standalone")
+        self.assertEqual(manifiesto["start_url"], "/")
+        self.assertTrue(manifiesto["icons"])
+        self.assertIn('rel="manifest"', HTML)
+
+    def test_service_worker_no_cachea_datos(self):
+        sw = (RAIZ / "static" / "sw.js").read_text(encoding="utf-8")
+        self.assertIn("fetch(evento.request)", sw)
+        self.assertNotIn("cache.put", sw)
+        self.assertNotIn("caches.open", sw)
+        self.assertIn('navigator.serviceWorker.register("/sw.js")', HTML)
+
+
+if __name__ == "__main__":
+    unittest.main()

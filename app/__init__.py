@@ -145,7 +145,7 @@ from .avanza.orquestador import (  # noqa: F401
 # de la interfaz las resuelve sin recargar; el servidor sirve la shell.
 RUTAS_CLIENTE = frozenset({
     "mapa", "parada", "linea", "bus", "planificar", "favoritos", "buzon",
-    "avanza", "inicio",
+    "avanza", "inicio", "paradas", "en-vivo", "datos",
 })
 
 
@@ -276,6 +276,16 @@ def create_app():
                             headers=cabeceras)
         return Response(html, mimetype="text/html", headers=cabeceras)
 
+    @app.route("/sw.js")
+    def service_worker():
+        # Web instalable (2026-12-19): el service worker vive en la
+        # raíz para poder controlar toda la web; no cachea nada, los
+        # datos en vivo van siempre a la red (ver static/sw.js).
+        respuesta = app.send_static_file("sw.js")
+        respuesta.headers["Service-Worker-Allowed"] = "/"
+        respuesta.headers["Cache-Control"] = "no-cache"
+        return respuesta
+
     @app.route("/")
     def index():
         # Sin caché: tras cada publicación el móvil recibe la
@@ -315,7 +325,7 @@ def create_app():
         if primer in {"mapa", "parada", "bus"}:
             vista = "mapa"
         elif primer in {"linea", "planificar", "favoritos", "buzon",
-                        "avanza", "localidad"}:
+                        "avanza", "localidad", "paradas", "en-vivo", "datos"}:
             vista = "otra"
         else:
             vista = "inicio"
