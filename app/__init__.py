@@ -288,14 +288,20 @@ def create_app():
 
     # Teselas del mapa servidas por este servidor (2026-12-19): en
     # el móvil de Daniel los servidores externos de teselas no
-    # cargaron y el mapa salía beige sin calles, igual que la
-    # fuente de iconos externa. El móvil solo habla con este
-    # servidor; aquí se pide la tesela a OpenStreetMap y, si falla,
-    # a CARTO, con una caché en memoria acotada. Solo zooms y
-    # coordenadas del entorno de Aragón que enseña el mapa.
+    # cargaron y el mapa salía beige sin calles. El móvil solo
+    # habla con este servidor. Fuente principal: OpenStreetMap
+    # France (uso libre con atribución «© OpenStreetMap
+    # contributors, teselas de OpenStreetMap France»), repartida
+    # entre sus tres servidores; reserva: tile.openstreetmap.org
+    # con User-Agent identificado y Referer, como exige su
+    # política, y caché de 7 días. CARTO se retiró: sin clave
+    # devuelve teselas blancas con marca de agua «API KEY
+    # REQUIRED» y un 200, que además quedaban cacheadas
+    # (capturas de Daniel, 16:36). Solo se cachea PNG válido.
     _cache_teselas = {}
     _orden_teselas = []
 
+    @app.route("/teselas/v2/<int:z>/<int:x>/<int:y>.png")
     @app.route("/teselas/<int:z>/<int:x>/<int:y>.png")
     def tesela_mapa(z, x, y):
         if z < 7 or z > 19:
@@ -308,18 +314,23 @@ def create_app():
         clave = (z, x, y)
         datos = _cache_teselas.get(clave)
         if datos is None:
+            servidor_fr = "abc"[(x + y) % 3]
             fuentes = (
+                "https://%s.tile.openstreetmap.fr/osmfr/%d/%d/%d.png"
+                % (servidor_fr, z, x, y),
                 "https://tile.openstreetmap.org/%d/%d/%d.png" % clave,
-                "https://basemaps.cartocdn.com/rastertiles/voyager/"
-                "%d/%d/%d.png" % clave,
             )
             for url in fuentes:
                 try:
                     r = requests.get(
-                        url, timeout=6,
-                        headers={"User-Agent":
-                                 "MapaTPA/2.0 (transporte publico de Aragon)"})
-                    if r.status_code == 200 and r.content:
+                        url, timeout=8,
+                        headers={
+                            "User-Agent": "MapaTPA/2.0 "
+                            "(+https://mapa-tpa-v2.onrender.com)",
+                            "Referer": "https://mapa-tpa-v2.onrender.com/",
+                        })
+                    if (r.status_code == 200 and r.content
+                            and r.content[:8] == b"\x89PNG\r\n\x1a\n"):
                         datos = r.content
                         break
                 except Exception:
@@ -332,7 +343,7 @@ def create_app():
             while len(_orden_teselas) > 600:
                 _cache_teselas.pop(_orden_teselas.pop(0), None)
         respuesta = Response(datos, mimetype="image/png")
-        respuesta.headers["Cache-Control"] = "public, max-age=86400"
+        respuesta.headers["Cache-Control"] = "public, max-age=604800"
         return respuesta
 
     @app.route("/")

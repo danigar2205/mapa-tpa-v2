@@ -1307,10 +1307,30 @@
       body[data-vista="parada"] #contenido, body[data-vista="detalle"] #contenido { padding:0; background:var(--papel); }
       body[data-vista="parada"] main.mapa-pequeno #contenido,
       body[data-vista="detalle"] main.mapa-pequeno #contenido { order:1; }
-      body[data-vista="parada"] main.mapa-pequeno #mapa,
-      body[data-vista="detalle"] main.mapa-pequeno #mapa {
-        order:2; flex:0 0 168px; min-height:168px;
-        border-top:1px solid var(--borde); }
+      /* El mapa de parada/autobús no es una tira pegada bajo las
+         tarjetas: vive dentro de una tarjeta de la ficha
+         (.mapa-ficha-proto, el JS mueve #mapa a su hueco). Fuera
+         de la tarjeta no se pinta tira alguna. */
+      body[data-vista="parada"] main.mapa-pequeno > #mapa,
+      body[data-vista="detalle"] main.mapa-pequeno > #mapa { display:none; }
+      .mapa-ficha-proto {
+        background:#fff; border:1px solid var(--borde); border-radius:20px;
+        padding:16px; margin-bottom:20px; }
+      .mapa-ficha-cab {
+        display:flex; align-items:flex-start; gap:12px; margin-bottom:12px; }
+      .mapa-ficha-cab .textos { flex:1 1 auto; min-width:0; }
+      .mapa-ficha-cab h3 { font-size:19px; font-weight:800; line-height:1.2; }
+      .mapa-ficha-cab p { color:var(--texto-sec); font-size:14px; line-height:1.4; margin-top:3px; }
+      .mapa-ficha-cab .vivo-proto { margin:2px 0 0; flex:none; }
+      .mapa-ficha-proto #hueco-mapa-ficha {
+        border-radius:16px; overflow:hidden; background:#e9e6dc; }
+      .mapa-ficha-proto #mapa {
+        order:initial; flex:none; width:100%; height:232px;
+        min-height:232px; border:0; border-radius:16px; }
+      .mapa-ficha-proto .leaflet-control-attribution {
+        font-size:9.5px; background:rgba(255,255,255,.82);
+        color:#57534e; padding:1px 5px; }
+      .mapa-ficha-proto .acciones-bus-proto { margin:14px 0 0; }
       .volver-proto {
         display:inline-flex; align-items:center; gap:7px; min-height:44px;
         background:transparent; border:1.5px solid #3a4266; color:#fff;
@@ -2291,29 +2311,21 @@
       maxBounds: [[39.7, -2.5], [43.1, 1.0]], maxBoundsViscosity: 0.8
     }).setView([41.65, -0.88], 11);
     capaRecorridos = L.layerGroup().addTo(mapa);
-    // Teselas servidas por nuestro propio servidor (/teselas/...):
-    // en el móvil de Daniel los servidores externos de teselas no
-    // cargaron y el mapa salía beige sin calles (2026-12-19), igual
-    // que la fuente de iconos externa. El servidor pide la tesela a
-    // OpenStreetMap y, si falla, a CARTO, con caché propia; el móvil
-    // solo habla con mapa-tpa-v2.onrender.com. Si aun así fallaran,
-    // queda la reserva directa a CARTO de abajo.
-    capaTeselas = L.tileLayer("/teselas/{z}/{x}/{y}.png", {
+    // Teselas servidas por nuestro propio servidor
+    // (/teselas/v2/...): en el móvil de Daniel los servidores
+    // externos de teselas no cargaron y el mapa salía beige sin
+    // calles (2026-12-19). El servidor pide la tesela a
+    // OpenStreetMap France (uso libre con atribución) y, si
+    // falla, a tile.openstreetmap.org; el móvil solo habla con
+    // mapa-tpa-v2.onrender.com. CARTO se retiró del todo: sin
+    // clave devuelve teselas blancas con marca de agua
+    // «API KEY REQUIRED» (capturas de Daniel, 16:36). La v2 en
+    // la ruta salta las teselas con marca que el móvil hubiera
+    // guardado en caché.
+    capaTeselas = L.tileLayer("/teselas/v2/{z}/{x}/{y}.png", {
       maxZoom: 19,
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors, teselas de <a href="https://www.openstreetmap.fr/">OpenStreetMap France</a>'
     }).addTo(mapa);
-    var teselasFallidas = 0;
-    capaTeselas.on("tileerror", function () {
-      teselasFallidas++;
-      if (teselasFallidas < 4 || estado.teselasReserva) return;
-      estado.teselasReserva = true;
-      mapa.removeLayer(capaTeselas);
-      capaTeselas = L.tileLayer("https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png", {
-        maxZoom: 19,
-        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
-      }).addTo(mapa);
-      try { mapa.invalidateSize(); } catch (e) { /* aún no listo */ }
-    });
     capaParadas = L.layerGroup().addTo(mapa);
     capaBuses = L.layerGroup().addTo(mapa);
     // Si el usuario arrastra el mapa, deja de seguir al autobús.
@@ -3137,6 +3149,7 @@
   // Vista Bus sin datos en vivo: el servicio ya no aparece en vivo;
   // se enseña su recorrido programado (nunca se inventan estimaciones).
   function renderBusSinVivo(tripId, concesion) {
+    devolverMapaASitio();
     var cont = $("contenido");
     estado.vista = "detalle";
     estado.detalleTripId = tripId;
@@ -3424,6 +3437,10 @@
       estado.vista === "parada" || estado.vista === "detalle");
     document.querySelector("main").classList.toggle("mapa-pequeno",
       estado.vista === "parada" || estado.vista === "detalle");
+    if (!(esVistaMovil() &&
+          (estado.vista === "parada" || estado.vista === "detalle"))) {
+      devolverMapaASitio();
+    }
     // Vista Lista en móvil: si el usuario bajó en la lista, el mapa
     // se queda encogido a una tira (ver onScrollContenido). Fuera
     // de la vista Lista el encogido no tiene sentido y se resetea,
@@ -3439,6 +3456,28 @@
       requestAnimationFrame(refrescarTamanoMapa);
       setTimeout(refrescarTamanoMapa, 120);
     }
+  }
+
+  // Mapa integrado en la ficha (Daniel, 2026-12-19 16:37): en
+  // móvil, el detalle de autobús y la parada llevan el mapa
+  // dentro de una tarjeta del prototipo, no como tira pegada
+  // debajo de las tarjetas. El nodo #mapa se mueve a su hueco
+  // en la ficha y se devuelve a <main> antes de repintar el
+  // contenido, para que un innerHTML no lo destruya.
+  function devolverMapaASitio() {
+    var zonaMapa = $("mapa");
+    var principal = document.querySelector("main");
+    if (!zonaMapa || !principal || zonaMapa.parentNode === principal) return;
+    principal.insertBefore(zonaMapa, $("contenido"));
+  }
+  function colocarMapaEnFicha() {
+    var hueco = $("hueco-mapa-ficha");
+    var zonaMapa = $("mapa");
+    if (!hueco || !zonaMapa) return;
+    hueco.appendChild(zonaMapa);
+    refrescarTamanoMapa();
+    requestAnimationFrame(refrescarTamanoMapa);
+    setTimeout(refrescarTamanoMapa, 150);
   }
 
   function refrescarTamanoMapa() {
@@ -3812,6 +3851,7 @@
 
   /* ----- Detalle del viaje (contrato /api/viaje; con alternativa) ----- */
   function renderDetalleContenido(cargar) {
+    devolverMapaASitio();
     var cont = $("contenido");
     var focoDetalle = cargar ? null : claveFocoContenido();
     var scrollDetalle = cont.scrollTop;
@@ -3868,23 +3908,32 @@
         '</div>' +
         '<p class="nota-ocupacion-proto">La ocupación la manda el propio autobús ' +
         'y a veces no es fiable: puede decir que va vacío aunque lleve gente.</p>' +
+        '<section class="mapa-ficha-proto" aria-label="Dónde va ahora el autobús">' +
+        '<div class="mapa-ficha-cab"><div class="textos">' +
+        '<h3>Dónde va ahora</h3>' +
+        '<p>Posición real del autobús, se actualiza sola.</p></div>' +
+        '<span class="vivo-proto"><i></i>EN VIVO</span></div>' +
+        '<div id="hueco-mapa-ficha"></div>' +
         '<div class="acciones-bus-proto">' +
         (estado.busSeguido === String(b.id)
           ? '<button class="boton-proto" type="button" data-accion="dejar-seguir">' + iconoProto("i-nav") + 'Dejar de seguir</button>'
           : '<button class="boton-proto" type="button" data-accion="seguir">' + iconoProto("i-nav") + 'Seguir en el mapa</button>') +
         '<button class="boton-secundario-proto" type="button" data-accion="centrar-bus">' + iconoProto("i-target") + 'Centrar</button>' +
-        '</div>' +
+        '</div></section>' +
         '<h3 class="recorrido-cabecera-proto">Recorrido</h3>' +
         '<div id="recorrido-viaje">' +
         (estado.detalleRecorridoHTML || htmlCargando("Cargando recorrido…")) +
         '</div></div>';
       cont.innerHTML = html;
+      colocarMapaEnFicha();
       cont.querySelector('[data-accion="volver"]').addEventListener("click", function () { volverAtras(); });
       var btnSeguirMovil = cont.querySelector('[data-accion="seguir"]');
       if (btnSeguirMovil) btnSeguirMovil.addEventListener("click", function () { seguirBus(String(b.id)); renderContenido(); });
       var btnDejarMovil = cont.querySelector('[data-accion="dejar-seguir"]');
       if (btnDejarMovil) btnDejarMovil.addEventListener("click", function () { dejarDeSeguir(true); renderContenido(); });
       cont.querySelector('[data-accion="centrar-bus"]').addEventListener("click", function () {
+        var tarjetaMapa = cont.querySelector(".mapa-ficha-proto");
+        if (tarjetaMapa) tarjetaMapa.scrollIntoView({ behavior: "smooth", block: "center" });
         if (mapa) mapa.setView([reg.actual.lat, reg.actual.lon], Math.max(mapa.getZoom(), 13), { animate: true });
       });
       if (!cargar) {
@@ -4413,6 +4462,7 @@
   }
 
   function renderParadaContenido() {
+    devolverMapaASitio();
     var cont = $("contenido");
     var p = estado.paradaSeleccionada;
     if (!p) { volverALista(); return; }
@@ -4497,7 +4547,15 @@
       '" min="' + esc(fechaMadridISO()) + '">' +
       '<span class="vigencia" id="vigencia-horarios"></span>' +
       '<p class="nota" id="aviso-fecha-parada" role="status" hidden></p></div>' +
-      '<div id="salidas-parada">' + htmlCargando("Cargando próximas salidas…") + '</div>';
+      '<div id="salidas-parada">' + htmlCargando("Cargando próximas salidas…") + '</div>' +
+      (movilParada
+        ? '<section class="mapa-ficha-proto" aria-label="Dónde está esta parada">' +
+          '<div class="mapa-ficha-cab"><div class="textos">' +
+          '<h3>Dónde está esta parada</h3>' +
+          '<p>La parada y los autobuses que vienen, en el mapa.</p></div>' +
+          '<span class="vivo-proto"><i></i>EN VIVO</span></div>' +
+          '<div id="hueco-mapa-ficha"></div></section>'
+        : '');
     if (movilParada) {
       // Pantalla 2 del prototipo: cabecera oscura con el nombre de
       // la parada y su pueblo, cuerpo sobre papel.
@@ -4520,6 +4578,7 @@
               : esc(p.localidad)) + '</p>'
           : '') + cuerpoParada;
     }
+    if (movilParada) colocarMapaEnFicha();
     cont.querySelector('[data-accion="volver"]').addEventListener("click", function () { volverAtras(); });
     var btnFavParada = cont.querySelector('[data-accion="favorito-parada"]');
     if (btnFavParada) {

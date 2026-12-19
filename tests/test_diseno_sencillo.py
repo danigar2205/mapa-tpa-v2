@@ -168,15 +168,24 @@ class MapaEnVivoCapturaTests(unittest.TestCase):
         self.assertNotIn("fa-minus", HTML)
         self.assertNotIn("fa-expand", HTML)
 
-    def test_teselas_con_fuente_de_reserva(self):
-        self.assertIn("tileerror", HTML)
-        self.assertIn("basemaps.cartocdn.com", HTML)
-        self.assertIn("teselasReserva", HTML)
+    def test_teselas_sin_carto_sin_clave(self):
+        # Capturas de Daniel (2026-12-19 16:36): teselas blancas
+        # con marca «API KEY REQUIRED» de CARTO, que sin clave
+        # devuelve 200 con esa imagen y quedaba cacheada. CARTO
+        # fuera del cliente y del servidor; fuente OpenStreetMap
+        # France con reserva tile.openstreetmap.org, y ruta v2
+        # para saltar la caché con marca del móvil.
+        self.assertNotIn("basemaps.cartocdn.com", HTML)
+        self.assertNotIn("teselasReserva", HTML)
+        app_py = (RAIZ / "app" / "__init__.py").read_text(encoding="utf-8")
+        self.assertNotIn("basemaps.cartocdn.com", app_py)
+        self.assertIn("tile.openstreetmap.fr/osmfr", app_py)
+        self.assertIn("/teselas/v2/<int:z>/<int:x>/<int:y>.png", app_py)
 
     def test_teselas_desde_nuestro_servidor(self):
         # En el móvil de Daniel los servidores externos no cargaron:
         # las teselas salen de /teselas/ y el CSS externo no bloquea.
-        self.assertIn('"/teselas/{z}/{x}/{y}.png"', HTML)
+        self.assertIn('"/teselas/v2/{z}/{x}/{y}.png"', HTML)
         self.assertNotIn("tile.openstreetmap.org/{z}", HTML)
         self.assertIn('rel="preload" as="style"', HTML)
         app_py = (RAIZ / "app" / "__init__.py").read_text(encoding="utf-8")
@@ -373,6 +382,30 @@ class ParadaAutobusRehechosTests(unittest.TestCase):
     def test_iconos_svg_sin_fontawesome_en_lo_nuevo(self):
         for icono in ("i-arrow-left", "i-bell", "i-gauge", "i-users"):
             self.assertIn(icono, HTML)
-        # Mini mapa en flujo bajo el contenido, sin tapar nada.
-        self.assertIn('body[data-vista="parada"] main.mapa-pequeno #mapa', HTML)
-        self.assertIn("flex:0 0 168px", HTML)
+        # Mapa dentro de la tarjeta de la ficha, no tira pegada.
+        self.assertIn(".mapa-ficha-proto #mapa", HTML)
+        self.assertIn("height:232px", HTML)
+
+
+class MapaIntegradoEnFichaTests(unittest.TestCase):
+    """Capturas de Daniel (2026-12-19 16:36-16:37): la ficha del
+    autobús le gusta, pero el mapa salía pegado debajo de las
+    tarjetas, mal integrado. En móvil el mapa vive dentro de una
+    tarjeta del prototipo («Dónde va ahora» en el autobús,
+    «Dónde está esta parada» en la parada), con las acciones
+    Seguir/Centrar dentro de la misma tarjeta, y fuera de ella
+    no se pinta tira alguna."""
+
+    def test_tarjeta_mapa_en_detalle_y_parada(self):
+        self.assertIn("mapa-ficha-proto", HTML)
+        self.assertIn("Dónde va ahora", HTML)
+        self.assertIn("Dónde está esta parada", HTML)
+        self.assertIn("hueco-mapa-ficha", HTML)
+        self.assertIn("colocarMapaEnFicha", HTML)
+        self.assertIn("devolverMapaASitio", HTML)
+
+    def test_sin_tira_de_mapa_fuera_de_la_tarjeta(self):
+        self.assertIn(
+            'body[data-vista="detalle"] main.mapa-pequeno > #mapa '
+            '{ display:none; }', HTML)
+        self.assertIn(".mapa-ficha-proto #mapa", HTML)
