@@ -15,10 +15,18 @@ todos sus ``stop_id`` resuelven al mismo. Los transbordos a pie son
 aristas haversine entre nodos distintos a <= radio (por defecto 400 m,
 max. 800 m) a 5 km/h, etiquetadas como distancia en linea recta.
 
-Renfe Cercanias C1: las 6 estaciones (``renfe:<id>``) son nodos mas
-del grafo y sus viajes reales de ``data/cercanias_c1.json`` entran
-por fecha como un vehiculo mas (``tipo: "bus"`` por compatibilidad,
-``modo: "tren"``; el autobus lleva ``modo: "autobus"``). El tren si
+Renfe en Aragon: las 83 estaciones aragonesas (``renfe:<id>``) son
+nodos mas del grafo y sus viajes reales entran por fecha como un
+vehiculo mas (``tipo: "bus"`` por compatibilidad, ``modo: "tren"``;
+el autobus lleva ``modo: "autobus"``): Cercanias C1 de
+``data/cercanias_c1.json`` y Regional/Avant/AVE de
+``data/renfe_aragon.json``, solo con paradas aragonesas (ninguna
+estacion ni destino de fuera de Aragon se ofrece). El tren que el
+GTFS de Cercanias ensena como C1 y en realidad es Regional entra
+una sola vez, como Regional (los ``c1_suprimidos`` del recorte LD
+no se agregan). Cada tramo de tren lleva ``tipo_tren``,
+``numero_tren``, ``necesita_reserva`` (AVE/Avant) y
+``aviso_billete`` (Regional), sin precios ni plazas. El tren si
 puede hacer trayectos dentro de Zaragoza entre sus estaciones; un
 tramo de autobus TPA que suba y baje ambos en Zaragoza ciudad sigue
 prohibido, y si origen y destino estan ambos en Zaragoza no se
@@ -26,10 +34,14 @@ ofrece ningun tramo de autobus (solo tren y a pie, sin rodeos por
 un pueblo). El combinado autobus+tren cambia en la Intermodal: la
 parada de autobus y Delicias (tren) son nodos distintos unidos por
 un enlace interno a pie honesto de unos 650 m y 8 min (no los
-~116 m en linea recta entre coordenadas), con 1 min mas de margen
-al cambiar de vehiculo; ese enlace es de la propia estacion y no
-depende del radio a pie entre paradas. Toda opcion/tramo/respuesta
-con tren lleva la atribucion de Renfe (CC BY 4.0).
+~116 m en linea recta entre coordenadas); ese enlace es de la
+propia estacion y no
+depende del radio a pie entre paradas. Enlace minimo honesto al
+cambiar de vehiculo (ademas del paseo): 5 min para subir a un tren
+tras otro vehiculo, 3 min de tren a autobus y 1 min entre
+autobuses; en la Intermodal, autobus->tren exige 8 min andando +
+5 de margen. Toda opcion/tramo/respuesta con tren lleva la
+atribucion de Renfe (CC BY 4.0).
 
 Algoritmo: Dijkstra de llegada mas temprana sobre el grafo
 tiempo-dependiente, con etiquetas Pareto por nodo (llegada,
@@ -92,6 +104,12 @@ MAX_OPCIONES = 3
 # este tope de seguridad para no eternizar la búsqueda.
 MAX_OPCIONES_DIA = 40
 TIEMPO_MIN_TRANSBORDO_S = 60  # entre bajar de un bus y subir al siguiente
+# Enlace minimo honesto con tren (ademas del paseo): subir a un tren
+# tras otro vehiculo exige mas margen que entre autobuses; bajar de
+# un tren a un autobus, un margen intermedio. No es una hora limite
+# de embarque oficial de Renfe: es el margen de planificacion.
+TIEMPO_MIN_SUBIR_TREN_S = 5 * 60
+TIEMPO_MIN_TREN_A_BUS_S = 3 * 60
 # Aviso de transbordo corto: menos de estos minutos de espera entre
 # llegar (y andar, si hay tramo a pie) y que salga el siguiente bus.
 UMBRAL_TRANSBORDO_CORTO_MIN = 10
@@ -106,12 +124,42 @@ CRITERIO_MEJOR_OPCION = (
 # unos metros (Alagón T13/T14, 7 m).
 UMBRAL_FUSION_FISICA_M = 100
 CONCESIONES = sorted(datasets.CONCESIONES_REVISADAS)
-# Renfe Cercanias C1 (mismos valores que app/cercanias.py; el dominio
-# lee el JSON directamente para seguir sin Flask).
+# Renfe en Aragon (mismos valores que app/cercanias.py; el dominio
+# lee los JSON directamente para seguir sin Flask).
 CONCESION_RENFE = "RENFE"
 LINEA_CERCANIAS = "C1"
-OPERADOR_CERCANIAS = "Renfe Cercanías"
-COLOR_CERCANIAS = "#D90724"
+TIPOS_TREN = ("C1", "Regional", "Avant", "AVE")
+OPERADORES_TIPO = {
+    "C1": "Renfe Cercanías",
+    "Regional": "Renfe Regional",
+    "Avant": "Renfe Avant",
+    "AVE": "Renfe AVE",
+}
+COLORES_TIPO = {
+    "C1": "#D90724",
+    "Regional": "#007A33",
+    "Avant": "#6C3483",
+    "AVE": "#5B2D8E",
+}
+NOMBRES_TIPO = {
+    "C1": "Cercanías C1 Casetas - Miraflores",
+    "Regional": "Regional (solo trayectos en Aragón)",
+    "Avant": "Avant (solo trayectos en Aragón)",
+    "AVE": "AVE (solo trayectos en Aragón)",
+}
+NECESITA_RESERVA = {"C1": False, "Regional": False,
+                    "Avant": True, "AVE": True}
+AVISOS_BILLETE = {
+    "C1": None,
+    "Regional": ("Tren Regional: comprueba que tu billete vale "
+                 "para este tren; no es un Cercanías C1."),
+    "Avant": ("Necesita reserva: compra el billete con plaza "
+              "antes de viajar."),
+    "AVE": ("Necesita reserva: compra el billete con plaza "
+            "antes de viajar."),
+}
+OPERADOR_CERCANIAS = OPERADORES_TIPO["C1"]
+COLOR_CERCANIAS = COLORES_TIPO["C1"]
 ATRIBUCION_RENFE = "Datos: Renfe Operadora, CC BY 4.0"
 NOMBRE_INTERMODAL_BUS = "Zaragoza. Estación Intermodal"
 ESTACION_DELICIAS_TREN = "04040"
@@ -122,7 +170,10 @@ ENLACE_INTERMODAL_DISTANCIA_M = 650
 ENLACE_INTERMODAL_DURACION_S = 8 * 60
 _RUTA_CERCANIAS = (_Path(__file__).resolve().parent.parent.parent
                    / "data" / "cercanias_c1.json")
+_RUTA_RENFE_ARAGON = (_Path(__file__).resolve().parent.parent.parent
+                      / "data" / "renfe_aragon.json")
 _DATOS_CERCANIAS = None
+_DATOS_RENFE_ARAGON = None
 
 
 def _datos_cercanias():
@@ -135,6 +186,43 @@ def _datos_cercanias():
         except (OSError, ValueError):
             _DATOS_CERCANIAS = {}
     return _DATOS_CERCANIAS
+
+
+def _datos_renfe_aragon():
+    """Datos Regional/Avant/AVE solo Aragon ({} si no estan)."""
+    global _DATOS_RENFE_ARAGON
+    if _DATOS_RENFE_ARAGON is None:
+        try:
+            _DATOS_RENFE_ARAGON = json.loads(
+                _RUTA_RENFE_ARAGON.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            _DATOS_RENFE_ARAGON = {}
+    return _DATOS_RENFE_ARAGON
+
+
+def _estaciones_tren():
+    """Las 83 estaciones aragonesas con sus tipos (o las 6 C1)."""
+    datos_ld = _datos_renfe_aragon()
+    if datos_ld.get("estaciones"):
+        ids_c1 = {str(e.get("id") or "")
+                  for e in _datos_cercanias().get("estaciones", [])}
+        estaciones = []
+        for estacion in datos_ld["estaciones"]:
+            tipos = list(estacion.get("tipos") or [])
+            if str(estacion.get("id") or "") in ids_c1 \
+                    and LINEA_CERCANIAS not in tipos:
+                tipos = [LINEA_CERCANIAS] + tipos
+            estaciones.append(dict(estacion, tipos=tipos))
+        return estaciones
+    return [dict(e, tipos=[LINEA_CERCANIAS])
+            for e in _datos_cercanias().get("estaciones", [])]
+
+
+def _numero_tren_c1(trip_id):
+    texto = str(trip_id or "")
+    if "L" in texto and texto.endswith("C1"):
+        return texto.split("L", 1)[1][:-2].lstrip("0") or None
+    return None
 
 
 def _atribucion_renfe():
@@ -354,11 +442,14 @@ def _construir_nodos():
                 | set(otro.get("localidades") or set()))
             for sid in otro["stop_ids"]:
                 id_a_nodo[sid] = destino
-    # Estaciones de Renfe Cercanias C1: nodos propios (nunca se
+    # Estaciones de tren en Aragon: nodos propios (nunca se
     # fusionan con una parada de autobus: Delicias tren y la
-    # Intermodal de autobus se unen con el enlace interno a pie).
-    # El id publico es «renfe:<id>»; el id pelado tambien resuelve
-    # si no choca con una parada de autobus.
+    # Intermodal de autobus se unen con el enlace interno a pie;
+    # en Huesca/Calatayud/Teruel el cambio autobus<->tren es el
+    # paseo generico en linea recta entre nodos cercanos). El id
+    # publico es «renfe:<id>»; el id pelado tambien resuelve si no
+    # choca con una parada de autobus. Ninguna estacion de fuera
+    # de Aragon existe como nodo: no se puede pedir ni ofrecer.
     clave_intermodal_bus = None
     for clave, nodo in nodos.items():
         if nodo.get("name") == NOMBRE_INTERMODAL_BUS:
@@ -366,7 +457,7 @@ def _construir_nodos():
             nodo["tiene_trenes"] = True
             nodo["modos"] = ["autobus", "tren"]
     clave_delicias_tren = None
-    for estacion in _datos_cercanias().get("estaciones", []):
+    for estacion in _estaciones_tren():
         renfe_id = str(estacion.get("id") or "")
         stop_id = str(estacion.get("stop_id") or ("renfe:" + renfe_id))
         if not renfe_id or not stop_id:
@@ -382,7 +473,9 @@ def _construir_nodos():
             "lat": estacion.get("lat"),
             "lon": estacion.get("lon"),
             "concesion": CONCESION_RENFE,
-            "lineas": {LINEA_CERCANIAS},
+            "lineas": set(estacion.get("tipos") or [LINEA_CERCANIAS]),
+            "tipos_tren": list(estacion.get("tipos")
+                               or [LINEA_CERCANIAS]),
             "modo": "tren",
             "renfe_id": renfe_id,
             "atribucion": _atribucion_renfe(),
@@ -402,7 +495,7 @@ def _construir_nodos():
 
 def obtener_nodos():
     """Nodos (cacheados): paradas fusionadas de las concesiones
-    revisadas y las 6 estaciones de Cercanias C1."""
+    revisadas y las estaciones de tren en Aragon."""
     global _INDICE_NODOS
     if _INDICE_NODOS is None:
         _INDICE_NODOS = _construir_nodos()
@@ -440,7 +533,7 @@ def _vecinos_a_pie(nodo, nodos, rejilla, radio_m):
 
     Genericos: nodos distintos a <= radio_m en linea recta a
     5 km/h. Excepcion: el enlace interno Intermodal (autobus) <->
-    Delicias (tren C1) siempre existe (es dentro de la misma
+    Delicias (tren) siempre existe (es dentro de la misma
     estacion, no un paseo entre paradas del criterio max_a_pie_m)
     y dura unos 8 min / 650 m aunque las coordenadas disten
     ~116 m en linea recta: nunca un transbordo de 0-2 min.
@@ -614,27 +707,26 @@ def _construir_viajes(fecha):
 
 def _agregar_viajes_cercanias(viajes, salidas_por_nodo, fecha,
                               id_a_nodo):
-    """Viajes reales C1 de la fecha (data/cercanias_c1.json).
+    """Viajes de tren de la fecha: C1 + Regional/Avant/AVE.
 
-    Cada viaje del JSON ya es de una fecha concreta (calendario
-    resuelto al recortar el GTFS de Renfe) y trae sus estaciones
-    reales, parciales incluidos: solo se puede subir/bajar en las
-    estaciones que ese tren sirve. Fuera de la vigencia del JSON
-    no hay viajes de tren ese dia: no se inventan.
+    Cada viaje de los JSON ya es de una fecha concreta (calendario
+    resuelto al recortar los GTFS de Renfe) y trae solo paradas
+    aragonesas: solo se puede subir/bajar en ellas. El tren que el
+    GTFS de Cercanias ensena como C1 y es Regional entra una sola
+    vez como Regional: los C1 de ``c1_suprimidos`` no se agregan.
+    Fuera de la vigencia de cada JSON no hay viajes de ese tipo
+    ese dia: no se inventan.
     """
-    datos = _datos_cercanias()
-    if not datos:
-        return
     fecha_iso = fecha.isoformat()
-    nombres_ruta = {
-        str(r.get("route_id") or ""): str(r.get("nombre_largo") or "")
-        for r in datos.get("rutas", [])}
-    for registro in datos.get("viajes", []):
-        if registro.get("fecha") != fecha_iso:
-            continue
+    datos_ld = _datos_renfe_aragon()
+    suprimidos = {str(x.get("c1_trip_id") or "")
+                  for x in (datos_ld.get("c1_suprimidos") or [])
+                  if isinstance(x, dict)}
+
+    def _agregar(registro, tipo, long_name):
         trip_id = str(registro.get("trip_id") or "")
         if not trip_id:
-            continue
+            return
         paradas = []
         for secuencia, parada in enumerate(registro.get("paradas") or []):
             try:
@@ -642,13 +734,11 @@ def _agregar_viajes_cercanias(viajes, salidas_por_nodo, fecha,
                 llegada_s = int(llegada_s)
                 salida_s = int(salida_s)
             except (TypeError, ValueError):
-                paradas = []
-                break
+                return
             stop_id = "renfe:" + str(estacion_id)
             nodo = id_a_nodo.get(stop_id)
             if nodo is None:
-                paradas = []
-                break
+                return
             paradas.append({
                 "nodo": nodo,
                 "stop_id": stop_id,
@@ -657,7 +747,7 @@ def _agregar_viajes_cercanias(viajes, salidas_por_nodo, fecha,
                 "salida_s": salida_s,
             })
         if len(paradas) < 2:
-            continue
+            return
         try:
             direccion = int(registro.get("direccion"))
         except (TypeError, ValueError):
@@ -666,16 +756,24 @@ def _agregar_viajes_cercanias(viajes, salidas_por_nodo, fecha,
             "trip_id": trip_id,
             "concesion": CONCESION_RENFE,
             "modo": "tren",
-            "route_id": str(registro.get("route_id") or ""),
+            "tipo_tren": tipo,
+            "numero_tren": (registro.get("numero_tren")
+                            or _numero_tren_c1(trip_id)),
+            "necesita_reserva": bool(NECESITA_RESERVA.get(tipo)),
+            "aviso_billete": AVISOS_BILLETE.get(tipo),
+            "viene_de_fuera_de_aragon": bool(
+                registro.get("viene_de_fuera")),
+            "continua_fuera_de_aragon": bool(
+                registro.get("continua_fuera_de_aragon")),
+            "route_id": str(registro.get("route_id") or (
+                (registro.get("route_ids") or [""])[0])),
             "service_id": str(registro.get("service_id") or ""),
             "direction_id": direccion,
             "paradas": paradas,
-            "short_name": LINEA_CERCANIAS,
-            "long_name": nombres_ruta.get(
-                str(registro.get("route_id") or ""), "Casetas - Miraflores"),
-            "operador": str(datos.get("operador")
-                            or OPERADOR_CERCANIAS),
-            "color": str(datos.get("color") or COLOR_CERCANIAS),
+            "short_name": tipo,
+            "long_name": long_name,
+            "operador": OPERADORES_TIPO.get(tipo, "Renfe"),
+            "color": COLORES_TIPO.get(tipo, COLOR_CERCANIAS),
             "atribucion": _atribucion_renfe(),
             "a_demanda": False,
             "telefono_reserva": "",
@@ -683,14 +781,35 @@ def _agregar_viajes_cercanias(viajes, salidas_por_nodo, fecha,
             "paradas_a_demanda": set(),
             "paradas_a_demanda_sentido": {},
         }
-        # La clave interna no pisa un viaje de autobus con el mismo
-        # trip_id; el trip_id publico sigue siendo el de Renfe.
-        clave_viaje = trip_id if trip_id not in viajes \
-            else "renfe:" + trip_id
+        # Clave interna unica por viaje-fecha: no pisa un autobus
+        # ni otra relacion LD con el mismo trip_id en otra fecha.
+        clave_viaje = "renfe:" + trip_id + "@" + fecha_iso
+        if clave_viaje in viajes:
+            clave_viaje += "#" + str(len(viajes))
         viajes[clave_viaje] = viaje
         for idx, parada in enumerate(paradas):
             salidas_por_nodo.setdefault(parada["nodo"], []).append(
                 (clave_viaje, idx, parada["salida_s"]))
+
+    datos_c1 = _datos_cercanias()
+    nombres_ruta = {
+        str(r.get("route_id") or ""): str(r.get("nombre_largo") or "")
+        for r in datos_c1.get("rutas", [])}
+    for registro in datos_c1.get("viajes", []):
+        if registro.get("fecha") != fecha_iso:
+            continue
+        if str(registro.get("trip_id") or "") in suprimidos:
+            continue  # Es un Regional: entra abajo, una sola vez.
+        _agregar(registro, LINEA_CERCANIAS, nombres_ruta.get(
+            str(registro.get("route_id") or ""),
+            NOMBRES_TIPO[LINEA_CERCANIAS]))
+    for registro in datos_ld.get("viajes", []):
+        if registro.get("fecha") != fecha_iso:
+            continue
+        tipo = str(registro.get("tipo_tren") or "")
+        if tipo not in TIPOS_TREN or tipo == LINEA_CERCANIAS:
+            continue
+        _agregar(registro, tipo, NOMBRES_TIPO.get(tipo, tipo))
 
 
 def obtener_viajes(fecha):
@@ -916,6 +1035,9 @@ def _clave_duplicado(opcion):
             tramo.get("modo") or ("autobus"
                                   if tramo.get("tipo") == "bus"
                                   else None),
+            # Avant y AVE a la misma hora son productos distintos:
+            # no se fusionan como duplicado.
+            tramo.get("tipo_tren"),
             desde.get("stop_id") or desde.get("name"),
             desde.get("hora"), desde.get("fecha"),
             hasta.get("stop_id") or hasta.get("name"),
@@ -1361,7 +1483,7 @@ def resolver_punto(punto, radio_a_pie_m):
         clave = id_a_nodo.get(str(stop_id))
         if clave is None and str(
                 punto.get("concesion") or "").upper() == CONCESION_RENFE:
-            # Estacion C1 con id pelado («70800») y concesion RENFE.
+            # Estacion de tren con id pelado y concesion RENFE.
             clave = id_a_nodo.get("renfe:" + str(stop_id).strip())
         if clave is None:
             raise ParadaNoEncontrada(
@@ -1411,6 +1533,7 @@ def _punto_publico(clave, nodo):
         publico["tiene_trenes"] = True
         publico["modos"] = list(nodo.get("modos") or ["autobus", "tren"])
     if nodo.get("modo") == "tren":
+        publico["tipos_tren"] = list(nodo.get("tipos_tren") or [])
         publico["atribucion"] = _atribucion_renfe()
         publico["atribucion_renfe"] = publico["atribucion"]
     return publico
@@ -1483,16 +1606,14 @@ def _dijkstra(origen_clave, origen_nodo, destino_clave, destino_nodo,
         if nodo is None:
             continue
         padre = etiqueta[2]
-        # Margen al cambiar de vehiculo: 1 min si se baja de un
-        # vehiculo aqui o si se acaba de cruzar el enlace interno
-        # Intermodal-Delicias viniendo de otro vehiculo (conexion
-        # minima real: 8 min andando + 1 de margen, nunca cero).
-        min_transbordo = 0
+        # Modo del vehiculo del que se viene (tambien tras un tramo
+        # a pie, que lo arrastra en su arista): decide el enlace
+        # minimo honesto al subir al siguiente.
+        modo_previo = None
         if padre and padre[1]["tipo"] == "bus":
-            min_transbordo = TIEMPO_MIN_TRANSBORDO_S
-        elif (padre and padre[1]["tipo"] == "a_pie"
-                and padre[1].get("enlace_interno") and n_buses > 0):
-            min_transbordo = TIEMPO_MIN_TRANSBORDO_S
+            modo_previo = viajes[padre[1]["trip_id"]].get("modo")
+        elif padre and padre[1]["tipo"] == "a_pie":
+            modo_previo = padre[1].get("vehiculo_previo_modo")
         # A pie hasta nodos cercanos (incluye el destino).
         for vecino, dist, duracion_s, enlace in _vecinos_a_pie(
                 nodo, nodos, rejilla, radio_a_pie_m):
@@ -1506,11 +1627,26 @@ def _dijkstra(origen_clave, origen_nodo, destino_clave, destino_nodo,
                     ((clave, n_buses), {"tipo": "a_pie",
                                         "distancia_m": dist,
                                         "duracion_s": duracion_s,
-                                        "enlace_interno": enlace}))
+                                        "enlace_interno": enlace,
+                                        "vehiculo_previo_modo":
+                                            modo_previo}))
                 heapq.heappush(heap, ((t2, n_buses, a_pie + dist),
                                        vecino, n_buses))
         # Subir a un viaje que pare aqui (max. transbordos).
         for trip_id, idx, dep_s in salidas_por_nodo.get(clave, []):
+            viaje_candidato = viajes[trip_id]
+            # Enlace minimo honesto (ademas del paseo): subir a un
+            # tren tras otro vehiculo, 5 min; de tren a autobus,
+            # 3 min; entre autobuses, 1 min. El primer vehiculo
+            # no exige margen.
+            if n_buses == 0:
+                min_transbordo = 0
+            elif viaje_candidato.get("modo") == "tren":
+                min_transbordo = TIEMPO_MIN_SUBIR_TREN_S
+            elif modo_previo == "tren":
+                min_transbordo = TIEMPO_MIN_TREN_A_BUS_S
+            else:
+                min_transbordo = TIEMPO_MIN_TRANSBORDO_S
             if dep_s < llegada + min_transbordo:
                 continue
             if (primer_boarding is not None and n_buses == 0
@@ -1523,7 +1659,7 @@ def _dijkstra(origen_clave, origen_nodo, destino_clave, destino_nodo,
             if nuevos_buses - 1 > max_transbordos:
                 continue
             # Autobus TPA dentro de Zaragoza ciudad: prohibido subir
-            # y bajar ambos dentro (el tren C1 si puede).
+            # y bajar ambos dentro (el tren si puede).
             bus_desde_zaragoza = (
                 viaje.get("modo") != "tren"
                 and _en_zaragoza_ciudad(nodo))
@@ -1746,7 +1882,7 @@ def _aristas_a_tramos(aristas, nodos, viajes, salida_min_s, fecha=None):
                 "telefono": "",
                 "nota": ("Transbordo dentro de la estación: camina "
                          "entre la Intermodal de autobuses y Delicias "
-                         "(tren C1), unos 8 minutos."
+                         "(tren), unos 8 minutos."
                          if enlace_interno else ""),
                 "_desde_s": hora_desde,
                 "_hasta_s": hora_desde + duracion_s,
@@ -1791,10 +1927,20 @@ def _aristas_a_tramos(aristas, nodos, viajes, salida_min_s, fecha=None):
             "_hasta_s": arr_s,
         }
         if modo == "tren":
+            tipo_tren = viaje.get("tipo_tren") or LINEA_CERCANIAS
+            tramo_vehiculo["tipo_tren"] = tipo_tren
+            tramo_vehiculo["numero_tren"] = viaje.get("numero_tren")
+            tramo_vehiculo["necesita_reserva"] = bool(
+                viaje.get("necesita_reserva"))
+            tramo_vehiculo["aviso_billete"] = viaje.get(
+                "aviso_billete")
+            tramo_vehiculo["continua_fuera_de_aragon"] = bool(
+                viaje.get("continua_fuera_de_aragon")
+                and arista["hasta_idx"] == len(viaje["paradas"]) - 1)
             tramo_vehiculo["operador"] = viaje.get(
-                "operador") or OPERADOR_CERCANIAS
+                "operador") or OPERADORES_TIPO.get(tipo_tren, "Renfe")
             tramo_vehiculo["color"] = viaje.get(
-                "color") or COLOR_CERCANIAS
+                "color") or COLORES_TIPO.get(tipo_tren, COLOR_CERCANIAS)
             tramo_vehiculo["nombre_largo"] = viaje.get("long_name") or ""
             tramo_vehiculo["atribucion"] = _atribucion_renfe()
             tramo_vehiculo["atribucion_renfe"] = _atribucion_renfe()
@@ -1966,6 +2112,7 @@ def aplicar_tiempo_real_a_opcion(opcion, estimaciones):
     tramos = []
     hora_anterior_s = None
     primera_salida_s = None
+    modo_previo = None
     for tramo in opcion["tramos"]:
         ajustado = aplicar_tiempo_real_a_tramo(tramo, estimaciones)
         desde_s = _hora_abs_en_secuencia(
@@ -1992,10 +2139,19 @@ def aplicar_tiempo_real_a_opcion(opcion, estimaciones):
                     ajustado["fecha_llegada"] = ajustado["hasta"]["fecha"]
         elif hora_anterior_s is not None:
             # Transbordo perdido por el retraso: la opcion no vale.
-            if desde_s < hora_anterior_s + TIEMPO_MIN_TRANSBORDO_S:
+            # Mismo enlace minimo honesto que al planificar.
+            if ajustado.get("modo") == "tren":
+                margen = TIEMPO_MIN_SUBIR_TREN_S
+            elif modo_previo == "tren":
+                margen = TIEMPO_MIN_TREN_A_BUS_S
+            else:
+                margen = TIEMPO_MIN_TRANSBORDO_S
+            if desde_s < hora_anterior_s + margen:
                 return None
         if primera_salida_s is None:
             primera_salida_s = desde_s
+        if ajustado["tipo"] != "a_pie":
+            modo_previo = ajustado.get("modo")
         tramos.append(ajustado)
         hora_anterior_s = hasta_s
     if not tramos:
@@ -2083,14 +2239,21 @@ def _servicio_sin_hora_publicada(clave_nodo, fecha):
 
 
 def _vigencia_cercanias():
-    vigencia = _datos_cercanias().get("vigencia") or {}
-    try:
-        return (_datetime.strptime(str(vigencia["desde"]),
+    """Vigencia conjunta de trenes en Aragon (C1 + LD)."""
+    rangos = []
+    for datos in (_datos_cercanias(), _datos_renfe_aragon()):
+        vigencia = datos.get("vigencia") or {}
+        try:
+            rangos.append((
+                _datetime.strptime(str(vigencia["desde"]),
                                    "%Y-%m-%d").date(),
                 _datetime.strptime(str(vigencia["hasta"]),
-                                   "%Y-%m-%d").date())
-    except (KeyError, TypeError, ValueError):
+                                   "%Y-%m-%d").date()))
+        except (KeyError, TypeError, ValueError):
+            continue
+    if not rangos:
         return None
+    return (min(r[0] for r in rangos), max(r[1] for r in rangos))
 
 
 def planificar(origen, destino, fecha, hora=None, criterios=None,
@@ -2165,6 +2328,7 @@ def planificar(origen, destino, fecha, hora=None, criterios=None,
         base["atribucion"] = _atribucion_renfe()
         base["atribucion_renfe"] = _atribucion_renfe()
         base["alertas_cercanias"] = []
+        base["alertas_renfe"] = []
 
     if (ambos_zaragoza and not extremo_tren
             and origen_clave != destino_clave):
@@ -2177,7 +2341,7 @@ def planificar(origen, destino, fecha, hora=None, criterios=None,
         # confirmó el 2026-12-13, quedan fuera de Zaragoza a estos
         # efectos y los trayectos desde/hacia ellos se permiten.
         # Entrar, salir y transbordar en Zaragoza viniendo de un
-        # pueblo y yendo a otro sigue permitido. El tren C1 si va
+        # pueblo y yendo a otro sigue permitido. El tren si va
         # entre sus estaciones de Zaragoza: si un extremo es una
         # estacion, la busqueda sigue solo con tren y a pie.
         return {**base, "opciones": [],
@@ -2185,9 +2349,9 @@ def planificar(origen, destino, fecha, hora=None, criterios=None,
                            "estas líneas de autobús: son para salir o "
                            "entrar de la ciudad. Para moverte por la "
                            "ciudad, usa los autobuses urbanos o el "
-                           "tren de Cercanías C1 entre sus estaciones "
+                           "tren entre sus estaciones de Zaragoza "
                            "(Delicias, Portillo, Goya y Miraflores)."),
-                "sugerencia": ("Elige una estación de Cercanías C1 o "
+                "sugerencia": ("Elige una estación de tren o "
                                "una parada de fuera de Zaragoza como "
                                "origen o como destino.")}
     if origen_clave == destino_clave:
@@ -2297,7 +2461,7 @@ def planificar(origen, destino, fecha, hora=None, criterios=None,
         vigencia_c1 = _vigencia_cercanias() if extremo_tren else None
         if vigencia_c1 and not (vigencia_c1[0] <= fecha
                                 <= vigencia_c1[1]):
-            motivo = ("No hay trenes de Cercanías C1 ese día: los "
+            motivo = ("No hay trenes en Aragón ese día: los "
                       "horarios de Renfe disponibles van del "
                       f"{vigencia_c1[0].isoformat()} al "
                       f"{vigencia_c1[1].isoformat()}.")
@@ -2305,16 +2469,16 @@ def planificar(origen, destino, fecha, hora=None, criterios=None,
                           "horarios o con una parada de autobús.")
         elif ambos_zaragoza and extremo_tren:
             motivo = ("Dentro de Zaragoza el autobús de estas líneas "
-                      "no se puede usar: el tren de Cercanías C1 sí "
+                      "no se puede usar: el tren sí "
                       "va entre sus estaciones (Delicias, Portillo, "
                       "Goya y Miraflores), pero no hay una conexión "
                       "así entre esos dos puntos ese día.")
-            sugerencia = ("Elige dos estaciones de Cercanías C1 o "
+            sugerencia = ("Elige dos estaciones de tren o "
                           "una parada de fuera de Zaragoza.")
         elif _rango_vigencia() and not (
                 _rango_vigencia()[0] <= fecha <= _rango_vigencia()[1]):
             # Fuera de la vigencia de autobuses puede seguir habiendo
-            # trenes C1 (su vigencia es otra): si no salio ruta, el
+            # trenes (su vigencia es otra): si no salio ruta, el
             # motivo cita el limite de autobuses que corresponda.
             rango = _rango_vigencia()
             if fecha < rango[0]:
@@ -2410,6 +2574,7 @@ def planificar(origen, destino, fecha, hora=None, criterios=None,
         base["atribucion"] = _atribucion_renfe()
         base["atribucion_renfe"] = _atribucion_renfe()
         base.setdefault("alertas_cercanias", [])
+        base.setdefault("alertas_renfe", [])
     return {**base, "opciones": opciones,
             "mejor_opcion_indice": _indice_mejor(opciones),
             "motivo": None, "sugerencia": None}

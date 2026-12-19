@@ -4,7 +4,7 @@ Validacion de la entrada + llamada al dominio (RAPTOR puro). El tiempo
 real se aplica a tramos de cualquier concesión que el feed
 publique y solo para hoy: si el feed falla, la
 ruta queda programada (nunca se inventa un retraso). Los trenes de
-Cercanias C1 nunca van al feed GMV de autobuses: su retraso,
+Los trenes en Aragon nunca van al feed GMV de autobuses: su retraso,
 cancelaciones y alertas vienen del GTFS-RT de Renfe
 (app.cercanias), con su atribucion CC BY 4.0 si hay tren.
 """
@@ -97,7 +97,7 @@ def _hay_tren_en_resultado(resultado):
 def _tiempo_real_renfe_si_hoy(fecha, resultado):
     """Retrasos/cancelados/alertas Renfe de hoy si hay tren.
 
-    Best-effort con presupuesto de 2 s (los feeds de cercanias
+    Best-effort con presupuesto de 2 s (los feeds de Renfe
     cachean ~30 s): si no responde a tiempo, la ruta queda
     programada y se declara, sin inventar retraso.
     """
@@ -280,7 +280,7 @@ def _responder_planificacion(resultado, fecha, hora, todo_el_dia, ahora):
             if not resultado["opciones"]:
                 resultado = {
                     **resultado, "mejor_opcion_indice": None,
-                    "motivo": ("El tren de Cercanías C1 de esa opción "
+                    "motivo": ("El tren de esa opción "
                                "está cancelado según Renfe y no hay "
                                "otra conexión ese día."),
                     "sugerencia": "Prueba con otra fecha."}
@@ -289,7 +289,9 @@ def _responder_planificacion(resultado, fecha, hora, todo_el_dia, ahora):
             "atribucion": cercanias.ATRIBUCION,
             "atribucion_renfe": cercanias.ATRIBUCION,
             "alertas_cercanias": renfe_rt.get("alertas") or [],
+            "alertas_renfe": renfe_rt.get("alertas") or [],
             "tiempo_real_cercanias": renfe_rt.get("estado"),
+            "tiempo_real_renfe": renfe_rt.get("estado"),
             "mensaje_tiempo_real_cercanias": (
                 (renfe_rt.get("estado") or {}).get("mensaje")),
         }
@@ -301,6 +303,8 @@ def _responder_planificacion(resultado, fecha, hora, todo_el_dia, ahora):
             "atribucion_renfe": cercanias.ATRIBUCION,
             "alertas_cercanias": resultado.get(
                 "alertas_cercanias") or [],
+            "alertas_renfe": resultado.get(
+                "alertas_renfe") or [],
         }
     if estimaciones and resultado["opciones"]:
         ajustadas = []

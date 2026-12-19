@@ -1,17 +1,29 @@
-"""Renfe Cercanías C1 de Zaragoza (Casetas-Miraflores) en Mapa TPA.
+"""Trenes de Renfe en Aragón para la API (ARAMOBI): C1 + Regional/
+Avant/AVE, solo estaciones y trayectos dentro de Aragón.
 
-Datos programados: ``data/cercanias_c1.json``, recorte del GTFS de
-Renfe Cercanías generado con ``scripts/recortar_cercanias_c1.py``
-(6 estaciones, calendario por fecha concreta, origen/destino reales
-de cada expedición: muchos trenes son parciales Delicias-Miraflores
-o Miraflores-Delicias, no Casetas-Miraflores). Carga perezosa: el
-JSON solo se lee en la primera petición que lo necesita.
+Datos programados: ``data/cercanias_c1.json`` (C1 Casetas-
+Miraflores, ``scripts/recortar_cercanias_c1.py``) y
+``data/renfe_aragon.json`` (Regional/Avant/AVE recortados a las 83
+estaciones aragonesas, ``scripts/recortar_renfe_aragon.py``).
+Ninguna estación de fuera de Aragón está en los datos: un tren que
+sigue fuera se enseña hasta su última parada aragonesa, declarado
+con ``continua_fuera_de_aragon``, y no se ofrece ningún trayecto
+con destino fuera.
 
-Tiempo real: feeds GTFS-RT públicos de Renfe
+Deduplicación Cercanías/Regional: el mismo tren físico puede venir
+como C1 en un GTFS y como Regional en el otro (mismo número y
+fecha). El recorte LD marca esos viajes C1 en ``c1_suprimidos`` y
+aquí se enseña una sola vez, como Regional y con su recorrido
+aragonés completo, en salidas, planificador, En vivo y widget.
+
+Tiempo real: feeds GTFS-RT públicos de Renfe de Cercanías
 (https://gtfsrt.renfe.com/{alerts,trip_updates,vehicle_positions}.pb)
-con caché de ~30 s y timeout corto. Solo se muestran trenes que el
-feed trae de verdad: si el feed viene vacío o no responde se dice,
-nunca se inventa una posición, un retraso ni una hora real de paso.
+y de Larga Distancia (trip_updates_LD.json y
+vehicle_positions_LD.pb), con caché de ~30 s y timeout corto. Solo
+se muestran trenes que el feed trae de verdad y de hoy: las
+entidades viejas (viajes de días anteriores, retrasos de horas,
+posiciones con la cabecera caducada) se filtran y nunca se inventa
+una posición, un retraso ni una hora real de paso.
 
 Atribución obligatoria en toda respuesta con datos de Renfe:
 «Datos: Renfe Operadora, CC BY 4.0».
@@ -41,6 +53,43 @@ LINEA = "C1"
 COLOR = "#D90724"
 OPERADOR = "Renfe Cercanías"
 NOMBRE_LARGO = "Casetas - Miraflores"
+# Tipos de tren de la API y su presentación. ``linea`` de cada
+# salida/tramo es el tipo (C1/Regional/Avant/AVE): es lo que la app
+# enseña en la chapa y lo que distingue un Regional que pasa por
+# estaciones C1 de un Cercanías de verdad.
+TIPOS_TREN = ("C1", "Regional", "Avant", "AVE")
+COLORES_TIPO = {
+    "C1": COLOR,
+    "Regional": "#007A33",
+    "Avant": "#6C3483",
+    "AVE": "#5B2D8E",
+}
+OPERADORES_TIPO = {
+    "C1": "Renfe Cercanías",
+    "Regional": "Renfe Regional",
+    "Avant": "Renfe Avant",
+    "AVE": "Renfe AVE",
+}
+NOMBRES_TIPO = {
+    "C1": NOMBRE_LARGO,
+    "Regional": "Regional en Aragón",
+    "Avant": "Avant Calatayud - Zaragoza",
+    "AVE": "AVE en Aragón",
+}
+# AVE y Avant se venden con plaza reservada; en un Regional hay que
+# avisar de que no es un Cercanías C1 a efectos de billete. Sin
+# precios ni plazas: eso no lo dan estos datos.
+NECESITA_RESERVA = {"C1": False, "Regional": False,
+                    "Avant": True, "AVE": True}
+AVISOS_BILLETE = {
+    "C1": None,
+    "Regional": ("Tren Regional: comprueba que tu billete vale "
+                 "para este tren; no es un Cercanías C1."),
+    "Avant": ("Necesita reserva: compra el billete con plaza "
+              "antes de viajar."),
+    "AVE": ("Necesita reserva: compra el billete con plaza "
+            "antes de viajar."),
+}
 # Estación de tren que es la misma estación que la Intermodal de
 # autobús: sus trenes se mezclan en las salidas de grupo de aquella.
 ESTACION_INTERMODAL = "04040"
@@ -48,12 +97,22 @@ NOMBRE_INTERMODAL_BUS = "Zaragoza. Estación Intermodal"
 
 _RUTA_DATOS = Path(__file__).resolve().parent.parent / "data" \
     / "cercanias_c1.json"
+_RUTA_DATOS_LD = Path(__file__).resolve().parent.parent / "data" \
+    / "renfe_aragon.json"
 
 _FEEDS_RT = {
     "alertas": "https://gtfsrt.renfe.com/alerts.pb",
     "trip_updates": "https://gtfsrt.renfe.com/trip_updates.pb",
     "vehiculos": "https://gtfsrt.renfe.com/vehicle_positions.pb",
+    "trip_updates_ld": "https://gtfsrt.renfe.com/trip_updates_LD.json",
+    "vehiculos_ld": "https://gtfsrt.renfe.com/vehicle_positions_LD.pb",
 }
+# Una entidad LD con un retraso mayor que esto, o con la hora
+# estimada ya muy pasada, es resto de un día anterior que el feed
+# no ha limpiado (visto el 2026-12-20 de madrugada: cancelaciones
+# del 18 y retrasos de 4-6 h): no se aplica a hoy.
+_MAX_RETRASO_LD_SEGUNDOS = 3 * 3600
+_MAX_ANTIGUEDAD_FEED_SEGUNDOS = 15 * 60
 _TTL_RT_SEGUNDOS = 30
 _TIMEOUT_RT = (2, 3)
 _USER_AGENT = "MapaTPA/2.0 (+https://mapa-tpa-v2.onrender.com)"
@@ -64,20 +123,97 @@ _INDICE = None
 _LOCK_DATOS = threading.Lock()
 
 
+def _numero_c1(trip_id):
+    coincidencia = re.match(r"\d{4}[A-Z](\d+)C1$", str(trip_id or ""))
+    return coincidencia.group(1).lstrip("0") if coincidencia else None
+
+
+def _clave_viaje(viaje):
+    """Clave interna única: el trip_id LD se repite entre fechas."""
+    return viaje["trip_id"] + "@" + viaje["fecha"]
+
+
 def _cargar():
-    """Datos C1 e índices, cargados una sola vez (perezoso)."""
+    """Datos C1+LD unificados e índices, una sola vez (perezoso).
+
+    Estaciones: las 83 aragonesas (las 6 C1 dentro). Viajes: los
+    C1 que no son un Regional disfrazado más los Regional/Avant/
+    AVE del recorte LD, cada uno con tipo_tren y numero_tren.
+    ``viajes`` indexa por (trip_id, fecha) y ``alias`` resuelve
+    cualquier trip_id conocido (C1 suprimido, rama LD fusionada)
+    a su viaje de una fecha.
+    """
     global _DATOS, _INDICE
     if _DATOS is not None:
         return _DATOS, _INDICE
     with _LOCK_DATOS:
         if _DATOS is None:
-            datos = json.loads(_RUTA_DATOS.read_text(encoding="utf-8"))
-            estaciones = {e["id"]: e for e in datos["estaciones"]}
-            viajes = {}
+            datos_c1 = json.loads(
+                _RUTA_DATOS.read_text(encoding="utf-8"))
+            try:
+                datos_ld = json.loads(
+                    _RUTA_DATOS_LD.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                datos_ld = {"estaciones": [], "viajes": [],
+                            "c1_suprimidos": [], "vigencia": {}}
+            suprimidos = {
+                (s["fecha"], s["c1_trip_id"])
+                for s in datos_ld.get("c1_suprimidos", [])}
+            estaciones = {}
+            for est in datos_ld.get("estaciones", []):
+                estaciones[est["id"]] = dict(est)
+            for est in datos_c1["estaciones"]:
+                # La misma estación: manda el nombre C1 ya conocido
+                # y se suman los tipos LD que paran en ella.
+                previa = estaciones.get(est["id"], {})
+                tipos = list(previa.get("tipos") or [])
+                fusionada = dict(previa)
+                fusionada.update(est)
+                fusionada["tipos"] = (
+                    [LINEA] + [t for t in tipos if t != LINEA])
+                estaciones[est["id"]] = fusionada
+            for est in estaciones.values():
+                est.setdefault("tipos", [LINEA])
+                est["tipos"] = [t for t in TIPOS_TREN
+                                if t in est["tipos"]]
+            viajes = []
+            for viaje in datos_c1["viajes"]:
+                if (viaje["fecha"], viaje["trip_id"]) in suprimidos:
+                    continue
+                viajes.append({
+                    **viaje,
+                    "tipo_tren": LINEA,
+                    "numero_tren": _numero_c1(viaje["trip_id"]),
+                    "trip_ids": [viaje["trip_id"]],
+                    "route_ids": [viaje["route_id"]],
+                    "c1_trip_id": viaje["trip_id"],
+                    "incluye_tramo_cercanias": True,
+                    "viene_de_fuera": False,
+                    "continua_fuera_de_aragon": False,
+                })
+            for viaje in datos_ld.get("viajes", []):
+                viaje = dict(viaje)
+                viaje.setdefault("direccion", None)
+                viaje.setdefault("route_id",
+                                 (viaje.get("route_ids") or [None])[0])
+                viajes.append(viaje)
+            viajes.sort(key=lambda v: (
+                v["fecha"],
+                v["paradas"][0][2]
+                if v["paradas"][0][2] is not None else 0,
+                v["tipo_tren"], v.get("numero_tren") or "",
+                v["trip_id"]))
+            por_clave = {}
+            alias = {}
             por_fecha_estacion = {}
             por_fecha = {}
-            for viaje in datos["viajes"]:
-                viajes[viaje["trip_id"]] = viaje
+            for viaje in viajes:
+                por_clave[(viaje["trip_id"], viaje["fecha"])] = viaje
+                for alias_id in (viaje.get("trip_ids") or []) + (
+                        [viaje["c1_trip_id"]]
+                        if viaje.get("c1_trip_id") else []):
+                    alias.setdefault(alias_id, {})[
+                        viaje["fecha"]] = viaje
                 por_fecha.setdefault(viaje["fecha"], []).append(viaje)
                 for posicion, parada in enumerate(viaje["paradas"]):
                     # La última parada es llegada, no salida.
@@ -85,20 +221,73 @@ def _cargar():
                         por_fecha_estacion.setdefault(
                             (viaje["fecha"], parada[0]), []
                         ).append((viaje, posicion))
+            vig_c1 = datos_c1.get("vigencia") or {}
+            vig_ld = datos_ld.get("vigencia") or {}
+            desde = min([v for v in (vig_c1.get("desde"),
+                                     vig_ld.get("desde")) if v],
+                        default=None)
+            hasta = max([v for v in (vig_c1.get("hasta"),
+                                     vig_ld.get("hasta")) if v],
+                        default=None)
+            datos = {
+                "estaciones": sorted(
+                    estaciones.values(),
+                    key=lambda e: e.get("orden", 999)),
+                "estaciones_c1": datos_c1["estaciones"],
+                "viajes": viajes,
+                "rutas": datos_c1["rutas"],
+                "trazados": datos_c1.get("trazados", {}),
+                "vigencia": {"desde": desde, "hasta": hasta},
+                "vigencia_cercanias": vig_c1,
+                "vigencia_ld": vig_ld,
+                "cruce_cercanias": datos_ld.get("cruce_cercanias", {}),
+                "c1_suprimidos": datos_ld.get("c1_suprimidos", []),
+                "atribucion": ATRIBUCION,
+            }
             _INDICE = {
                 "estaciones": estaciones,
-                "viajes": viajes,
+                "viajes": por_clave,
+                "alias": alias,
                 "por_fecha": por_fecha,
                 "por_fecha_estacion": por_fecha_estacion,
-                "rutas_c1": {r["route_id"] for r in datos["rutas"]},
+                "rutas_c1": {r["route_id"]
+                             for r in datos_c1["rutas"]},
+                "rutas_ld": {rid for v in viajes
+                             for rid in (v.get("route_ids") or [])},
             }
             _DATOS = datos
     return _DATOS, _INDICE
 
 
+def _viaje_por_trip_id(trip_id, fecha_iso=None):
+    """Viaje de un trip_id (o alias C1/rama) en una fecha.
+
+    Sin fecha, el primero conocido (para detalle sin ?fecha= y
+    hermanas de recorrido). None si no es un tren de Aragón.
+    """
+    _, indice = _cargar()
+    por_fecha = indice["alias"].get(str(trip_id or "")) or {}
+    if fecha_iso:
+        return por_fecha.get(fecha_iso)
+    if not por_fecha:
+        return None
+    return por_fecha[sorted(por_fecha)[0]]
+
+
 def vigencia():
+    """Vigencia conjunta C1+LD (la más larga de las dos)."""
     datos, _ = _cargar()
     return dict(datos["vigencia"])
+
+
+def vigencia_cercanias():
+    datos, _ = _cargar()
+    return dict(datos["vigencia_cercanias"])
+
+
+def vigencia_ld():
+    datos, _ = _cargar()
+    return dict(datos["vigencia_ld"])
 
 
 def _vigencia_payload(hoy):
@@ -106,13 +295,14 @@ def _vigencia_payload(hoy):
     hasta = vig.get("hasta")
     caducada = bool(hasta and hoy.isoformat() > hasta)
     if caducada:
-        texto = ("Los horarios de Cercanías C1 disponibles terminaron "
-                 "el " + _fecha_larga(hasta) + "; ya no están vigentes.")
+        texto = ("Los horarios de trenes en Aragón disponibles "
+                 "terminaron el " + _fecha_larga(hasta)
+                 + "; ya no están vigentes.")
     elif hasta:
-        texto = ("Horarios de Cercanías C1 hasta el "
+        texto = ("Horarios de trenes en Aragón hasta el "
                  + _fecha_larga(hasta) + ".")
     else:
-        texto = "No hay horarios de Cercanías C1 disponibles."
+        texto = "No hay horarios de trenes en Aragón disponibles."
     return {
         "desde": vig.get("desde"),
         "hasta": hasta,
@@ -137,8 +327,9 @@ def _fecha_larga(fecha_iso):
 
 
 def normalizar_id_estacion(valor):
-    """«70800», «renfe:70800» o «RENFE:70800» -> «70800» si es una de
-    las 6 estaciones C1; None en caso contrario."""
+    """«70800», «renfe:70800» o «RENFE:70800» -> «70800» si es una
+    estación aragonesa; None en caso contrario (fuera de Aragón
+    jamás resuelve)."""
     texto = str(valor or "").strip()
     if ":" in texto:
         prefijo, _, resto = texto.partition(":")
@@ -172,7 +363,7 @@ def _instante(fecha, segundos):
 
 
 def estacion_payload(est):
-    """Estación C1 con la forma de una parada de la API v2."""
+    """Estación aragonesa con la forma de una parada de la API v2."""
     payload = {
         "stop_id": est["stop_id"],
         "stop_ids": [est["stop_id"]],
@@ -187,7 +378,8 @@ def estacion_payload(est):
         "lon": est["lon"],
         "concesion": CONCESION,
         "concesiones": [CONCESION],
-        "lineas": [LINEA],
+        "lineas": list(est.get("tipos") or [LINEA]),
+        "tipos_tren": list(est.get("tipos") or [LINEA]),
         "modo": "tren",
         "a_demanda": False,
         "a_demanda_exclusiva": False,
@@ -200,8 +392,21 @@ def estacion_payload(est):
 
 
 def estaciones_payload():
+    """Las 83 estaciones aragonesas."""
     datos, _ = _cargar()
     return [estacion_payload(e) for e in datos["estaciones"]]
+
+
+def cruce_cercanias():
+    """Resumen del cruce Cercanías/Regional (para la API)."""
+    datos, _ = _cargar()
+    return datos.get("cruce_cercanias") or {}
+
+
+def estaciones_c1_payload():
+    """Solo las 6 estaciones C1, en orden de línea."""
+    datos, _ = _cargar()
+    return [estacion_payload(e) for e in datos["estaciones_c1"]]
 
 
 def _normalizar_texto(valor):
@@ -220,12 +425,15 @@ def _distancia_m(lat1, lon1, lat2, lon2):
 
 
 def buscar_estaciones(tokens, localidad=None, punto=None, radio_m=None):
-    """Estaciones C1 que casan con la búsqueda de paradas.
+    """Estaciones aragonesas que casan con la búsqueda de paradas.
 
     ``tokens`` ya tokenizados/normalizados por el buscador. Casa por
-    nombre, localidad y por «C1», «tren», «cercanías», «renfe» y
-    «estación» (todas son estaciones de Cercanías). Con ``localidad``
-    exacta o ``punto``+``radio_m`` filtra como las paradas de autobús.
+    nombre y localidad, y por tipo: «C1»/«cercanías» solo las 6 de
+    la C1, «regional» las que tienen Regional, «avant»/«ave» las
+    suyas, «tren»/«renfe»/«estación» todas. Con ``localidad``
+    exacta o ``punto``+``radio_m`` filtra como las paradas de
+    autobús. Ninguna estación de fuera de Aragón puede casar: no
+    está en los datos.
     """
     datos, _ = _cargar()
     resultados = []
@@ -234,10 +442,15 @@ def buscar_estaciones(tokens, localidad=None, punto=None, radio_m=None):
                 != _normalizar_texto(localidad):
             continue
         if tokens:
+            tipos = est.get("tipos") or [LINEA]
+            genericas = "tren renfe estacion"
+            if LINEA in tipos:
+                genericas += " C1 cercanias"
+            genericas += " " + " ".join(t.lower() for t in tipos)
             palabras = []
             for texto in (est["nombre"], est["nombre_oficial"],
                           est["nombre_corto"], est["localidad"],
-                          "C1 tren cercanias renfe estacion"):
+                          genericas):
                 palabras.extend(
                     t for t in re.split(
                         r"[^a-z0-9]+", _normalizar_texto(texto)) if t)
@@ -292,7 +505,15 @@ def _descargar_feed(nombre):
                 estado["error"] = "HTTP %s" % respuesta.status_code
             else:
                 candidato = gtfs_realtime_pb2.FeedMessage()
-                candidato.ParseFromString(respuesta.content)
+                if _FEEDS_RT[nombre].endswith(".json"):
+                    # trip_updates_LD.json: GTFS-RT en JSON
+                    # (camelCase), mismo mensaje protobuf.
+                    from google.protobuf import json_format
+                    json_format.ParseDict(
+                        respuesta.json(), candidato,
+                        ignore_unknown_fields=True)
+                else:
+                    candidato.ParseFromString(respuesta.content)
                 feed = candidato
                 cabecera_ts = int(candidato.header.timestamp) \
                     if candidato.header.HasField("timestamp") else None
@@ -305,6 +526,9 @@ def _descargar_feed(nombre):
                     "timestamp": cabecera_ts,
                     "entidades": len(candidato.entity),
                     "error": None,
+                    "obsoleto": bool(
+                        cabecera_ts and time.time() - cabecera_ts
+                        > _MAX_ANTIGUEDAD_FEED_SEGUNDOS),
                 }
         except Exception as exc:  # red, TLS, parseo: se declara
             estado["error"] = type(exc).__name__
@@ -323,10 +547,17 @@ def _descargar_varios(nombres):
         return {n: f.result() for n, f in futuros.items()}
 
 
-def _es_viaje_c1(trip_id, route_id, indice):
-    if trip_id and trip_id in indice["viajes"]:
+def _es_viaje_aragon(trip_id, route_id, indice):
+    """True si la entidad RT es de un tren/estación de Aragón."""
+    if trip_id and trip_id in indice["alias"]:
         return True
-    return bool(route_id) and route_id in indice["rutas_c1"]
+    return bool(route_id) and (
+        route_id in indice["rutas_c1"]
+        or route_id in indice["rutas_ld"])
+
+
+# Compatibilidad con el nombre anterior.
+_es_viaje_c1 = _es_viaje_aragon
 
 
 def _texto_traduccion(campo):
@@ -343,12 +574,12 @@ def _texto_traduccion(campo):
 
 
 def _alertas_de_feed(feed, estacion_id=None):
-    """Alertas C1 / de las 6 estaciones, vigentes o futuras.
+    """Alertas de trenes/estaciones de Aragón, vigentes o futuras.
 
-    Filtra por informed_entity: route_id de la C1, stop_id de una de
-    las 6 estaciones o viaje C1 conocido. Las ya terminadas no se
-    enseñan; las que empiezan en el futuro sí (aviso anticipado),
-    con su inicio declarado.
+    Filtra por informed_entity: route_id C1 o de un viaje LD en
+    Aragón, stop_id de una estación aragonesa o viaje conocido.
+    Las ya terminadas no se enseñan; las que empiezan en el futuro
+    sí (aviso anticipado), con su inicio declarado.
     """
     if feed is None:
         return []
@@ -371,17 +602,27 @@ def _alertas_de_feed(feed, estacion_id=None):
                 viajes.append(informada.trip.trip_id)
                 if informada.trip.route_id:
                     rutas.append(informada.trip.route_id)
-        es_c1 = (
-            any(r in indice["rutas_c1"] for r in rutas)
+        es_aragon = (
+            any(r in indice["rutas_c1"] or r in indice["rutas_ld"]
+                for r in rutas)
             or any(e in indice["estaciones"] for e in estaciones)
-            or any(v in indice["viajes"] for v in viajes))
-        if not es_c1:
+            or any(v in indice["alias"] for v in viajes))
+        if not es_aragon:
             continue
         if estacion_id is not None and not (
                 estacion_id in estaciones
-                or any(r in indice["rutas_c1"] for r in rutas)
-                or any(v in indice["viajes"] for v in viajes)):
+                or any(r in indice["rutas_c1"]
+                       or r in indice["rutas_ld"] for r in rutas)
+                or any(v in indice["alias"] for v in viajes)):
             continue
+        tipo_alerta = LINEA if any(
+            r in indice["rutas_c1"] for r in rutas) else None
+        if tipo_alerta is None:
+            for viaje_id in viajes:
+                viaje = _viaje_por_trip_id(viaje_id)
+                if viaje is not None:
+                    tipo_alerta = viaje["tipo_tren"]
+                    break
         inicio = fin = None
         vigente = True
         if alerta.active_period:
@@ -427,7 +668,8 @@ def _alertas_de_feed(feed, estacion_id=None):
                            if e in indice["estaciones"]],
             "viajes": sorted(set(viajes)),
             "modo": "tren",
-            "linea": LINEA,
+            "linea": tipo_alerta,
+            "tipo_tren": tipo_alerta,
             "concesion": CONCESION,
             "atribucion": ATRIBUCION,
         })
@@ -435,104 +677,35 @@ def _alertas_de_feed(feed, estacion_id=None):
 
 
 def alertas(estacion_id=None):
-    """(alertas, estado_feed): alertas C1/Zaragoza ahora mismo."""
+    """(alertas, estado_feed): alertas de Aragón ahora mismo."""
     feed, estado = _descargar_feed("alertas")
     lista = _alertas_de_feed(feed, estacion_id)
     estado = dict(estado)
     estado["entidades_c1"] = len(lista)
+    estado["entidades_aragon"] = len(lista)
     return lista, estado
 
 
-def tiempo_real_planificador(ahora=None):
-    """Retrasos/cancelados/alertas C1 de hoy para el planificador.
+def _actualizaciones_viajes(feed, hoy=None, es_ld=False, ahora=None):
+    """TripUpdates de Aragón de hoy, por clave interna de viaje.
 
-    Solo lo que trae el feed GTFS-RT de Renfe: retraso del viaje,
-    de una parada o derivado de su hora estimada frente al horario
-    programado de hoy. Sin feed o sin dato de un tren, ese tren
-    queda programado (nunca se inventa un retraso). Devuelve
-    {retrasos: {trip_id: segundos}, cancelados: [trip_id],
-     alertas: [...], estado: {...}, atribucion}.
-    """
-    ahora = ahora or datetime.now(config.ZONA_HORARIA)
-    hoy = ahora.date()
-    feeds = _descargar_varios(["trip_updates", "alertas"])
-    feed_tu, estado_tu = feeds["trip_updates"]
-    feed_al, estado_al = feeds["alertas"]
-    actualizaciones, total_c1 = _actualizaciones_viajes(feed_tu)
-    _, indice = _cargar()
-    retrasos = {}
-    cancelados = []
-    for trip_id, actualizacion in actualizaciones.items():
-        if actualizacion.get("cancelado"):
-            cancelados.append(trip_id)
-            continue
-        retraso = actualizacion.get("retraso_segundos")
-        if retraso is None:
-            viaje = indice["viajes"].get(trip_id) or {}
-            for estacion_id, parada_rt in (
-                    actualizacion.get("paradas") or {}).items():
-                if parada_rt.get("retraso_segundos") is not None:
-                    retraso = int(parada_rt["retraso_segundos"])
-                    break
-                timestamp = parada_rt.get("timestamp")
-                if timestamp is None or viaje.get("fecha") != \
-                        hoy.isoformat():
-                    continue
-                for parada in viaje.get("paradas") or []:
-                    if parada[0] == estacion_id:
-                        # Hora programada de salida (llegada en la
-                        # ultima estacion) frente a la estimada.
-                        programada = _instante(hoy, parada[2])
-                        retraso = int(timestamp) - int(
-                            programada.timestamp())
-                        break
-                if retraso is not None:
-                    break
-        if retraso is not None:
-            retrasos[trip_id] = int(retraso)
-    lista_alertas = _alertas_de_feed(feed_al)
-    estado = {
-        "disponible": bool(estado_tu.get("disponible")),
-        "actualizado": estado_tu.get("actualizado"),
-        "timestamp": estado_tu.get("timestamp"),
-        "entidades": estado_tu.get("entidades", 0),
-        "entidades_c1": total_c1,
-        "error": estado_tu.get("error"),
-        "alertas_disponible": bool(estado_al.get("disponible")),
-        "alertas_c1": len(lista_alertas),
-    }
-    if not estado["disponible"]:
-        estado["mensaje"] = ("No se pudo consultar el tiempo real de "
-                             "Renfe; se muestra el horario programado "
-                             "del tren.")
-    elif total_c1 == 0:
-        estado["mensaje"] = ("Ahora mismo el feed de Renfe no publica "
-                             "trenes C1; se muestra el horario "
-                             "programado del tren.")
-    else:
-        estado["mensaje"] = None
-    return {
-        "retrasos": retrasos,
-        "cancelados": sorted(cancelados),
-        "alertas": lista_alertas,
-        "estado": estado,
-        "atribucion": ATRIBUCION,
-    }
-
-
-def _actualizaciones_viajes(feed):
-    """TripUpdates C1: {trip_id: {cancelado, retraso_segundos,
-    paradas: {estacion_id: {timestamp, retraso_segundos, saltada}}}}.
-
-    Solo viajes conocidos del horario C1: sin horario no hay destino
-    real que enseñar y no se inventa. El route_id puede venir vacío
-    en el feed; manda el trip_id.
+    Devuelve ({clave: {cancelado, retraso_segundos, paradas,
+    trip_id, tipo_tren, numero_tren}}, total_aragon, descartadas).
+    Solo viajes conocidos que circulan hoy (por trip_id o alias
+    C1/rama): sin horario no hay destino real que enseñar y no se
+    inventa. Del feed LD se descartan las entidades viejas:
+    retraso de más de 3 h, horas estimadas ya muy pasadas o una
+    cancelación de un viaje cuya salida de hoy ya pasó hace más
+    de 2 h (resto del día anterior que el feed no limpió).
     """
     if feed is None:
-        return {}, 0
+        return {}, 0, 0
     _, indice = _cargar()
+    ahora = ahora or datetime.now(config.ZONA_HORARIA)
+    hoy = hoy or ahora.date()
     actualizaciones = {}
-    total_c1 = 0
+    total_aragon = 0
+    descartadas = 0
     for entidad in feed.entity:
         if not entidad.HasField("trip_update"):
             continue
@@ -541,10 +714,13 @@ def _actualizaciones_viajes(feed):
             continue
         trip_id = str(tu.trip.trip_id or "")
         route_id = str(tu.trip.route_id or "")
-        if not _es_viaje_c1(trip_id, route_id, indice):
+        if not _es_viaje_aragon(trip_id, route_id, indice):
             continue
-        total_c1 += 1
-        if trip_id not in indice["viajes"]:
+        total_aragon += 1
+        viaje = _viaje_por_trip_id(trip_id, hoy.isoformat())
+        if viaje is None:
+            # Otro día u otro núcleo: no es un tren de hoy aquí.
+            descartadas += 1
             continue
         # schedule_relationship del viaje: 3 = CANCELED en GTFS-RT.
         cancelado = bool(
@@ -578,15 +754,166 @@ def _actualizaciones_viajes(feed):
                                      else None),
                 "saltada": saltada,
             }
-        actualizaciones[trip_id] = {
+        if es_ld:
+            marcas = [p["timestamp"] for p in paradas.values()
+                      if p["timestamp"] is not None]
+            retrasos = [retraso_viaje] + [
+                p["retraso_segundos"] for p in paradas.values()
+                if p["retraso_segundos"] is not None]
+            salida_hoy = _instante(
+                hoy, viaje["paradas"][0][2]
+                if viaje["paradas"][0][2] is not None
+                else viaje["paradas"][0][1])
+            vieja = (
+                any(r is not None
+                    and abs(r) > _MAX_RETRASO_LD_SEGUNDOS
+                    for r in retrasos)
+                or (marcas and all(
+                    m < ahora.timestamp() - 2 * 3600
+                    or m > ahora.timestamp() + 18 * 3600
+                    for m in marcas))
+                or (cancelado and not marcas
+                    and salida_hoy.timestamp()
+                    < ahora.timestamp() - 2 * 3600))
+            if vieja:
+                descartadas += 1
+                continue
+        actualizaciones[_clave_viaje(viaje)] = {
             "cancelado": cancelado,
             "retraso_segundos": retraso_viaje,
             "paradas": paradas,
+            "trip_id": viaje["trip_id"],
+            "tipo_tren": viaje["tipo_tren"],
+            "numero_tren": viaje.get("numero_tren"),
             "vehicle_id": (str(tu.vehicle.id)
                            if tu.HasField("vehicle") and tu.vehicle.id
                            else None),
         }
-    return actualizaciones, total_c1
+    return actualizaciones, total_aragon, descartadas
+
+
+def _actualizaciones_hoy(ahora=None, feeds=None):
+    """TripUpdates C1+LD de hoy fusionados, sin duplicar el tren.
+
+    El mismo Regional puede venir en los dos feeds (como C1 y como
+    Regional): manda el feed de su tipo correcto. Devuelve
+    (actualizaciones_por_clave, estado_resumen).
+    """
+    ahora = ahora or datetime.now(config.ZONA_HORARIA)
+    hoy = ahora.date()
+    if feeds is None:
+        feeds = _descargar_varios(
+            ["trip_updates", "trip_updates_ld"])
+    act_c1, total_c1, desc_c1 = _actualizaciones_viajes(
+        feeds["trip_updates"][0], hoy, es_ld=False, ahora=ahora)
+    act_ld, total_ld, desc_ld = _actualizaciones_viajes(
+        feeds["trip_updates_ld"][0], hoy, es_ld=True, ahora=ahora)
+    fusionadas = dict(act_c1)
+    for clave, actualizacion in act_ld.items():
+        previa = fusionadas.get(clave)
+        if previa is None or actualizacion["tipo_tren"] != LINEA:
+            fusionadas[clave] = actualizacion
+    estado_c1 = feeds["trip_updates"][1]
+    estado_ld = feeds["trip_updates_ld"][1]
+    estado = {
+        "disponible": bool(estado_c1.get("disponible")
+                           or estado_ld.get("disponible")),
+        "actualizado": estado_ld.get("actualizado")
+        or estado_c1.get("actualizado"),
+        "timestamp": estado_ld.get("timestamp")
+        or estado_c1.get("timestamp"),
+        "entidades": (estado_c1.get("entidades", 0)
+                      + estado_ld.get("entidades", 0)),
+        "entidades_c1": total_c1,
+        "entidades_ld": total_ld,
+        "entidades_aragon": len(fusionadas),
+        "descartadas_viejas": desc_c1 + desc_ld,
+        "error": estado_c1.get("error") or estado_ld.get("error"),
+        "cercanias": estado_c1,
+        "ld": estado_ld,
+    }
+    if not estado["disponible"]:
+        estado["mensaje"] = ("No se pudo consultar el tiempo real de "
+                             "Renfe; se muestra el horario programado "
+                             "del tren.")
+    elif not fusionadas:
+        estado["mensaje"] = ("Ahora mismo los feeds de Renfe no "
+                             "publican trenes en Aragón; se muestra "
+                             "el horario programado del tren.")
+    else:
+        estado["mensaje"] = None
+    return fusionadas, estado
+
+
+def _actualizaciones_y_alertas(ahora=None):
+    """TripUpdates C1+LD y alertas en paralelo (una sola espera)."""
+    ahora = ahora or datetime.now(config.ZONA_HORARIA)
+    feeds = _descargar_varios(
+        ["trip_updates", "trip_updates_ld", "alertas"])
+    actualizaciones, estado = _actualizaciones_hoy(ahora, feeds)
+    feed_al, estado_al = feeds["alertas"]
+    return actualizaciones, estado, feed_al, estado_al
+
+
+def tiempo_real_planificador(ahora=None):
+    """Retrasos/cancelados/alertas de hoy para el planificador.
+
+    Solo lo que traen los feeds GTFS-RT de Renfe (Cercanías y LD):
+    retraso del viaje, de una parada o derivado de su hora
+    estimada frente al horario programado de hoy. Sin feed o sin
+    dato de un tren, ese tren queda programado (nunca se inventa
+    un retraso). Devuelve {retrasos: {trip_id: segundos},
+    cancelados: [trip_id], alertas: [...], estado: {...},
+    atribucion}. El trip_id es el canónico del viaje enseñado
+    (Regional si el tren es Regional, aunque el dato viniera por
+    el feed de Cercanías).
+    """
+    ahora = ahora or datetime.now(config.ZONA_HORARIA)
+    hoy = ahora.date()
+    actualizaciones, estado, feed_al, estado_al = \
+        _actualizaciones_y_alertas(ahora)
+    retrasos = {}
+    cancelados = []
+    for actualizacion in actualizaciones.values():
+        trip_id = actualizacion["trip_id"]
+        if actualizacion.get("cancelado"):
+            cancelados.append(trip_id)
+            continue
+        retraso = actualizacion.get("retraso_segundos")
+        if retraso is None:
+            viaje = _viaje_por_trip_id(trip_id, hoy.isoformat()) or {}
+            for estacion_id, parada_rt in (
+                    actualizacion.get("paradas") or {}).items():
+                if parada_rt.get("retraso_segundos") is not None:
+                    retraso = int(parada_rt["retraso_segundos"])
+                    break
+                timestamp = parada_rt.get("timestamp")
+                if timestamp is None:
+                    continue
+                for parada in viaje.get("paradas") or []:
+                    if parada[0] == estacion_id:
+                        programada = _instante(
+                            hoy, parada[2] if parada[2] is not None
+                            else parada[1])
+                        retraso = int(timestamp) - int(
+                            programada.timestamp())
+                        break
+                if retraso is not None:
+                    break
+        if retraso is not None:
+            retrasos[trip_id] = int(retraso)
+    lista_alertas = _alertas_de_feed(feed_al)
+    estado = dict(estado)
+    estado["alertas_disponible"] = bool(estado_al.get("disponible"))
+    estado["alertas_c1"] = len(lista_alertas)
+    estado["alertas_aragon"] = len(lista_alertas)
+    return {
+        "retrasos": retrasos,
+        "cancelados": sorted(cancelados),
+        "alertas": lista_alertas,
+        "estado": estado,
+        "atribucion": ATRIBUCION,
+    }
 
 
 def _retraso_texto(retraso_segundos):
@@ -642,14 +969,27 @@ def _salida_payload(viaje, posicion, fecha, ahora, actualizacion,
                 timestamp, config.ZONA_HORARIA).strftime("%H:%M")
             fuente = "Tiempo real"
             estado = "en_vivo"
+    tipo = viaje.get("tipo_tren") or LINEA
     return {
         "modo": "tren",
         "concesion": CONCESION,
-        "linea": LINEA,
-        "route_id": viaje["route_id"],
+        "linea": tipo,
+        "tipo_tren": tipo,
+        "numero_tren": viaje.get("numero_tren"),
+        "operador": OPERADORES_TIPO.get(tipo, "Renfe"),
+        "color": COLORES_TIPO.get(tipo, COLOR),
+        "necesita_reserva": bool(NECESITA_RESERVA.get(tipo)),
+        "aviso_billete": AVISOS_BILLETE.get(tipo),
+        "viene_de_fuera_de_aragon": bool(
+            viaje.get("viene_de_fuera")),
+        "continua_fuera_de_aragon": bool(
+            viaje.get("continua_fuera_de_aragon")),
+        "destino_en_aragon": destino_est["nombre_corto"],
+        "origen_en_aragon": origen_est["nombre_corto"],
+        "route_id": viaje.get("route_id"),
         "fecha": fecha.isoformat(),
         "enlace_linea": (
-            "/linea/" + CONCESION + "/" + LINEA
+            "/linea/" + CONCESION + "/" + quote(tipo, safe="")
             + "?fecha=" + fecha.isoformat()
             + "&expedicion=" + quote(viaje["trip_id"], safe="")),
         "destino": destino_est["nombre_corto"],
@@ -670,8 +1010,10 @@ def _salida_payload(viaje, posicion, fecha, ahora, actualizacion,
         "fuente": fuente,
         "estado": estado,
         "trip_id": viaje["trip_id"],
-        "direccion": str(viaje["direccion"]),
-        "direction_id": viaje["direccion"],
+        "c1_trip_id": viaje.get("c1_trip_id"),
+        "direccion": (str(viaje["direccion"])
+                      if viaje.get("direccion") is not None else ""),
+        "direction_id": viaje.get("direccion"),
         "vehicle_id": vehicle_id,
         "pasado": False,
         "a_demanda": False,
@@ -680,6 +1022,10 @@ def _salida_payload(viaje, posicion, fecha, ahora, actualizacion,
         "tramo_a_demanda": [],
         "alertas": alertas_estacion,
         "atribucion": ATRIBUCION,
+        "_paradas_restantes": len(viaje["paradas"]) - posicion,
+        "_llegada_destino": (viaje["paradas"][-1][1]
+                             if viaje["paradas"][-1][1] is not None
+                             else viaje["paradas"][-1][2]),
     }
 
 
@@ -698,6 +1044,8 @@ def _proxima_salida_estacion(estacion_id, desde_fecha, ahora):
                 candidatas.append(salida)
         if candidatas:
             primera = min(candidatas, key=lambda s: s["timestamp"])
+            primera.pop("_paradas_restantes", None)
+            primera.pop("_llegada_destino", None)
             return {
                 "fecha": primera["fecha"],
                 "fecha_salida": primera["fecha_salida"],
@@ -705,7 +1053,11 @@ def _proxima_salida_estacion(estacion_id, desde_fecha, ahora):
                 "hora": primera["hora"],
                 "modo": "tren",
                 "concesion": CONCESION,
-                "linea": LINEA,
+                "linea": primera["linea"],
+                "tipo_tren": primera["tipo_tren"],
+                "numero_tren": primera["numero_tren"],
+                "necesita_reserva": primera["necesita_reserva"],
+                "aviso_billete": primera["aviso_billete"],
                 "destino": primera["destino"],
                 "trip_id": primera["trip_id"],
                 "a_demanda": False,
@@ -717,7 +1069,11 @@ def _proxima_salida_estacion(estacion_id, desde_fecha, ahora):
 
 
 def salidas_estacion(estacion_id, fecha_texto=None, ahora=None):
-    """Salidas C1 de una estación: (codigo_http, payload).
+    """Salidas de tren de una estación: (codigo_http, payload).
+
+    Mezcla C1, Regional, Avant y AVE por hora, cada tren una sola
+    vez con su tipo correcto (el Regional que el GTFS de Cercanías
+    enseña como C1 sale solo como Regional).
 
     Hoy mezcla TripUpdates y alertas de Renfe si el feed responde;
     una fecha futura es solo horario programado. Fecha pasada o
@@ -744,8 +1100,8 @@ def salidas_estacion(estacion_id, fecha_texto=None, ahora=None):
             mensaje = vig["texto"]
         else:
             mensaje = ("La fecha debe estar entre hoy y el final de "
-                       "los horarios de Cercanías C1 disponibles. "
-                       + vig["texto"])
+                       "los horarios de trenes en Aragón "
+                       "disponibles. " + vig["texto"])
         return 400, {
             "error": mensaje,
             "salidas": [],
@@ -765,26 +1121,19 @@ def salidas_estacion(estacion_id, fecha_texto=None, ahora=None):
     estado_alertas = dict(estado_rt)
     mensaje_rt = None
     if es_hoy:
-        feeds = _descargar_varios(["trip_updates", "alertas"])
-        feed_tu, estado_rt = feeds["trip_updates"]
-        actualizaciones, total_c1 = _actualizaciones_viajes(feed_tu)
-        estado_rt = dict(estado_rt, entidades_c1=total_c1)
-        feed_al, estado_alertas = feeds["alertas"]
+        actualizaciones, estado_rt, feed_al, estado_alertas = \
+            _actualizaciones_y_alertas(ahora)
         alertas_estacion = _alertas_de_feed(feed_al, estacion_id)
         estado_alertas = dict(estado_alertas,
-                              entidades_c1=len(alertas_estacion))
-        if not estado_rt["disponible"]:
-            mensaje_rt = ("No se pudo consultar el tiempo real de "
-                          "Renfe; se muestra el horario programado.")
-        elif total_c1 == 0:
-            mensaje_rt = ("Ahora mismo el feed de Renfe no publica "
-                          "trenes C1; se muestra el horario programado.")
+                              entidades_c1=len(alertas_estacion),
+                              entidades_aragon=len(alertas_estacion))
+        mensaje_rt = estado_rt.get("mensaje")
 
     candidatas = indice["por_fecha_estacion"].get(
         (fecha.isoformat(), estacion_id), [])
     salidas = []
     for viaje, posicion in candidatas:
-        actualizacion = actualizaciones.get(viaje["trip_id"]) \
+        actualizacion = actualizaciones.get(_clave_viaje(viaje)) \
             if es_hoy else None
         if actualizacion is not None and actualizacion["cancelado"]:
             continue
@@ -801,6 +1150,38 @@ def salidas_estacion(estacion_id, fecha_texto=None, ahora=None):
             # pendiente y no se enseña como «llegando».
             continue
         salidas.append(salida)
+    # Relaciones LD que se solapan (Teruel): si el mismo número de
+    # tren sale a la misma hora de esta estación en dos variantes,
+    # es una sola salida física; se enseña la de destino más
+    # lejano en Aragón (más paradas por delante).
+    unicas = {}
+    for salida in salidas:
+        clave = (salida["tipo_tren"], salida["numero_tren"],
+                 salida["timestamp"])
+        previa = unicas.get(clave)
+        if previa is None or salida["_paradas_restantes"] \
+                > previa["_paradas_restantes"]:
+            unicas[clave] = salida
+    salidas = list(unicas.values())
+    # Acoplados/comerciales idénticos con distinto número y mismo
+    # tipo (AVE 3272 y 10272 Huesca-Calatayud, mismas paradas y
+    # horas): un tren físico, una salida; se queda el número
+    # menor. Avant y AVE a la misma hora son tipos distintos y
+    # se enseñan los dos.
+    identicas = {}
+    for salida in salidas:
+        clave = (salida["tipo_tren"], salida["hora_programada"],
+                 salida["destino_id"],
+                 salida["_paradas_restantes"],
+                 salida["_llegada_destino"])
+        previa = identicas.get(clave)
+        if previa is None or int(salida["numero_tren"] or 0) \
+                < int(previa["numero_tren"] or 0):
+            identicas[clave] = salida
+    salidas = list(identicas.values())
+    for salida in salidas:
+        salida.pop("_paradas_restantes", None)
+        salida.pop("_llegada_destino", None)
     salidas.sort(key=lambda s: s["timestamp"])
 
     servicio_en_fecha = bool(candidatas)
@@ -818,7 +1199,7 @@ def salidas_estacion(estacion_id, fecha_texto=None, ahora=None):
             estacion_id, fecha + timedelta(days=1), ahora)
     else:
         estado_servicio = "sin_servicio_en_fecha"
-        mensaje = ("Sin trenes C1 en esta estación en la fecha "
+        mensaje = ("Sin trenes en esta estación en la fecha "
                    "seleccionada. " + vig["texto"])
         motivo = {"codigo": "sin_servicio_en_fecha", "texto": mensaje}
         proxima_salida = _proxima_salida_estacion(
@@ -833,13 +1214,17 @@ def salidas_estacion(estacion_id, fecha_texto=None, ahora=None):
         "estacion": estacion_payload(est),
         "modo": "tren",
         "concesion": CONCESION,
-        "linea": LINEA,
+        "linea": (est.get("tipos") or [LINEA])[0],
+        "tipos_tren": list(est.get("tipos") or [LINEA]),
+        "lineas": list(est.get("tipos") or [LINEA]),
         "tiempo_real_disponible": bool(
             es_hoy and estado_rt["disponible"]),
         "actualizado": estado_rt.get("actualizado") if es_hoy else None,
         "estado_feed": estado_rt if es_hoy else None,
         "mensaje_tiempo_real": mensaje_rt,
         "vigencia": vig,
+        "vigencia_cercanias": vigencia_cercanias(),
+        "vigencia_ld": vigencia_ld(),
         "vigencia_caducada": vig["caducada"],
         "vigencia_gtfs_hasta": vig["hasta"],
         "proxima_fecha_disponible": proxima_fecha,
@@ -854,6 +1239,7 @@ def salidas_estacion(estacion_id, fecha_texto=None, ahora=None):
         "salidas": salidas,
         "alertas": alertas_estacion,
         "alertas_cercanias": alertas_estacion,
+        "alertas_renfe": alertas_estacion,
         "estado_feed_alertas": estado_alertas if es_hoy else None,
         "concesiones": [CONCESION],
         "concesiones_sin_horarios": [],
@@ -864,21 +1250,37 @@ def salidas_estacion(estacion_id, fecha_texto=None, ahora=None):
 
 
 def vehiculos():
-    """Trenes C1 en vivo según Renfe: (vehiculos, estado_feed).
+    """Trenes en vivo en Aragón según Renfe: (vehiculos, estado,
+    mensaje).
 
-    Solo posiciones que trae el feed, con destino/retraso del horario
-    y de TripUpdates cuando casan por trip_id. Feed vacío o caído:
-    lista vacía y estado honesto, sin posiciones inventadas.
+    Solo posiciones que traen los feeds (Cercanías y LD), de
+    viajes que circulan hoy en Aragón, con destino/retraso del
+    horario y de TripUpdates cuando casan. El mismo tren físico
+    en los dos feeds (Regional enseñado como C1) sale una sola
+    vez, con su tipo correcto y la posición del feed LD. Feed
+    vacío, caído u obsoleto: lista vacía y estado honesto, sin
+    posiciones inventadas.
     """
     _, indice = _cargar()
-    feeds = _descargar_varios(["vehiculos", "trip_updates"])
-    feed_vp, estado = feeds["vehiculos"]
-    feed_tu, _estado_tu = feeds["trip_updates"]
-    actualizaciones, _total_tu = _actualizaciones_viajes(feed_tu)
-    lista = []
-    total_c1 = 0
-    if feed_vp is not None:
-        hoy = datetime.now(config.ZONA_HORARIA).date().isoformat()
+    ahora = datetime.now(config.ZONA_HORARIA)
+    hoy = ahora.date().isoformat()
+    feeds = _descargar_varios(
+        ["vehiculos", "vehiculos_ld",
+         "trip_updates", "trip_updates_ld"])
+    actualizaciones, _estado_tu = _actualizaciones_hoy(ahora, feeds)
+    por_tren = {}
+    total_aragon = 0
+    estados = {}
+    for nombre, es_ld in (("vehiculos", False),
+                          ("vehiculos_ld", True)):
+        feed_vp, estado_feed = feeds[nombre]
+        estados[nombre] = estado_feed
+        if feed_vp is None:
+            continue
+        if estado_feed.get("obsoleto"):
+            # Cabecera caducada (el feed LD de madrugada traía
+            # posiciones de hace una hora): no son de ahora.
+            continue
         for entidad in feed_vp.entity:
             if not entidad.HasField("vehicle"):
                 continue
@@ -887,9 +1289,10 @@ def vehiculos():
                 if vehiculo.HasField("trip") else ""
             route_id = str(vehiculo.trip.route_id or "") \
                 if vehiculo.HasField("trip") else ""
-            if not _es_viaje_c1(trip_id, route_id, indice):
+            viaje = _viaje_por_trip_id(trip_id, hoy)
+            if viaje is None:
                 continue
-            total_c1 += 1
+            total_aragon += 1
             if not vehiculo.HasField("position"):
                 continue
             lat = float(vehiculo.position.latitude)
@@ -898,23 +1301,25 @@ def vehiculos():
                     and -90 <= lat <= 90 and -180 <= lon <= 180
                     and (lat != 0 or lon != 0)):
                 continue
-            viaje = indice["viajes"].get(trip_id)
-            destino = None
-            proxima = "En trayecto"
-            if viaje is not None:
-                destino = indice["estaciones"][
-                    viaje["destino"]]["nombre_corto"]
-                route_id = route_id or viaje["route_id"]
+            marca = (int(vehiculo.timestamp)
+                     if vehiculo.HasField("timestamp") else None)
+            if marca is not None and ahora.timestamp() - marca \
+                    > _MAX_ANTIGUEDAD_FEED_SEGUNDOS:
+                continue
+            destino = indice["estaciones"][
+                viaje["destino"]]["nombre_corto"]
             estacion_actual = str(vehiculo.stop_id or "") \
                 if vehiculo.HasField("stop_id") else ""
-            if estacion_actual in indice["estaciones"]:
-                proxima = indice["estaciones"][
-                    estacion_actual]["nombre_corto"]
-            actualizacion = actualizaciones.get(trip_id) or {}
+            proxima = (indice["estaciones"][estacion_actual]
+                       ["nombre_corto"]
+                       if estacion_actual in indice["estaciones"]
+                       else "En trayecto")
+            actualizacion = actualizaciones.get(
+                _clave_viaje(viaje)) or {}
             retraso = actualizacion.get("retraso_segundos")
             if retraso is None:
-                # Retraso de la primera parada que el feed aún estima.
-                for parada_rt in actualizacion.get("paradas", {}).values():
+                for parada_rt in actualizacion.get(
+                        "paradas", {}).values():
                     if parada_rt.get("retraso_segundos") is not None:
                         retraso = parada_rt["retraso_segundos"]
                         break
@@ -926,15 +1331,21 @@ def vehiculos():
                 if vehiculo.HasField("vehicle") else ""
             etiqueta = str(vehiculo.vehicle.label or "") \
                 if vehiculo.HasField("vehicle") else ""
-            fecha_viaje = viaje["fecha"] if viaje else hoy
-            lista.append({
+            tipo = viaje["tipo_tren"]
+            entrada = {
                 "id": vehicle_id or etiqueta or str(entidad.id or ""),
                 "modo": "tren",
                 "concesion": CONCESION,
-                "route_id": route_id or None,
-                "trip_id": trip_id or None,
+                "route_id": route_id or viaje.get("route_id"),
+                "trip_id": viaje["trip_id"],
                 "trip_id_feed": trip_id or None,
-                "linea": LINEA,
+                "linea": tipo,
+                "tipo_tren": tipo,
+                "numero_tren": viaje.get("numero_tren"),
+                "operador": OPERADORES_TIPO.get(tipo, "Renfe"),
+                "color": COLORES_TIPO.get(tipo, COLOR),
+                "necesita_reserva": bool(NECESITA_RESERVA.get(tipo)),
+                "aviso_billete": AVISOS_BILLETE.get(tipo),
                 "coche": etiqueta,
                 "matricula": "",
                 "lat": lat,
@@ -952,9 +1363,9 @@ def vehiculos():
                 "retraso_segundos": retraso,
                 "proxima_parada": proxima,
                 "destino": destino,
-                "timestamp": (int(vehiculo.timestamp)
-                              if vehiculo.HasField("timestamp")
-                              else None),
+                "continua_fuera_de_aragon": bool(
+                    viaje.get("continua_fuera_de_aragon")),
+                "timestamp": marca,
                 "estado": (int(vehiculo.current_status)
                            if vehiculo.HasField("current_status")
                            else None),
@@ -962,49 +1373,87 @@ def vehiculos():
                             if estacion_actual in indice["estaciones"]
                             else None),
                 "enlace_linea": (
-                    "/linea/" + CONCESION + "/" + LINEA
-                    + "?fecha=" + fecha_viaje
-                    + "&expedicion=" + quote(trip_id, safe="")
-                    if trip_id else None),
+                    "/linea/" + CONCESION + "/"
+                    + quote(tipo, safe="")
+                    + "?fecha=" + hoy
+                    + "&expedicion="
+                    + quote(viaje["trip_id"], safe="")),
                 "atribucion": ATRIBUCION,
-            })
-    estado = dict(estado)
-    estado["entidades_c1"] = total_c1
-    if not estado["disponible"]:
+                "_es_ld": es_ld,
+            }
+            clave = _clave_viaje(viaje)
+            previa = por_tren.get(clave)
+            # Un tren, una posición: manda el feed LD para los
+            # trenes LD y el de Cercanías para la C1.
+            if previa is None or (
+                    es_ld and viaje["tipo_tren"] != LINEA
+                    and not previa["_es_ld"]):
+                por_tren[clave] = entrada
+    lista = list(por_tren.values())
+    for entrada in lista:
+        entrada.pop("_es_ld", None)
+    lista.sort(key=lambda v: (v["tipo_tren"],
+                              v.get("numero_tren") or ""))
+    disponible = any(e.get("disponible") and not e.get("obsoleto")
+                     for e in estados.values())
+    estado = {
+        "disponible": disponible,
+        "actualizado": (estados["vehiculos"].get("actualizado")
+                        or estados["vehiculos_ld"].get("actualizado")),
+        "timestamp": (estados["vehiculos"].get("timestamp")
+                      or estados["vehiculos_ld"].get("timestamp")),
+        "entidades": sum(e.get("entidades", 0)
+                         for e in estados.values()),
+        "entidades_c1": total_aragon,
+        "entidades_aragon": total_aragon,
+        "error": (estados["vehiculos"].get("error")
+                  or estados["vehiculos_ld"].get("error")),
+        "cercanias": estados["vehiculos"],
+        "ld": estados["vehiculos_ld"],
+    }
+    if not disponible:
         mensaje = ("No se pudo consultar el tiempo real de Renfe; "
                    "no se muestran posiciones inventadas.")
     elif not lista:
-        mensaje = ("Ahora mismo el feed de Renfe no publica trenes "
-                   "C1 en circulación.")
+        mensaje = ("Ahora mismo los feeds de Renfe no publican "
+                   "trenes en circulación en Aragón.")
     else:
         mensaje = None
     return lista, estado, mensaje
 
 
 def detalle_viaje(trip_id, fecha_texto=None, ahora=None):
-    """Detalle de una expedición C1: (codigo_http, payload).
+    """Detalle de una expedición de tren: (codigo_http, payload).
 
     Forma compatible con /api/v2/viaje/<concesion>/<trip_id> de
-    autobús. Sin fecha se usa la fecha propia de la expedición (cada
-    trip_id de Renfe es de un día concreto). Tiempo real solo si esa
-    fecha es hoy; la hora real de paso nunca se inventa (hora_real
-    queda a None: el feed estima, no certifica el paso).
+    autobús, solo con paradas aragonesas. Acepta el trip_id
+    canónico y los alias (el C1 suprimido de un Regional, una rama
+    LD fusionada). Sin fecha se usa la primera fecha conocida de
+    la expedición; con fecha, la expedición de ese día si el
+    trip_id circula ese día. Tiempo real solo si esa fecha es
+    hoy; la hora real de paso nunca se inventa (hora_real queda a
+    None: el feed estima, no certifica el paso).
     """
     _, indice = _cargar()
-    viaje = indice["viajes"].get(str(trip_id or ""))
-    if viaje is None:
-        return 404, {"error": "Viaje no encontrado",
-                     "atribucion": ATRIBUCION}
     ahora = ahora or datetime.now(config.ZONA_HORARIA)
     hoy = ahora.date()
     try:
         fecha = (datetime.strptime(fecha_texto, "%Y-%m-%d").date()
-                 if fecha_texto
-                 else datetime.strptime(
-                     viaje["fecha"], "%Y-%m-%d").date())
+                 if fecha_texto else None)
     except (TypeError, ValueError):
         return 400, {"error": "Fecha no válida",
                      "atribucion": ATRIBUCION}
+    viaje = _viaje_por_trip_id(
+        trip_id, fecha.isoformat() if fecha else None)
+    if viaje is None and fecha is not None:
+        # No circula ese día: se enseña la expedición conocida y
+        # se dice que ese día no circula, como antes con la C1.
+        viaje = _viaje_por_trip_id(trip_id)
+    if viaje is None:
+        return 404, {"error": "Viaje no encontrado",
+                     "atribucion": ATRIBUCION}
+    if fecha is None:
+        fecha = datetime.strptime(viaje["fecha"], "%Y-%m-%d").date()
     circula = fecha.isoformat() == viaje["fecha"]
     es_hoy = fecha == hoy and circula
 
@@ -1013,13 +1462,10 @@ def detalle_viaje(trip_id, fecha_texto=None, ahora=None):
     vehiculo = None
     estado_rt = None
     if es_hoy:
-        feeds = _descargar_varios(
-            ["trip_updates", "alertas", "vehiculos"])
-        actualizaciones, _total = _actualizaciones_viajes(
-            feeds["trip_updates"][0])
-        actualizacion = actualizaciones.get(viaje["trip_id"], {})
-        estado_rt = feeds["trip_updates"][1]
-        alertas_viaje = _alertas_de_feed(feeds["alertas"][0])
+        actualizaciones, estado_rt, feed_al, _estado_al = \
+            _actualizaciones_y_alertas(ahora)
+        actualizacion = actualizaciones.get(_clave_viaje(viaje), {})
+        alertas_viaje = _alertas_de_feed(feed_al)
         lista_vehiculos, _estado_vp, _mensaje = vehiculos()
         vehiculo = next(
             (v for v in lista_vehiculos
@@ -1110,14 +1556,26 @@ def detalle_viaje(trip_id, fecha_texto=None, ahora=None):
                    "seleccionada.")
     elif actualizacion.get("cancelado"):
         mensaje = "Renfe marca esta expedición como cancelada."
+    tipo = viaje.get("tipo_tren") or LINEA
     return 200, {
         "modo": "tren",
         "concesion": CONCESION,
-        "linea": LINEA,
-        "long_name": NOMBRE_LARGO,
-        "route_id": viaje["route_id"],
+        "linea": tipo,
+        "tipo_tren": tipo,
+        "numero_tren": viaje.get("numero_tren"),
+        "operador": OPERADORES_TIPO.get(tipo, "Renfe"),
+        "color": COLORES_TIPO.get(tipo, COLOR),
+        "necesita_reserva": bool(NECESITA_RESERVA.get(tipo)),
+        "aviso_billete": AVISOS_BILLETE.get(tipo),
+        "viene_de_fuera_de_aragon": bool(
+            viaje.get("viene_de_fuera")),
+        "continua_fuera_de_aragon": bool(
+            viaje.get("continua_fuera_de_aragon")),
+        "long_name": NOMBRES_TIPO.get(tipo, NOMBRE_LARGO),
+        "route_id": viaje.get("route_id"),
         "trip_id": viaje["trip_id"],
-        "direccion": viaje["direccion"],
+        "c1_trip_id": viaje.get("c1_trip_id"),
+        "direccion": viaje.get("direccion"),
         "origen": origen_est["nombre_corto"],
         "origen_id": origen_est["stop_id"],
         "destino": destino_est["nombre_corto"],
@@ -1136,6 +1594,7 @@ def detalle_viaje(trip_id, fecha_texto=None, ahora=None):
         "mensaje": mensaje,
         "paradas": paradas,
         "alertas": alertas_viaje,
+        "alertas_renfe": alertas_viaje,
         "estado_feed": estado_rt,
         "atribucion": ATRIBUCION,
     }
@@ -1148,9 +1607,16 @@ def _payload_expedicion(viaje, fecha, estado, es_elegida=False,
     destino = indice["estaciones"][viaje["destino"]]
     primera = viaje["paradas"][0]
     ultima = viaje["paradas"][-1]
+    tipo = viaje.get("tipo_tren") or LINEA
     return {
         "trip_id": viaje["trip_id"],
-        "direccion": viaje["direccion"],
+        "tipo_tren": tipo,
+        "numero_tren": viaje.get("numero_tren"),
+        "necesita_reserva": bool(NECESITA_RESERVA.get(tipo)),
+        "aviso_billete": AVISOS_BILLETE.get(tipo),
+        "continua_fuera_de_aragon": bool(
+            viaje.get("continua_fuera_de_aragon")),
+        "direccion": viaje.get("direccion"),
         "fecha": fecha.isoformat() if fecha else None,
         "hora_salida": _hora_texto(
             primera[2] if primera[2] is not None else primera[1]),
@@ -1177,7 +1643,7 @@ def _payload_expedicion(viaje, fecha, estado, es_elegida=False,
         },
         "modo": "tren",
         "concesion": CONCESION,
-        "linea": LINEA,
+        "linea": tipo,
     }
 
 
@@ -1203,7 +1669,8 @@ def recorrido(fecha_texto=None, expedicion_param=None, ahora=None):
                        and fecha.isoformat() > vig["hasta"]):
         mensaje = (vig["texto"] if vig["caducada"] and fecha >= hoy
                    else "La fecha está fuera de la vigencia de los "
-                        "horarios de Cercanías C1. " + vig["texto"])
+                        "horarios de trenes en Aragón. "
+                        + vig["texto"])
         return 400, {
             "error": mensaje,
             "fecha": fecha.isoformat(),
@@ -1215,14 +1682,18 @@ def recorrido(fecha_texto=None, expedicion_param=None, ahora=None):
             "atribucion": ATRIBUCION,
         }
     es_hoy = fecha == hoy
-    viajes_fecha = indice["por_fecha"].get(fecha.isoformat(), [])
+    viajes_fecha = [v for v in indice["por_fecha"].get(
+        fecha.isoformat(), []) if v["tipo_tren"] == LINEA]
 
     elegida_info = None
     viaje_elegido = None
     elegida_no_circula = False
     if expedicion_param:
         solicitado = str(expedicion_param)
-        base = indice["viajes"].get(solicitado)
+        base = _viaje_por_trip_id(solicitado, fecha.isoformat()) \
+            or _viaje_por_trip_id(solicitado)
+        if base is not None and base["tipo_tren"] != LINEA:
+            base = None
         if base is None:
             return 404, {
                 "error": "La expedición indicada no pertenece a "
@@ -1251,7 +1722,7 @@ def recorrido(fecha_texto=None, expedicion_param=None, ahora=None):
             # Hermana de la fecha: misma dirección, hora de salida y
             # destino (cada día tiene su propio trip_id en Renfe).
             def _clave(v):
-                return (v["direccion"], v["paradas"][0][2],
+                return (v.get("direccion"), v["paradas"][0][2],
                         v["origen"], v["destino"])
             hermanas = [v for v in viajes_fecha
                         if _clave(v) == _clave(base)]
@@ -1279,15 +1750,15 @@ def recorrido(fecha_texto=None, expedicion_param=None, ahora=None):
     actualizaciones = {}
     alertas_linea = []
     if es_hoy:
-        feeds = _descargar_varios(["trip_updates", "alertas"])
-        actualizaciones, _total = _actualizaciones_viajes(
-            feeds["trip_updates"][0])
-        alertas_linea = _alertas_de_feed(feeds["alertas"][0])
+        actualizaciones, _estado_rt, feed_al, _estado_al = \
+            _actualizaciones_y_alertas(ahora)
+        alertas_linea = _alertas_de_feed(feed_al)
 
     sentidos = []
     for direccion in (0, 1):
         expediciones = sorted(
-            (v for v in viajes_fecha if v["direccion"] == direccion),
+            (v for v in viajes_fecha
+             if v.get("direccion") == direccion),
             key=lambda v: v["paradas"][0][2]
             if v["paradas"][0][2] is not None else 0)
 
@@ -1328,7 +1799,8 @@ def recorrido(fecha_texto=None, expedicion_param=None, ahora=None):
                 siguientes = sorted(
                     (v for v in indice["por_fecha"].get(
                         candidata.isoformat(), [])
-                     if v["direccion"] == direccion),
+                     if v["tipo_tren"] == LINEA
+                     and v.get("direccion") == direccion),
                     key=lambda v: v["paradas"][0][2] or 0)
                 if siguientes:
                     proxima_fecha = candidata
@@ -1340,7 +1812,7 @@ def recorrido(fecha_texto=None, expedicion_param=None, ahora=None):
         mostrada = None
         estado_mostrada = None
         if viaje_elegido is not None \
-                and viaje_elegido["direccion"] == direccion:
+                and viaje_elegido.get("direccion") == direccion:
             mostrada = viaje_elegido
             estado_mostrada = ("no_circula" if elegida_no_circula
                                else "elegida")
@@ -1361,8 +1833,9 @@ def recorrido(fecha_texto=None, expedicion_param=None, ahora=None):
                     return "terminada"
             return "programada"
 
-        orden_estaciones = datos["estaciones"] if direccion == 0 \
-            else list(reversed(datos["estaciones"]))
+        orden_estaciones = datos["estaciones_c1"] \
+            if direccion == 0 else list(
+                reversed(datos["estaciones_c1"]))
         horas_mostrada = {}
         if mostrada is not None and not elegida_no_circula:
             for estacion_id, llegada_seg, salida_seg in \
@@ -1371,7 +1844,8 @@ def recorrido(fecha_texto=None, expedicion_param=None, ahora=None):
                     else llegada_seg
                 horas_mostrada[estacion_id] = segundos
         actualizacion_mostrada = actualizaciones.get(
-            mostrada["trip_id"], {}) if mostrada is not None else {}
+            _clave_viaje(mostrada), {}) \
+            if mostrada is not None else {}
         paradas = []
         for est in orden_estaciones:
             segundos = horas_mostrada.get(est["id"])
@@ -1549,18 +2023,24 @@ def recorrido(fecha_texto=None, expedicion_param=None, ahora=None):
     }
 
 
-def linea_payload():
-    """Línea C1 con la forma de /api/v2/lineas/buscar y de líneas
-    de una concesión."""
+def linea_payload(tipo=LINEA):
+    """Línea/tipo de tren con la forma de /api/v2/lineas/buscar."""
     datos, _ = _cargar()
+    if tipo not in TIPOS_TREN:
+        tipo = LINEA
+    paradas = sum(1 for e in datos["estaciones"]
+                  if tipo in (e.get("tipos") or []))
     return {
-        "route_id": "70T0001C1",
-        "short_name": LINEA,
-        "long_name": NOMBRE_LARGO,
-        "color": COLOR,
+        "route_id": "70T0001C1" if tipo == LINEA else "RENFE-" + tipo,
+        "short_name": tipo,
+        "long_name": NOMBRES_TIPO.get(tipo, NOMBRE_LARGO),
+        "color": COLORES_TIPO.get(tipo, COLOR),
         "concesion": CONCESION,
-        "operador": OPERADOR,
+        "operador": OPERADORES_TIPO.get(tipo, "Renfe"),
         "modo": "tren",
+        "tipo_tren": tipo,
+        "necesita_reserva": bool(NECESITA_RESERVA.get(tipo)),
+        "aviso_billete": AVISOS_BILLETE.get(tipo),
         "a_demanda": False,
         "telefono_reserva": "",
         "nota_reserva": "",
@@ -1568,21 +2048,274 @@ def linea_payload():
         "a_demanda_paradas": [],
         "a_demanda_paradas_sentido": {},
         "a_demanda_expediciones": [],
-        "paradas": len(datos["estaciones"]),
+        "paradas": paradas,
+        "atribucion": ATRIBUCION,
+    }
+
+
+def lineas_payload():
+    """Los 4 tipos de tren en Aragón: C1, Regional, Avant, AVE."""
+    return [linea_payload(tipo) for tipo in TIPOS_TREN]
+
+
+def recorrido_tipo(tipo, fecha_texto=None, expedicion_param=None,
+                   ahora=None):
+    """Expediciones de un tipo (Regional/Avant/AVE) en una fecha.
+
+    No es una línea con dos sentidos: es una red de relaciones.
+    Se devuelve un sentido con las estaciones que ese tipo sirve
+    en Aragón y las expediciones del día (cada una tocable por su
+    detalle, solo con paradas aragonesas), en la forma de
+    recorrido que la app ya conoce. La C1 va por ``recorrido``.
+    """
+    if tipo == LINEA:
+        return recorrido(fecha_texto, expedicion_param, ahora)
+    if tipo not in TIPOS_TREN:
+        return 404, {"error": "Línea no encontrada",
+                     "atribucion": ATRIBUCION}
+    datos, indice = _cargar()
+    ahora = ahora or datetime.now(config.ZONA_HORARIA)
+    hoy = ahora.date()
+    try:
+        fecha = (datetime.strptime(fecha_texto, "%Y-%m-%d").date()
+                 if fecha_texto else hoy)
+    except (TypeError, ValueError):
+        return 400, {"error": "Fecha no válida",
+                     "atribucion": ATRIBUCION}
+    vig = _vigencia_payload(hoy)
+    if fecha < hoy or (vig["hasta"]
+                       and fecha.isoformat() > vig["hasta"]):
+        mensaje = (vig["texto"] if vig["caducada"] and fecha >= hoy
+                   else "La fecha está fuera de la vigencia de los "
+                        "horarios de trenes en Aragón. "
+                        + vig["texto"])
+        return 400, {
+            "error": mensaje,
+            "fecha": fecha.isoformat(),
+            "vigencia": vig,
+            "vigencia_caducada": vig["caducada"],
+            "vigencia_gtfs_hasta": vig["hasta"],
+            "proxima_fecha_servicio": None,
+            "proxima_fecha_disponible": None,
+            "atribucion": ATRIBUCION,
+        }
+    viajes_fecha = [v for v in indice["por_fecha"].get(
+        fecha.isoformat(), []) if v["tipo_tren"] == tipo]
+    # Una expedición por tren físico y hora de salida en Aragón:
+    # las relaciones que se solapan con el mismo número y hora no
+    # se repiten en la lista.
+    unicas = {}
+    for viaje in viajes_fecha:
+        clave = (viaje.get("numero_tren"),
+                 viaje["paradas"][0][2], viaje["origen"])
+        previa = unicas.get(clave)
+        if previa is None or len(viaje["paradas"]) \
+                > len(previa["paradas"]):
+            unicas[clave] = viaje
+    viajes_fecha = sorted(
+        unicas.values(),
+        key=lambda v: (v["paradas"][0][2] or 0,
+                       v.get("numero_tren") or ""))
+    elegida = None
+    elegida_info = None
+    if expedicion_param:
+        solicitado = str(expedicion_param)
+        elegida = _viaje_por_trip_id(solicitado, fecha.isoformat())
+        if elegida is None or elegida["tipo_tren"] != tipo:
+            return 404, {
+                "error": "La expedición indicada no pertenece a "
+                         "esta línea.",
+                "fecha": fecha.isoformat(),
+                "expedicion_elegida": {
+                    "trip_id_solicitado": solicitado,
+                    "encontrada": False,
+                    "circula_en_fecha": False,
+                },
+                "vigencia": vig,
+                "vigencia_caducada": vig["caducada"],
+                "vigencia_gtfs_hasta": vig["hasta"],
+                "atribucion": ATRIBUCION,
+            }
+        elegida_info = {
+            "trip_id_solicitado": solicitado,
+            "trip_id": elegida["trip_id"],
+            "encontrada": True,
+            "circula_en_fecha": True,
+            "resuelta_por_hora": False,
+        }
+    es_hoy = fecha == hoy
+    en_curso = None
+    futura = None
+    for viaje in viajes_fecha:
+        salida = _instante(fecha, viaje["paradas"][0][2]
+                           if viaje["paradas"][0][2] is not None
+                           else viaje["paradas"][0][1])
+        llegada = _instante(fecha, viaje["paradas"][-1][1]
+                            if viaje["paradas"][-1][1] is not None
+                            else viaje["paradas"][-1][2])
+        if es_hoy and salida <= ahora <= llegada \
+                and en_curso is None:
+            en_curso = viaje
+        if (not es_hoy or salida >= ahora) and futura is None:
+            futura = viaje
+    mostrada = elegida or en_curso or futura
+    estado_mostrada = ("elegida" if elegida is not None
+                       else "en_curso" if en_curso is not None
+                       else "proxima" if es_hoy else "primera_del_dia")
+
+    def _estado(viaje):
+        if viaje is en_curso:
+            return "en_curso"
+        if viaje is futura:
+            return "proxima" if es_hoy else "programada"
+        if es_hoy:
+            llegada = _instante(
+                fecha, viaje["paradas"][-1][1]
+                if viaje["paradas"][-1][1] is not None
+                else viaje["paradas"][-1][2])
+            if llegada < ahora:
+                return "terminada"
+        return "programada"
+
+    horas_mostrada = {}
+    if mostrada is not None:
+        for estacion_id, llegada_seg, salida_seg in \
+                mostrada["paradas"]:
+            horas_mostrada[estacion_id] = (
+                salida_seg if salida_seg is not None else llegada_seg)
+    paradas = []
+    for est in datos["estaciones"]:
+        if tipo not in (est.get("tipos") or []):
+            continue
+        segundos = horas_mostrada.get(est["id"])
+        hora = _hora_texto(segundos)
+        instante = _instante(fecha, segundos) \
+            if segundos is not None else None
+        paradas.append({
+            "id": est["stop_id"],
+            "stop_id": est["stop_id"],
+            "renfe_id": est["id"],
+            "name": est["nombre"],
+            "nombre_oficial": est["nombre_oficial"],
+            "nombre_corto": est["nombre_corto"],
+            "localidad": est["localidad"],
+            "lat": est["lat"],
+            "lon": est["lon"],
+            "a_demanda": False,
+            "a_demanda_expedicion": False,
+            "a_demanda_en_expedicion": False,
+            "hora_proxima": hora,
+            "hora_paso": hora,
+            "ya_paso": bool(es_hoy and instante is not None
+                            and instante < ahora),
+            "motivo_sin_hora": (None if hora is not None
+                                else "no_para_en_esta_expedicion"
+                                if mostrada is not None
+                                else "sin_servicio_en_la_fecha"),
+            "para_en_expedicion": segundos is not None,
+            "dia_siguiente": bool(
+                instante is not None and instante.date() > fecha),
+            "modo": "tren",
+            "tipo_tren": tipo,
+        })
+    servicio = bool(viajes_fecha)
+    terminado_hoy = bool(es_hoy and servicio and en_curso is None
+                         and futura is None)
+    sentido = {
+        "direccion": 0,
+        "destino": "Aragón",
+        "origen": "Aragón",
+        "paradas": paradas,
+        "tramos_a_demanda": [],
+        "trazado": [],
+        "shape_id": None,
+        "expediciones": [
+            _payload_expedicion(
+                v, fecha, _estado(v),
+                es_elegida=(elegida is not None
+                            and v["trip_id"] == elegida["trip_id"]),
+                es_mostrada=(mostrada is not None
+                             and v["trip_id"] == mostrada["trip_id"]))
+            for v in viajes_fecha],
+        "expedicion_mostrada": (
+            _payload_expedicion(mostrada, fecha, estado_mostrada,
+                                es_elegida=elegida is not None,
+                                es_mostrada=True)
+            if mostrada is not None else None),
+        "expedicion_en_curso": (
+            _payload_expedicion(en_curso, fecha, "en_curso")
+            if en_curso is not None else None),
+        "proxima_expedicion": (
+            _payload_expedicion(futura, fecha, "proxima")
+            if futura is not None else None),
+        "servicio_en_fecha": servicio,
+        "terminado_hoy": terminado_hoy,
+        "proxima_fecha_servicio": None,
+        "expedicion_mostrada_a_demanda": False,
+        "proxima_expedicion_a_demanda": False,
+        "modo": "tren",
+        "tipo_tren": tipo,
+    }
+    return 200, {
+        "modo": "tren",
+        "concesion": CONCESION,
+        "linea": tipo,
+        "tipo_tren": tipo,
+        "long_name": NOMBRES_TIPO.get(tipo, tipo),
+        "operador": OPERADORES_TIPO.get(tipo, "Renfe"),
+        "color": COLORES_TIPO.get(tipo, COLOR),
+        "necesita_reserva": bool(NECESITA_RESERVA.get(tipo)),
+        "aviso_billete": AVISOS_BILLETE.get(tipo),
+        "a_demanda": False,
+        "telefono_reserva": "",
+        "nota_reserva": "",
+        "paradas_a_demanda": [],
+        "a_demanda_expediciones": [],
+        "fecha": fecha.isoformat(),
+        "servicio_hoy": servicio,
+        "servicio_en_fecha": servicio,
+        "terminado": terminado_hoy,
+        "servicio_terminado_hoy": terminado_hoy,
+        "estado_servicio": ("terminado_hoy" if terminado_hoy
+                            else "con_servicio" if servicio
+                            else "sin_servicio_en_fecha"),
+        "mensaje": (None if servicio else
+                    "Sin trenes " + tipo + " en Aragón en esta "
+                    "fecha. " + vig["texto"]),
+        "dias_circulacion": {
+            "texto": "hasta el " + _fecha_larga(vig["hasta"])
+            if vig["hasta"] else "sin horarios disponibles",
+            "categorias": ["dias_concretos"],
+            "servicio_desde": vig["desde"],
+            "servicio_hasta": vig["hasta"],
+        },
+        "servicio_desde": vig["desde"],
+        "servicio_hasta": vig["hasta"],
+        "vigencia_concesion": vig,
+        "proxima_expedicion": sentido["proxima_expedicion"],
+        "proxima_fecha_servicio": None,
+        "proxima_fecha_disponible": None,
+        "expedicion_elegida": elegida_info,
+        "vigencia": vig,
+        "vigencia_caducada": vig["caducada"],
+        "vigencia_gtfs_hasta": vig["hasta"],
+        "sentidos": [sentido],
+        "alertas": [],
         "atribucion": ATRIBUCION,
     }
 
 
 def mapa_payload():
-    """Mapa C1 con la forma de /api/v2/concesiones/<c>/mapa."""
+    """Mapa de trenes en Aragón: /api/v2/concesiones/RENFE/mapa."""
     datos, _ = _cargar()
     rutas = []
-    for ruta in datos["rutas"]:
+    for tipo in TIPOS_TREN:
+        linea = linea_payload(tipo)
         rutas.append({
-            "route_id": ruta["route_id"],
-            "short_name": LINEA,
-            "long_name": NOMBRE_LARGO,
-            "color": COLOR,
+            "route_id": linea["route_id"],
+            "short_name": tipo,
+            "long_name": linea["long_name"],
+            "color": linea["color"],
             "a_demanda": False,
             "telefono_reserva": "",
             "nota_reserva": "",
@@ -1591,6 +2324,7 @@ def mapa_payload():
             "a_demanda_paradas_sentido": {},
             "a_demanda_expediciones": [],
             "modo": "tren",
+            "tipo_tren": tipo,
             "concesion": CONCESION,
         })
     paradas = []
@@ -1616,6 +2350,8 @@ def mapa_payload():
 # ------------------------------------------------------------------- API
 bp_cercanias = Blueprint("api_v2_cercanias", __name__,
                          url_prefix="/api/v2/cercanias")
+bp_trenes = Blueprint("api_v2_trenes", __name__,
+                      url_prefix="/api/v2/trenes")
 
 
 def _respuesta(payload, codigo=200):
@@ -1626,21 +2362,49 @@ def _respuesta(payload, codigo=200):
 
 @bp_cercanias.route("/estaciones", methods=["GET"])
 def get_estaciones():
-    """Las 6 estaciones C1, con vigencia y atribución."""
+    """Las 6 estaciones C1 (compatibilidad), con vigencia.
+
+    Las 83 estaciones aragonesas van en /api/v2/trenes/estaciones;
+    aquí se mantiene el contrato C1 que ya consume la app y se
+    añade el total aragonés para que no parezca que solo hay 6.
+    """
+    hoy = datetime.now(config.ZONA_HORARIA).date()
+    return _respuesta({
+        "estaciones": estaciones_c1_payload(),
+        "linea": LINEA,
+        "tipos_tren": list(TIPOS_TREN),
+        "total_aragon": len(estaciones_payload()),
+        "concesion": CONCESION,
+        "modo": "tren",
+        "vigencia": vigencia_cercanias(),
+        "vigencia_trenes": _vigencia_payload(hoy),
+        "vigencia_ld": vigencia_ld(),
+        "atribucion": ATRIBUCION,
+    })
+
+
+@bp_trenes.route("/estaciones", methods=["GET"])
+def get_estaciones_trenes():
+    """Las 83 estaciones de tren en Aragón, con sus tipos."""
     hoy = datetime.now(config.ZONA_HORARIA).date()
     return _respuesta({
         "estaciones": estaciones_payload(),
-        "linea": LINEA,
+        "tipos_tren": list(TIPOS_TREN),
+        "lineas": lineas_payload(),
         "concesion": CONCESION,
         "modo": "tren",
         "vigencia": _vigencia_payload(hoy),
+        "vigencia_cercanias": vigencia_cercanias(),
+        "vigencia_ld": vigencia_ld(),
+        "cruce_cercanias": cruce_cercanias(),
         "atribucion": ATRIBUCION,
     })
 
 
 @bp_cercanias.route("/estaciones/<estacion_id>/salidas", methods=["GET"])
+@bp_trenes.route("/estaciones/<estacion_id>/salidas", methods=["GET"])
 def get_salidas_estacion(estacion_id):
-    """Salidas C1 de una estación (?fecha=YYYY-MM-DD).
+    """Salidas de tren de una estación (?fecha=YYYY-MM-DD).
 
     El id puede ser «70800» o «renfe:70800».
     """
@@ -1655,22 +2419,25 @@ def get_salidas_estacion(estacion_id):
 
 
 @bp_cercanias.route("/viaje/<trip_id>", methods=["GET"])
+@bp_trenes.route("/viaje/<trip_id>", methods=["GET"])
 def get_viaje(trip_id):
-    """Detalle de una expedición C1 (?fecha=YYYY-MM-DD)."""
+    """Detalle de una expedición (?fecha=YYYY-MM-DD)."""
     codigo, payload = detalle_viaje(
         trip_id, request.args.get("fecha"))
     return _respuesta(payload, codigo)
 
 
 @bp_cercanias.route("/vehiculos", methods=["GET"])
+@bp_trenes.route("/vehiculos", methods=["GET"])
 def get_vehiculos():
-    """Trenes C1 en vivo; vacío honesto si el feed no trae ninguno."""
+    """Trenes en vivo en Aragón; vacío honesto sin feed."""
     lista, estado, mensaje = vehiculos()
     return _respuesta({
         "vehiculos": lista,
         "total": len(lista),
         "modo": "tren",
-        "linea": LINEA,
+        "linea": None,
+        "tipos_tren": list(TIPOS_TREN),
         "concesion": CONCESION,
         "tiempo_real_disponible": bool(estado["disponible"]),
         "actualizado": estado.get("actualizado"),
@@ -1681,8 +2448,9 @@ def get_vehiculos():
 
 
 @bp_cercanias.route("/alertas", methods=["GET"])
+@bp_trenes.route("/alertas", methods=["GET"])
 def get_alertas():
-    """Alertas C1/Zaragoza (?estacion=70800 o renfe:70800)."""
+    """Alertas de tren en Aragón (?estacion=70800)."""
     estacion_param = request.args.get("estacion") or ""
     estacion_id = None
     if estacion_param:
@@ -1696,8 +2464,8 @@ def get_alertas():
         mensaje = ("No se pudo consultar el feed de alertas de Renfe; "
                    "no se puede confirmar si hay avisos.")
     elif not lista:
-        mensaje = ("Sin alertas de Cercanías C1 ni de las estaciones "
-                   "de Zaragoza en el feed de Renfe ahora mismo.")
+        mensaje = ("Sin alertas de trenes en Aragón en el feed "
+                   "de Renfe ahora mismo.")
     else:
         mensaje = None
     return _respuesta({
@@ -1705,7 +2473,8 @@ def get_alertas():
         "total": len(lista),
         "estacion": ("renfe:" + estacion_id if estacion_id else None),
         "modo": "tren",
-        "linea": LINEA,
+        "linea": None,
+        "tipos_tren": list(TIPOS_TREN),
         "concesion": CONCESION,
         "tiempo_real_disponible": bool(estado["disponible"]),
         "actualizado": estado.get("actualizado"),

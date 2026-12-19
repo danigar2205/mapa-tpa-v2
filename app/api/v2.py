@@ -297,10 +297,15 @@ def get_recorrido_linea(concesion, linea):
     """
     codigo = str(concesion or "").upper()
     if codigo == cercanias.CONCESION:
-        # Cercanías C1 con la misma forma de recorrido que autobús.
-        if str(linea or "").upper() != cercanias.LINEA:
+        # Trenes en Aragón con la misma forma de recorrido que
+        # autobús: C1 por sentidos; Regional/Avant/AVE como red
+        # de expediciones del día, solo paradas aragonesas.
+        tipo = next((t for t in cercanias.TIPOS_TREN
+                     if t.upper() == str(linea or "").upper()), None)
+        if tipo is None:
             return jsonify({"error": "Línea no encontrada"}), 404
-        codigo_http, payload = cercanias.recorrido(
+        codigo_http, payload = cercanias.recorrido_tipo(
+            tipo,
             request.args.get("fecha"),
             request.args.get("expedicion")
             or request.args.get("trip_id"))
@@ -905,6 +910,8 @@ def get_llegadas_parada(stop_id):
                 payload["tiempo_real_disponible"],
             "actualizado": payload["actualizado"],
             "alertas_cercanias": payload["alertas_cercanias"],
+            "alertas_renfe": payload["alertas_cercanias"],
+            "tipos_tren": payload.get("tipos_tren"),
             "mensaje": payload["mensaje_tiempo_real"]
             or payload["mensaje"],
             "atribucion_renfe": cercanias.ATRIBUCION,
@@ -2252,19 +2259,24 @@ def get_concesion(codigo):
     codigo = str(codigo or "").upper()
     if codigo == cercanias.CONCESION:
         # RENFE no entra en el catálogo de concesiones TPA; su
-        # detalle directo sí existe para enlaces de la C1.
+        # detalle directo sí existe para enlaces de tren.
         return jsonify({
             "codigo": cercanias.CONCESION,
-            "descripcion": "Cercanías C1 Casetas - Miraflores",
+            "descripcion": ("Trenes en Aragón: Cercanías C1, "
+                            "Regional, Avant y AVE (solo trayectos "
+                            "dentro de Aragón)"),
             "operador": cercanias.OPERADOR,
             "logo": None,
             "disponible": True,
             "modo": "tren",
-            "lineas": 1,
+            "lineas": len(cercanias.TIPOS_TREN),
+            "tipos_tren": list(cercanias.TIPOS_TREN),
             "paradas": len(cercanias.estaciones_payload()),
             "funciones": {"paradas": True, "horarios": True,
                           "tiempo_real": True},
             "vigencia": cercanias.vigencia(),
+            "vigencia_cercanias": cercanias.vigencia_cercanias(),
+            "vigencia_ld": cercanias.vigencia_ld(),
             "atribucion": cercanias.ATRIBUCION,
         })
     catalogo_v2 = catalogo.construir_catalogo_publico_v2(state.GTFS_DATASETS)
@@ -2290,7 +2302,7 @@ def get_lineas_concesion(codigo):
     if codigo == cercanias.CONCESION:
         return jsonify({
             "concesion": cercanias.CONCESION,
-            "lineas": [cercanias.linea_payload()],
+            "lineas": cercanias.lineas_payload(),
             "atribucion": cercanias.ATRIBUCION,
         })
     if codigo not in datasets.CATALOGO_CONCESIONES:
@@ -2400,10 +2412,21 @@ def buscar_lineas():
                     info.get("a_demanda_expediciones") or []),
                 "paradas": len(paradas),
             })
-    if incluir_trenes and _tokens_en_texto(
-            tokens, "C1 Casetas Miraflores tren cercanias renfe "
-                    "Zaragoza Delicias Portillo Goya Utebo"):
-        lineas.append(cercanias.linea_payload())
+    if incluir_trenes:
+        # Cada tipo casa por su nombre y por sus estaciones
+        # aragonesas («Huesca» -> Regional y AVE; «Calatayud» ->
+        # Regional, Avant y AVE; «Teruel» -> Regional).
+        for tipo in cercanias.TIPOS_TREN:
+            estaciones_tipo = " ".join(
+                e["nombre_corto"] + " " + e["localidad"]
+                for e in cercanias.estaciones_payload()
+                if tipo in (e.get("tipos_tren") or []))
+            texto_tipo = (
+                tipo + " tren renfe " + estaciones_tipo
+                + (" cercanias Casetas Miraflores"
+                   if tipo == cercanias.LINEA else ""))
+            if _tokens_en_texto(tokens, texto_tipo):
+                lineas.append(cercanias.linea_payload(tipo))
     # Relevancia: código exacto, código que empieza por la consulta,
     # código que la contiene y, por último, coincidencia en el nombre
     # del recorrido; por código dentro de cada grupo.
@@ -2450,13 +2473,15 @@ def buscar_lineas():
 
 @bp.route("/vehiculos", methods=["GET"])
 def get_vehiculos():
-    """Vehiculos en vivo: autobuses GMV y, en conjunto, trenes C1.
+    """Vehiculos en vivo: autobuses GMV y trenes en Aragón.
 
     Sin ?concesion= devuelve los autobuses que traiga el feed GMV
-    más los trenes C1 que traiga el feed de Renfe, distinguidos por
-    ``modo``; con ?concesion=RENFE solo trenes; con ?concesion=T13
-    solo autobuses de esa concesión, sin trenes. ?linea= filtra por
-    línea (T13-01 o C1). 404 concesión desconocida, 503 si ningún
+    más los trenes (C1, Regional, Avant, AVE) que traigan los
+    feeds de Renfe, distinguidos por ``modo``/``tipo_tren``; con
+    ?concesion=RENFE solo trenes; con ?concesion=T13 solo
+    autobuses de esa concesión, sin trenes. ?linea= filtra por
+    línea (T13-01, C1, Regional, Avant o AVE). 404 concesión
+    desconocida, 503 si ningún
     feed de los pedidos responde, 200 [] si responde y no trae
     vehículos de esa concesión/línea.
     """
@@ -2465,10 +2490,11 @@ def get_vehiculos():
     if concesion and concesion != cercanias.CONCESION \
             and concesion not in datasets.CATALOGO_CONCESIONES:
         return _error("Concesión desconocida: " + concesion, 404)
+    tipos_upper = {t.upper() for t in cercanias.TIPOS_TREN}
     quiere_trenes = concesion in (None, cercanias.CONCESION) \
-        and linea in ("", cercanias.LINEA)
+        and linea in ("",) + tuple(tipos_upper)
     quiere_autobuses = concesion != cercanias.CONCESION \
-        and linea != cercanias.LINEA
+        and linea not in tipos_upper
 
     # Trenes en paralelo al feed de autobús: ninguno espera al otro
     # más allá de su propio presupuesto/timeout corto.
@@ -2538,8 +2564,9 @@ def get_viaje(concesion, trip_id):
     ?fecha=YYYY-MM-DD (por defecto hoy): la fecha pedida y si el
     viaje circula ese día van en el payload (M4), para que la vista
     Bus no enseñe como «pasada» una expedición que ese día no
-    circula. Con concesion=RENFE, detalle de la expedición C1 con
-    la misma forma.
+    circula. Con concesion=RENFE, detalle de la expedición de
+    tren (C1, Regional, Avant o AVE) con la misma forma y solo
+    paradas aragonesas.
     """
     fecha_texto = request.args.get("fecha")
     if str(concesion or "").upper() == cercanias.CONCESION:

@@ -1,11 +1,14 @@
-"""Renfe Cercanías C1 en conjunto con el autobús (API v2).
+"""Renfe en Aragón en conjunto con el autobús (API v2).
 
-Datos reales del recorte data/cercanias_c1.json (GTFS Renfe
-2026-12-18 a 2027-01-16) y feeds GTFS-RT simulados: vacío, caído y
-con un tren C1, para comprobar que nunca se inventa posición ni
-retraso. Las salidas se piden para mañana dentro de la vigencia;
-si la vigencia caduca, hay que actualizar el GTFS con
-scripts/recortar_cercanias_c1.py y estos tests lo dicen saltando.
+Datos reales de los recortes data/cercanias_c1.json (C1, GTFS
+Renfe 2026-12-18 a 2027-01-16) y data/renfe_aragon.json
+(Regional/Avant/AVE solo Aragón, hasta 2027-01-24), y feeds
+GTFS-RT simulados: vacío, caído y con un tren, para comprobar que
+nunca se inventa posición ni retraso y que el Regional que el
+GTFS de Cercanías enseña como C1 sale una sola vez como Regional.
+Las salidas se piden para mañana dentro de la vigencia; si caduca,
+hay que actualizar los GTFS con los scripts de recorte y estos
+tests lo dicen saltando.
 """
 import os
 import time
@@ -76,9 +79,11 @@ class CercaniasDatosTests(unittest.TestCase):
             ["renfe:70800", "renfe:70801", "renfe:04040",
              "renfe:70806", "renfe:70807", "renfe:71100"])
         self.assertTrue(all(e["modo"] == "tren"
-                            and e["lineas"] == ["C1"]
+                            and "C1" in e["lineas"]
+                            and "C1" in e["tipos_tren"]
                             and e["concesion"] == "RENFE"
                             for e in d["estaciones"]))
+        self.assertEqual(d["total_aragon"], 83)
         self.assertEqual(d["atribucion"],
                          "Datos: Renfe Operadora, CC BY 4.0")
         self.assertEqual(d["vigencia"]["desde"], "2026-12-18")
@@ -98,7 +103,7 @@ class CercaniasDatosTests(unittest.TestCase):
                 f"/api/v2/paradas?q={q}&limite=50").get_json()
             trenes = [p for p in d["paradas"] if p.get("modo") == "tren"]
             self.assertIn(stop_id, [p["stop_id"] for p in trenes], q)
-        for q in ("C1", "tren", "cercanias"):
+        for q in ("C1", "cercanias"):
             d = self.client.get(f"/api/v2/paradas?q={q}").get_json()
             trenes = [p["stop_id"] for p in d["paradas"]
                       if p.get("modo") == "tren"]
@@ -108,6 +113,15 @@ class CercaniasDatosTests(unittest.TestCase):
                  "renfe:70806", "renfe:70807", "renfe:71100"], q)
             self.assertEqual(d["atribucion_renfe"],
                              "Datos: Renfe Operadora, CC BY 4.0")
+        # «tren»: las 83 aragonesas, primero las 6 de la C1.
+        d = self.client.get("/api/v2/paradas?q=tren&limite=50").get_json()
+        trenes = [p["stop_id"] for p in d["paradas"]
+                  if p.get("modo") == "tren"]
+        self.assertEqual(
+            trenes[:6],
+            ["renfe:70800", "renfe:70801", "renfe:04040",
+             "renfe:70806", "renfe:70807", "renfe:71100"])
+        self.assertGreater(len(trenes), 6)
 
     def test_busqueda_zaragoza_intermodal_primera(self):
         d = self.client.get(
@@ -139,15 +153,19 @@ class CercaniasDatosTests(unittest.TestCase):
         d = self.client.get("/api/v2/paradas/renfe:70800").get_json()
         self.assertEqual(d["modo"], "tren")
         self.assertEqual(d["concesiones"], ["RENFE"])
-        self.assertEqual(d["lineas"], ["C1"])
+        self.assertEqual(d["lineas"], ["C1", "Regional"])
+        self.assertEqual(d["tipos_tren"], ["C1", "Regional"])
         inter = self.client.get(
             "/api/v2/paradas?q=zaragoza&limite=1").get_json(
             )["paradas"][0]
         d = self.client.get(
             f"/api/v2/paradas/{inter['stop_id']}"
             f"?concesion={inter['concesion']}").get_json()
-        self.assertIn("C1", d["lineas"])
-        self.assertEqual(d["linea_concesion"]["C1"], "RENFE")
+        for tipo in ("C1", "Regional", "Avant", "AVE"):
+            self.assertIn(tipo, d["lineas"])
+            self.assertEqual(d["linea_concesion"][tipo], "RENFE")
+        self.assertEqual(d["trenes"]["tipos_tren"],
+                         ["C1", "Regional", "Avant", "AVE"])
         self.assertTrue(d["tiene_trenes"])
         self.assertEqual(d["modos"], ["autobus", "tren"])
         # Favoritos/grupo de autobús sin cambios: RENFE fuera de
@@ -168,7 +186,13 @@ class CercaniasDatosTests(unittest.TestCase):
             self.assertEqual(d["estado_servicio"], "con_salidas")
             for salida in d["salidas"]:
                 self.assertEqual(salida["modo"], "tren")
-                self.assertEqual(salida["linea"], "C1")
+                self.assertIn(salida["linea"],
+                              ("C1", "Regional", "Avant", "AVE"))
+                self.assertEqual(salida["tipo_tren"], salida["linea"])
+                self.assertTrue(salida["numero_tren"])
+                self.assertEqual(
+                    salida["necesita_reserva"],
+                    salida["tipo_tren"] in ("Avant", "AVE"))
                 self.assertEqual(salida["concesion"], "RENFE")
                 self.assertEqual(salida["fuente"], "Horario oficial")
                 self.assertIsNone(salida["retraso_segundos"])
@@ -176,7 +200,8 @@ class CercaniasDatosTests(unittest.TestCase):
                 self.assertTrue(salida["timestamp"])
                 self.assertIn("minutos", salida)
                 self.assertTrue(salida["trip_id"])
-                self.assertIn("/linea/RENFE/C1", salida["enlace_linea"])
+                self.assertIn("/linea/RENFE/" + salida["linea"],
+                              salida["enlace_linea"])
                 self.assertEqual(salida["atribucion"],
                                  "Datos: Renfe Operadora, CC BY 4.0")
         # Parcial real Delicias -> Miraflores (no Casetas-Miraflores).
@@ -196,7 +221,9 @@ class CercaniasDatosTests(unittest.TestCase):
             f"/api/v2/cercanias/estaciones/04040"
             f"/salidas?fecha={FECHA}").get_json()
         parcial = next(s for s in d["salidas"]
-                       if s["origen"] == "Zaragoza Delicias")
+                       if s["origen"] == "Zaragoza Delicias"
+                       and s["tipo_tren"] == "C1"
+                       and s["destino"] == "Zaragoza-Miraflores")
         for url in (f"/api/v2/cercanias/viaje/{parcial['trip_id']}"
                     f"?fecha={FECHA}",
                     f"/api/v2/viaje/RENFE/{parcial['trip_id']}"
@@ -291,7 +318,8 @@ class CercaniasTiempoRealTests(unittest.TestCase):
             d = self.client.get("/api/v2/cercanias/vehiculos").get_json()
             self.assertEqual(d["vehiculos"], [])
             self.assertTrue(d["tiempo_real_disponible"])
-            self.assertIn("no publica trenes C1", d["mensaje"])
+            self.assertIn("no publican trenes", d["mensaje"])
+            self.assertIn("Aragón", d["mensaje"])
             d = self.client.get("/api/v2/cercanias/alertas").get_json()
             self.assertEqual(d["alertas"], [])
             self.assertIn("Sin alertas", d["mensaje"])
@@ -325,7 +353,8 @@ class CercaniasTiempoRealTests(unittest.TestCase):
         datos, indice = cercanias_mod._cargar()
         viaje = next(
             v for v in indice["por_fecha"].get(HOY.isoformat(), [])
-            if any(p[0] == "04040" for p in v["paradas"][:-1]))
+            if v["tipo_tren"] == "C1"
+            and any(p[0] == "04040" for p in v["paradas"][:-1]))
         estimado = int(time.time()) + 600
 
         feed_tu = _feed_vacio()
@@ -468,10 +497,17 @@ class PlanificadorCercaniasTests(unittest.TestCase):
         self.assertEqual(opcion["atribucion_renfe"],
                          "Datos: Renfe Operadora, CC BY 4.0")
         tramo = opcion["tramos"][0]
-        # tipo "bus" por compatibilidad, modo tren de verdad.
+        # tipo "bus" por compatibilidad, modo tren de verdad. La
+        # primera directa puede ser un Regional (antes salía como
+        # C1 duplicado); entre las directas sigue habiendo C1.
         self.assertEqual(tramo["tipo"], "bus")
         self.assertEqual(tramo["modo"], "tren")
-        self.assertEqual(tramo["linea"], "C1")
+        self.assertIn(tramo["linea"], ("C1", "Regional"))
+        self.assertEqual(tramo["tipo_tren"], tramo["linea"])
+        self.assertTrue(tramo["numero_tren"])
+        self.assertTrue(any(
+            o["tramos"][0].get("tipo_tren") == "C1"
+            for o in directas))
         self.assertEqual(tramo["concesion"], "RENFE")
         self.assertEqual(tramo["atribucion_renfe"],
                          "Datos: Renfe Operadora, CC BY 4.0")
@@ -532,9 +568,10 @@ class PlanificadorCercaniasTests(unittest.TestCase):
         self.assertEqual(td["modo_salida"], "tren")
         self.assertEqual(td["a_pie_min"], 8)
         self.assertEqual(td["a_pie_m"], 650)
-        # Enlace minimo real: 8 min andando + margen, nunca cero.
-        self.assertGreaterEqual(td["tiempo_conexion_min"], 9)
-        self.assertGreaterEqual(td["espera_min"], 1)
+        # Enlace minimo honesto: 8 min andando + 5 de margen para
+        # subir al tren, nunca cero.
+        self.assertGreaterEqual(td["tiempo_conexion_min"], 13)
+        self.assertGreaterEqual(td["espera_min"], 5)
         # Con 0 transbordos el combinado no se ofrece.
         d0 = self.planificar({"stop_id": pina["stop_id"]},
                              {"stop_id": "renfe:70807"},
@@ -552,8 +589,9 @@ class PlanificadorCercaniasTests(unittest.TestCase):
                       and o["transbordos_detalle"][0]["enlace_interno"]]
         self.assertTrue(combinadas, d["opciones"])
         td = combinadas[0]["transbordos_detalle"][0]
-        self.assertGreaterEqual(td["tiempo_conexion_min"], 9)
-        self.assertGreaterEqual(td["espera_min"], 1)
+        # De tren a autobus: 8 min andando + 3 de margen.
+        self.assertGreaterEqual(td["tiempo_conexion_min"], 11)
+        self.assertGreaterEqual(td["espera_min"], 3)
 
     def test_autobus_dentro_de_zaragoza_sigue_bloqueado(self):
         clinico = self.parada_bus("Hospital Clinico")

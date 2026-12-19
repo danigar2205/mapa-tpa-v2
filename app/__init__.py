@@ -244,11 +244,12 @@ def create_app():
     from .api.buzon import bp_buzon
     from .avanza.app_avanza import bp_avanza
     from .api.compat_v1 import crear_blueprint_compat
-    from .cercanias import bp_cercanias
+    from .cercanias import bp_cercanias, bp_trenes
 
     app.register_blueprint(bp_v2)
     app.register_blueprint(bp_paradas)
     app.register_blueprint(bp_cercanias)
+    app.register_blueprint(bp_trenes)
     app.register_blueprint(bp_planificador)
     app.register_blueprint(bp_buzon)
     app.register_blueprint(bp_avanza)

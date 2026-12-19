@@ -350,7 +350,10 @@ def _claves_cluster_busqueda(resultados):
     y a UMBRAL_FUSION_FISICA_M o menos en linea recta (union-find
     dentro de cada nombre). Las filas sin nombre devuelven None (no
     se agrupan). El id es el índice del primer miembro del cluster,
-    estable dentro de la llamada.
+    estable dentro de la llamada. Autobús y tren nunca se fusionan
+    en una fila aunque compartan nombre y sitio («Teruel. Estación
+    de tren» es parada de autobús y estación Regional: son dos
+    filas, cada una con sus salidas).
     """
     claves = [None] * len(resultados)
     por_nombre = {}
@@ -359,7 +362,8 @@ def _claves_cluster_busqueda(resultados):
                               item.get("lon"))
         if clave is None:
             continue
-        por_nombre.setdefault(clave, []).append(indice)
+        por_nombre.setdefault(
+            (clave, item.get("modo") or "autobus"), []).append(indice)
     for indices in por_nombre.values():
         padre = {i: i for i in indices}
 
@@ -433,8 +437,9 @@ def buscar_paradas():
     # Texto normalizado para ordenar por relevancia (una palabra) o
     # para comparar la localidad exacta.
     texto_norm = " ".join(tokens)
-    # Cercanías C1 en conjunto: sin concesión (o con RENFE) las 6
-    # estaciones de tren aparecen junto a las paradas de autobús;
+    # Trenes en Aragón en conjunto: sin concesión (o con RENFE)
+    # las 83 estaciones aragonesas aparecen junto a las paradas de
+    # autobús; ninguna de fuera de Aragón está en los datos.
     # con una concesión Txx, solo autobús.
     incluir_trenes = concesion_param in ("", cercanias.CONCESION)
     codigos = ([] if concesion_param == cercanias.CONCESION
@@ -541,8 +546,9 @@ def buscar_paradas():
                 item["distancia_m"] = round(dist)
             resultados.append(item)
     if incluir_trenes:
-        # Estaciones C1: casan por nombre/localidad y por «C1»,
-        # «tren» o «Cercanías»; en cerca/localidad como una parada
+        # Estaciones de tren: casan por nombre/localidad y por
+        # tipo («C1», «regional», «avant», «ave», «tren»); en
+        # cerca/localidad como una parada
         # más. No se fusionan con la parada de autobús del mismo
         # pueblo (nombre distinto), salvo la mezcla de salidas de
         # la Intermodal/Delicias en grupo.
@@ -646,6 +652,7 @@ def buscar_paradas():
             es_principal = localidad_buscada and (
                 detalle in ("estacion intermodal",
                             "estacion de autobuses", "estacion",
+                            "estacion de tren",
                             "terminal de autobuses")
                 or detalle.startswith("estacion intermodal")
                 or detalle.startswith("terminal de autobuses"))
@@ -692,11 +699,22 @@ def buscar_paradas():
                 # antes una calle de otro pueblo).
                 return (-1, (0, 0), "", "")
             if item.get("modo") == "tren" and texto_norm in (
-                    "c1", "tren", "cercanias", "renfe"):
-                # «C1»/«tren»/«Cercanías»: las 6 estaciones en
-                # orden de línea, Casetas -> Miraflores.
+                    "c1", "cercanias"):
+                # «C1»/«Cercanías»: las 6 estaciones en orden de
+                # línea, Casetas -> Miraflores.
                 est = cercanias.estacion(item.get("renfe_id")) or {}
                 return (0, (0, est.get("orden", 99)), "", "")
+            if item.get("modo") == "tren" and texto_norm in (
+                    "tren", "renfe", "regional", "avant", "ave",
+                    "estacion"):
+                # Por tipo: primero las 6 de la C1 en orden de
+                # línea y después el resto por localidad.
+                est = cercanias.estacion(item.get("renfe_id")) or {}
+                es_c1 = cercanias.LINEA in (est.get("tipos") or [])
+                return (0, (0 if es_c1 else 1,
+                            est.get("orden", 99) if es_c1 else 0),
+                        item.get("localidad") or "",
+                        item.get("name") or "")
             return (grupo, desempate, item.get("localidad") or "",
                     item.get("name") or "")
         resultados.sort(key=_relevancia)
@@ -761,8 +779,8 @@ def buscar_paradas():
 def get_parada(stop_id):
     """Detalle de una parada sin descargar la concesion entera (nuevo).
 
-    Una estación C1 (stop_id renfe:<id>) devuelve su detalle de
-    tren con la misma forma; la Intermodal de autobús añade la C1 a
+    Una estación de tren (stop_id renfe:<id>) devuelve su detalle
+    con la misma forma y sus tipos; la Intermodal añade los trenes a
     sus líneas y marca que también hay trenes, sin meter RENFE en
     concesiones/paradas_fisicas (favoritos y grupo quedan como
     estaban: la mezcla de salidas la hace ?grupo=1 en el servidor).
@@ -774,6 +792,7 @@ def get_parada(stop_id):
                 "", cercanias.CONCESION):
             return _error("Parada no encontrada", 404)
         est = cercanias.estacion(estacion_renfe)
+        tipos = list(est.get("tipos") or [cercanias.LINEA])
         payload = cercanias.estacion_payload(est)
         payload.update({
             "paradas_fisicas": [{
@@ -782,18 +801,25 @@ def get_parada(stop_id):
                 "stop_ids": [est["stop_id"]],
                 "modo": "tren",
             }],
-            "linea_concesion": {cercanias.LINEA: cercanias.CONCESION},
+            "linea_concesion": {tipo: cercanias.CONCESION
+                                for tipo in tipos},
             "demanda_por_linea": [{
-                "linea": cercanias.LINEA,
+                "linea": tipo,
+                "tipo_tren": tipo,
+                "necesita_reserva": bool(
+                    cercanias.NECESITA_RESERVA.get(tipo)),
+                "aviso_billete": cercanias.AVISOS_BILLETE.get(tipo),
                 "a_demanda": False,
                 "a_demanda_por_sentido": {"0": False, "1": False},
                 "a_demanda_expediciones": [],
                 "telefono": "",
                 "nota": "",
-            }],
+            } for tipo in tipos],
             "modos": ["tren"],
             "tiene_trenes": True,
             "vigencia": cercanias.vigencia(),
+            "vigencia_cercanias": cercanias.vigencia_cercanias(),
+            "vigencia_ld": cercanias.vigencia_ld(),
             "atribucion_renfe": cercanias.ATRIBUCION,
         })
         return jsonify(payload)
@@ -911,23 +937,31 @@ def get_parada(stop_id):
                     or info.get("paradas_a_demanda")
                     or info.get("a_demanda")) else ""),
         })
-    # Intermodal = Delicias: también paran los trenes C1. La C1 se
-    # suma a las líneas (con su concesión en linea_concesion) y se
-    # marca tiene_trenes, pero RENFE no entra en concesiones ni en
+    # Intermodal = Delicias: paran C1, Regional, Avant y AVE. Los
+    # tipos se suman a las líneas (con su concesión en
+    # linea_concesion) y se marca tiene_trenes, pero RENFE no
+    # entra en concesiones ni en
     # paradas_fisicas: el grupo de autobús y los favoritos guardados
     # no cambian, y las salidas ?grupo=1 ya mezclan los trenes.
     es_intermodal = nombre == cercanias.NOMBRE_INTERMODAL_BUS
-    if es_intermodal and cercanias.LINEA not in lineas_grupo:
-        lineas_grupo.append(cercanias.LINEA)
-        linea_concesion[cercanias.LINEA] = cercanias.CONCESION
-        demanda_por_linea.append({
-            "linea": cercanias.LINEA,
-            "a_demanda": False,
-            "a_demanda_por_sentido": {"0": False, "1": False},
-            "a_demanda_expediciones": [],
-            "telefono": "",
-            "nota": "",
-        })
+    if es_intermodal:
+        for tipo in cercanias.TIPOS_TREN:
+            if tipo in lineas_grupo:
+                continue
+            lineas_grupo.append(tipo)
+            linea_concesion[tipo] = cercanias.CONCESION
+            demanda_por_linea.append({
+                "linea": tipo,
+                "tipo_tren": tipo,
+                "necesita_reserva": bool(
+                    cercanias.NECESITA_RESERVA.get(tipo)),
+                "aviso_billete": cercanias.AVISOS_BILLETE.get(tipo),
+                "a_demanda": False,
+                "a_demanda_por_sentido": {"0": False, "1": False},
+                "a_demanda_expediciones": [],
+                "telefono": "",
+                "nota": "",
+            })
     payload = {
         "stop_id": str(parada.get("id") or parada.get("stop_id") or ""),
         "stop_ids": stop_ids_grupo,
@@ -952,9 +986,14 @@ def get_parada(stop_id):
         payload["trenes"] = {
             "concesion": cercanias.CONCESION,
             "linea": cercanias.LINEA,
+            "tipos_tren": list(est_delicias.get("tipos")
+                               or cercanias.TIPOS_TREN),
+            "lineas": list(est_delicias.get("tipos")
+                           or cercanias.TIPOS_TREN),
             "stop_id": est_delicias["stop_id"],
             "estacion": est_delicias["nombre"],
             "nombre_oficial": est_delicias["nombre_oficial"],
+            "vigencia": cercanias.vigencia(),
         }
         payload["atribucion_renfe"] = cercanias.ATRIBUCION
     return jsonify(payload)
@@ -1198,8 +1237,9 @@ def get_salidas_parada(stop_id):
     concesiones (p. ej. Alagón en T13 y T14) y se devuelven las
     salidas de todas, ordenadas por hora y con su concesion.
 
-    Cercanías C1 en conjunto: una estación renfe:<id> devuelve sus
-    trenes, y la Intermodal con ?grupo=1 mezcla autobuses y trenes
+    Trenes en Aragón en conjunto: una estación renfe:<id>
+    devuelve sus trenes, y la Intermodal con ?grupo=1 mezcla
+    autobuses, C1, Regional, Avant y AVE por hora
     de Delicias ordenados por hora, distinguidos por ``modo``, con
     alertas_cercanias y atribucion_renfe cuando hay trenes/alertas.
     """
@@ -1321,7 +1361,7 @@ def get_salidas_parada(stop_id):
             salidas.append(salida)
     # Trenes de Delicias mezclados en el grupo de la Intermodal.
     # También si todas las concesiones de autobús están fuera de
-    # vigencia en la fecha pero la C1 sí tiene horarios (la vigencia
+    # vigencia en la fecha pero Renfe sí tiene horarios (la vigencia
     # de Renfe llega más lejos): se sirven los trenes y las
     # concesiones de autobús quedan declaradas sin horarios.
     payload_tren = None
@@ -1341,11 +1381,11 @@ def get_salidas_parada(stop_id):
             salidas.extend(payload_tren["salidas"])
         elif not payloads:
             # Ni autobús ni trenes en la fecha: el error de trenes
-            # explica la vigencia C1; si la fecha ya pasó, ambos
+            # explica la vigencia Renfe; si la fecha ya pasó, ambos
             # dicen lo mismo.
             return jsonify(payload_tren), codigo_tren
         else:
-            # Hay autobuses: se sirven sin trenes y el fallo C1
+            # Hay autobuses: se sirven sin trenes y el fallo Renfe
             # queda declarado en mensaje_tiempo_real_cercanias.
             payload_tren = {
                 "alertas_cercanias": [],
@@ -1503,7 +1543,11 @@ def get_salidas_parada(stop_id):
     }
     if mezclar_trenes and payload_tren is not None:
         payload_salidas["alertas_cercanias"] = alertas_cercanias
+        payload_salidas["alertas_renfe"] = alertas_cercanias
+        payload_salidas["tipos_tren"] = list(cercanias.TIPOS_TREN)
         payload_salidas["tiempo_real_cercanias_disponible"] = bool(
+            payload_tren.get("tiempo_real_disponible"))
+        payload_salidas["tiempo_real_renfe_disponible"] = bool(
             payload_tren.get("tiempo_real_disponible"))
         payload_salidas["actualizado_cercanias"] = payload_tren.get(
             "actualizado")

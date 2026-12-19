@@ -465,7 +465,14 @@ class Auditoria20261213Tests(unittest.TestCase):
         datos = self.buscar("Mora de Rubielos")
         self.assertEqual(datos["paradas"][0]["name"],
                          "Mora de Rubielos")
-        self.assertEqual(datos["total"], 3)
+        # 3 de autobús + las estaciones Regional de Mora de
+        # Rubielos y Rubielos de Mora.
+        self.assertEqual(datos["total"], 5)
+        self.assertEqual(
+            {p["name"] for p in datos["paradas"]
+             if p.get("modo") == "tren"},
+            {"Mora de Rubielos. Estación de tren",
+             "Rubielos de Mora. Estación de tren"})
 
     def test_buscar_zuera_av_zaragoza(self):
         nombres = [p["name"] for p in self.buscar("Zuera")["paradas"]]
