@@ -1113,6 +1113,17 @@
       .form-buzon input[type="password"], .avanza-busqueda input[type="search"] { font-size:16px; }
       .form-buzon input[type="password"] { width:100%; min-height:48px; font-family:inherit; border:1.5px solid var(--borde-fuerte); border-radius:12px; padding:0 12px; color:var(--texto); background:#fff; }
       .demanda-bloque a[href^="tel:"]::before { content:none; }
+      /* Mapa en vivo en móvil (captura de Daniel, 2026-12-19):
+         leyenda en filas compactas sin cortes, iconos SVG visibles
+         aunque no cargue la fuente externa y barra sin huecos. */
+      .leyenda { flex-direction:column; gap:8px; }
+      .leyenda .item { align-items:flex-start; line-height:1.35; }
+      .leyenda .ico-svg { width:18px; height:18px; margin-top:1px; color:var(--azul-info); }
+      #barra-herramientas .btn .ico-svg { width:19px; height:19px; }
+      #barra-herramientas .btn.icono { width:48px; min-height:48px; border-radius:14px; }
+      #btn-ampliar-mapa .ico-svg { width:17px; height:17px; }
+      .vacio .ico-svg { width:30px; height:30px; display:block; margin:0 auto 10px; color:var(--coral); }
+      #barra-estado .actualizacion { margin-left:0; }
 
       body.sin-barras #barra-herramientas { display:none; }
       body[data-vista="parada"] #contenido, body[data-vista="detalle"] #contenido { padding:0 20px 24px; }
@@ -1144,6 +1155,12 @@
 <symbol id="i-swap" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h13"/><path d="m14 4 3 3-3 3"/><path d="M20 17H7"/><path d="m10 14-3 3 3 3"/></symbol>
 <symbol id="i-chart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4v16h16"/><path d="M8 16v-5M12 16V8M16 16v-8"/></symbol>
 <symbol id="i-star" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3.6 2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.6 9.7l5.8-.8z"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="i-minus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 12h14"/></symbol>
+<symbol id="i-expand" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></symbol>
+<symbol id="i-target" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/></symbol>
+<symbol id="i-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+<symbol id="i-zoom" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5M10.5 8v5M8 10.5h5"/></symbol>
 <symbol id="i-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></symbol>
 </defs></svg>
 
@@ -1160,13 +1177,13 @@
 
   <div id="barra-herramientas">
     <button id="btn-centrar" class="btn primario" type="button" title="Encuadrar los vehículos en vivo o las paradas">
-      <i class="fa-solid fa-location-crosshairs" aria-hidden="true"></i>Centrar en los buses
+      <svg class="ico-svg" aria-hidden="true"><use href="#i-target"/></svg>Centrar en los buses
     </button>
     <button id="btn-seguir" class="btn" type="button" hidden>
       <i class="fa-solid fa-location-arrow" aria-hidden="true"></i><span>Dejar de seguir</span>
     </button>
-    <button id="btn-zoom-mas" class="btn icono" type="button" title="Acercar" aria-label="Acercar"><i class="fa-solid fa-plus" aria-hidden="true"></i><span class="sr-only">Acercar</span></button>
-    <button id="btn-zoom-menos" class="btn icono" type="button" title="Alejar" aria-label="Alejar"><i class="fa-solid fa-minus" aria-hidden="true"></i><span class="sr-only">Alejar</span></button>
+    <button id="btn-zoom-mas" class="btn icono" type="button" title="Acercar" aria-label="Acercar"><svg class="ico-svg" aria-hidden="true"><use href="#i-plus"/></svg><span class="sr-only">Acercar</span></button>
+    <button id="btn-zoom-menos" class="btn icono" type="button" title="Alejar" aria-label="Alejar"><svg class="ico-svg" aria-hidden="true"><use href="#i-minus"/></svg><span class="sr-only">Alejar</span></button>
     <button id="btn-abrir-buzon" class="btn" type="button" title="Buzón de sugerencias y quejas">
       <i class="fa-solid fa-envelope" aria-hidden="true"></i>Buzón
     </button>
@@ -1191,7 +1208,7 @@
   <main{% if shell_vista != "mapa" %} class="sin-mapa"{% endif %}>
     <div id="mapa" aria-label="Mapa de paradas"></div>
     <button id="btn-ampliar-mapa" class="btn" type="button" title="Volver arriba y ver el mapa completo">
-      <i class="fa-solid fa-expand" aria-hidden="true"></i>Ampliar mapa
+      <svg class="ico-svg" aria-hidden="true"><use href="#i-expand"/></svg>Ampliar mapa
     </button>
     <!-- Primera pintura en /: el menú de Inicio (héroe con el
       buscador) ya está en la shell, sin esperar a que carguen los
@@ -1290,6 +1307,7 @@
     ultimoDato: null,     // Date del último refresco de buses con éxito
     feedError: false,
     feedErrorMsg: "",
+    busesComprobados: false, // ya hubo un refresco con éxito en esta concesión
     timerRefresco: null,
     timerReloj: null,
     rafId: null,
@@ -1847,8 +1865,11 @@
   function actualizarTextoBotonCentrar() {
     var boton = $("btn-centrar");
     if (!boton) return;
-    boton.innerHTML = '<i class="fa-solid fa-location-crosshairs"></i>' +
-      (estado.tieneTiempoReal ? "Centrar en los buses" : "Centrar en las paradas");
+    var nBusesCentrar = 0;
+    estado.buses.forEach(function (b) { if (lineaVisible(b.datos.linea)) nBusesCentrar++; });
+    boton.innerHTML = '<svg class="ico-svg" aria-hidden="true"><use href="#i-target"/></svg>' +
+      (estado.tieneTiempoReal && nBusesCentrar > 0
+        ? "Centrar en los buses" : "Centrar en las paradas");
   }
 
   /* ---------- Mapa ---------- */
@@ -1892,10 +1913,26 @@
       maxBounds: [[39.7, -2.5], [43.1, 1.0]], maxBoundsViscosity: 0.8
     }).setView([41.65, -0.88], 11);
     capaRecorridos = L.layerGroup().addTo(mapa);
-    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    // Teselas: OpenStreetMap primero; si ese servidor no responde
+    // desde el móvil (mapa beige sin calles, Daniel 2026-12-19), se
+    // cambia una sola vez a la fuente de reserva para que el mapa
+    // se pinte entero igualmente.
+    var capaTeselas = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
       maxZoom: 19,
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
     }).addTo(mapa);
+    var teselasFallidas = 0;
+    capaTeselas.on("tileerror", function () {
+      teselasFallidas++;
+      if (teselasFallidas < 4 || estado.teselasReserva) return;
+      estado.teselasReserva = true;
+      mapa.removeLayer(capaTeselas);
+      L.tileLayer("https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png", {
+        maxZoom: 19,
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
+      }).addTo(mapa);
+      try { mapa.invalidateSize(); } catch (e) { /* aún no listo */ }
+    });
     capaParadas = L.layerGroup().addTo(mapa);
     capaBuses = L.layerGroup().addTo(mapa);
     // Si el usuario arrastra el mapa, deja de seguir al autobús.
@@ -1969,9 +2006,7 @@
     estado.buses.forEach(function (b) { if (lineaVisible(b.datos.linea)) nBuses++; });
 
     var btnCentrar = $("btn-centrar");
-    if (btnCentrar) {
-      btnCentrar.hidden = estado.tieneTiempoReal && nBuses === 0;
-    }
+    if (btnCentrar) btnCentrar.hidden = false;
     var btnSeguir = $("btn-seguir");
     if (btnSeguir) btnSeguir.hidden = !estado.busSeguido;
 
@@ -1987,7 +2022,8 @@
     if (estado.feedError) {
       texto.textContent = "Sin conexión con el seguimiento en vivo";
       texto.className = "estado error";
-      detalle.textContent = estado.feedErrorMsg || "No se pudo conectar con el seguimiento de posiciones. Se reintentará automáticamente.";
+      detalle.textContent = (estado.feedErrorMsg || "No se pudo conectar con el seguimiento de posiciones.") +
+        " Se reintentará automáticamente.";
     } else if (datosObsoletos()) {
       texto.textContent = "Datos sin actualizar desde " + horaHHMM(estado.ultimoDato);
       texto.className = "estado aviso";
@@ -2089,6 +2125,7 @@
     estado.ultimoDato = null;
     estado.feedError = false;
     estado.feedErrorMsg = "";
+    estado.busesComprobados = false;
     estado.mapaCentradoInicial = false;
     estado.buses.forEach(function (b) { if (capaBuses && b.marcador) capaBuses.removeLayer(b.marcador); });
     estado.buses.clear();
@@ -2453,7 +2490,7 @@
     estado.refrescoBusesEnCurso = true;
     var concesionRefresco = estado.concesion;
     fetchConTimeout("/api/buses/" + encodeURIComponent(concesionRefresco),
-                    {}, 10000).then(function (r) {
+                    {}, 15000).then(function (r) {
       if (r.status === 503) throw new Error("feed");
       if (!r.ok) throw new Error("HTTP " + r.status);
       return r.json();
@@ -2462,6 +2499,7 @@
       if (concesionRefresco !== estado.concesion) return;
       estado.feedError = false;
       estado.feedErrorMsg = "";
+      estado.busesComprobados = true;
       // ultimoDato es la hora del último refresco con éxito, NO el
       // timestamp GPS de los autobuses: ese suele venir con decenas
       // de segundos de retraso y, al usarlo aquí, datosObsoletos()
@@ -2485,6 +2523,10 @@
         : "No se pudo actualizar la posición de los autobuses.";
       marcarAtenuados();
       actualizarBarraEstado();
+      // Repintar la lista: si no, quedaba el «Sin autobuses en
+      // circulación» de antes aunque lo que pasa es que no se ha
+      // podido comprobar (Daniel, 2026-12-19).
+      if (estado.vista === "lista") renderContenido();
     });
   }
 
@@ -2930,6 +2972,9 @@
     document.querySelector("main").classList.toggle("mapa-encogido", encoger);
     if (mapa) {
       try { mapa.invalidateSize(); } catch (e) { /* mapa aún no listo */ }
+      requestAnimationFrame(function () {
+        try { mapa.invalidateSize(); } catch (e) { /* mapa aún no listo */ }
+      });
     }
   }
   function onScrollContenido() {
@@ -3036,9 +3081,12 @@
     }
     return '<div class="leyenda" role="note">' + vivo +
       '<span class="item"><span class="punto-parada" aria-hidden="true"></span>Parada: pulsa un punto para ver sus salidas (todos los puntos son iguales)</span>' +
-      '<span class="item"><i class="fa-solid fa-clock" aria-hidden="true"></i>Horario oficial: hora de salida según el horario</span>' +
+      '<span class="item"><svg class="ico-svg" aria-hidden="true"><use href="#i-clock"/></svg>Horario oficial: hora de salida según el horario</span>' +
       '<span class="item"><span class="etiqueta-demanda">A DEMANDA</span>Solo se sirve si reservas antes: hay que reservar</span>' +
-      '<span class="item"><i class="fa-solid fa-magnifying-glass-plus" aria-hidden="true"></i>Rueda, botones +/− o pellizcar para acercar el mapa</span>' +
+      '<span class="item"><svg class="ico-svg" aria-hidden="true"><use href="#i-zoom"/></svg>' +
+      (esVistaMovil()
+        ? "Pellizca con dos dedos o usa los botones +/− para acercar el mapa"
+        : "Rueda, botones +/− o pellizcar para acercar el mapa") + '</span>' +
       '</div>';
   }
 
@@ -3101,11 +3149,27 @@
       leyendaHTML();
 
     if (!buses.length) {
-      html += '<div class="vacio"><i class="fa-solid fa-bus"></i>' +
-        '<p><strong>Sin autobuses en circulación</strong></p>' +
-        '<p>No hay vehículos en vivo ahora mismo. La lista se actualiza sola cada 5 segundos.</p></div>';
+      if (estado.feedError) {
+        html += '<div class="vacio"><svg class="ico-svg" aria-hidden="true"><use href="#i-bus"/></svg>' +
+          '<p><strong>No se ha podido comprobar</strong></p>' +
+          '<p>Ahora mismo no se puede consultar el seguimiento en vivo, ' +
+          'así que no sabemos si hay autobuses circulando. ' +
+          'Se reintenta solo cada 5 segundos.</p>' +
+          '<p><button class="btn primario" type="button" data-accion="reintentar-buses">Reintentar ahora</button></p></div>';
+      } else if (!estado.busesComprobados) {
+        html += '<div class="vacio"><span class="ruleta-carga" aria-hidden="true"></span>' +
+          '<p><strong>Comprobando autobuses en vivo…</strong></p></div>';
+      } else {
+        html += '<div class="vacio"><svg class="ico-svg" aria-hidden="true"><use href="#i-bus"/></svg>' +
+          '<p><strong>Sin autobuses en circulación</strong></p>' +
+          '<p>No hay vehículos en vivo ahora mismo. La lista se actualiza sola cada 5 segundos.</p></div>';
+      }
       cont.innerHTML = html;
       conectarBotonLineaAislada(cont);
+      var btnReintentarBuses = cont.querySelector('[data-accion="reintentar-buses"]');
+      if (btnReintentarBuses) {
+        btnReintentarBuses.addEventListener("click", function () { refrescarBuses(); });
+      }
       cont.scrollTop = scrollLista;
       restaurarFocoContenido(focoLista);
       aplicarScrollPendiente();

@@ -142,3 +142,36 @@ class AuditoriaMovilTests(unittest.TestCase):
 
     def test_shell_nace_con_vista(self):
         self.assertIn('data-vista="inicio"', HTML)
+
+
+class MapaEnVivoCapturaTests(unittest.TestCase):
+    """Captura de Daniel (2026-12-19 15:54): mapa T05 en móvil con
+    «Sin conexión», botones vacíos, mapa beige sin calles y leyenda
+    cortada con lenguaje de ordenador."""
+
+    def test_no_afirma_sin_autobuses_si_no_pudo_comprobar(self):
+        self.assertIn("No se ha podido comprobar", HTML)
+        self.assertIn("Comprobando autobuses en vivo", HTML)
+        self.assertIn("busesComprobados", HTML)
+        self.assertIn("reintentar-buses", HTML)
+        # Al fallar el refresco la lista se repinta con el mensaje
+        # honesto y el margen supera el presupuesto del servidor.
+        self.assertIn('if (estado.vista === "lista") renderContenido();', HTML)
+        self.assertIn("}, 15000)", HTML)
+
+    def test_iconos_del_mapa_sin_fuente_externa(self):
+        for simbolo in ("#i-plus", "#i-minus", "#i-expand", "#i-target",
+                        "#i-clock", "#i-zoom"):
+            self.assertIn(simbolo, HTML)
+        self.assertNotIn("fa-plus", HTML)
+        self.assertNotIn("fa-minus", HTML)
+        self.assertNotIn("fa-expand", HTML)
+
+    def test_teselas_con_fuente_de_reserva(self):
+        self.assertIn("tileerror", HTML)
+        self.assertIn("basemaps.cartocdn.com", HTML)
+        self.assertIn("teselasReserva", HTML)
+
+    def test_leyenda_en_lenguaje_de_movil(self):
+        self.assertIn("Pellizca con dos dedos", HTML)
+        self.assertIn(".leyenda { flex-direction:column;", HTML)
