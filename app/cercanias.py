@@ -1018,7 +1018,8 @@ def tiempo_real_planificador(ahora=None):
                 if retraso is not None:
                     break
         if retraso is not None:
-            retrasos[trip_id] = int(retraso)
+            # Salida de tren nunca antes de la programada.
+            retrasos[trip_id] = _retraso_salida_tren(retraso)
     lista_alertas = _alertas_de_feed(feed_al)
     estado = dict(estado)
     estado["alertas_disponible"] = bool(estado_al.get("disponible"))
@@ -1043,6 +1044,20 @@ def _retraso_texto(retraso_segundos):
     if retraso_segundos > 0:
         return "%d min de retraso" % minutos
     return "%d min adelantado" % minutos
+
+
+def _retraso_salida_tren(retraso_segundos):
+    """Regla de Daniel: un tren nunca sale antes de su hora.
+
+    Aunque Renfe prevea llegar antes a una estación, la salida
+    es a la hora programada: el retraso de salida nunca es
+    negativo. La llegada al destino final sí puede ser antes
+    (eso se distingue en los campos de llegada). Los autobuses
+    GMV no usan esto: pueden pasar antes.
+    """
+    if retraso_segundos is None:
+        return None
+    return max(0, int(retraso_segundos))
 
 
 def _texto_paso(hora_real, estimado, pasada):
@@ -1311,11 +1326,18 @@ def _observaciones_pasos_actuales(ahora_ts=None):
         if viaje is None or viaje.get("tipo_tren") not in \
                 _TIPOS_PUNTUALIDAD:
             continue
-        parada = next((x for x in viaje["paradas"]
-                       if x[0] == estacion_id), None)
-        if parada is None:
+        posicion = next((i for i, x in enumerate(viaje["paradas"])
+                         if x[0] == estacion_id), None)
+        if posicion is None:
             continue
-        segundos = parada[1] if parada[1] is not None else parada[2]
+        parada = viaje["paradas"][posicion]
+        es_destino_final = posicion == len(viaje["paradas"]) - 1
+        # Destino final: puntualidad de llegada (puede llegar
+        # antes). Resto: puntualidad de salida, nunca antes de
+        # la programada aunque llegara antes a la estación.
+        segundos = (parada[1] if parada[1] is not None else parada[2]) \
+            if es_destino_final else \
+            (parada[2] if parada[2] is not None else parada[1])
         if segundos is None:
             continue
         try:
@@ -1327,12 +1349,15 @@ def _observaciones_pasos_actuales(ahora_ts=None):
         retraso = int(timestamp) - programada_ts
         if abs(retraso) > 3 * 3600:
             continue
+        if not es_destino_final:
+            retraso = _retraso_salida_tren(retraso)
         resultado[clave + "|" + estacion_id] = {
             "tipo_tren": viaje["tipo_tren"],
             "fecha": fecha_iso,
             "timestamp": int(timestamp),
             "programada_ts": programada_ts,
             "retraso_segundos": retraso,
+            "es_destino_final": es_destino_final,
             "tipo_paso": tipo_paso or "observado",
         }
     return resultado
@@ -1458,6 +1483,9 @@ def puntualidad_trenes(ahora=None):
             if observacion.get("tipo_tren") != tipo:
                 continue
             copia = dict(observacion)
+            if not copia.get("es_destino_final"):
+                copia["retraso_segundos"] = _retraso_salida_tren(
+                    copia["retraso_segundos"])
             copia["tren"] = clave.rpartition("|")[0]
             obs.append(copia)
         total = _estadistica_puntualidad(obs)
@@ -1603,6 +1631,17 @@ def _salida_payload(viaje, posicion, fecha, ahora, actualizacion,
                 timestamp, config.ZONA_HORARIA).strftime("%H:%M")
             fuente = "Tiempo real"
             estado = "en_vivo"
+    # El tren puede llegar antes a la estación, pero no sale
+    # antes de su hora: salida prevista y cuenta atrás se
+    # quedan en la programada.
+    llegada_prevista = None
+    if timestamp < int(instante.timestamp()):
+        llegada_prevista = hora
+        timestamp = int(instante.timestamp())
+        hora = instante.strftime("%H:%M")
+        retraso = 0
+    elif retraso is not None:
+        retraso = _retraso_salida_tren(retraso)
     tipo = viaje.get("tipo_tren") or LINEA
     return {
         "modo": "tren",
@@ -1633,6 +1672,8 @@ def _salida_payload(viaje, posicion, fecha, ahora, actualizacion,
         "origen": origen_est["nombre_corto"],
         "origen_id": origen_est["stop_id"],
         "hora": hora,
+        "hora_salida_prevista": hora,
+        "hora_llegada_prevista": llegada_prevista,
         "hora_programada": instante.strftime("%H:%M"),
         "dia_siguiente": instante.date() > fecha,
         "fecha_salida": datetime.fromtimestamp(
@@ -1973,6 +2014,11 @@ def vehiculos():
                 _clave_viaje(viaje)) or {}
             retraso = _retraso_de_actualizacion(
                 viaje, actualizacion, ahora.date())
+            if estacion_actual != viaje["paradas"][-1][0]:
+                # En ruta hacia una estación intermedia: salida
+                # nunca antes de la programada. Hacia el destino
+                # final la llegada sí puede adelantarse.
+                retraso = _retraso_salida_tren(retraso)
             _registrar_vista_tren(
                 viaje, estacion_actual,
                 int(vehiculo.current_status)
@@ -2155,6 +2201,20 @@ def detalle_viaje(trip_id, fecha_texto=None, ahora=None):
                 estimada_ts, config.ZONA_HORARIA).strftime("%H:%M")
         fuente_estimada = (
             "prevista" if estimada is not None else None)
+        # Llegada prevista tal cual la dice Renfe; salida
+        # prevista nunca antes de la programada (destino final:
+        # la llegada sí puede ser antes).
+        es_destino_final = posicion == len(viaje["paradas"]) - 1
+        estimada_llegada = estimada
+        estimada_llegada_ts = estimada_ts
+        if not es_destino_final and estimada_ts is not None \
+                and instante is not None \
+                and estimada_ts < int(instante.timestamp()):
+            estimada_ts = int(instante.timestamp())
+            estimada = instante.strftime("%H:%M")
+            retraso = 0
+        elif not es_destino_final and retraso is not None:
+            retraso = _retraso_salida_tren(retraso)
         if estimada is None and retraso_viaje is not None \
                 and instante is not None and es_hoy \
                 and int(instante.timestamp()) + int(retraso_viaje) \
@@ -2162,9 +2222,16 @@ def detalle_viaje(trip_id, fecha_texto=None, ahora=None):
             # Estación futura sin hora prevista propia en el feed:
             # se estima con el retraso actual del tren, rotulado.
             retraso = int(retraso_viaje)
+            if not es_destino_final:
+                retraso = _retraso_salida_tren(retraso)
             estimada_ts = int(instante.timestamp()) + retraso
             estimada = datetime.fromtimestamp(
                 estimada_ts, config.ZONA_HORARIA).strftime("%H:%M")
+            estimada_llegada_ts = int(instante.timestamp()) \
+                + int(retraso_viaje)
+            estimada_llegada = datetime.fromtimestamp(
+                estimada_llegada_ts,
+                config.ZONA_HORARIA).strftime("%H:%M")
             fuente_estimada = "estimada"
         if not circula:
             estado = "no_circula_en_fecha"
@@ -2179,9 +2246,11 @@ def detalle_viaje(trip_id, fecha_texto=None, ahora=None):
         else:
             referencia = estimada_ts
             if referencia is None and instante is not None:
+                ajuste = retraso_viaje
+                if not es_destino_final:
+                    ajuste = _retraso_salida_tren(ajuste)
                 referencia = int(instante.timestamp()) + (
-                    int(retraso_viaje) if retraso_viaje is not None
-                    else 0)
+                    int(ajuste) if ajuste is not None else 0)
             if referencia is not None \
                     and referencia < int(ahora.timestamp()) - 60:
                 estado = "pasada"
@@ -2191,17 +2260,29 @@ def detalle_viaje(trip_id, fecha_texto=None, ahora=None):
             else:
                 estado = "futura"
         paso_registrado = pasos_registrados.get(estacion_id)
+        # Paso/salida registrada nunca antes de la programada:
+        # si el tren llegó antes y esperó, salió a su hora. En
+        # destino final la llegada registrada sí puede ser antes.
+        paso_ts = None
+        llegada_real_txt = None
+        if paso_registrado:
+            paso_ts = int(paso_registrado["timestamp"])
+            llegada_real_txt = datetime.fromtimestamp(
+                paso_ts, config.ZONA_HORARIA).strftime("%H:%M")
+            if not es_destino_final and instante is not None:
+                paso_ts = max(paso_ts, int(instante.timestamp()))
         hora_real_txt = (
             datetime.fromtimestamp(
-                paso_registrado["timestamp"],
-                config.ZONA_HORARIA).strftime("%H:%M")
-            if paso_registrado else None)
+                paso_ts, config.ZONA_HORARIA).strftime("%H:%M")
+            if paso_ts is not None else None)
         paso_estimado = bool(
             paso_registrado
             and paso_registrado.get("tipo") in ("estimado",
                                                 "prevista"))
         texto_paso = _texto_paso(
-            hora_real_txt, paso_estimado, estado == "pasada")
+            hora_real_txt if paso_ts is not None
+            and paso_ts <= int(ahora.timestamp()) else None,
+            paso_estimado, estado == "pasada")
         paradas.append({
             "stop_id": est["stop_id"],
             "renfe_id": estacion_id,
@@ -2216,8 +2297,14 @@ def detalle_viaje(trip_id, fecha_texto=None, ahora=None):
             "hora_llegada": _hora_texto(llegada_seg),
             "hora_salida": _hora_texto(salida_seg),
             "estimada": estimada,
+            "estimada_salida": (
+                None if es_destino_final else estimada),
+            "estimada_llegada": estimada_llegada,
             "fuente_estimada": fuente_estimada,
             "hora_real": hora_real_txt,
+            "hora_salida_real": (
+                None if es_destino_final else hora_real_txt),
+            "hora_llegada_real": llegada_real_txt,
             "fuente_hora_real": (
                 "estimado" if paso_estimado
                 else "hora real" if paso_registrado else None),
@@ -2269,8 +2356,10 @@ def detalle_viaje(trip_id, fecha_texto=None, ahora=None):
         "headsign": destino_est["nombre_corto"],
         "hora_salida": paradas[0]["programada"] if paradas else None,
         "hora_llegada": paradas[-1]["programada"] if paradas else None,
-        "retraso": _retraso_texto(retraso_viaje),
-        "retraso_segundos": retraso_viaje,
+        "retraso": _retraso_texto(
+            _retraso_salida_tren(retraso_viaje)),
+        "retraso_segundos": _retraso_salida_tren(retraso_viaje),
+        "retraso_llegada_segundos": retraso_viaje,
         "cancelado": bool(actualizacion.get("cancelado")),
         "vehiculo": vehiculo,
         "servicio_hoy": bool(circula),

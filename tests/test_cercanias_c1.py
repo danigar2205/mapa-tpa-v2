@@ -807,6 +807,77 @@ class TestPuntualidadTren(unittest.TestCase):
         self.assertIsNone(
             cercanias_mod._texto_paso(None, False, False))
 
+    def test_tren_no_sale_antes_de_la_programada(self):
+        # Renfe prevé llegar 5 min antes: la salida prevista y
+        # la cuenta atrás se quedan en la hora programada.
+        datos, indice = cercanias_mod._cargar()
+        viajes = indice["por_fecha"].get(HOY.isoformat(), [])
+        viaje = next((v for v in viajes
+                      if len(v["paradas"]) >= 3), None)
+        if viaje is None:
+            self.skipTest("Sin trenes hoy")
+        estacion_id, llegada, salida = viaje["paradas"][1]
+        segundos = salida if salida is not None else llegada
+        programada = cercanias_mod._instante(HOY, segundos)
+        ahora = programada - timedelta(minutes=20)
+        actualizacion = {"vehicle_id": None, "paradas": {
+            estacion_id: {
+                "timestamp": int(programada.timestamp()) - 300,
+                "retraso_segundos": None, "saltada": False}}}
+        payload = cercanias_mod._salida_payload(
+            viaje, 1, HOY, ahora, actualizacion, [])
+        self.assertEqual(payload["hora"],
+                         programada.strftime("%H:%M"))
+        self.assertEqual(payload["hora_salida_prevista"],
+                         programada.strftime("%H:%M"))
+        self.assertEqual(payload["timestamp"],
+                         int(programada.timestamp()))
+        self.assertEqual(payload["retraso_segundos"], 0)
+        self.assertEqual(payload["minutos"], 20)
+        self.assertEqual(
+            payload["hora_llegada_prevista"],
+            (programada - timedelta(minutes=5)).strftime("%H:%M"))
+
+    def test_puntualidad_salida_no_cuenta_adelantado(self):
+        # Paso 5 min antes en estación intermedia: salió a su
+        # hora (en hora, retraso 0). En destino final, llegar
+        # 5 min antes sí cuenta como adelantado.
+        datos, indice = cercanias_mod._cargar()
+        viajes = indice["por_fecha"].get(HOY.isoformat(), [])
+        viaje = next((v for v in viajes
+                      if v["tipo_tren"] == "C1"
+                      and len(v["paradas"]) >= 3), None)
+        if viaje is None:
+            self.skipTest("Sin C1 hoy")
+        cercanias_mod._PASOS_TREN.clear()
+        cercanias_mod._PREVISTAS_TREN.clear()
+        cercanias_mod._HISTORICO_PUNTUALIDAD.clear()
+        cercanias_mod._HISTORICO_PUNTUALIDAD_CARGADO = True
+        try:
+            clave = cercanias_mod._clave_viaje(viaje)
+            pasos = {}
+            for posicion in (1, len(viaje["paradas"]) - 1):
+                estacion_id, llegada, salida = \
+                    viaje["paradas"][posicion]
+                segundos = llegada if llegada is not None else salida
+                programada = cercanias_mod._instante(HOY, segundos)
+                pasos[estacion_id] = {
+                    "timestamp": int(programada.timestamp()) - 300,
+                    "tipo": "observado"}
+            cercanias_mod._PASOS_TREN[clave] = pasos
+            payload = cercanias_mod.puntualidad_trenes()
+            c1 = next(s for s in payload["servicios"]
+                      if s["tipo_tren"] == "C1")
+            self.assertEqual(c1["muestra_pasos"], 2)
+            self.assertEqual(c1["en_hora"], 1)
+            self.assertEqual(c1["adelantado"], 1)
+            self.assertEqual(c1["tarde"], 0)
+        finally:
+            cercanias_mod._PASOS_TREN.clear()
+            cercanias_mod._PREVISTAS_TREN.clear()
+            cercanias_mod._HISTORICO_PUNTUALIDAD.clear()
+            cercanias_mod._HISTORICO_PUNTUALIDAD_CARGADO = False
+
     def test_puntualidad_c1_y_regional_muestra_real(self):
         datos, indice = cercanias_mod._cargar()
         viajes = indice["por_fecha"].get(HOY.isoformat(), [])
