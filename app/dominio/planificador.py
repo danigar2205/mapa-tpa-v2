@@ -1997,6 +1997,8 @@ def _tramos_a_opcion(tramos, fecha=None):
     return {
         "salida": salida,
         "llegada": llegada,
+        "salida_programada": salida,
+        "llegada_programada": llegada,
         # Fecha del viaje (detalle) y de la llegada si cae al dia
         # siguiente; la de nivel superior ya iba en la respuesta.
         "fecha": (fecha.isoformat() if isinstance(fecha, _date)
@@ -2159,6 +2161,11 @@ def aplicar_tiempo_real_a_opcion(opcion, estimaciones):
     ajustada.update({
         "salida": tramos[0]["desde"]["hora"],
         "llegada": tramos[-1]["hasta"]["hora"],
+        # Para pintar la programada tachada con la prevista debajo.
+        "salida_programada": opcion.get("salida_programada")
+        or opcion.get("salida"),
+        "llegada_programada": opcion.get("llegada_programada")
+        or opcion.get("llegada"),
         # Las horas RT son HH:MM del dia: la llegada es del dia
         # siguiente cuando su hora absoluta supera la medianoche o
         # es anterior a la de salida.

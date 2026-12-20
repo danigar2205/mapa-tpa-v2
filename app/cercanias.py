@@ -891,6 +891,10 @@ def _actualizaciones_viajes(feed, hoy=None, es_ld=False, ahora=None):
             if vieja:
                 descartadas += 1
                 continue
+        for estacion_id, parada_rt in paradas.items():
+            if parada_rt.get("timestamp") is not None:
+                _registrar_prevista_tren(
+                    viaje, estacion_id, parada_rt["timestamp"])
         actualizaciones[_clave_viaje(viaje)] = {
             "cancelado": cancelado,
             "retraso_segundos": retraso_viaje,
@@ -1078,7 +1082,9 @@ def _retraso_de_actualizacion(viaje, actualizacion, fecha):
 # y nunca se rellena hacia atrás.
 _PASOS_TREN = {}
 _ULTIMA_VISTA_TREN = {}
+_PREVISTAS_TREN = {}
 _LOCK_PASOS = threading.Lock()
+_HILO_PASOS = None
 
 
 def _registrar_vista_tren(viaje, estacion_actual, estado, marca):
@@ -1120,8 +1126,54 @@ def _registrar_vista_tren(viaje, estacion_actual, estado, marca):
 
 
 def _pasos_tren(viaje):
+    """Pasos registrados y, si falta alguno, la última hora
+    prevista que Renfe publicó para esa estación ya pasada,
+    rotulada como estimada: el feed solo estima la próxima
+    estación y no certifica el paso, pero esa previsión guardada
+    es el mejor dato real disponible, sin inventar la hora."""
+    clave = _clave_viaje(viaje)
+    ahora_ts = int(time.time())
     with _LOCK_PASOS:
-        return dict(_PASOS_TREN.get(_clave_viaje(viaje)) or {})
+        pasos = dict(_PASOS_TREN.get(clave) or {})
+        for estacion_id, prevista in (
+                _PREVISTAS_TREN.get(clave) or {}).items():
+            if estacion_id not in pasos and prevista < ahora_ts - 30:
+                pasos[estacion_id] = {
+                    "timestamp": int(prevista), "tipo": "prevista"}
+        return pasos
+
+
+def _registrar_prevista_tren(viaje, estacion_id, timestamp):
+    if timestamp is None:
+        return
+    with _LOCK_PASOS:
+        _PREVISTAS_TREN.setdefault(
+            _clave_viaje(viaje), {})[estacion_id] = int(timestamp)
+
+
+def _arrancar_registro_pasos():
+    """Hilo que mira los feeds de Renfe cada 30 s y registra pasos.
+
+    Sin esto, el paso solo se registraba cuando alguien pedía
+    En vivo o una ficha justo en ese momento: unas estaciones
+    quedaban registradas y otras no en el mismo tren (Miraflores
+    sí y Goya no, 2026-12-20). Solo lee feeds de Renfe; no toca
+    Avanza ni el registro de autobuses T05-01.
+    """
+    global _HILO_PASOS
+    with _LOCK_PASOS:
+        if _HILO_PASOS is not None and _HILO_PASOS.is_alive():
+            return
+        def bucle():
+            while True:
+                try:
+                    vehiculos()
+                except Exception:
+                    pass
+                time.sleep(30)
+        _HILO_PASOS = threading.Thread(
+            target=bucle, daemon=True, name="pasos-tren-renfe")
+        _HILO_PASOS.start()
 
 
 def _salida_payload(viaje, posicion, fecha, ahora, actualizacion,
@@ -1464,6 +1516,7 @@ def vehiculos():
     posiciones inventadas.
     """
     _, indice = _cargar()
+    _arrancar_registro_pasos()
     ahora = datetime.now(config.ZONA_HORARIA)
     hoy = ahora.date().isoformat()
     feeds = _descargar_varios(
@@ -1783,10 +1836,13 @@ def detalle_viaje(trip_id, fecha_texto=None, ahora=None):
                 if pasos_registrados.get(estacion_id, {}).get(
                     "tipo") == "observado"
                 else "estimado por posición"
+                if pasos_registrados.get(estacion_id, {}).get(
+                    "tipo") == "estimado"
+                else "estimado por hora prevista de Renfe"
                 if estacion_id in pasos_registrados else None),
             "hora_real_estimada_gps": bool(
                 pasos_registrados.get(estacion_id, {}).get(
-                    "tipo") == "estimado"),
+                    "tipo") in ("estimado", "prevista")),
             "nota_paso": (
                 None if estacion_id in pasos_registrados
                 or estado != "pasada" else
