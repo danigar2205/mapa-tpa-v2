@@ -196,6 +196,55 @@ def _cargar():
                 viaje.setdefault("route_id",
                                  (viaje.get("route_ids") or [None])[0])
                 viajes.append(viaje)
+            # Mismo tren físico con distinto número entre GTFS: un
+            # C1 cuyas estaciones y horas coinciden todas con el
+            # tramo de un Regional del mismo día es ese Regional
+            # (visto el 2026-12-20: C1 18652 = Regional 16020,
+            # 8 casos ese día). Se enseña una sola vez, como
+            # Regional, y el trip_id C1 queda como alias suyo.
+            regionales_por_fecha = {}
+            for viaje in viajes:
+                if viaje["tipo_tren"] == "Regional":
+                    regionales_por_fecha.setdefault(
+                        viaje["fecha"], []).append(viaje)
+            duplicados_horario = []
+            viajes_sin_duplicar = []
+            for viaje in viajes:
+                gemelo = None
+                if viaje["tipo_tren"] == LINEA \
+                        and len(viaje["paradas"]) >= 2:
+                    for regional in regionales_por_fecha.get(
+                            viaje["fecha"], []):
+                        horas_regional = {
+                            parada[0]: parada
+                            for parada in regional["paradas"]}
+                        if all(
+                                parada[0] in horas_regional
+                                and (horas_regional[parada[0]][1]
+                                     or horas_regional[parada[0]][2])
+                                == (parada[1] or parada[2])
+                                and (horas_regional[parada[0]][2]
+                                     or horas_regional[parada[0]][1])
+                                == (parada[2] or parada[1])
+                                for parada in viaje["paradas"]):
+                            gemelo = regional
+                            break
+                if gemelo is None:
+                    viajes_sin_duplicar.append(viaje)
+                else:
+                    duplicados_horario.append({
+                        "fecha": viaje["fecha"],
+                        "c1_trip_id": viaje["trip_id"],
+                        "c1_numero": viaje.get("numero_tren"),
+                        "regional_trip_id": gemelo["trip_id"],
+                        "regional_numero": gemelo.get("numero_tren"),
+                    })
+                    gemelo.setdefault("trip_ids", []).append(
+                        viaje["trip_id"])
+                    if not gemelo.get("c1_trip_id"):
+                        gemelo["c1_trip_id"] = viaje["trip_id"]
+                    gemelo["incluye_tramo_cercanias"] = True
+            viajes = viajes_sin_duplicar
             viajes.sort(key=lambda v: (
                 v["fecha"],
                 v["paradas"][0][2]
@@ -206,6 +255,7 @@ def _cargar():
             alias = {}
             por_fecha_estacion = {}
             por_fecha = {}
+            por_fecha_numero = {}
             for viaje in viajes:
                 por_clave[(viaje["trip_id"], viaje["fecha"])] = viaje
                 for alias_id in (viaje.get("trip_ids") or []) + (
@@ -214,6 +264,10 @@ def _cargar():
                     alias.setdefault(alias_id, {})[
                         viaje["fecha"]] = viaje
                 por_fecha.setdefault(viaje["fecha"], []).append(viaje)
+                numero = str(viaje.get("numero_tren") or "").lstrip("0")
+                if numero:
+                    por_fecha_numero.setdefault(
+                        (viaje["fecha"], numero), []).append(viaje)
                 for posicion, parada in enumerate(viaje["paradas"]):
                     # La última parada es llegada, no salida.
                     if posicion < len(viaje["paradas"]) - 1:
@@ -240,6 +294,7 @@ def _cargar():
                 "vigencia_cercanias": vig_c1,
                 "vigencia_ld": vig_ld,
                 "cruce_cercanias": datos_ld.get("cruce_cercanias", {}),
+                "duplicados_horario": duplicados_horario,
                 "c1_suprimidos": datos_ld.get("c1_suprimidos", []),
                 "atribucion": ATRIBUCION,
             }
@@ -248,6 +303,7 @@ def _cargar():
                 "viajes": por_clave,
                 "alias": alias,
                 "por_fecha": por_fecha,
+                "por_fecha_numero": por_fecha_numero,
                 "por_fecha_estacion": por_fecha_estacion,
                 "rutas_c1": {r["route_id"]
                              for r in datos_c1["rutas"]},
@@ -685,6 +741,50 @@ def alertas(estacion_id=None):
     return lista, estado
 
 
+def _viaje_ld_por_numero(trip_id_feed, fecha_iso, parada_id=None):
+    """Viaje LD de hoy por número de tren del trip_id del feed.
+
+    El feed LD trae trip_id con otra fecha que el GTFS guardado
+    (p. ej. 1565512026-12-19 en el feed frente a
+    1565512026-12-18 guardado, visto en servicio el 2026-12-20),
+    así que casar por trip_id exacto descarta trenes reales. El
+    número de tren sí coincide: se casa por número y fecha de
+    servicio de hoy, y si hay varios con el mismo número manda el
+    que para en la estación que trae la entidad.
+    """
+    coincidencia = re.match(
+        r"0*(\d+?)(\d)\d{4}-\d{2}-\d{2}$",
+        str(trip_id_feed or ""))
+    if not coincidencia:
+        return None
+    numero = coincidencia.group(1).lstrip("0")
+    # El dígito antes de la fecha es la rama: el mismo número puede
+    # tener varias ramas el mismo día (18500 tiene 4), y la base
+    # número+rama del feed coincide con la del GTFS guardado.
+    base_feed = re.sub(
+        r"\d{4}-\d{2}-\d{2}$", "", str(trip_id_feed)).lstrip("0")
+    _, indice = _cargar()
+    candidatos = [
+        viaje for viaje in indice["por_fecha_numero"].get(
+            (fecha_iso, numero), [])
+        if viaje["tipo_tren"] != LINEA]
+    misma_rama = [
+        viaje for viaje in candidatos
+        if re.sub(r"\d{4}-\d{2}-\d{2}$", "",
+                  viaje["trip_id"]).lstrip("0") == base_feed]
+    if misma_rama:
+        candidatos = misma_rama
+    if not candidatos:
+        return None
+    if parada_id:
+        con_parada = [
+            viaje for viaje in candidatos
+            if parada_id in {parada[0] for parada in viaje["paradas"]}]
+        if con_parada:
+            candidatos = con_parada
+    return candidatos[0] if len(candidatos) == 1 else None
+
+
 def _actualizaciones_viajes(feed, hoy=None, es_ld=False, ahora=None):
     """TripUpdates de Aragón de hoy, por clave interna de viaje.
 
@@ -713,14 +813,20 @@ def _actualizaciones_viajes(feed, hoy=None, es_ld=False, ahora=None):
             continue
         trip_id = str(tu.trip.trip_id or "")
         route_id = str(tu.trip.route_id or "")
-        if not _es_viaje_aragon(trip_id, route_id, indice):
+        viaje = _viaje_por_trip_id(trip_id, hoy.isoformat())
+        if viaje is None and es_ld:
+            primera_parada = next(
+                (str(stu.stop_id) for stu in tu.stop_time_update
+                 if str(stu.stop_id or "") in indice["estaciones"]),
+                None)
+            viaje = _viaje_ld_por_numero(
+                trip_id, hoy.isoformat(), primera_parada)
+        if viaje is None:
+            if _es_viaje_aragon(trip_id, route_id, indice):
+                total_aragon += 1
+                descartadas += 1
             continue
         total_aragon += 1
-        viaje = _viaje_por_trip_id(trip_id, hoy.isoformat())
-        if viaje is None:
-            # Otro día u otro núcleo: no es un tren de hoy aquí.
-            descartadas += 1
-            continue
         # schedule_relationship del viaje: 3 = CANCELED en GTFS-RT.
         cancelado = bool(
             tu.trip.HasField("schedule_relationship")
@@ -743,10 +849,18 @@ def _actualizaciones_viajes(feed, hoy=None, es_ld=False, ahora=None):
                             or candidato.HasField("delay"):
                         evento = candidato
                         break
+            # En el feed LD arrival.time viene ~1 h por detrás de
+            # la hora real y el delay sí es correcto (visto en
+            # servicio el 2026-12-20): con delay, manda el delay
+            # y se descarta el timestamp desfasado.
+            timestamp_rt = (int(evento.time)
+                            if evento is not None
+                            and evento.HasField("time") else None)
+            if es_ld and evento is not None \
+                    and evento.HasField("delay"):
+                timestamp_rt = None
             paradas[estacion_id] = {
-                "timestamp": (int(evento.time)
-                              if evento is not None
-                              and evento.HasField("time") else None),
+                "timestamp": timestamp_rt,
                 "retraso_segundos": (int(evento.delay)
                                      if evento is not None
                                      and evento.HasField("delay")
@@ -1365,10 +1479,21 @@ def vehiculos():
         estados[nombre] = estado_feed
         if feed_vp is None:
             continue
+        desfase_cabecera = 0
         if estado_feed.get("obsoleto"):
-            # Cabecera caducada (el feed LD de madrugada traía
-            # posiciones de hace una hora): no son de ahora.
-            continue
+            # La cabecera del feed LD viene ~1 h por detrás aunque
+            # las posiciones son de ahora (visto en servicio el
+            # 2026-12-20: cabecera 10:36 con trenes de las 11:36 en
+            # su sitio). Solo se acepta ese desfase conocido, y
+            # cada entidad debe casar con un tren de hoy; cualquier
+            # otra antigüedad se sigue descartando.
+            cabecera = estado_feed.get("timestamp")
+            desfase = int(ahora.timestamp()) - int(cabecera) \
+                if cabecera else None
+            if not es_ld or desfase is None \
+                    or not 3000 <= desfase <= 4200:
+                continue
+            desfase_cabecera = 3600
         for entidad in feed_vp.entity:
             if not entidad.HasField("vehicle"):
                 continue
@@ -1378,6 +1503,11 @@ def vehiculos():
             route_id = str(vehiculo.trip.route_id or "") \
                 if vehiculo.HasField("trip") else ""
             viaje = _viaje_por_trip_id(trip_id, hoy)
+            if viaje is None and es_ld:
+                viaje = _viaje_ld_por_numero(
+                    trip_id, hoy,
+                    str(vehiculo.stop_id or "")
+                    if vehiculo.HasField("stop_id") else None)
             if viaje is None:
                 continue
             total_aragon += 1
@@ -1391,6 +1521,10 @@ def vehiculos():
                 continue
             marca = (int(vehiculo.timestamp)
                      if vehiculo.HasField("timestamp") else None)
+            if marca is None and desfase_cabecera:
+                # Sin timestamp propio y cabecera desfasada 1 h: la
+                # posición es de ahora según la cabecera corregida.
+                marca = int(estado_feed["timestamp"]) + desfase_cabecera
             if marca is not None and ahora.timestamp() - marca \
                     > _MAX_ANTIGUEDAD_FEED_SEGUNDOS:
                 continue

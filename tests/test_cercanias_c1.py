@@ -220,8 +220,11 @@ class CercaniasDatosTests(unittest.TestCase):
         d = self.client.get(
             f"/api/v2/cercanias/estaciones/04040"
             f"/salidas?fecha={FECHA}").get_json()
+        # El parcial Delicias-Miraflores que antes salía como C1 es
+        # el mismo tren que un Regional y ya no se duplica: se usa
+        # un C1 completo Casetas-Miraflores.
         parcial = next(s for s in d["salidas"]
-                       if s["origen"] == "Zaragoza Delicias"
+                       if s["origen"] == "Casetas"
                        and s["tipo_tren"] == "C1"
                        and s["destino"] == "Zaragoza-Miraflores")
         for url in (f"/api/v2/cercanias/viaje/{parcial['trip_id']}"
@@ -232,9 +235,9 @@ class CercaniasDatosTests(unittest.TestCase):
             self.assertEqual(r.status_code, 200, url)
             viaje = r.get_json()
             self.assertEqual(viaje["modo"], "tren")
-            self.assertEqual(viaje["origen"], "Zaragoza Delicias")
+            self.assertEqual(viaje["origen"], "Casetas")
             self.assertEqual(viaje["destino"], "Zaragoza-Miraflores")
-            self.assertEqual(len(viaje["paradas"]), 4)
+            self.assertEqual(len(viaje["paradas"]), 6)
             self.assertTrue(viaje["servicio_en_fecha"])
             self.assertTrue(all(p["hora_real"] is None
                                 for p in viaje["paradas"]))
@@ -790,6 +793,49 @@ class TestPuntualidadTren(unittest.TestCase):
         self.assertEqual(pasos[ids[1]]["tipo"], "estimado")
         cercanias_mod._PASOS_TREN.clear()
         cercanias_mod._ULTIMA_VISTA_TREN.clear()
+
+
+
+class TestDuplicadosYNumeroLD(unittest.TestCase):
+    """Mismo tren con distinto número C1/Regional y casado LD por
+    número (verificación en servicio 2026-12-20)."""
+
+    def test_sin_duplicados_c1_regional_mismas_horas(self):
+        datos, indice = cercanias_mod._cargar()
+        for fecha, viajes in indice["por_fecha"].items():
+            regionales = [v for v in viajes
+                          if v["tipo_tren"] == "Regional"]
+            for viaje in viajes:
+                if viaje["tipo_tren"] != "C1":
+                    continue
+                for regional in regionales:
+                    horas = {p[0]: p for p in regional["paradas"]}
+                    self.assertFalse(all(
+                        p[0] in horas
+                        and (horas[p[0]][1] or horas[p[0]][2])
+                        == (p[1] or p[2])
+                        and (horas[p[0]][2] or horas[p[0]][1])
+                        == (p[2] or p[1])
+                        for p in viaje["paradas"]),
+                        (fecha, viaje["trip_id"],
+                         regional["trip_id"]))
+
+    def test_casar_ld_por_numero_otra_fecha(self):
+        datos, indice = cercanias_mod._cargar()
+        viajes = [v for v in indice["por_fecha"].get(
+            HOY.isoformat(), []) if v["tipo_tren"] != "C1"]
+        if not viajes:
+            self.skipTest("Sin LD hoy")
+        viaje = viajes[0]
+        import re as _re
+        feed_id = _re.sub(r"\d{4}-\d{2}-\d{2}$", "2026-12-19",
+                          viaje["trip_id"])
+        casado = cercanias_mod._viaje_ld_por_numero(
+            feed_id, HOY.isoformat(), viaje["paradas"][0][0])
+        self.assertIsNotNone(casado)
+        self.assertEqual(
+            str(casado["numero_tren"]).lstrip("0"),
+            str(viaje["numero_tren"]).lstrip("0"))
 
 
 if __name__ == "__main__":
