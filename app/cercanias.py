@@ -927,6 +927,89 @@ def _retraso_texto(retraso_segundos):
     return "%d min adelantado" % minutos
 
 
+def _retraso_de_actualizacion(viaje, actualizacion, fecha):
+    """Retraso actual del tren en segundos, o None si no se sabe.
+
+    El feed de Cercanías no manda campo delay: manda solo la hora
+    prevista de llegada a la próxima estación (visto en servicio el
+    2026-12-20: 359 entidades, ninguna con delay de viaje, una sola
+    stop_time_update por tren con arrival.time). El retraso se
+    deriva de esa hora frente a la programada de esa estación. El
+    feed LD sí manda delay. Sin ninguno de los dos, None: no se
+    inventa puntualidad.
+    """
+    if not actualizacion:
+        return None
+    if actualizacion.get("retraso_segundos") is not None:
+        return int(actualizacion["retraso_segundos"])
+    paradas_rt = actualizacion.get("paradas") or {}
+    for estacion_id, llegada_seg, salida_seg in viaje["paradas"]:
+        parada_rt = paradas_rt.get(estacion_id) or {}
+        if parada_rt.get("retraso_segundos") is not None:
+            return int(parada_rt["retraso_segundos"])
+        if parada_rt.get("timestamp") is not None:
+            segundos = llegada_seg if llegada_seg is not None \
+                else salida_seg
+            if segundos is not None:
+                return int(parada_rt["timestamp"]) - int(
+                    _instante(fecha, segundos).timestamp())
+    return None
+
+
+# Registro en memoria de pasos de tren observados en vivo: el feed
+# de Renfe no publica la hora de paso por estaciones anteriores,
+# así que solo se puede enseñar la que este servidor haya visto de
+# verdad (tren parado en la estación, o próxima estación que
+# avanza entre dos consultas). Se pierde al reiniciar el servidor
+# y nunca se rellena hacia atrás.
+_PASOS_TREN = {}
+_ULTIMA_VISTA_TREN = {}
+_LOCK_PASOS = threading.Lock()
+
+
+def _registrar_vista_tren(viaje, estacion_actual, estado, marca):
+    """Anota paso observado/estimado de un tren visto en el feed."""
+    if marca is None:
+        return
+    ids = [parada[0] for parada in viaje["paradas"]]
+    if estacion_actual not in ids:
+        return
+    indice_actual = ids.index(estacion_actual)
+    clave = _clave_viaje(viaje)
+    with _LOCK_PASOS:
+        pasos = _PASOS_TREN.setdefault(clave, {})
+        previa = _ULTIMA_VISTA_TREN.get(clave)
+        # STOPPED_AT (2): el tren está en esa estación ahora.
+        if estado == 2 and estacion_actual not in pasos:
+            pasos[estacion_actual] = {
+                "timestamp": int(marca), "tipo": "observado"}
+        # La próxima estación avanzó desde la última vista: las
+        # estaciones intermedias ya se pasaron entre ambas vistas.
+        if previa is not None:
+            indice_previo = previa[0]
+            if indice_actual > indice_previo:
+                for indice_pasada in range(indice_previo,
+                                           indice_actual):
+                    estacion_pasada = ids[indice_pasada]
+                    if estacion_pasada not in pasos:
+                        pasos[estacion_pasada] = {
+                            "timestamp": int(marca),
+                            "tipo": "estimado"}
+        _ULTIMA_VISTA_TREN[clave] = (indice_actual, int(marca))
+        # Limpieza: solo pasos de hoy y de las últimas 6 horas.
+        limite = int(marca) - 6 * 3600
+        for clave_vieja in list(_PASOS_TREN):
+            if all(paso["timestamp"] < limite
+                   for paso in _PASOS_TREN[clave_vieja].values()):
+                del _PASOS_TREN[clave_vieja]
+                _ULTIMA_VISTA_TREN.pop(clave_vieja, None)
+
+
+def _pasos_tren(viaje):
+    with _LOCK_PASOS:
+        return dict(_PASOS_TREN.get(_clave_viaje(viaje)) or {})
+
+
 def _salida_payload(viaje, posicion, fecha, ahora, actualizacion,
                     alertas_estacion):
     """Una salida de tren con la forma de las salidas de autobús."""
@@ -961,8 +1044,14 @@ def _salida_payload(viaje, posicion, fecha, ahora, actualizacion,
                 timestamp, config.ZONA_HORARIA).strftime("%H:%M")
             fuente = "Tiempo real"
             estado = "en_vivo"
-        elif actualizacion.get("retraso_segundos") is not None:
-            retraso = int(actualizacion["retraso_segundos"])
+        elif _retraso_de_actualizacion(
+                viaje, actualizacion, fecha) is not None:
+            # Sin hora prevista propia para esta estación, se aplica
+            # el retraso actual del tren (derivado de su próxima
+            # estación): es la previsión honesta, rotulada tiempo
+            # real en la app.
+            retraso = _retraso_de_actualizacion(
+                viaje, actualizacion, fecha)
             timestamp = int(instante.timestamp()) + retraso
             hora = datetime.fromtimestamp(
                 timestamp, config.ZONA_HORARIA).strftime("%H:%M")
@@ -1315,13 +1404,13 @@ def vehiculos():
                        else "En trayecto")
             actualizacion = actualizaciones.get(
                 _clave_viaje(viaje)) or {}
-            retraso = actualizacion.get("retraso_segundos")
-            if retraso is None:
-                for parada_rt in actualizacion.get(
-                        "paradas", {}).values():
-                    if parada_rt.get("retraso_segundos") is not None:
-                        retraso = parada_rt["retraso_segundos"]
-                        break
+            retraso = _retraso_de_actualizacion(
+                viaje, actualizacion, ahora.date())
+            _registrar_vista_tren(
+                viaje, estacion_actual,
+                int(vehiculo.current_status)
+                if vehiculo.HasField("current_status") else None,
+                marca)
             velocidad_kmh = None
             if vehiculo.position.HasField("speed"):
                 velocidad_kmh = round(
@@ -1352,13 +1441,11 @@ def vehiculos():
                 "ocupacion": "Sin datos",
                 "ocupacion_color": "gray",
                 "velocidad_kmh": velocidad_kmh,
-                "retraso": (
-                    "Sin datos" if retraso is None
-                    else "En hora" if abs(retraso) <= 120
-                    else ("+%s min retraso" % (
-                        int(round(retraso / 60.0)))
-                        if retraso > 0 else "-%s min adelanto" % (
-                            int(round(abs(retraso) / 60.0))))),
+                "velocidad_disponible": velocidad_kmh is not None,
+                "nota_velocidad": (
+                    None if velocidad_kmh is not None else
+                    "Renfe no publica la velocidad de este tren."),
+                "retraso": _retraso_texto(retraso),
                 "retraso_segundos": retraso,
                 "proxima_parada": proxima,
                 "destino": destino,
@@ -1474,7 +1561,9 @@ def detalle_viaje(trip_id, fecha_texto=None, ahora=None):
     origen_est = indice["estaciones"][viaje["origen"]]
     paradas = []
     proxima_marcada = False
-    retraso_viaje = actualizacion.get("retraso_segundos")
+    retraso_viaje = _retraso_de_actualizacion(
+        viaje, actualizacion, fecha)
+    pasos_registrados = _pasos_tren(viaje) if es_hoy else {}
     for posicion, (estacion_id, llegada_seg, salida_seg) in enumerate(
             viaje["paradas"]):
         est = indice["estaciones"][estacion_id]
@@ -1497,6 +1586,20 @@ def detalle_viaje(trip_id, fecha_texto=None, ahora=None):
             estimada_ts = int(instante.timestamp()) + int(retraso)
             estimada = datetime.fromtimestamp(
                 estimada_ts, config.ZONA_HORARIA).strftime("%H:%M")
+        fuente_estimada = (
+            "hora prevista de Renfe" if estimada is not None
+            else None)
+        if estimada is None and retraso_viaje is not None \
+                and instante is not None and es_hoy \
+                and int(instante.timestamp()) + int(retraso_viaje) \
+                >= int(ahora.timestamp()) - 60:
+            # Estación futura sin hora prevista propia en el feed:
+            # se estima con el retraso actual del tren, rotulado.
+            retraso = int(retraso_viaje)
+            estimada_ts = int(instante.timestamp()) + retraso
+            estimada = datetime.fromtimestamp(
+                estimada_ts, config.ZONA_HORARIA).strftime("%H:%M")
+            fuente_estimada = "estimada con el retraso actual"
         if not circula:
             estado = "no_circula_en_fecha"
         elif actualizacion.get("cancelado"):
@@ -1535,19 +1638,31 @@ def detalle_viaje(trip_id, fecha_texto=None, ahora=None):
             "hora_llegada": _hora_texto(llegada_seg),
             "hora_salida": _hora_texto(salida_seg),
             "estimada": estimada,
-            "hora_real": None,
-            "fuente_hora_real": None,
-            "hora_real_estimada_gps": False,
+            "fuente_estimada": fuente_estimada,
+            "hora_real": (
+                datetime.fromtimestamp(
+                    pasos_registrados[estacion_id]["timestamp"],
+                    config.ZONA_HORARIA).strftime("%H:%M")
+                if estacion_id in pasos_registrados else None),
+            "fuente_hora_real": (
+                "observado en vivo"
+                if pasos_registrados.get(estacion_id, {}).get(
+                    "tipo") == "observado"
+                else "estimado por posición"
+                if estacion_id in pasos_registrados else None),
+            "hora_real_estimada_gps": bool(
+                pasos_registrados.get(estacion_id, {}).get(
+                    "tipo") == "estimado"),
+            "nota_paso": (
+                None if estacion_id in pasos_registrados
+                or estado != "pasada" else
+                "Renfe no publica la hora de paso por esta "
+                "estación."),
             "retraso_segundos": retraso,
             "estado": estado,
             "a_demanda": False,
             "modo": "tren",
         })
-    if retraso_viaje is None:
-        for parada in paradas:
-            if parada["retraso_segundos"] is not None:
-                retraso_viaje = parada["retraso_segundos"]
-                break
     mensaje = None
     if not circula:
         mensaje = ("Esta expedición circula el "

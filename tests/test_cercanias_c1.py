@@ -741,5 +741,56 @@ console.log(JSON.stringify({url, form: leido.form}));
                          "RENFE")
 
 
+
+class TestPuntualidadTren(unittest.TestCase):
+    """El feed C1 no manda delay: solo hora prevista de la próxima
+    estación. La puntualidad se deriva de ahí (caso 31512,
+    2026-12-20: prevista 11:39 frente a programada 11:38)."""
+
+    def test_retraso_derivado_de_hora_prevista(self):
+        datos, indice = cercanias_mod._cargar()
+        viajes = indice["por_fecha"].get(HOY.isoformat(), [])
+        viaje = next((v for v in viajes
+                      if v["tipo_tren"] == "C1"
+                      and len(v["paradas"]) >= 2), None)
+        if viaje is None:
+            self.skipTest("Sin C1 hoy")
+        estacion_id, llegada, salida = viaje["paradas"][-1]
+        segundos = llegada if llegada is not None else salida
+        programada = cercanias_mod._instante(HOY, segundos)
+        actualizacion = {"retraso_segundos": None, "paradas": {
+            estacion_id: {
+                "timestamp": int(programada.timestamp()) + 60,
+                "retraso_segundos": None, "saltada": False}}}
+        self.assertEqual(
+            cercanias_mod._retraso_de_actualizacion(
+                viaje, actualizacion, HOY), 60)
+        self.assertEqual(cercanias_mod._retraso_texto(60), "En hora")
+        self.assertEqual(
+            cercanias_mod._retraso_texto(300), "5 min de retraso")
+        self.assertIsNone(cercanias_mod._retraso_de_actualizacion(
+            viaje, {"retraso_segundos": None, "paradas": {}}, HOY))
+
+    def test_registro_paso_observado_y_estimado(self):
+        datos, indice = cercanias_mod._cargar()
+        viajes = indice["por_fecha"].get(HOY.isoformat(), [])
+        viaje = next((v for v in viajes
+                      if len(v["paradas"]) >= 3), None)
+        if viaje is None:
+            self.skipTest("Sin trenes hoy")
+        cercanias_mod._PASOS_TREN.clear()
+        cercanias_mod._ULTIMA_VISTA_TREN.clear()
+        marca = int(time.time())
+        ids = [parada[0] for parada in viaje["paradas"]]
+        cercanias_mod._registrar_vista_tren(viaje, ids[0], 2, marca)
+        cercanias_mod._registrar_vista_tren(
+            viaje, ids[2], 1, marca + 600)
+        pasos = cercanias_mod._pasos_tren(viaje)
+        self.assertEqual(pasos[ids[0]]["tipo"], "observado")
+        self.assertEqual(pasos[ids[1]]["tipo"], "estimado")
+        cercanias_mod._PASOS_TREN.clear()
+        cercanias_mod._ULTIMA_VISTA_TREN.clear()
+
+
 if __name__ == "__main__":
     unittest.main()
