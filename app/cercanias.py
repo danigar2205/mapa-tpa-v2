@@ -1074,17 +1074,89 @@ def _retraso_de_actualizacion(viaje, actualizacion, fecha):
     return None
 
 
-# Registro en memoria de pasos de tren observados en vivo: el feed
-# de Renfe no publica la hora de paso por estaciones anteriores,
-# así que solo se puede enseñar la que este servidor haya visto de
-# verdad (tren parado en la estación, o próxima estación que
-# avanza entre dos consultas). Se pierde al reiniciar el servidor
-# y nunca se rellena hacia atrás.
+# Registro de pasos de tren observados en vivo: el feed de Renfe
+# solo estima la próxima estación, así que la hora de paso por
+# estaciones anteriores solo se puede enseñar si este servidor la
+# ha visto de verdad siguiéndolo (tren parado en la estación,
+# próxima estación que avanza, o última hora prevista guardada).
+# Un hilo mira los feeds cada 30 s desde que arranca el servidor
+# —no solo cuando alguien abre En vivo o una ficha— y el registro
+# se persiste en el Redis ya existente (sin coste nuevo) para no
+# perderlo en cada reinicio/despliegue. Nunca se rellena hacia
+# atrás: si el tren ya había pasado cuando empezamos a seguirlo,
+# se dice así, sin culpar a Renfe.
 _PASOS_TREN = {}
 _ULTIMA_VISTA_TREN = {}
 _PREVISTAS_TREN = {}
 _LOCK_PASOS = threading.Lock()
 _HILO_PASOS = None
+_PASOS_CARGADOS = False
+_CLAVE_REDIS_PASOS = "mapa-tpa:pasos-tren-renfe"
+
+
+def _cliente_redis_pasos():
+    url = getattr(config, "REGISTRO_VIVO_REDIS_URL", "") or ""
+    if not url:
+        return None
+    try:
+        import redis as _redis
+        return _redis.Redis.from_url(
+            url, socket_connect_timeout=2, socket_timeout=2)
+    except Exception:
+        return None
+
+
+def _cargar_pasos_persistidos():
+    global _PASOS_CARGADOS
+    with _LOCK_PASOS:
+        if _PASOS_CARGADOS:
+            return
+        _PASOS_CARGADOS = True
+    cliente = _cliente_redis_pasos()
+    if cliente is None:
+        return
+    try:
+        crudo = cliente.get(_CLAVE_REDIS_PASOS)
+        if not crudo:
+            return
+        datos = json.loads(crudo)
+        limite = int(time.time()) - 6 * 3600
+        with _LOCK_PASOS:
+            for clave, pasos in (datos.get("pasos") or {}).items():
+                limpios = {e: p for e, p in pasos.items()
+                           if int(p.get("timestamp", 0)) >= limite}
+                if limpios:
+                    _PASOS_TREN.setdefault(clave, {}).update(limpios)
+            for clave, vista in (datos.get("vistas") or {}).items():
+                if int(vista[1]) >= limite:
+                    _ULTIMA_VISTA_TREN.setdefault(
+                        clave, (int(vista[0]), int(vista[1])))
+            for clave, previstas in (
+                    datos.get("previstas") or {}).items():
+                limpias = {e: int(t) for e, t in previstas.items()
+                           if int(t) >= limite}
+                if limpias:
+                    _PREVISTAS_TREN.setdefault(clave, {}).update(limpias)
+    except Exception:
+        pass
+
+
+def _guardar_pasos_persistidos():
+    cliente = _cliente_redis_pasos()
+    if cliente is None:
+        return
+    with _LOCK_PASOS:
+        datos = {
+            "pasos": {k: dict(v) for k, v in _PASOS_TREN.items()},
+            "vistas": {k: list(v)
+                       for k, v in _ULTIMA_VISTA_TREN.items()},
+            "previstas": {k: dict(v)
+                          for k, v in _PREVISTAS_TREN.items()},
+        }
+    try:
+        cliente.set(_CLAVE_REDIS_PASOS, json.dumps(datos), ex=12 * 3600)
+    except Exception:
+        pass
 
 
 def _registrar_vista_tren(viaje, estacion_actual, estado, marca):
@@ -1096,6 +1168,8 @@ def _registrar_vista_tren(viaje, estacion_actual, estado, marca):
         return
     indice_actual = ids.index(estacion_actual)
     clave = _clave_viaje(viaje)
+    _cargar_pasos_persistidos()
+    cambio = False
     with _LOCK_PASOS:
         pasos = _PASOS_TREN.setdefault(clave, {})
         previa = _ULTIMA_VISTA_TREN.get(clave)
@@ -1103,6 +1177,7 @@ def _registrar_vista_tren(viaje, estacion_actual, estado, marca):
         if estado == 2 and estacion_actual not in pasos:
             pasos[estacion_actual] = {
                 "timestamp": int(marca), "tipo": "observado"}
+            cambio = True
         # La próxima estación avanzó desde la última vista: las
         # estaciones intermedias ya se pasaron entre ambas vistas.
         if previa is not None:
@@ -1115,6 +1190,7 @@ def _registrar_vista_tren(viaje, estacion_actual, estado, marca):
                         pasos[estacion_pasada] = {
                             "timestamp": int(marca),
                             "tipo": "estimado"}
+                        cambio = True
         _ULTIMA_VISTA_TREN[clave] = (indice_actual, int(marca))
         # Limpieza: solo pasos de hoy y de las últimas 6 horas.
         limite = int(marca) - 6 * 3600
@@ -1125,6 +1201,10 @@ def _registrar_vista_tren(viaje, estacion_actual, estado, marca):
                 _ULTIMA_VISTA_TREN.pop(clave_vieja, None)
 
 
+    if cambio:
+        _guardar_pasos_persistidos()
+
+
 def _pasos_tren(viaje):
     """Pasos registrados y, si falta alguno, la última hora
     prevista que Renfe publicó para esa estación ya pasada,
@@ -1132,6 +1212,7 @@ def _pasos_tren(viaje):
     estación y no certifica el paso, pero esa previsión guardada
     es el mejor dato real disponible, sin inventar la hora."""
     clave = _clave_viaje(viaje)
+    _cargar_pasos_persistidos()
     ahora_ts = int(time.time())
     with _LOCK_PASOS:
         pasos = dict(_PASOS_TREN.get(clave) or {})
@@ -1146,9 +1227,18 @@ def _pasos_tren(viaje):
 def _registrar_prevista_tren(viaje, estacion_id, timestamp):
     if timestamp is None:
         return
+    _cargar_pasos_persistidos()
+    clave = _clave_viaje(viaje)
     with _LOCK_PASOS:
-        _PREVISTAS_TREN.setdefault(
-            _clave_viaje(viaje), {})[estacion_id] = int(timestamp)
+        previas = _PREVISTAS_TREN.setdefault(clave, {})
+        if previas.get(estacion_id) == int(timestamp):
+            return
+        previas[estacion_id] = int(timestamp)
+    _guardar_pasos_persistidos()
+
+
+def arrancar_registro_pasos():
+    _arrancar_registro_pasos()
 
 
 def _arrancar_registro_pasos():
@@ -1165,6 +1255,7 @@ def _arrancar_registro_pasos():
         if _HILO_PASOS is not None and _HILO_PASOS.is_alive():
             return
         def bucle():
+            _cargar_pasos_persistidos()
             while True:
                 try:
                     vehiculos()
@@ -1832,7 +1923,7 @@ def detalle_viaje(trip_id, fecha_texto=None, ahora=None):
                     config.ZONA_HORARIA).strftime("%H:%M")
                 if estacion_id in pasos_registrados else None),
             "fuente_hora_real": (
-                "observado en vivo"
+                "registrado por nosotros en vivo"
                 if pasos_registrados.get(estacion_id, {}).get(
                     "tipo") == "observado"
                 else "estimado por posición"
@@ -1846,8 +1937,8 @@ def detalle_viaje(trip_id, fecha_texto=None, ahora=None):
             "nota_paso": (
                 None if estacion_id in pasos_registrados
                 or estado != "pasada" else
-                "Renfe no publica la hora de paso por esta "
-                "estación."),
+                "Sin registro nuestro de paso: el tren ya había "
+                "pasado cuando empezamos a seguirlo."),
             "retraso_segundos": retraso,
             "estado": estado,
             "a_demanda": False,

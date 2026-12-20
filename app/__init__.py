@@ -244,7 +244,8 @@ def create_app():
     from .api.buzon import bp_buzon
     from .avanza.app_avanza import bp_avanza
     from .api.compat_v1 import crear_blueprint_compat
-    from .cercanias import bp_cercanias, bp_trenes
+    from .cercanias import (arrancar_registro_pasos, bp_cercanias,
+                            bp_trenes)
 
     app.register_blueprint(bp_v2)
     app.register_blueprint(bp_paradas)
@@ -255,6 +256,10 @@ def create_app():
     app.register_blueprint(bp_avanza)
     app.register_blueprint(crear_blueprint_compat("/api"))
     app.register_blueprint(crear_blueprint_compat("/api/v1"))
+    # Registro de pasos de tren desde el arranque del servidor,
+    # no solo cuando alguien abre En vivo (2026-12-20).
+    if os.environ.get("ARAMOBI_SIN_HILO_PASOS", "") != "1":
+        arrancar_registro_pasos()
 
     # Shell pre-renderizada y pre-comprimida por vista: renderizar
     # la plantilla de ~360 KB y comprimirla en cada visita era el
