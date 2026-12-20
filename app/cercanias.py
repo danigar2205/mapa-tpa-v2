@@ -1045,6 +1045,17 @@ def _retraso_texto(retraso_segundos):
     return "%d min adelantado" % minutos
 
 
+def _texto_paso(hora_real, estimado, pasada):
+    """Texto corto de paso que la app pinta tal cual."""
+    if hora_real and estimado:
+        return "pasó sobre las %s · estimado" % hora_real
+    if hora_real:
+        return "pasó a las %s · hora real" % hora_real
+    if pasada:
+        return "ya pasó · sin registro de paso"
+    return None
+
+
 def _retraso_de_actualizacion(viaje, actualizacion, fecha):
     """Retraso actual del tren en segundos, o None si no se sabe.
 
@@ -1092,6 +1103,14 @@ _LOCK_PASOS = threading.Lock()
 _HILO_PASOS = None
 _PASOS_CARGADOS = False
 _CLAVE_REDIS_PASOS = "mapa-tpa:pasos-tren-renfe"
+# Histórico de puntualidad C1/Regional para Datos: clave propia
+# en el mismo Redis (sin coste nuevo), TTL 90 días renovado en
+# cada guardado y poda de observaciones de más de 90 días.
+_CLAVE_REDIS_PUNTUALIDAD = "mapa-tpa:puntualidad-tren-renfe:v1"
+_TTL_PUNTUALIDAD_SEGUNDOS = 90 * 24 * 3600
+_HISTORICO_PUNTUALIDAD = {}
+_HISTORICO_PUNTUALIDAD_CARGADO = False
+_ULTIMO_GUARDADO_PUNTUALIDAD = 0
 
 
 def _cliente_redis_pasos():
@@ -1155,6 +1174,10 @@ def _guardar_pasos_persistidos():
         }
     try:
         cliente.set(_CLAVE_REDIS_PASOS, json.dumps(datos), ex=12 * 3600)
+    except Exception:
+        pass
+    try:
+        _acumular_puntualidad()
     except Exception:
         pass
 
@@ -1235,6 +1258,272 @@ def _registrar_prevista_tren(viaje, estacion_id, timestamp):
             return
         previas[estacion_id] = int(timestamp)
     _guardar_pasos_persistidos()
+
+
+
+# ------------------------------------------------- puntualidad trenes
+# Datos de puntualidad C1 y Regional con cifras reales de los
+# pasos que este servidor registra del feed de Renfe. Sin
+# histórico inventado: la muestra empieza cuando el servidor
+# empezó a registrar (2026-12-20) y la respuesta dice cuántos
+# pasos hay y desde cuándo; si es pequeña, se rotula como tal.
+# Criterio de Daniel: en hora = hasta 2 min antes/después.
+_TIPOS_PUNTUALIDAD = ("C1", "Regional")
+_NOMBRES_PUNTUALIDAD = {
+    "C1": "Cercanías C1 Zaragoza",
+    "Regional": "Regionales en Aragón",
+}
+_CALIDAD_PASO = {"observado": 3, "estimado": 2, "prevista": 1}
+
+
+def _observaciones_pasos_actuales(ahora_ts=None):
+    """Pasos actuales convertidos en observaciones de puntualidad.
+
+    Una observación por tren y estación: retraso del paso
+    registrado frente a su hora programada (llegada, o salida en
+    origen). Solo C1 y Regional; desfases de más de 3 h se
+    descartan por no ser de este servicio.
+    """
+    if ahora_ts is None:
+        ahora_ts = int(time.time())
+    _cargar_pasos_persistidos()
+    _, indice = _cargar()
+    with _LOCK_PASOS:
+        pasos = {k: dict(v) for k, v in _PASOS_TREN.items()}
+        previstas = {k: dict(v)
+                     for k, v in _PREVISTAS_TREN.items()}
+    observaciones = {}
+    for clave, pasos_viaje in pasos.items():
+        for estacion_id, paso in pasos_viaje.items():
+            observaciones[(clave, estacion_id)] = (
+                int(paso["timestamp"]), paso.get("tipo"))
+    for clave, previstas_viaje in previstas.items():
+        for estacion_id, prevista in previstas_viaje.items():
+            if (clave, estacion_id) not in observaciones \
+                    and int(prevista) < ahora_ts - 30:
+                observaciones[(clave, estacion_id)] = (
+                    int(prevista), "prevista")
+    resultado = {}
+    for (clave, estacion_id), (timestamp, tipo_paso) in \
+            observaciones.items():
+        trip_id, _, fecha_iso = clave.rpartition("@")
+        viaje = indice["viajes"].get((trip_id, fecha_iso))
+        if viaje is None or viaje.get("tipo_tren") not in \
+                _TIPOS_PUNTUALIDAD:
+            continue
+        parada = next((x for x in viaje["paradas"]
+                       if x[0] == estacion_id), None)
+        if parada is None:
+            continue
+        segundos = parada[1] if parada[1] is not None else parada[2]
+        if segundos is None:
+            continue
+        try:
+            fecha = datetime.strptime(
+                fecha_iso, "%Y-%m-%d").date()
+        except ValueError:
+            continue
+        programada_ts = int(_instante(fecha, segundos).timestamp())
+        retraso = int(timestamp) - programada_ts
+        if abs(retraso) > 3 * 3600:
+            continue
+        resultado[clave + "|" + estacion_id] = {
+            "tipo_tren": viaje["tipo_tren"],
+            "fecha": fecha_iso,
+            "timestamp": int(timestamp),
+            "programada_ts": programada_ts,
+            "retraso_segundos": retraso,
+            "tipo_paso": tipo_paso or "observado",
+        }
+    return resultado
+
+
+def _cargar_historico_puntualidad():
+    global _HISTORICO_PUNTUALIDAD_CARGADO
+    with _LOCK_PASOS:
+        if _HISTORICO_PUNTUALIDAD_CARGADO:
+            return
+        _HISTORICO_PUNTUALIDAD_CARGADO = True
+    cliente = _cliente_redis_pasos()
+    if cliente is None:
+        return
+    try:
+        crudo = cliente.get(_CLAVE_REDIS_PUNTUALIDAD)
+        if not crudo:
+            return
+        datos = json.loads(crudo)
+        limite = int(time.time()) - _TTL_PUNTUALIDAD_SEGUNDOS
+        with _LOCK_PASOS:
+            for clave, obs in (datos.get("observaciones")
+                               or {}).items():
+                if int(obs.get("timestamp", 0)) >= limite:
+                    _HISTORICO_PUNTUALIDAD.setdefault(clave, obs)
+    except Exception:
+        pass
+
+
+def _acumular_puntualidad():
+    """Fusiona los pasos actuales en el histórico y lo persiste.
+
+    Unión sin perder: si una observación ya existe, solo la
+    sustituye otra de mejor calidad (observado > estimado >
+    prevista). Guardado en Redis como mucho cada 5 minutos.
+    """
+    global _ULTIMO_GUARDADO_PUNTUALIDAD
+    _cargar_historico_puntualidad()
+    actuales = _observaciones_pasos_actuales()
+    limite = int(time.time()) - _TTL_PUNTUALIDAD_SEGUNDOS
+    with _LOCK_PASOS:
+        for clave, obs in actuales.items():
+            previa = _HISTORICO_PUNTUALIDAD.get(clave)
+            if previa is None or _CALIDAD_PASO.get(
+                    obs["tipo_paso"], 0) > _CALIDAD_PASO.get(
+                        previa.get("tipo_paso"), 0):
+                _HISTORICO_PUNTUALIDAD[clave] = obs
+        for clave in [k for k, o in _HISTORICO_PUNTUALIDAD.items()
+                      if int(o.get("timestamp", 0)) < limite]:
+            del _HISTORICO_PUNTUALIDAD[clave]
+        historico = dict(_HISTORICO_PUNTUALIDAD)
+    ahora_ts = int(time.time())
+    if ahora_ts - _ULTIMO_GUARDADO_PUNTUALIDAD < 300:
+        return historico
+    cliente = _cliente_redis_pasos()
+    if cliente is not None:
+        try:
+            cliente.set(
+                _CLAVE_REDIS_PUNTUALIDAD,
+                json.dumps({"observaciones": historico}),
+                ex=_TTL_PUNTUALIDAD_SEGUNDOS)
+            _ULTIMO_GUARDADO_PUNTUALIDAD = ahora_ts
+        except Exception:
+            pass
+    return historico
+
+
+def _estadistica_puntualidad(observaciones):
+    """Cifras de una lista de observaciones, criterio ±2 min."""
+    muestra = len(observaciones)
+    if not muestra:
+        return {
+            "muestra_pasos": 0, "muestra_trenes": 0,
+            "en_hora": 0, "adelantado": 0, "tarde": 0,
+            "en_hora_porcentaje": None,
+            "adelantado_porcentaje": None,
+            "tarde_porcentaje": None,
+            "retraso_medio_segundos": None,
+            "retraso_mediano_segundos": None,
+            "desde": None, "hasta": None,
+        }
+    retrasos = sorted(o["retraso_segundos"]
+                      for o in observaciones)
+    en_hora = sum(1 for r in retrasos if abs(r) <= 120)
+    adelantado = sum(1 for r in retrasos if r < -120)
+    tarde = sum(1 for r in retrasos if r > 120)
+    mediana = retrasos[muestra // 2] if muestra % 2 else (
+        retrasos[muestra // 2 - 1] + retrasos[muestra // 2]) / 2
+    marcas = [o["timestamp"] for o in observaciones]
+    return {
+        "muestra_pasos": muestra,
+        "muestra_trenes": len({
+            o["fecha"] + "|" + str(o.get("tren", ""))
+            for o in observaciones}),
+        "en_hora": en_hora,
+        "adelantado": adelantado,
+        "tarde": tarde,
+        "en_hora_porcentaje": round(100.0 * en_hora / muestra, 1),
+        "adelantado_porcentaje": round(
+            100.0 * adelantado / muestra, 1),
+        "tarde_porcentaje": round(100.0 * tarde / muestra, 1),
+        "retraso_medio_segundos": round(
+            sum(retrasos) / muestra),
+        "retraso_mediano_segundos": round(mediana),
+        "desde": datetime.fromtimestamp(
+            min(marcas), config.ZONA_HORARIA).isoformat(),
+        "hasta": datetime.fromtimestamp(
+            max(marcas), config.ZONA_HORARIA).isoformat(),
+    }
+
+
+def puntualidad_trenes(ahora=None):
+    """Puntualidad C1 y Regional para Datos, con muestra real."""
+    if ahora is None:
+        ahora = datetime.now(config.ZONA_HORARIA)
+    historico = _acumular_puntualidad()
+    hoy_iso = ahora.date().isoformat()
+    hace_30 = int(ahora.timestamp()) - 30 * 24 * 3600
+    servicios = []
+    for tipo in _TIPOS_PUNTUALIDAD:
+        obs = []
+        for clave, observacion in historico.items():
+            if observacion.get("tipo_tren") != tipo:
+                continue
+            copia = dict(observacion)
+            copia["tren"] = clave.rpartition("|")[0]
+            obs.append(copia)
+        total = _estadistica_puntualidad(obs)
+        hoy = _estadistica_puntualidad(
+            [o for o in obs if o["fecha"] == hoy_iso])
+        ultimos_30 = _estadistica_puntualidad(
+            [o for o in obs if o["timestamp"] >= hace_30])
+        por_tipo_paso = {}
+        for o in obs:
+            por_tipo_paso[o["tipo_paso"]] = \
+                por_tipo_paso.get(o["tipo_paso"], 0) + 1
+        muestra = total["muestra_pasos"]
+        if not muestra:
+            aviso = ("Sin pasos registrados todavía: la muestra "
+                     "empieza cuando el servidor vea pasar "
+                     "trenes en el feed de Renfe.")
+        elif muestra < 50:
+            aviso = ("Muestra pequeña: %d pasos desde el %s."
+                     % (muestra, total["desde"][:10]))
+        else:
+            aviso = None
+        servicios.append({
+            "linea": tipo,
+            "tipo_tren": tipo,
+            "nombre": _NOMBRES_PUNTUALIDAD[tipo],
+            "operador": OPERADORES_TIPO[tipo],
+            "color": COLORES_TIPO[tipo],
+            "criterio_en_hora_minutos": 2,
+            "periodo": {
+                "desde": total["desde"],
+                "hasta": total["hasta"],
+                "texto": (
+                    "desde el %s" % total["desde"][:10]
+                    if total["desde"] else "sin muestra todavía"),
+            },
+            "muestra_pasos": muestra,
+            "muestra_trenes": total["muestra_trenes"],
+            "muestra_pequena": muestra < 50,
+            "muestra_por_tipo_paso": por_tipo_paso,
+            "aviso_muestra": aviso,
+            "en_hora": total["en_hora"],
+            "adelantado": total["adelantado"],
+            "tarde": total["tarde"],
+            "en_hora_porcentaje": total["en_hora_porcentaje"],
+            "adelantado_porcentaje":
+                total["adelantado_porcentaje"],
+            "tarde_porcentaje": total["tarde_porcentaje"],
+            "retraso_medio_segundos":
+                total["retraso_medio_segundos"],
+            "retraso_mediano_segundos":
+                total["retraso_mediano_segundos"],
+            "hoy": hoy,
+            "ultimos_30_dias": ultimos_30,
+        })
+    return {
+        "modo": "tren",
+        "concesion": CONCESION,
+        "criterio_en_hora_minutos": 2,
+        "fuente": ("Pasos registrados por el servidor desde el "
+                   "feed de Renfe: observados en estación, "
+                   "estimados al avanzar la próxima estación o "
+                   "última hora prevista publicada por Renfe."),
+        "actualizado": ahora.isoformat(),
+        "servicios": servicios,
+        "atribucion": ATRIBUCION,
+    }
 
 
 def arrancar_registro_pasos():
@@ -1865,8 +2154,7 @@ def detalle_viaje(trip_id, fecha_texto=None, ahora=None):
             estimada = datetime.fromtimestamp(
                 estimada_ts, config.ZONA_HORARIA).strftime("%H:%M")
         fuente_estimada = (
-            "hora prevista de Renfe" if estimada is not None
-            else None)
+            "prevista" if estimada is not None else None)
         if estimada is None and retraso_viaje is not None \
                 and instante is not None and es_hoy \
                 and int(instante.timestamp()) + int(retraso_viaje) \
@@ -1877,7 +2165,7 @@ def detalle_viaje(trip_id, fecha_texto=None, ahora=None):
             estimada_ts = int(instante.timestamp()) + retraso
             estimada = datetime.fromtimestamp(
                 estimada_ts, config.ZONA_HORARIA).strftime("%H:%M")
-            fuente_estimada = "estimada con el retraso actual"
+            fuente_estimada = "estimada"
         if not circula:
             estado = "no_circula_en_fecha"
         elif actualizacion.get("cancelado"):
@@ -1902,6 +2190,18 @@ def detalle_viaje(trip_id, fecha_texto=None, ahora=None):
                 proxima_marcada = True
             else:
                 estado = "futura"
+        paso_registrado = pasos_registrados.get(estacion_id)
+        hora_real_txt = (
+            datetime.fromtimestamp(
+                paso_registrado["timestamp"],
+                config.ZONA_HORARIA).strftime("%H:%M")
+            if paso_registrado else None)
+        paso_estimado = bool(
+            paso_registrado
+            and paso_registrado.get("tipo") in ("estimado",
+                                                "prevista"))
+        texto_paso = _texto_paso(
+            hora_real_txt, paso_estimado, estado == "pasada")
         paradas.append({
             "stop_id": est["stop_id"],
             "renfe_id": estacion_id,
@@ -1917,28 +2217,19 @@ def detalle_viaje(trip_id, fecha_texto=None, ahora=None):
             "hora_salida": _hora_texto(salida_seg),
             "estimada": estimada,
             "fuente_estimada": fuente_estimada,
-            "hora_real": (
-                datetime.fromtimestamp(
-                    pasos_registrados[estacion_id]["timestamp"],
-                    config.ZONA_HORARIA).strftime("%H:%M")
-                if estacion_id in pasos_registrados else None),
+            "hora_real": hora_real_txt,
             "fuente_hora_real": (
-                "registrado por nosotros en vivo"
-                if pasos_registrados.get(estacion_id, {}).get(
-                    "tipo") == "observado"
-                else "estimado por posición"
-                if pasos_registrados.get(estacion_id, {}).get(
-                    "tipo") == "estimado"
-                else "estimado por hora prevista de Renfe"
-                if estacion_id in pasos_registrados else None),
-            "hora_real_estimada_gps": bool(
-                pasos_registrados.get(estacion_id, {}).get(
-                    "tipo") in ("estimado", "prevista")),
+                "estimado" if paso_estimado
+                else "hora real" if paso_registrado else None),
+            "hora_real_estimada_gps": paso_estimado,
+            # Texto corto de paso para la app, tal cual:
+            # «pasó a las HH:MM · hora real», «pasó sobre las
+            # HH:MM · estimado» o «ya pasó · sin registro de
+            # paso». Sin frases largas.
+            "texto_paso": texto_paso,
             "nota_paso": (
-                None if estacion_id in pasos_registrados
-                or estado != "pasada" else
-                "Sin registro nuestro de paso: el tren ya había "
-                "pasado cuando empezamos a seguirlo."),
+                texto_paso if texto_paso
+                and "sin registro" in texto_paso else None),
             "retraso_segundos": retraso,
             "estado": estado,
             "a_demanda": False,
@@ -2877,3 +3168,10 @@ def get_alertas():
         "mensaje": mensaje,
         "atribucion": ATRIBUCION,
     })
+
+
+@bp_cercanias.route("/puntualidad", methods=["GET"])
+@bp_trenes.route("/puntualidad", methods=["GET"])
+def get_puntualidad_trenes():
+    """Datos: puntualidad C1 y Regional con muestra real."""
+    return _respuesta(puntualidad_trenes())

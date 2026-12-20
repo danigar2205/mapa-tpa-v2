@@ -665,9 +665,9 @@ def get_recorrido_linea(concesion, linea):
                         int(epoch_real), config.ZONA_HORARIA
                     ).strftime("%H:%M")
                     parada["tiene_paso_registrado"] = True
-                    # Fuente del paso: observado o estimado por GPS
-                    # (la web lo rotula «pasó sobre las HH:MM ·
-                    # estimado por GPS», nunca como hora real).
+                    # Fuente del paso: observado o estimado
+                    # (texto corto «pasó sobre las HH:MM ·
+                    # estimado», nunca como hora real).
                     if paso_reg is not None:
                         parada["fuente_paso"] = paso_reg.get("fuente")
                         if paso_reg.get("estimado_gps"):
@@ -768,6 +768,30 @@ def get_recorrido_linea(concesion, linea):
                         parada.pop("paso_detectado_rt", None)
                         parada["es_proxima"] = bool(
                             posicion_exp == _posicion_proxima)
+        # Texto corto de paso para la app, tal cual: «pasó a las
+        # HH:MM · hora real», «pasó sobre las HH:MM · estimado» o
+        # «ya pasó · sin registro de paso». Solo con evidencia de
+        # tiempo real o servicio terminado: el reloj programado
+        # solo no basta para decir que ya pasó.
+        if es_rt_hoy:
+            for _pos, parada, _inst in _entradas_expedicion:
+                evidencia = bool(
+                    parada.get("tiene_paso_registrado")
+                    or parada.get("paso_detectado_rt")
+                    or previsiones_rt or vehiculo_rt
+                    or det.get("terminado_hoy"))
+                if not (parada.get("ya_paso") and evidencia):
+                    parada["texto_paso"] = None
+                    parada["nota_paso"] = None
+                    continue
+                parada["texto_paso"] = vehiculos.texto_paso(
+                    parada.get("hora_real_paso"),
+                    bool(parada.get("paso_estimado_gps")),
+                    True)
+                parada["nota_paso"] = (
+                    parada["texto_paso"]
+                    if "sin registro" in parada["texto_paso"]
+                    else None)
         # Expediciones y estado de este sentido.
         sentido["expediciones"] = det.get("expediciones", [])
         sentido["expedicion_mostrada"] = det.get("expedicion_mostrada")

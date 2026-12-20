@@ -50,6 +50,17 @@ except Exception:  # pragma: no cover - el registro es opcional
     registro = None
 
 
+def texto_paso(hora_real, estimado, pasada):
+    """Texto corto de paso que la app pinta tal cual."""
+    if hora_real and estimado:
+        return "pasó sobre las %s · estimado" % hora_real
+    if hora_real:
+        return "pasó a las %s · hora real" % hora_real
+    if pasada:
+        return "ya pasó · sin registro de paso"
+    return None
+
+
 def obtener_vehiculos(linea=None):
     """Vehiculos en vivo del feed único de GMV.
 
@@ -987,14 +998,23 @@ def obtener_detalle_viaje(concesion, trip_id, fecha_texto=None):
             "estimada": estimada,
             "hora_real": hora_real,
             # Fuente de la hora real: «gps» = estimación de cruce
-            # por GPS (la web dice «pasó sobre las HH:MM · estimado
-            # por GPS»); sin paso del registro, None.
+            # por GPS (texto corto «pasó sobre las HH:MM ·
+            # estimado»); sin paso del registro, None.
             "fuente_hora_real": (
                 paso_reg.get("fuente")
                 if hora_real_del_registro and paso_reg else None),
             "hora_real_estimada_gps": bool(
                 hora_real_del_registro and paso_reg
                 and paso_reg.get("estimado_gps")),
+            # Hora del feed sin registro también es estimación,
+            # nunca hora real observada.
+            "texto_paso": texto_paso(
+                hora_real,
+                bool((hora_real_del_registro and paso_reg
+                      and paso_reg.get("estimado_gps"))
+                     or (hora_real and not hora_real_del_registro)),
+                estado == "pasada"),
+            "nota_paso": None,
             "retraso_segundos": retraso,
             "estado": estado,
             "a_demanda": bool(demanda_linea or stop_id in paradas_a_demanda),
@@ -1067,6 +1087,18 @@ def obtener_detalle_viaje(concesion, trip_id, fecha_texto=None):
                     proxima_marcada = True
                 else:
                     parada["estado"] = "futura"
+
+    for parada in paradas:
+        estimado = bool(
+            parada.get("hora_real_estimada_gps")
+            or (parada.get("hora_real")
+                and not parada.get("fuente_hora_real")))
+        parada["texto_paso"] = texto_paso(
+            parada.get("hora_real"), estimado,
+            parada.get("estado") == "pasada")
+        parada["nota_paso"] = (
+            parada["texto_paso"] if parada["texto_paso"]
+            and "sin registro" in parada["texto_paso"] else None)
 
     return 200, {
         "concesion": codigo,

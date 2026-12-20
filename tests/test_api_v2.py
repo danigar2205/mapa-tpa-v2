@@ -896,6 +896,8 @@ class DetalleViajeHoraRealTests(unittest.TestCase):
         self.assertEqual(fraga["programada"], "07:30")
         self.assertEqual(fraga["estado"], "pasada")
         self.assertEqual(fraga["hora_real"], "07:18")
+        self.assertEqual(fraga["texto_paso"],
+                         "pasó a las 07:18 · hora real")
         self.assertEqual(fraga["retraso_segundos"], -720)
         self.assertNotEqual(d["paradas"][1]["estado"], "pasada")
 
@@ -906,6 +908,10 @@ class DetalleViajeHoraRealTests(unittest.TestCase):
         self.assertEqual(d["paradas"][0]["estado"], "pasada")
         self.assertEqual(d["paradas"][1]["estado"], "pasada")
         self.assertIsNone(d["paradas"][0]["hora_real"])
+        self.assertEqual(d["paradas"][0]["texto_paso"],
+                         "ya pasó · sin registro de paso")
+        self.assertEqual(d["paradas"][0]["nota_paso"],
+                         "ya pasó · sin registro de paso")
         self.assertNotEqual(d["paradas"][2]["estado"], "pasada")
 
     def test_paso_estimado_gps_se_distigue_del_observado(self):
@@ -919,6 +925,9 @@ class DetalleViajeHoraRealTests(unittest.TestCase):
         self.assertEqual(fraga["hora_real"], "07:31")
         self.assertEqual(fraga["fuente_hora_real"], "gps")
         self.assertTrue(fraga["hora_real_estimada_gps"])
+        self.assertEqual(fraga["texto_paso"],
+                         "pasó sobre las 07:31 · estimado")
+        self.assertIsNone(fraga["nota_paso"])
 
     # -- Corte del feed y reaparición más adelante (2026-12-13) --
     TRIP_VUELTA = "87ef1eeb-751d-485e-b799-940065662bb8"

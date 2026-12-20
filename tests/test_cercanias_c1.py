@@ -794,6 +794,70 @@ class TestPuntualidadTren(unittest.TestCase):
         cercanias_mod._PASOS_TREN.clear()
         cercanias_mod._ULTIMA_VISTA_TREN.clear()
 
+    def test_textos_paso_cortos(self):
+        self.assertEqual(
+            cercanias_mod._texto_paso("11:39", False, True),
+            "pasó a las 11:39 · hora real")
+        self.assertEqual(
+            cercanias_mod._texto_paso("11:39", True, True),
+            "pasó sobre las 11:39 · estimado")
+        self.assertEqual(
+            cercanias_mod._texto_paso(None, False, True),
+            "ya pasó · sin registro de paso")
+        self.assertIsNone(
+            cercanias_mod._texto_paso(None, False, False))
+
+    def test_puntualidad_c1_y_regional_muestra_real(self):
+        datos, indice = cercanias_mod._cargar()
+        viajes = indice["por_fecha"].get(HOY.isoformat(), [])
+        cercanias_mod._PASOS_TREN.clear()
+        cercanias_mod._PREVISTAS_TREN.clear()
+        cercanias_mod._HISTORICO_PUNTUALIDAD.clear()
+        cercanias_mod._HISTORICO_PUNTUALIDAD_CARGADO = True
+        try:
+            for tipo, retraso in (("C1", 60), ("Regional", 600)):
+                viaje = next((v for v in viajes
+                              if v["tipo_tren"] == tipo
+                              and len(v["paradas"]) >= 2), None)
+                if viaje is None:
+                    continue
+                estacion_id, llegada, salida = viaje["paradas"][1]
+                segundos = llegada if llegada is not None else salida
+                programada = cercanias_mod._instante(HOY, segundos)
+                clave = cercanias_mod._clave_viaje(viaje)
+                cercanias_mod._PASOS_TREN[clave] = {
+                    estacion_id: {
+                        "timestamp": int(programada.timestamp())
+                        + retraso,
+                        "tipo": "observado"}}
+            payload = cercanias_mod.puntualidad_trenes()
+            servicios = {s["tipo_tren"]: s
+                         for s in payload["servicios"]}
+            self.assertEqual(set(servicios), {"C1", "Regional"})
+            self.assertEqual(
+                payload["criterio_en_hora_minutos"], 2)
+            if servicios["C1"]["muestra_pasos"]:
+                self.assertEqual(
+                    servicios["C1"]["en_hora_porcentaje"], 100.0)
+                self.assertTrue(
+                    servicios["C1"]["muestra_pequena"])
+                self.assertIn("Muestra pequeña",
+                              servicios["C1"]["aviso_muestra"])
+                self.assertIsNotNone(
+                    servicios["C1"]["periodo"]["desde"])
+            if servicios["Regional"]["muestra_pasos"]:
+                self.assertEqual(
+                    servicios["Regional"]["tarde_porcentaje"],
+                    100.0)
+                self.assertEqual(
+                    servicios["Regional"]
+                    ["retraso_mediano_segundos"], 600)
+        finally:
+            cercanias_mod._PASOS_TREN.clear()
+            cercanias_mod._PREVISTAS_TREN.clear()
+            cercanias_mod._HISTORICO_PUNTUALIDAD.clear()
+            cercanias_mod._HISTORICO_PUNTUALIDAD_CARGADO = False
+
 
 
 class TestDuplicadosYNumeroLD(unittest.TestCase):
