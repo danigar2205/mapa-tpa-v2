@@ -8,6 +8,11 @@
 # generado por el servidor, no se versiona.
 app/data/registro_vivo.json
 
+# Histórico de puntualidad T05-01 acumulado en runtime (espejo
+# local de Redis), no se versiona. La semilla 17-19 dic sí va
+# versionada: app/data/puntualidad_t0501_semilla.json.
+app/data/puntualidad_t0501_historico.json
+
 # Bases de datos SQLite locales (el estado del bot de Telegram vive aquí
 # en local; en Render va en el disco persistente /var/data)
 *.sqlite3

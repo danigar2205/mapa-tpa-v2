@@ -736,8 +736,13 @@ def cargar_registro() -> None:
     Tolera fichero inexistente o JSON corrupto (empieza vacío, sin
     lanzar). Si la fecha guardada no es hoy, se descarta el contenido.
     """
+    # Antes de descartar un posible día anterior en memoria, sus
+    # pasos T05-01 quedan acumulados en el histórico de
+    # puntualidad (rollup diario silencioso, sin mensajes).
+    _acumular_puntualidad_t0501()
     with _BLOQUEO_PERSISTENCIA:
         _cargar_registro_bloqueado()
+    _acumular_puntualidad_t0501()
 
 
 def _cargar_registro_bloqueado() -> None:
@@ -778,8 +783,30 @@ def guardar_registro() -> bool:
     falla, el store queda marcado como modificado para reintentar
     en el próximo tick en vez de darlo por guardado.
     """
+    # Puntualidad T05-01 de Datos: acumular antes de que
+    # _asegurar_hoy pode un posible día anterior y otra vez
+    # después, con la unión ya fusionada de hoy. Así el
+    # histórico se actualiza solo en cada guardado (rollup
+    # diario silencioso) sin tocar pasos ni ocupación.
+    _acumular_puntualidad_t0501()
     with _BLOQUEO_PERSISTENCIA:
-        return _guardar_registro_bloqueado()
+        resultado = _guardar_registro_bloqueado()
+    _acumular_puntualidad_t0501()
+    return resultado
+
+
+def _acumular_puntualidad_t0501() -> None:
+    """Acumula los pasos T05-01 en el histórico de puntualidad.
+
+    Import perezoso para no crear un ciclo (el módulo de
+    puntualidad lee este registro) y sin lanzar nunca: un fallo
+    ahí no debe romper el registro ni el estudio semanal.
+    """
+    try:
+        from . import puntualidad_t0501 as puntualidad_mod
+        puntualidad_mod.acumular_desde_registro()
+    except Exception:
+        pass
 
 
 def _guardar_registro_bloqueado() -> bool:

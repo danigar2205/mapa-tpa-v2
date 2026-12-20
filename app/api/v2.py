@@ -2150,6 +2150,42 @@ def get_pasos_registro():
     return respuesta
 
 
+@bp.route("/datos/puntualidad-autobus", methods=["GET"])
+@bp.route("/datos/puntualidad-t0501", methods=["GET"])
+def get_puntualidad_autobus():
+    """Datos (araMobi): puntualidad del autobús T05-01.
+
+    Semilla histórica 17-19 dic 2026 más los pasos acumulados
+    desde entonces, hoy incluido, con periodo, muestra y
+    observados/GPS rotulados. Se actualiza sola en cada
+    guardado del registro (rollup diario silencioso antes de
+    la poda de medianoche); la app ya no lleva cifras fijas.
+    """
+    try:
+        from ..gtfsrt import puntualidad_t0501 as puntualidad_mod
+        # Fusionar antes lo que otro escritor hubiera guardado
+        # en Redis/fichero, igual que la copia diaria: hoy no
+        # debe salir incompleto tras un reinicio.
+        try:
+            if registro_rt._store.get("fecha") == \
+                    registro_rt._hoy_iso():
+                registro_rt.guardar_registro()
+            else:
+                registro_rt.cargar_registro()
+        except Exception:
+            pass
+        respuesta = jsonify(puntualidad_mod.puntualidad_t0501())
+    except Exception:
+        respuesta = jsonify({
+            "modo": "autobus",
+            "linea": "T05-01",
+            "error": "sin datos de puntualidad ahora",
+            "muestra_pasos": 0,
+        })
+    respuesta.headers["Cache-Control"] = "no-store"
+    return respuesta
+
+
 @bp.route("/estado", methods=["GET"])
 def get_estado():
     """Salud global: vigencia GTFS, concesiones revisadas y feeds RT (v2).
