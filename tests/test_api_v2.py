@@ -751,6 +751,12 @@ class DetalleViajeHoraRealTests(unittest.TestCase):
         # memoria (no se toca el fichero en disco).
         self._store_copia = copy.deepcopy(registro_mod._store)
         self._sucio_copia = registro_mod._sucio
+        # Aislamiento: sin pasos de otros tests en memoria.
+        with registro_mod._BLOQUEO:
+            registro_mod._store.clear()
+            registro_mod._store.update({
+                "fecha": registro_mod._hoy_iso(),
+                "pasos": {}, "ocupaciones": {}})
 
         fija = self.FIJA
         real_dt = datetime

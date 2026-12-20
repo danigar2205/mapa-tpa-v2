@@ -844,6 +844,7 @@ def obtener_detalle_viaje(concesion, trip_id, fecha_texto=None):
     _instantes_ocurrencias = []
     _estimadas_epoch = []
     _referencias = []
+    _previsiones_a_guardar = []
     for indice_registro, registro_horario in enumerate(registros):
         stop_id = str(registro_horario.get("stop_id") or "")
         parada = paradas_por_id.get(stop_id) or {}
@@ -956,6 +957,12 @@ def obtener_detalle_viaje(concesion, trip_id, fecha_texto=None):
             elif (estimada_epoch is not None
                     and estimada_epoch < ahora_epoch):
                 hora_real_epoch = estimada_epoch
+                # La previsión que se enseña se guarda estimada en
+                # el registro: si no, desaparece al terminar el
+                # servicio (2026-12-20, Villafranca y Nuez).
+                _previsiones_a_guardar.append(
+                    (stop_id, int(estimada_epoch), indice_registro,
+                     segundos))
             if hora_real_epoch is not None:
                 hora_real = datetime.fromtimestamp(
                     int(hora_real_epoch), config.ZONA_HORARIA
@@ -1002,7 +1009,12 @@ def obtener_detalle_viaje(concesion, trip_id, fecha_texto=None):
             # estimado»); sin paso del registro, None.
             "fuente_hora_real": (
                 paso_reg.get("fuente")
-                if hora_real_del_registro and paso_reg else None),
+                if hora_real_del_registro and paso_reg
+                else "prevision" if hora_real else None),
+            "paso_estimado": bool(
+                hora_real and (not hora_real_del_registro
+                               or (paso_reg
+                                   and paso_reg.get("estimado")))),
             "hora_real_estimada_gps": bool(
                 hora_real_del_registro and paso_reg
                 and paso_reg.get("estimado_gps")),
@@ -1011,7 +1023,7 @@ def obtener_detalle_viaje(concesion, trip_id, fecha_texto=None):
             "texto_paso": texto_paso(
                 hora_real,
                 bool((hora_real_del_registro and paso_reg
-                      and paso_reg.get("estimado_gps"))
+                      and paso_reg.get("estimado"))
                      or (hora_real and not hora_real_del_registro)),
                 estado == "pasada"),
             "nota_paso": None,
@@ -1064,6 +1076,11 @@ def obtener_detalle_viaje(concesion, trip_id, fecha_texto=None):
                                     int(estimada_epoch),
                                     config.ZONA_HORARIA
                                 ).strftime("%H:%M"))
+                            parada["fuente_hora_real"] = "prevision"
+                            parada["paso_estimado"] = True
+                            _previsiones_a_guardar.append(
+                                (parada["stop_id"],
+                                 int(estimada_epoch), indice, None))
                     continue
                 if parada["estado"] == "pasada" \
                         and frontera_gps is None:
@@ -1088,11 +1105,41 @@ def obtener_detalle_viaje(concesion, trip_id, fecha_texto=None):
                 else:
                     parada["estado"] = "futura"
 
+    # Guardar las previsiones enseñadas, estimadas y persistidas,
+    # para que no desaparezcan al acabar el servicio. En origen,
+    # una previsión más de 2 min antes de la salida no es salida.
+    if fecha == hoy and registro is not None \
+            and _previsiones_a_guardar:
+        try:
+            _cambios = False
+            for _sid, _epoch, _indice, _segundos in \
+                    _previsiones_a_guardar:
+                if _indice == 0 and _segundos is not None:
+                    _salida = (datetime.combine(
+                        fecha, datetime.min.time(),
+                        tzinfo=config.ZONA_HORARIA)
+                        + timedelta(seconds=int(_segundos))
+                    ).timestamp()
+                    if _epoch < _salida - 120:
+                        continue
+                if registro.registrar_paso(
+                        trip_id_texto, _sid, _epoch,
+                        fuente="prevision"):
+                    _cambios = True
+            if _cambios:
+                registro.guardar_registro()
+        except Exception:
+            pass
+
     for parada in paradas:
         estimado = bool(
-            parada.get("hora_real_estimada_gps")
+            parada.get("paso_estimado")
+            or parada.get("hora_real_estimada_gps")
+            or parada.get("fuente_hora_real") in ("gps", "prevision")
             or (parada.get("hora_real")
                 and not parada.get("fuente_hora_real")))
+        parada["paso_estimado"] = estimado and bool(
+            parada.get("hora_real"))
         parada["texto_paso"] = texto_paso(
             parada.get("hora_real"), estimado,
             parada.get("estado") == "pasada")

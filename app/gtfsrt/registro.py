@@ -21,7 +21,12 @@ Reglas:
   cercana a la hora real.
 - De TripUpdates solo se registran eventos (arrival o departure, con
   departure primero) cuya hora absoluta ya haya pasado. SKIPPED y
-  NO_DATA se ignoran.
+  NO_DATA se ignoran. Si el evento solo trae delay, la hora que la
+  ficha enseña (programada + delay) se guarda como fuente
+  «prevision», estimada y de menor precedencia que cualquier paso
+  GPS u observado: así no desaparece al terminar el servicio ni se
+  pinta nunca como hora real (visto el 2026-12-20 en la T05-01,
+  Villafranca y Nuez enseñadas en la app y sin registro).
 - De VehiclePositions aportan horas observadas los vehículos con
   ``current_status == STOPPED_AT``: la parada de
   ``current_stop_sequence`` con el timestamp del vehículo.
@@ -260,6 +265,23 @@ def _asegurar_hoy_bloqueado() -> None:
 # estimada de cruce por la parada; «observado» es el formato
 # legado (solo epoch, sin fuente guardada).
 FUENTES_PASO_OBSERVADO = ("tu", "vp", "observado")
+# Fuentes estimadas: cruce/presencia por GPS y previsión del feed
+# (programada + delay de TripUpdates). Nunca «hora real».
+FUENTES_PASO_ESTIMADO = ("gps", "prevision")
+
+
+def _clase_paso(paso) -> int:
+    """Precedencia de un paso: observado directo > cruce GPS >
+    TripUpdates con hora absoluta > presencia GPS > previsión."""
+    if paso["fuente"] in ("vp", "observado"):
+        return 4
+    if paso["fuente"] == "gps" and paso.get("metodo") == "cruce":
+        return 3
+    if paso["fuente"] == "tu":
+        return 2
+    if paso["fuente"] == "gps":
+        return 1
+    return 0
 
 
 def _normalizar_paso(valor) -> dict | None:
@@ -273,7 +295,7 @@ def _normalizar_paso(valor) -> dict | None:
         except (TypeError, ValueError):
             return None
         fuente = str(valor.get("fuente") or "observado")
-        if fuente not in FUENTES_PASO_OBSERVADO + ("gps",):
+        if fuente not in FUENTES_PASO_OBSERVADO + FUENTES_PASO_ESTIMADO:
             # Fuente desconocida (formato de otra versión): se
             # descarta el paso antes que leerlo como observado.
             return None
@@ -424,7 +446,7 @@ def _validar_pasos(datos) -> dict | None:
         if dataset is None:
             continue
         for stop_id, paso in list(limpios[trip_id].items()):
-            if paso["fuente"] in ("gps", "vp") and \
+            if paso["fuente"] in ("gps", "vp", "prevision") and \
                     _paso_origen_demasiado_temprano(
                         dataset, trip_id, stop_id, paso["epoch"]):
                 del limpios[trip_id][stop_id]
@@ -525,21 +547,8 @@ def _mejor_paso(actual, candidato):
         return candidato
     if candidato is None:
         return actual
-    def clase(paso):
-        # STOPPED_AT/legado es observación directa; el cruce GPS
-        # interpola posiciones reales; TripUpdates con hora ya
-        # pasada es una previsión del feed, no una observación, así
-        # que un cruce posterior lo corrige; la presencia GPS es
-        # solo una cota. Auditoría 2026-12-17.
-        if paso["fuente"] in ("vp", "observado"):
-            return 4
-        if paso["fuente"] == "gps" and paso.get("metodo") == "cruce":
-            return 3
-        if paso["fuente"] == "tu":
-            return 2
-        return 1
-    if clase(candidato) != clase(actual):
-        return candidato if clase(candidato) > clase(actual) else actual
+    if _clase_paso(candidato) != _clase_paso(actual):
+        return candidato if _clase_paso(candidato) > _clase_paso(actual) else actual
     return candidato if candidato["epoch"] < actual["epoch"] else actual
 
 
@@ -841,9 +850,9 @@ def _guardar_registro_bloqueado() -> bool:
 def paso_registrado(trip_id, stop_id) -> dict | None:
     """Paso registrado hoy para (trip_id, stop_id), o None.
 
-    Devuelve {epoch, fuente, estimado_gps}: ``estimado_gps`` True
-    solo si la hora es la estimación de cruce por GPS, para que la
-    web la rotule como tal y nunca como hora real observada."""
+    Devuelve {epoch, fuente, estimado, estimado_gps}: ``estimado``
+    True si la hora es estimada (GPS o previsión del feed), para
+    rotularla «estimado» y nunca como hora real observada."""
     with _BLOQUEO:
         if _store.get("fecha") != _hoy_iso():
             return None
@@ -855,6 +864,7 @@ def paso_registrado(trip_id, stop_id) -> dict | None:
     resultado = {
         "epoch": paso["epoch"],
         "fuente": paso["fuente"],
+        "estimado": paso["fuente"] in FUENTES_PASO_ESTIMADO,
         "estimado_gps": paso["fuente"] == "gps",
     }
     if paso.get("metodo"):
@@ -952,7 +962,7 @@ def registrar_paso(trip_id, stop_id, epoch, fuente="tu",
     if not trip_id or not stop_id:
         return False
     fuente = str(fuente or "tu")
-    if fuente not in FUENTES_PASO_OBSERVADO + ("gps",):
+    if fuente not in FUENTES_PASO_OBSERVADO + FUENTES_PASO_ESTIMADO:
         return False
     nuevo = {"epoch": epoch, "fuente": fuente}
     if str(metodo or "") in ("cruce", "presencia"):
@@ -973,16 +983,7 @@ def registrar_paso(trip_id, stop_id, epoch, fuente="tu",
             # Dentro de la misma clase queda el primero registrado
             # (la primera observación es la más cercana a la real),
             # así que solo sustituye una clase estrictamente mejor.
-            def _clase(paso):
-                if paso["fuente"] in ("vp", "observado"):
-                    return 4
-                if paso["fuente"] == "gps" and \
-                        paso.get("metodo") == "cruce":
-                    return 3
-                if paso["fuente"] == "tu":
-                    return 2
-                return 1
-            if _clase(nuevo) > _clase(existente):
+            if _clase_paso(nuevo) > _clase_paso(existente):
                 por_viaje[stop_id] = nuevo
                 _sucio = True
                 return True
@@ -1158,7 +1159,12 @@ def extraer_pasos_tripupdates(contenido, concesion, ahora_epoch) -> list:
                     continue
                 # Departure primero (como en llegadas.py): la hora de
                 # salida es la referencia del paso por la parada.
+                # Sin hora absoluta pero con delay, la previsión que
+                # enseña la ficha (arrival primero, como en
+                # vehiculos.py) se guarda estimada, no se pierde.
                 evento_time = None
+                evento_delay = None
+                tipo_delay = None
                 for nombre_evento in ("departure", "arrival"):
                     if not stu.HasField(nombre_evento):
                         continue
@@ -1166,7 +1172,18 @@ def extraer_pasos_tripupdates(contenido, concesion, ahora_epoch) -> list:
                     if candidato.HasField("time"):
                         evento_time = int(candidato.time)
                         break
-                if evento_time is None or evento_time > ahora_epoch \
+                if evento_time is None:
+                    for nombre_evento in ("arrival", "departure"):
+                        if not stu.HasField(nombre_evento):
+                            continue
+                        candidato = getattr(stu, nombre_evento)
+                        if candidato.HasField("delay"):
+                            evento_delay = int(candidato.delay)
+                            tipo_delay = nombre_evento
+                            break
+                    if evento_delay is None:
+                        continue
+                elif evento_time > ahora_epoch \
                         or not _epoch_de_hoy(evento_time, ahora_epoch):
                     continue
                 stop_id = (
@@ -1188,7 +1205,29 @@ def extraer_pasos_tripupdates(contenido, concesion, ahora_epoch) -> list:
                     )
                 if not stop_id:
                     continue
-                pasos.append((trip_id, stop_id, evento_time))
+                if evento_time is not None:
+                    pasos.append((trip_id, stop_id, evento_time, "tu"))
+                    continue
+                # Previsión ya pasada: programada + delay, la misma
+                # hora que la ficha enseña como estimada.
+                epoch_previsto, _retraso = \
+                    cliente.resolver_evento_horario_gtfs(
+                        dataset.get("schedule", {}), trip_id, stop_id,
+                        tipo_evento=tipo_delay,
+                        delay_evento=evento_delay,
+                        fecha_servicio=cliente
+                        .obtener_fecha_servicio_trip_descriptor(viaje),
+                        ahora=ahora_epoch)
+                if epoch_previsto is None \
+                        or epoch_previsto > ahora_epoch \
+                        or not _epoch_de_hoy(
+                            epoch_previsto, ahora_epoch):
+                    continue
+                if _paso_origen_demasiado_temprano(
+                        dataset, trip_id, stop_id, epoch_previsto):
+                    continue
+                pasos.append(
+                    (trip_id, stop_id, int(epoch_previsto), "prevision"))
         identidad.registrar_presencia("tripupdates", identidades)
         identidad.registrar_sin_identificar(
             "tripupdates", ejemplos_sin)
@@ -1798,10 +1837,10 @@ def _procesar_tick_bloqueado(ahora=None) -> int:
                             trip_id, epoch, estado, porcentaje)
                 else:
                     nuevos_sondeo = sum(
-                        1 for trip_id, stop_id, epoch in extractor(
+                        1 for trip_id, stop_id, epoch, fuente in extractor(
                             res.content, concesion, ahora_epoch)
                         if registrar_paso(trip_id, stop_id, epoch,
-                                          fuente="tu"))
+                                          fuente=fuente))
                 return nuevos_sondeo, True, \
                     _contar_entidades(res.content)
             except Exception as exc:

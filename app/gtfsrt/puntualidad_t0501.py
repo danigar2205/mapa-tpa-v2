@@ -125,7 +125,9 @@ def _clase_paso(obs: dict) -> int:
         return 3
     if fuente == "tu":
         return 2
-    return 1
+    if fuente == "gps":
+        return 1
+    return 0
 
 
 def _mejor(actual: dict | None, candidata: dict) -> dict:
@@ -165,7 +167,7 @@ def _normalizar_observacion(valor) -> dict | None:
         date.fromisoformat(obs["fecha"])
     except (KeyError, TypeError, ValueError):
         return None
-    if obs["fuente"] not in FUENTES_OBSERVADAS + ("gps",):
+    if obs["fuente"] not in FUENTES_OBSERVADAS + ("gps", "prevision"):
         return None
     obs["desviacion_segundos"] = (
         obs["epoch_paso"] - obs["epoch_programada"])
@@ -582,6 +584,8 @@ def _estadistica(observaciones: list) -> dict:
     observados = sum(
         1 for o in observaciones if o["fuente"] in FUENTES_OBSERVADAS)
     gps = sum(1 for o in observaciones if o["fuente"] == "gps")
+    prevision = sum(
+        1 for o in observaciones if o["fuente"] == "prevision")
     por_fuente: dict = {}
     for o in observaciones:
         por_fuente[o["fuente"]] = por_fuente.get(o["fuente"], 0) + 1
@@ -600,6 +604,7 @@ def _estadistica(observaciones: list) -> dict:
         "tarde_porcentaje": _porcentaje(tarde, muestra),
         "observados": observados,
         "estimados_gps": gps,
+        "estimados_prevision": prevision,
         "muestra_por_fuente": por_fuente,
         "desviacion_media_segundos": (
             round(media) if media is not None else None),

@@ -92,7 +92,8 @@ def _feed_tripupdates(pasado=AHORA - 300, futuro=AHORA + 3600):
     stu.departure.time = pasado - 120
     stu.arrival.time = pasado - 60
 
-    # 5. Evento solo con delay, sin hora absoluta -> no se registra.
+    # 5. Evento solo con delay: previsión estimada; con AHORA fijo
+    # en 2023 la programada+delay no cae hoy y no se registra aquí.
     ent = feed.entity.add()
     ent.id = "tu-5"
     ent.trip_update.trip.trip_id = TRIP_T0501
@@ -230,10 +231,10 @@ class RegistroVivoTests(unittest.TestCase):
         self.assertEqual(
             sorted(pasos),
             sorted([
-                (TRIP_T0501, STOP_FRAGA, AHORA - 300),
+                (TRIP_T0501, STOP_FRAGA, AHORA - 300, "tu"),
                 # Sin stop_id, resuelto por stop_sequence=1; manda
                 # departure (AHORA-420) sobre arrival (AHORA-360).
-                (TRIP_T0501, STOP_CANDASNOS, AHORA - 420),
+                (TRIP_T0501, STOP_CANDASNOS, AHORA - 420, "tu"),
             ]),
         )
 
@@ -286,6 +287,23 @@ class RegistroVivoTests(unittest.TestCase):
             TRIP_T0501, STOP_FRAGA, 1150, fuente="vp"))
         self.assertEqual(
             registro_mod.hora_real_paso(TRIP_T0501, STOP_FRAGA), 1150)
+
+    def test_prevision_estimada_no_pisa_paso_mejor(self):
+        # Previsión del feed (2026-12-20): se guarda estimada y
+        # cualquier paso GPS u observado posterior la corrige.
+        self.assertTrue(registro_mod.registrar_paso(
+            TRIP_T0501, STOP_FRAGA, 1000, fuente="prevision"))
+        paso = registro_mod.paso_registrado(TRIP_T0501, STOP_FRAGA)
+        self.assertEqual(paso["fuente"], "prevision")
+        self.assertTrue(paso["estimado"])
+        self.assertFalse(paso["estimado_gps"])
+        self.assertTrue(registro_mod.registrar_paso(
+            TRIP_T0501, STOP_FRAGA, 1100, fuente="gps",
+            metodo="presencia"))
+        self.assertFalse(registro_mod.registrar_paso(
+            TRIP_T0501, STOP_FRAGA, 900, fuente="prevision"))
+        self.assertEqual(
+            registro_mod.hora_real_paso(TRIP_T0501, STOP_FRAGA), 1100)
 
     def test_fuente_desconocida_no_es_observado(self):
         self.assertFalse(registro_mod.registrar_paso(
@@ -1289,6 +1307,7 @@ class RegistroPasosGpsTests(unittest.TestCase):
             TRIP_T0501, STOP_FRAGA, 1100, fuente="tu"))
         paso = registro_mod.paso_registrado(TRIP_T0501, STOP_FRAGA)
         self.assertEqual(paso, {"epoch": 1100, "fuente": "tu",
+                                "estimado": False,
                                 "estimado_gps": False})
         # Y una estimación posterior no pisa el observado.
         self.assertFalse(registro_mod.registrar_paso(
@@ -1387,6 +1406,7 @@ class RegistroPasosGpsTests(unittest.TestCase):
         registro_mod.cargar_registro()
         paso = registro_mod.paso_registrado(TRIP_T0501, STOP_FRAGA)
         self.assertEqual(paso, {"epoch": 1000, "fuente": "observado",
+                                "estimado": False,
                                 "estimado_gps": False})
 
     def test_tick_registra_paso_gps_desde_vehiclepositions(self):

@@ -670,6 +670,8 @@ def get_recorrido_linea(concesion, linea):
                     # estimado», nunca como hora real).
                     if paso_reg is not None:
                         parada["fuente_paso"] = paso_reg.get("fuente")
+                        if paso_reg.get("estimado"):
+                            parada["paso_estimado"] = True
                         if paso_reg.get("estimado_gps"):
                             parada["paso_estimado_gps"] = True
                     if instante is not None:
@@ -683,11 +685,38 @@ def get_recorrido_linea(concesion, linea):
                         prevision[0] if prevision else None)
                     if (epoch_previsto is not None
                             and epoch_previsto <= ahora_epoch):
-                        # La previsión ya quedó atrás: no se enseña
-                        # como pendiente programada ni se convierte en
-                        # hora real inventada.
+                        # La previsión ya quedó atrás: se enseña
+                        # estimada, nunca hora real, y se guarda en
+                        # el registro para que no desaparezca al
+                        # terminar el servicio (2026-12-20).
                         parada["ya_paso"] = True
                         parada["paso_detectado_rt"] = True
+                        parada["hora_real_paso"] = \
+                            datetime.fromtimestamp(
+                                int(epoch_previsto),
+                                config.ZONA_HORARIA
+                            ).strftime("%H:%M")
+                        parada["fuente_paso"] = "prevision"
+                        parada["paso_estimado"] = True
+                        if instante is not None:
+                            diferencia = int(
+                                epoch_previsto
+                                - instante.timestamp())
+                            parada["diferencia_real_segundos"] = \
+                                diferencia
+                            parada["diferencia_segundos"] = diferencia
+                        if not (posicion_exp == 0
+                                and instante is not None
+                                and epoch_previsto
+                                < instante.timestamp() - 120):
+                            try:
+                                if registro_rt.registrar_paso(
+                                        mostrada["trip_id"], sid,
+                                        int(epoch_previsto),
+                                        fuente="prevision"):
+                                    registro_rt.guardar_registro()
+                            except Exception:
+                                pass
                     elif (epoch_previsto is not None
                             and epoch_previsto > ahora_epoch):
                         hora_prevista = datetime.fromtimestamp(
@@ -786,7 +815,10 @@ def get_recorrido_linea(concesion, linea):
                     continue
                 parada["texto_paso"] = vehiculos.texto_paso(
                     parada.get("hora_real_paso"),
-                    bool(parada.get("paso_estimado_gps")),
+                    bool(parada.get("paso_estimado")
+                         or parada.get("paso_estimado_gps")
+                         or parada.get("fuente_paso")
+                         in ("gps", "prevision")),
                     True)
                 parada["nota_paso"] = (
                     parada["texto_paso"]

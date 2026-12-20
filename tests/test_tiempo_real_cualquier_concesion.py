@@ -179,7 +179,7 @@ class TiempoRealOtraConcesionTests(unittest.TestCase):
             tu, None, self.ahora)
         self.assertIn(
             (self.trip_interno, self.registros[0]["stop_id"],
-             self.ahora - 120), pasos)
+             self.ahora - 120, "tu"), pasos)
         # GPS: dos posiciones cruzando la parada objetivo.
         from google.transit import gtfs_realtime_pb2
 
@@ -202,7 +202,7 @@ class TiempoRealOtraConcesionTests(unittest.TestCase):
                 feed.SerializeToString(), None, self.ahora)
         self.assertTrue(any(
             trip == self.trip_interno and stop == self.stop_objetivo
-            for trip, stop, _epoch in pasos_gps))
+            for trip, stop, _epoch, *_resto in pasos_gps))
 
     def test_tick_una_descarga_por_familia(self):
         registro_mod.detener_registrador()
