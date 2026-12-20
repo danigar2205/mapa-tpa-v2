@@ -1368,7 +1368,7 @@ def get_salidas_parada(stop_id):
     if mezclar_trenes:
         try:
             codigo_tren, payload_tren = futuro_trenes.result(
-                timeout=6.0)
+                timeout=12.0)
         except Exception:
             codigo_tren, payload_tren = 503, {
                 "error": "Tiempo real de Renfe no disponible",

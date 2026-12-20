@@ -527,21 +527,57 @@ def buscar_estaciones(tokens, localidad=None, punto=None, radio_m=None):
 # ------------------------------------------------------------ tiempo real
 _CACHE_RT = {}
 _LOCKS_RT = {nombre: threading.Lock() for nombre in _FEEDS_RT}
+# Copia buena reciente que se sirve mientras se refresca en segundo
+# plano: descargar+parsear los feeds (protobuf en Python puro) puede
+# pasar de 6 s en la instancia gratuita y las peticiones de la app
+# se quedaban en «Comprobando...» o sin trenes (2026-12-20 12:27).
+# La cabecera del feed sigue declarando su hora real; pasado este
+# margen sin refresco bueno se vuelve a esperar la descarga.
+_MAX_COPIA_RT_SEGUNDOS = 5 * 60
+_ULTIMO_INTENTO_RT = {}
 
 
 def _descargar_feed(nombre):
     """Feed GTFS-RT de Renfe parseado, con caché de ~30 s.
 
     Devuelve (feed_o_None, estado) donde estado dice si respondió,
-    cuándo y cuántas entidades traía. Sin respuesta no se sirve una
-    copia vieja como si fuera actual: se declara no disponible y el
-    llamador degrada a lo programado sin inventar nada.
+    cuándo y cuántas entidades traía. Con copia buena de menos de
+    5 minutos se sirve esa copia y el refresco va en segundo plano,
+    sin bloquear la petición; sin copia, se espera la descarga y
+    si falla se declara no disponible, sin inventar nada.
     """
     ahora_mono = time.monotonic()
     entrada = _CACHE_RT.get(nombre)
     if entrada and ahora_mono - entrada[0] < _TTL_RT_SEGUNDOS:
         return entrada[1], dict(entrada[2])
-    with _LOCKS_RT[nombre]:
+    if entrada and entrada[1] is not None \
+            and ahora_mono - entrada[0] < _MAX_COPIA_RT_SEGUNDOS:
+        if ahora_mono - _ULTIMO_INTENTO_RT.get(nombre, 0) \
+                >= _TTL_RT_SEGUNDOS \
+                and _LOCKS_RT[nombre].acquire(blocking=False):
+            def _refrescar():
+                try:
+                    _descargar_feed_bloqueante(nombre, ya_bloqueado=True)
+                except Exception:
+                    pass
+            threading.Thread(
+                target=_refrescar, daemon=True,
+                name="renfe-rt-" + nombre).start()
+        return entrada[1], dict(entrada[2])
+    return _descargar_feed_bloqueante(nombre)
+
+
+def _descargar_feed_bloqueante(nombre, ya_bloqueado=False):
+    if not ya_bloqueado:
+        _LOCKS_RT[nombre].acquire()
+    try:
+        return _descargar_feed_con_lock(nombre)
+    finally:
+        _LOCKS_RT[nombre].release()
+
+
+def _descargar_feed_con_lock(nombre):
+    if True:
         entrada = _CACHE_RT.get(nombre)
         if entrada and time.monotonic() - entrada[0] < _TTL_RT_SEGUNDOS:
             return entrada[1], dict(entrada[2])
@@ -587,6 +623,13 @@ def _descargar_feed(nombre):
                 }
         except Exception as exc:  # red, TLS, parseo: se declara
             estado["error"] = type(exc).__name__
+        _ULTIMO_INTENTO_RT[nombre] = time.monotonic()
+        if feed is None and entrada and entrada[1] is not None \
+                and time.monotonic() - entrada[0] \
+                < _MAX_COPIA_RT_SEGUNDOS:
+            # Un refresco fallido no borra la última copia buena
+            # reciente: se sigue sirviendo con su hora de cabecera.
+            return entrada[1], dict(entrada[2])
         _CACHE_RT[nombre] = (time.monotonic(), feed, estado)
         return feed, dict(estado)
 
@@ -1575,10 +1618,10 @@ def _arrancar_registro_pasos():
             _cargar_pasos_persistidos()
             while True:
                 try:
-                    vehiculos()
+                    vehiculos(forzar=True)
                 except Exception:
                     pass
-                time.sleep(30)
+                time.sleep(20)
         _HILO_PASOS = threading.Thread(
             target=bucle, daemon=True, name="pasos-tren-renfe")
         _HILO_PASOS.start()
@@ -1924,7 +1967,44 @@ def salidas_estacion(estacion_id, fecha_texto=None, ahora=None):
     return 200, payload
 
 
-def vehiculos():
+_CACHE_VEHICULOS = None
+_LOCK_VEHICULOS = threading.Lock()
+
+
+def vehiculos(forzar=False):
+    """Trenes en vivo, reutilizando el último cálculo reciente.
+
+    El hilo de registro recalcula cada 30 s (forzar=True); las
+    peticiones de la app reutilizan ese resultado hasta 20 s y,
+    si hay un cálculo en curso, sirven el último bueno en vez de
+    encolarse recalculando lo mismo (2026-12-20: En vivo vacío y
+    «Comprobando...» con el servidor saturado).
+    """
+    global _CACHE_VEHICULOS
+    copia = _CACHE_VEHICULOS
+    if copia is not None and copia[4] is not _descargar_feed:
+        copia = None
+    if not forzar and copia is not None \
+            and time.monotonic() - copia[0] < 20:
+        return (json.loads(json.dumps(copia[1])),
+                json.loads(json.dumps(copia[2])), copia[3])
+    if not _LOCK_VEHICULOS.acquire(blocking=False):
+        if copia is not None \
+                and time.monotonic() - copia[0] < 180:
+            return (json.loads(json.dumps(copia[1])),
+                    json.loads(json.dumps(copia[2])), copia[3])
+        _LOCK_VEHICULOS.acquire()
+    try:
+        resultado = _vehiculos_calcular()
+        _CACHE_VEHICULOS = (time.monotonic(),) + resultado \
+            + (_descargar_feed,)
+        return (json.loads(json.dumps(resultado[0])),
+                json.loads(json.dumps(resultado[1])), resultado[2])
+    finally:
+        _LOCK_VEHICULOS.release()
+
+
+def _vehiculos_calcular():
     """Trenes en vivo en Aragón según Renfe: (vehiculos, estado,
     mensaje).
 

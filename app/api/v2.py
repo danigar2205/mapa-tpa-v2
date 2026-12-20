@@ -2541,7 +2541,7 @@ def get_vehiculos():
     if futuro_trenes is not None:
         try:
             trenes, estado_trenes, mensaje_trenes = \
-                futuro_trenes.result(timeout=6.0)
+                futuro_trenes.result(timeout=12.0)
         except Exception:
             trenes = []
             estado_trenes = {"disponible": False}
