@@ -213,6 +213,30 @@ def create_app():
     app.register_blueprint(bp_buzon)
     app.register_blueprint(crear_blueprint_compat("/api"))
     app.register_blueprint(crear_blueprint_compat("/api/v1"))
+    # Centro de gestión de Daniel (2026-12-28): mantenimiento web/app,
+    # aviso y estado del servidor tras una ruta secreta de entorno.
+    from . import gestion as _gestion
+    app.register_blueprint(_gestion.crear_blueprint())
+    _gestion.instalar_captura_errores(app)
+
+    @app.before_request
+    def _mantenimiento_web():
+        # Si Daniel cierra la web, se sirve la página de
+        # mantenimiento. Nunca se cierra la API (la app decide por
+        # su interruptor), ni el centro de gestión, ni los
+        # recordatorios del reloj (van bajo /api/).
+        ruta = request.path or "/"
+        if ruta.startswith(("/api/", "/static/", "/teselas")) \
+                or ruta == "/sw.js":
+            return None
+        secreta = _gestion.ruta_secreta()
+        if secreta and (ruta == "/" + secreta
+                        or ruta.startswith("/" + secreta + "/")):
+            return None
+        estado = _gestion.leer_estado()
+        if estado["mantenimiento_web"]:
+            return _gestion.pagina_mantenimiento(estado)
+        return None
     # Registro de pasos de tren desde el arranque del servidor,
     # no solo cuando alguien abre En vivo (2026-12-20).
     if os.environ.get("ARAMOBI_SIN_HILO_PASOS", "") != "1":
@@ -235,6 +259,24 @@ def create_app():
             entrada = (html, _gzip.compress(html, compresslevel=6), etag)
             _shell_cache[vista] = entrada
         html, html_gz, etag = entrada
+        # Aviso del centro de gestión: banda arriba sin cerrar la
+        # web. Con aviso se sirve sin ETag ni gzip cacheado.
+        try:
+            from . import gestion as _gestion_aviso
+            aviso = _gestion_aviso.leer_estado()["aviso"].strip()
+        except Exception:
+            aviso = ""
+        if aviso:
+            import html as _html
+            banda = (
+                '<div style="position:fixed;top:0;left:0;right:0;'
+                'z-index:99999;background:#f6b500;color:#222629;'
+                'font-family:sans-serif;font-size:16px;font-weight:600;'
+                'text-align:center;padding:10px 14px">'
+                + _html.escape(aviso) + "</div>").encode("utf-8")
+            con_banda = html.replace(b"</body>", banda + b"</body>", 1)
+            return Response(con_banda, mimetype="text/html",
+                            headers={"Cache-Control": "no-store"})
         # Revalidar con ETag: tras cada publicación cambia el hash
         # y se descarga la shell nueva; sin cambio, 304 sin cuerpo
         # en vez de 110 KB gzip en cada recarga.

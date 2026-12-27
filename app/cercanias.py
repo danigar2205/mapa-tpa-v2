@@ -2004,6 +2004,33 @@ def vehiculos(forzar=False):
         _LOCK_VEHICULOS.release()
 
 
+# Contorno aproximado de Aragón (lon, lat): un tren cuya posición
+# real está fuera (viene de Barcelona, ya salió hacia Madrid o
+# Lleida...) no se enseña en En vivo hasta que entra en Aragón, y
+# desaparece al salir (Daniel, 2026-12-28: salía un AVE en
+# Cataluña, lat 41,36 lon 1,72, destino Zaragoza Delicias).
+_ARAGON_POLIGONO = (
+    (-1.05, 42.85), (0.00, 42.90), (0.75, 42.75), (0.65, 42.20),
+    (0.45, 41.90), (0.40, 41.40), (0.30, 41.00), (0.00, 40.60),
+    (-0.90, 39.85), (-1.60, 40.00), (-2.17, 41.20), (-1.85, 41.90),
+    (-1.35, 42.35),
+)
+
+
+def _posicion_en_aragon(lat, lon):
+    dentro = False
+    puntos = _ARAGON_POLIGONO
+    j = len(puntos) - 1
+    for i in range(len(puntos)):
+        xi, yi = puntos[i]
+        xj, yj = puntos[j]
+        if (yi > lat) != (yj > lat) and lon < \
+                (xj - xi) * (lat - yi) / (yj - yi) + xi:
+            dentro = not dentro
+        j = i
+    return dentro
+
+
 def _vehiculos_calcular():
     """Trenes en vivo en Aragón según Renfe: (vehiculos, estado,
     mensaje).
@@ -2072,6 +2099,8 @@ def _vehiculos_calcular():
             if not (math.isfinite(lat) and math.isfinite(lon)
                     and -90 <= lat <= 90 and -180 <= lon <= 180
                     and (lat != 0 or lon != 0)):
+                continue
+            if not _posicion_en_aragon(lat, lon):
                 continue
             marca = (int(vehiculo.timestamp)
                      if vehiculo.HasField("timestamp") else None)

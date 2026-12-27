@@ -1,0 +1,50 @@
+"""Centro de gestión y tren fuera de Aragón (2026-12-28)."""
+import os
+
+os.environ.setdefault("ARAMOBI_SIN_HILO_PASOS", "1")
+os.environ["CENTRO_GESTION_RUTA"] = "gestion-prueba-test"
+
+from app import create_app
+from app import gestion
+from app.cercanias import _posicion_en_aragon
+
+
+def _cliente():
+    gestion.guardar_estado({"mantenimiento_web": False,
+                            "mantenimiento_app": False, "aviso": ""})
+    return create_app().test_client()
+
+
+def test_posicion_en_aragon():
+    assert _posicion_en_aragon(41.65, -0.89)        # Zaragoza
+    assert _posicion_en_aragon(41.52, 0.35)         # Fraga
+    assert not _posicion_en_aragon(41.3597, 1.7162)  # AVE en Cataluña
+    assert not _posicion_en_aragon(41.61, 0.62)     # Lleida
+    assert not _posicion_en_aragon(40.42, -3.70)    # Madrid
+
+
+def test_centro_gestion_y_mantenimiento_web():
+    c = _cliente()
+    assert c.get("/gestion-prueba-test/").status_code == 200
+    assert c.get("/gestion-otra/").status_code == 404
+    publico = c.get("/api/v2/gestion/estado").get_json()
+    assert publico["mantenimiento_web"] is False
+
+    c.post("/gestion-prueba-test/guardar",
+           json={"aviso": "Aviso de prueba"})
+    assert b"Aviso de prueba" in c.get("/").data
+
+    c.post("/gestion-prueba-test/guardar",
+           json={"mantenimiento_web": True,
+                 "mensaje": "Cerrado de prueba",
+                 "vuelta": "hoy a las 18:00"})
+    r = c.get("/")
+    assert r.status_code == 503
+    assert b"Cerrado de prueba" in r.data
+    # El centro de gestión y la API nunca se cierran.
+    assert c.get("/gestion-prueba-test/").status_code == 200
+    assert c.get("/api/v2/gestion/estado").status_code == 200
+
+    c.post("/gestion-prueba-test/guardar",
+           json={"mantenimiento_web": False, "aviso": ""})
+    assert c.get("/").status_code == 200
