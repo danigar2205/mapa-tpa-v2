@@ -2878,14 +2878,6 @@ li{font-size:19px;margin:12px 0}li button{width:auto;padding:6px 14px;font-size:
 <h2>Aviso sonoro ahora</h2>
 <label>Mensaje<input id="texto-aviso" placeholder="Ej.: Abuela, coge el teléfono"></label>
 <button id="enviar-aviso">Enviar aviso sonoro</button>
-<h2>Ajustes de la tablet</h2>
-<label>Segundos de pitido<input id="aj-pitido" type="number" min="0" max="30"></label>
-<label>Segundos que se ve el aviso<input id="aj-aviso" type="number" min="3" max="120"></label>
-<label>Volumen del pitido (0-100)<input id="aj-volumen" type="number" min="0" max="100"></label>
-<label>Brillo de noche (1-100)<input id="aj-brillo" type="number" min="1" max="100"></label>
-<label>Brillo bajo desde la hora<input id="aj-desde" type="number" min="0" max="23"></label>
-<label>Brillo bajo hasta la hora<input id="aj-hasta" type="number" min="0" max="23"></label>
-<button id="guardar-ajustes">Guardar ajustes</button>
 <h2>Programados</h2><ul id="lista"></ul>
 <script>
 const $=id=>document.getElementById(id);
@@ -2910,24 +2902,6 @@ function pintar(lista){
   }
   if(!lista.length)$('lista').innerHTML='<li>Ninguno programado</li>';
 }
-async function cargarAjustes(){
-  try{const r=await fetch('/api/v2/reloj-0f46cd1c21b04404/recordatorios');
-    const d=await r.json();const a=d.ajustes||{};
-    $('aj-pitido').value=a.pitido_segundos;$('aj-aviso').value=a.aviso_segundos;
-    $('aj-volumen').value=a.volumen;$('aj-brillo').value=a.brillo_noche;
-    $('aj-desde').value=a.noche_desde;$('aj-hasta').value=a.noche_hasta;
-  }catch(e){}
-}
-$('guardar-ajustes').onclick=async()=>{
-  try{const r=await fetch('/api/v2/reloj-0f46cd1c21b04404/ajustes',{method:'POST',
-    headers:{'Content-Type':'application/json'},body:JSON.stringify({
-    pitido_segundos:+$('aj-pitido').value,aviso_segundos:+$('aj-aviso').value,
-    volumen:+$('aj-volumen').value,brillo_noche:+$('aj-brillo').value,
-    noche_desde:+$('aj-desde').value,noche_hasta:+$('aj-hasta').value})});
-    if(!r.ok)throw new Error('Error');
-    $('aviso').textContent='Ajustes guardados. La tablet los aplica en unos segundos.';
-  }catch(e){$('aviso').textContent=e.message;}
-};
 async function cargar(){
   try{pintar(await api('/api/v2/reloj-0f46cd1c21b04404/recordatorios','GET'));$('aviso').textContent='';}
   catch(e){$('aviso').textContent=e.message;}
@@ -2943,7 +2917,7 @@ $('enviar-aviso').onclick=async()=>{
     $('texto-aviso').value='';$('aviso').textContent='Aviso enviado. Sonará en la tablet en unos segundos.';}
   catch(e){$('aviso').textContent=e.message;}
 };
-cargar();cargarAjustes();
+cargar();
 </script></body></html>""", mimetype="text/html")
     respuesta.headers["Cache-Control"] = "no-store"
     return respuesta
