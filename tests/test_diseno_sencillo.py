@@ -453,10 +453,9 @@ class SegundaPasada20261219Tests(unittest.TestCase):
         self.assertIn("claveCarga", HTML)
         self.assertIn("estado.busSeleccionado = null;", HTML)
 
-    def test_sin_fontawesome_fuera_de_avanza(self):
+    def test_sin_fontawesome_en_vistas(self):
         fuera = [l for l in HTML.splitlines()
-                 if "fa-solid" in l and "avanza" not in l.lower()
-                 and ".fa-solid" not in l]
+                 if "fa-solid" in l and ".fa-solid" not in l]
         self.assertEqual(fuera, [])
 
     def test_teclado_buscador_y_hoja_arrastrable(self):

@@ -8,6 +8,8 @@ bueno. El usuario va al 50% de su límite semanal gratuito (resetea el
 15 de diciembre): prioridad a las fases 1–3, pero se intenta completar
 TODAS las fases en orden.
 
+> **2026-12-28:** los autobuses urbanos de Zaragoza (integración Avanza: vista `/avanza`, endpoints `/api/avanza/*`, login y barrido GPS) se eliminaron por completo de la v2 por orden de Daniel. Las menciones a Avanza que quedan en este documento son historia de fases anteriores, salvo el operador de las concesiones interurbanas T01/T03 en el catálogo. El Redis compartido se queda para el registro T05-01 y los recordatorios del reloj.
+
 ## Fases
 
 | # | Fase | Estado | Notas |

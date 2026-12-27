@@ -37,20 +37,6 @@ except ImportError:  # pragma: no cover - Redis es opcional en local
     redis = None
 
 
-
-# Acceso básico al listado privado de Avanza. En Render se pueden sustituir
-# estos valores mediante variables de entorno sin cambiar el código.
-AVANZA_LOGIN_USER = os.environ.get("AVANZA_LOGIN_USER", "user").strip() or "user"
-
-
-AVANZA_LOGIN_PASSWORD = os.environ.get("AVANZA_LOGIN_PASSWORD", "busero").strip() or "busero"
-
-
-# Las credenciales publicadas como acceso inicial siguen siendo válidas aunque
-# Render tenga configurada una pareja antigua en sus variables de entorno.
-AVANZA_LOGIN_CREDENCIALES_INICIALES = ("user", "busero")
-
-
 ZONA_HORARIA = ZoneInfo('Europe/Madrid')
 
 
@@ -228,179 +214,21 @@ _ABREVIATURAS_VIA = {
 }
 
 
-AVANZA_URBANOS_ENDPOINT = (
-    "https://gps.avanzabus.com/index.php/zaragoza/fRefrescaEmpresaExternos"
-)
-
-
-AVANZA_HTTP_USER_AGENT = "MapaTPA/1.1 (+https://github.com/danigar2205/mapa-tpa)"
-
-
-AVANZA_LINEAS_URL = "https://zaragoza.avanzagrupo.com/lineas-y-horarios/"
-
-
-AVANZA_AJAX_URL = "https://zaragoza.avanzagrupo.com/wp-admin/admin-ajax.php"
-
-
-AVANZA_URBANOS_TTL = 360
-
-
-# Incrementar cuando cambie el significado de los datos de un barrido.
-# La caché anterior se considera histórica y no se mezcla con el siguiente ciclo.
-AVANZA_SCAN_VERSION = 10
-
-
-# Incrementar cuando cambie la forma de descubrir recorridos/paradas de Avanza.
-# La caché antigua puede omitir líneas aunque el GPS se haya actualizado.
-AVANZA_CATALOGO_VERSION = 2
-
-
-AVANZA_CATALOGO_POSTES_TTL = 21600
-
-
-AVANZA_PAUSA_RECORRIDOS = 0.0
-
-
-AVANZA_PAUSA_POSTES = 0.0
-
-
-# La consulta de recorridos va separada para reservar capacidad al GPS de paradas.
-AVANZA_CONCURRENCIA_RECORRIDOS = 12
-
-
-# El GPS se consulta poste a poste. Evitamos acumular conexiones abiertas cuando la fuente tarda.
-AVANZA_CONCURRENCIA_GPS = 8
-
-
-AVANZA_GPS_TIMEOUT_CONNECT = 4.0
-
-
-AVANZA_GPS_TIMEOUT_READ = 8.0
-
-
-# Ritmo máximo moderado: permite terminar antes el barrido completo de la red
-# sin lanzar ráfagas ilimitadas contra el GPS de Avanza.
-AVANZA_GPS_PETICIONES_POR_SEGUNDO = 4.0
-
-
-AVANZA_GPS_REINTENTOS_FINALES = 2
-
-
-AVANZA_GPS_REFRESCOS_POR_LOTE = 1
-
-
-AVANZA_GPS_SEGUIMIENTO_LOTE = 14
-
-
-AVANZA_GPS_SEGUIMIENTO_NOVEDADES = 8
-
-
-AVANZA_GPS_SEGUIMIENTO_INTERVALO = 6.0
-
-
-AVANZA_GPS_BUS_ANTIGUEDAD_MAX = 600.0
-
-
-try:
-    AVANZA_URBANOS_TTL = max(120, int(os.environ.get("AVANZA_URBANOS_TTL", AVANZA_URBANOS_TTL)))
-except (TypeError, ValueError):
-    pass
-
-
-try:
-    AVANZA_PAUSA_RECORRIDOS = max(0.0, float(os.environ.get("AVANZA_PAUSA_RECORRIDOS", AVANZA_PAUSA_RECORRIDOS)))
-    AVANZA_PAUSA_POSTES = max(0.0, float(os.environ.get("AVANZA_PAUSA_POSTES", AVANZA_PAUSA_POSTES)))
-    AVANZA_CONCURRENCIA_RECORRIDOS = min(16, max(1, int(os.environ.get("AVANZA_CONCURRENCIA_RECORRIDOS", AVANZA_CONCURRENCIA_RECORRIDOS))))
-    AVANZA_CONCURRENCIA_GPS = min(8, max(1, int(os.environ.get("AVANZA_CONCURRENCIA_GPS", AVANZA_CONCURRENCIA_GPS))))
-    AVANZA_GPS_PETICIONES_POR_SEGUNDO = min(4.0, max(1.0, float(os.environ.get("AVANZA_GPS_PETICIONES_POR_SEGUNDO", AVANZA_GPS_PETICIONES_POR_SEGUNDO))))
-    AVANZA_GPS_REINTENTOS_FINALES = min(3, max(1, int(os.environ.get("AVANZA_GPS_REINTENTOS_FINALES", AVANZA_GPS_REINTENTOS_FINALES))))
-except (TypeError, ValueError):
-    pass
-
-
-try:
-    AVANZA_GPS_TIMEOUT_CONNECT = max(1.0, min(10.0, float(os.environ.get("AVANZA_GPS_TIMEOUT_CONNECT", AVANZA_GPS_TIMEOUT_CONNECT))))
-    AVANZA_GPS_TIMEOUT_READ = max(1.0, min(10.0, float(os.environ.get("AVANZA_GPS_TIMEOUT_READ", AVANZA_GPS_TIMEOUT_READ))))
-except (TypeError, ValueError):
-    pass
-
-
-AVANZA_SHARED_STATE_PATH = os.environ.get(
-    "AVANZA_SHARED_STATE_PATH",
-    "/tmp/mapa-tpa-avanza-state.json",
-)
-
-
-AVANZA_SHARED_LOCK_PATH = os.environ.get(
-    "AVANZA_SHARED_LOCK_PATH",
-    "/tmp/mapa-tpa-avanza-scan.lock",
-)
-
-
-AVANZA_SHARED_STATE_DATA_PATH = os.environ.get(
-    "AVANZA_SHARED_STATE_DATA_PATH", AVANZA_SHARED_STATE_PATH + ".state"
-)
-
-
-AVANZA_SHARED_CACHE_DATA_PATH = os.environ.get(
-    "AVANZA_SHARED_CACHE_DATA_PATH", AVANZA_SHARED_STATE_PATH + ".cache"
-)
-
-
-AVANZA_SHARED_CATALOG_DATA_PATH = os.environ.get(
-    "AVANZA_SHARED_CATALOG_DATA_PATH", AVANZA_SHARED_STATE_PATH + ".catalogo"
-)
-
-
-AVANZA_REDIS_URL = (
-    os.environ.get("AVANZA_REDIS_URL", "").strip()
-    or os.environ.get("REDIS_URL", "").strip()
-)
-
-
-AVANZA_REDIS_STATE_KEY = os.environ.get(
-    "AVANZA_REDIS_STATE_KEY", "mapa-tpa:avanza:shared-state"
-)
-
-
-AVANZA_REDIS_STATE_DATA_KEY = os.environ.get(
-    "AVANZA_REDIS_STATE_DATA_KEY", AVANZA_REDIS_STATE_KEY + ":state"
-)
-
-
-AVANZA_REDIS_CACHE_DATA_KEY = os.environ.get(
-    "AVANZA_REDIS_CACHE_DATA_KEY", AVANZA_REDIS_STATE_KEY + ":cache"
-)
-
-
-AVANZA_REDIS_CATALOG_DATA_KEY = os.environ.get(
-    "AVANZA_REDIS_CATALOG_DATA_KEY", AVANZA_REDIS_STATE_KEY + ":catalogo"
-)
-
-
-AVANZA_REDIS_LOCK_KEY = os.environ.get(
-    "AVANZA_REDIS_LOCK_KEY", "mapa-tpa:avanza:scan-lock"
-)
-
-
-AVANZA_REDIS_LOCK_TTL = 60
-
-
 # Registro en vivo (GTFS-RT): dónde guarda los pasos observados.
-# Reutiliza el mismo Redis que Avanza (instancia gratuita
-# «mapa-tpa-avanza» en Render, plan free): en la v1 esa URL llega por
-# AVANZA_REDIS_URL; en la v2 hay que configurar la misma variable en
-# el servicio mapa-tpa-v2 (ver render.yaml). Sin URL, el registro
-# sigue funcionando solo con el fichero local (que se pierde al
-# reiniciarse la instancia gratuita de Render).
+# Redis gratuito de Render (plan free), compartido con los
+# recordatorios del reloj: la URL llega por REGISTRO_VIVO_REDIS_URL
+# (o REDIS_URL). Se sigue leyendo el nombre heredado de la variable
+# en el servicio de Render hasta renombrarla en su panel; sin URL,
+# el registro sigue funcionando solo con el fichero local (que se
+# pierde al reiniciarse la instancia gratuita de Render).
 REGISTRO_VIVO_REDIS_URL = (
     os.environ.get("REGISTRO_VIVO_REDIS_URL", "").strip()
-    or AVANZA_REDIS_URL
+    or os.environ.get("REDIS_URL", "").strip()
+    or os.environ.get("AVANZA_REDIS_URL", "").strip()
 )
 
 
-# Clave propia del registro en Redis (prefijo mapa-tpa:), distinta de
-# las de Avanza, para no mezclar sus datos.
+# Clave propia del registro en Redis (prefijo mapa-tpa:).
 REGISTRO_VIVO_REDIS_KEY = os.environ.get(
     "REGISTRO_VIVO_REDIS_KEY", "mapa-tpa:registro-vivo"
 )

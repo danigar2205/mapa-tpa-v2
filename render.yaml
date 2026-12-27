@@ -42,19 +42,15 @@ services:
       # Sesiones Flask (obligatorio en producción).
       - key: FLASK_SECRET_KEY
         sync: false
-      # Acceso Avanza (credenciales del panel de autobuses).
-      - key: AVANZA_LOGIN_USER
-        sync: false
-      - key: AVANZA_LOGIN_PASSWORD
-        sync: false
-      # Redis compartido con Avanza (instancia gratuita
-      # «mapa-tpa-avanza» en Render, plan free): la misma URL que
-      # usa la v1 en AVANZA_REDIS_URL. Sin ella, el registro en
-      # vivo solo guarda en el fichero local y se pierde al
-      # reiniciarse la instancia gratuita. El registro usa su
-      # propia clave (mapa-tpa:registro-vivo) y no toca los datos
-      # de Avanza.
-      - key: AVANZA_REDIS_URL
+      # Redis gratuito de Render (plan free) para el registro en
+      # vivo T05-01 y los recordatorios del reloj, cada uno con su
+      # clave. Sin ella, el registro solo guarda en el fichero
+      # local y se pierde al reiniciarse la instancia gratuita.
+      # En el servicio actual la URL sigue puesta con el nombre
+      # heredado AVANZA_REDIS_URL y el código aún lo lee como
+      # último recurso: al renombrarla en el panel de Render a
+      # REGISTRO_VIVO_REDIS_URL se puede quitar ese recurso.
+      - key: REGISTRO_VIVO_REDIS_URL
         sync: false
       # URL pública del propio servicio: el hilo registrador se
       # auto-pinga cada ~10 min en horario de servicio para que el

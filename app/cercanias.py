@@ -1608,7 +1608,7 @@ def _arrancar_registro_pasos():
     En vivo o una ficha justo en ese momento: unas estaciones
     quedaban registradas y otras no en el mismo tren (Miraflores
     sí y Goya no, 2026-12-20). Solo lee feeds de Renfe; no toca
-    Avanza ni el registro de autobuses T05-01.
+    el registro de autobuses T05-01.
     """
     global _HILO_PASOS
     with _LOCK_PASOS:

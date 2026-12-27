@@ -69,8 +69,8 @@ Reglas:
   recorrido; el registrador empieza después, con calma (tras la
   primera descarga buena de un usuario o pasados unos minutos).
 - El fichero es de runtime y NO se versiona (ver ``.gitignore``).
-- Persistencia: el almacén principal es Redis (la misma instancia
-  gratuita que Avanza, clave ``mapa-tpa:registro-vivo``), que
+- Persistencia: el almacén principal es Redis (instancia
+  gratuita de Render, clave ``mapa-tpa:registro-vivo``), que
   sobrevive a los reinicios del servicio web; el fichero local es
   espejo y fallback cuando no hay REDIS_URL o Redis falla. Sin
   Redis, el comportamiento es el de antes (solo fichero). El Redis

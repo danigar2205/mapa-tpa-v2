@@ -4,7 +4,7 @@ Aserciones sobre templates/index.html (como tests/test_fase5.py) de
 que la interfaz consume los contratos backend ya implementados:
 enlace de salida con concesión+fecha+expedición, estado del
 servicio, vista de expedición, planificador, buzón, mapa, parada,
-favoritos, enlaces e Inicio. Sin tocar Avanza.
+favoritos, enlaces e Inicio.
 """
 import re
 import unittest
@@ -442,10 +442,10 @@ class AuditoriaFrontend20261213Tests(unittest.TestCase):
         # Catálogo: un 500 no marca catalogoReal ni deja «Cargando…».
         self.assertIn("No se pudo cargar el catálogo completo", self.html)
         self.assertIn('data-accion="reintentar-concesiones"', self.html)
-        # Sin fetch crudo fuera de Avanza (que no se toca).
+        # Sin fetch crudo: todo pasa por el helper con timeout.
         crudos = [l for l in self.html.splitlines()
                   if re.search(r"\bfetch\(['\"]", l)]
-        self.assertTrue(all("avanza" in l for l in crudos), crudos)
+        self.assertEqual(crudos, [])
         # Jerga «feed» fuera de los textos visibles.
         self.assertNotIn("Sin conexión con el feed", self.html)
         self.assertNotIn("ya no está en el feed", self.html)

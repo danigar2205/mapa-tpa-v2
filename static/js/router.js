@@ -19,7 +19,6 @@
  *   /favoritos                     Favoritos y alertas
  *   /localidad/:pueblo             Todas las paradas de un pueblo
  *   /buzon                         Buzon de sugerencias y quejas
- *   /avanza                        Avanza urbanos (login -> lista)
  *
  * La fase de interfaz implementa el render de cada vista sobre este
  * router; aqui queda la tabla de rutas, el parseo y la navegacion.
@@ -46,7 +45,6 @@
     { nombre: "favoritos", patron: /^\/favoritos\/?$/ },
     { nombre: "localidad", patron: /^\/localidad\/(.+?)\/?$/ },
     { nombre: "buzon", patron: /^\/buzon\/?$/ },
-    { nombre: "avanza", patron: /^\/avanza\/?$/ },
   ];
 
   function resolverRuta(ruta) {

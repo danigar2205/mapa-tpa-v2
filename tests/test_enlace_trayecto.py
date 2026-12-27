@@ -129,12 +129,9 @@ class RuletaCargaTests(unittest.TestCase):
                 "Comprobando líneas de otras concesiones…",
                 'htmlCargando("Cargando paradas y líneas de la "'):
             self.assertIn(texto, HTML, texto)
-        # Ningún «Cargando…» pelado en las vistas principales
-        # (Avanza queda fuera: no se toca esa sección).
+        # Ningún «Cargando…» pelado en las vistas principales.
         for m in re.finditer(r'<p class="cargando">([^<]+)</p>', HTML):
-            self.assertTrue(
-                "Avanza" in m.group(1) or "barrido" in m.group(1),
-                m.group(1))
+            self.fail("Cargando pelado: " + m.group(1))
 
     def test_comprobando_otras_concesiones_termina(self):
         # La causa del cuelgue: al repintar con el grupo ya

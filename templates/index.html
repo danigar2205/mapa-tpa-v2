@@ -66,7 +66,7 @@
       -webkit-font-smoothing: antialiased;
     }
     h1, h2, h3, .hora, .horas, .horas-tramo, .linea-destino, .contador,
-    .estadistica strong, .concesion .codigo, .avanza-fila .coche {
+    .estadistica strong, .concesion .codigo {
       font-family: var(--fuente-display);
     }
     button, input, select, textarea { font-family: inherit; }
@@ -610,7 +610,6 @@
     @keyframes aparecer { from { opacity: 0; transform: translateY(8px); } }
 
     /* Inicio: favoritos y lista de concesiones */
-    /* .estadistica sigue en uso en la vista Avanza (.avanza-stats). */
     .estadistica {
       flex: 1 1 30%; min-width: 100px; background: var(--tarjeta); border: 1px solid var(--borde);
       border-radius: 14px; padding: 10px 12px; font-size: 12.5px; color: var(--texto-sec);
@@ -795,33 +794,6 @@
     body.sin-barras #barra-herramientas #btn-planificar,
     body.sin-barras #barra-herramientas #selector-lineas { display: none; }
 
-    /* ── Avanza (P8): lista de urbanos, vista propia ── */
-    .avanza-estado { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
-    .pildora-vivo {
-      display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 800;
-      letter-spacing: .4px; border-radius: 999px; padding: 7px 11px; background: var(--vivo-suave); color: #0b7a3e;
-    }
-    .pildora-vivo[data-state="loading"] { background: var(--ambar-suave); color: #92400e; }
-    .pildora-vivo[data-state="error"] { background: #fee2e2; color: #991b1b; }
-    .pildora-vivo[data-state="empty"] { background: #eceade; color: var(--texto-sec); }
-    .pildora-vivo .punto { width: 8px; height: 8px; border-radius: 50%; background: currentColor; animation: parpadeo 1.6s ease-in-out infinite; }
-    .avanza-stats { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
-    .avanza-busqueda input[type="search"] {
-      width: 100%; min-height: 48px; font-size: 14px; font-family: inherit;
-      border: 2px solid var(--tinta); border-radius: 14px; padding: 0 12px; color: var(--texto); background: #fff;
-    }
-    .avanza-busqueda input[type="search"]:focus { outline: none; border-color: var(--coral); box-shadow: 0 0 0 3px rgba(255, 74, 45, .18); }
-    .avanza-fila {
-      display: flex; align-items: baseline; gap: 10px; background: var(--tarjeta);
-      border: 1px solid var(--borde); border-radius: 12px; padding: 11px 12px; margin-bottom: 8px; font-size: 13.5px;
-      box-shadow: var(--sombra-peq);
-    }
-    .avanza-fila .coche { font-size: 16px; font-weight: 700; min-width: 52px; white-space: nowrap; letter-spacing: -.2px; }
-    .avanza-fila .linea {
-      font-size: 12.5px; font-weight: 800; border-radius: 999px; padding: 2px 9px;
-      border: 2px solid var(--color-linea, #64748b); background: #fff; white-space: nowrap;
-    }
-    .avanza-fila .destino { flex: 1 1 auto; min-width: 0; }
 
 
     /* Tarjeta de salida a ~360 px: con la plantilla fija de escritorio
@@ -1078,7 +1050,7 @@
       .hero-viaje .punto-viaje { background:#12805c; }
       .tarjeta-bus-ahora .estado-bus { color:#12805c; }
       .ficha-detalle, .selector-fecha, .demanda-bloque, .tramo, .favorito-fila,
-      .avanza-fila, .leyenda, .form-buzon, .vacio, .aviso-inline { border-radius:20px; padding:16px; }
+      .leyenda, .form-buzon, .vacio, .aviso-inline { border-radius:20px; padding:16px; }
       .como-funciona { display:none; }
       .bus-proto { flex-wrap:wrap; }
       .bus-proto .chapa { max-width:100%; }
@@ -1107,7 +1079,7 @@
       .recorrido li { padding:10px 4px 10px 26px; }
       body[data-vista="linea"] #contenido, body[data-vista="localidad"] #contenido,
       body[data-vista="ruta"] #contenido, body[data-vista="favoritos"] #contenido,
-      body[data-vista="buzon"] #contenido, body[data-vista="avanza"] #contenido,
+      body[data-vista="buzon"] #contenido,
       body[data-vista="preparacion"] #contenido { padding:22px 20px 24px; background:var(--papel); }
       #mapa { min-height:0; }
       #contenido { min-height:0; }
@@ -1117,7 +1089,7 @@
       .concesion { flex-wrap:wrap; }
       .estado-concesion { white-space:normal; }
       .telefono-favorito a { display:inline-flex; min-height:44px; align-items:center; }
-      .form-buzon input[type="password"], .avanza-busqueda input[type="search"] { font-size:16px; }
+      .form-buzon input[type="password"] { font-size:16px; }
       .form-buzon input[type="password"] { width:100%; min-height:48px; font-family:inherit; border:1.5px solid var(--borde-fuerte); border-radius:12px; padding:0 12px; color:var(--texto); background:#fff; }
       .demanda-bloque a[href^="tel:"]::before { content:none; }
       /* Mapa en vivo en móvil (captura de Daniel, 2026-12-19):
@@ -1758,7 +1730,7 @@
   <nav id="nav-inferior" aria-label="Secciones">
     <button type="button" data-nav="/" data-nav-vistas="inicio buzon preparacion"><svg class="ico-svg" aria-hidden="true"><use href="#i-home"/></svg>Inicio</button>
     <button type="button" data-nav="/paradas" data-nav-vistas="paradas parada localidad favoritos"><svg class="ico-svg" aria-hidden="true"><use href="#i-pin"/></svg>Paradas</button>
-    <button type="button" data-nav="/en-vivo" data-nav-vistas="en-vivo lista detalle bus linea avanza"><svg class="ico-svg" aria-hidden="true"><use href="#i-bus"/></svg>En vivo</button>
+    <button type="button" data-nav="/en-vivo" data-nav-vistas="en-vivo lista detalle bus linea"><svg class="ico-svg" aria-hidden="true"><use href="#i-bus"/></svg>En vivo</button>
     <button type="button" data-nav="/planificar" data-nav-vistas="planificar ruta"><svg class="ico-svg" aria-hidden="true"><use href="#i-swap"/></svg>Viajar</button>
     <button type="button" data-nav="/datos" data-nav-vistas="datos"><svg class="ico-svg" aria-hidden="true"><use href="#i-chart"/></svg>Datos</button>
   </nav>
@@ -1796,7 +1768,7 @@
     lineasVisibles: null, // Set de short_name visibles; null = todas
     chipsLineasAbierto: false, // panel de chips de línea desplegado (plegado por defecto: el mapa primero)
     buses: new Map(),     // id -> registro de autobús con animación
-    vista: "lista",       // "lista" | "detalle" | "parada" | "linea" | "buzon" | "preparacion" | "favoritos" | "avanza"
+    vista: "lista",       // "lista" | "detalle" | "parada" | "linea" | "buzon" | "preparacion" | "favoritos"
     busSeleccionado: null,
     busSeguido: null,
     paradaSeleccionada: null,
@@ -1836,13 +1808,6 @@
     consultaAlertasEnCurso: false,
     timerFavoritos: null, // refresco de próximas salidas en la vista Favoritos
     alertasSesion: [],    // avisos enviados en esta sesión (se muestran inline)
-    avanzaActivo: false,
-    avanzaIntervalo: null, // refresco de la lista cada 3 s, solo con la vista visible
-    avanzaEnCurso: false,
-    avanzaVersion: 0,     // invalida respuestas pendientes de otra entrada
-    avanzaScanId: null,
-    avanzaVehiculos: [],
-    avanzaMensajeVacio: "Buscando autobuses de Avanza…",
     ultimoDato: null,     // Date del último refresco de buses con éxito
     feedError: false,
     feedErrorMsg: "",
@@ -3839,14 +3804,14 @@
 
   /* ---------- Zona de contenido: UNA vista a la vez ---------- */
   function actualizarLayoutMapa() {
-    // Inicio, Planificador, Detalle de ruta, Favoritos, Avanza, Buzón,
+    // Inicio, Planificador, Detalle de ruta, Favoritos, Buzón,
     // En preparación y Línea son a pantalla completa: el mapa se oculta
     // y el contenido ocupa todo el espacio. En el recorrido de una
     // línea el mapa no debe verse: ocupa sitio y el recorrido no cabe
     // (visto el 2026-12-09).
     var sinMapa = (estado.vista === "inicio" || estado.vista === "planificar" ||
                    estado.vista === "ruta" || estado.vista === "favoritos" ||
-                   estado.vista === "avanza" || estado.vista === "buzon" ||
+                   estado.vista === "buzon" ||
                    estado.vista === "localidad" || estado.vista === "paradas" ||
                    estado.vista === "en-vivo" || estado.vista === "datos" ||
                    estado.vista === "preparacion" || estado.vista === "linea");
@@ -3869,7 +3834,6 @@
         "favoritos": "Tus paradas",
         "ruta": "Tu trayecto",
         "buzon": "Buzón",
-        "avanza": "Avanza · Urbanos",
         "lista": "Mapa en vivo"
       }[estado.vista] || "Autobuses y Cercanías de Aragón";
     }
@@ -4112,7 +4076,6 @@
       'No nos hacemos responsables de pérdidas o daños derivados del uso de esta información.</footer>';
   }
   function anadirPieDescargo() {
-    if (estado.vista === "avanza") return;
     var cont = $("contenido");
     if (!cont || cont.querySelector(".pie-descargo")) return;
     var destino = cont.querySelector(".cuerpo-proto") || cont;
@@ -4137,7 +4100,6 @@
     else if (estado.vista === "linea") renderLineaContenido();
     else if (estado.vista === "buzon") renderBuzonContenido();
     else if (estado.vista === "favoritos") renderFavoritosContenido();
-    else if (estado.vista === "avanza") renderAvanzaContenido();
     else if (estado.vista === "localidad") renderLocalidadContenido();
     else if (estado.vista === "preparacion") renderPreparacionContenido();
     else renderListaContenido();
@@ -7222,324 +7184,6 @@
     return null;
   }
 
-  /* ----- Vista Avanza (P8): login y urbanos en vivo, vista propia ----- */
-  // Misma lógica que la v1 (mismos endpoints /api/avanza/login,
-  // /api/avanza/logout y /api/avanza/urbanos, mismo barrido, mismas
-  // credenciales); solo cambia el contenedor: de panel flotante a vista
-  // dedicada a pantalla completa, sin mapa detrás.
-  function detenerAvanza() {
-    estado.avanzaActivo = false;
-    estado.avanzaEnCurso = false;
-    estado.avanzaVersion += 1;
-    if (estado.avanzaIntervalo) { clearInterval(estado.avanzaIntervalo); estado.avanzaIntervalo = null; }
-  }
-
-  function renderAvanzaContenido() {
-    var cont = $("contenido");
-    dejarDeSeguir(false);
-    detenerAvanza();
-    cont.innerHTML = '<div class="cabecera-contenido">' + botonVolverInicio() +
-      '<h2>Avanza · Urbanos de Zaragoza</h2></div>' +
-      '<div id="avanza-contenido"><p class="cargando">Comprobando la sesión de Avanza…</p></div>';
-    cont.querySelector('[data-accion="volver-inicio"]').addEventListener("click", function () {
-      if (window.MapaTPARouter) MapaTPARouter.navegar("/");
-    });
-    comprobarSesionAvanza();
-  }
-
-  // Si ya hay sesión, se entra directo a la lista; si no, al login.
-  function comprobarSesionAvanza() {
-    fetch("/api/avanza/urbanos", { credentials: "same-origin", cache: "no-store" })
-      .then(function (r) {
-        if (r.status === 401) { pintarLoginAvanza(""); return null; }
-        if (!r.ok) throw new Error("HTTP " + r.status);
-        return r.json();
-      })
-      .then(function (datos) {
-        if (datos) abrirAvanzaUrbanos(datos, false);
-      })
-      .catch(function () {
-        var zona = $("avanza-contenido");
-        if (zona) {
-          zona.innerHTML = '<div class="vacio"><svg class="ico-svg" aria-hidden="true"><use href="#i-alert"/></svg>' +
-            '<p>No se pudo comprobar la sesión de Avanza.</p><p>Comprueba la conexión e inténtalo de nuevo.</p>' +
-            '<p><button class="btn primario" type="button" data-accion="reintentar">Reintentar</button></p></div>';
-          conectarReintento(zona, comprobarSesionAvanza);
-        }
-      });
-  }
-
-  function pintarLoginAvanza(mensaje) {
-    var zona = $("avanza-contenido");
-    if (!zona || estado.vista !== "avanza") return;
-    zona.innerHTML = '<form class="form-buzon" id="form-login-avanza">' +
-      '<p class="nota" style="margin-bottom:12px;">Acceso restringido: introduce tus credenciales para consultar los autobuses urbanos de Zaragoza.</p>' +
-      '<div class="campo"><label for="avanza-login-user">Usuario</label>' +
-      '<input type="text" id="avanza-login-user" name="usuario" autocomplete="username" required maxlength="80"></div>' +
-      '<div class="campo"><label for="avanza-login-password">Contraseña</label>' +
-      '<input type="password" id="avanza-login-password" name="password" autocomplete="current-password" required maxlength="160"></div>' +
-      '<p class="resultado-formulario" id="avanza-login-status" role="status">' + esc(mensaje || "") + '</p>' +
-      '<button class="btn primario" type="submit" id="avanza-login-submit">Acceder</button></form>';
-    $("form-login-avanza").addEventListener("submit", function (evento) {
-      evento.preventDefault();
-      iniciarSesionAvanza();
-    });
-  }
-
-  async function iniciarSesionAvanza() {
-    var usuario = $("avanza-login-user") ? $("avanza-login-user").value : "";
-    var password = $("avanza-login-password") ? $("avanza-login-password").value : "";
-    var boton = $("avanza-login-submit");
-    var estadoEl = $("avanza-login-status");
-    if (boton) boton.disabled = true;
-    if (estadoEl) { estadoEl.textContent = "Comprobando acceso…"; estadoEl.className = "resultado-formulario"; }
-    try {
-      var respuesta = await fetch("/api/avanza/login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "same-origin",
-        cache: "no-store",
-        body: JSON.stringify({ usuario: usuario, password: password })
-      });
-      var datos = await respuesta.json();
-      if (!respuesta.ok) throw new Error((datos && datos.error) || "No se ha podido iniciar sesión.");
-      abrirAvanzaUrbanos(null, true);
-    } catch (error) {
-      if (estadoEl) {
-        estadoEl.textContent = (error && error.message) || "No se ha podido comprobar el acceso.";
-        estadoEl.className = "resultado-formulario error";
-      }
-      var pass = $("avanza-login-password");
-      if (pass) pass.select();
-    } finally {
-      if (boton) boton.disabled = false;
-    }
-  }
-
-  function abrirAvanzaUrbanos(datosIniciales, forzar) {
-    estado.avanzaVersion += 1;
-    estado.avanzaActivo = true;
-    estado.avanzaScanId = null;
-    estado.avanzaVehiculos = [];
-    estado.avanzaMensajeVacio = "Buscando autobuses de Avanza…";
-    var zona = $("avanza-contenido");
-    if (!zona || estado.vista !== "avanza") return;
-    zona.innerHTML =
-      '<div class="avanza-estado">' +
-      '<span class="pildora-vivo" id="avanza-live-pill" data-state="loading"><span class="punto"></span><span id="avanza-live-text">CONECTANDO</span></span>' +
-      '</div>' +
-      '<div class="avanza-stats">' +
-      '<div class="estadistica"><strong id="avanza-bus-count">0</strong>autobuses localizados</div>' +
-      '<div class="estadistica"><strong id="avanza-last-update">—</strong>última actualización</div>' +
-      '</div>' +
-      '<p class="nota" id="avanza-lines-summary">Líneas con autobuses detectados: —</p>' +
-      '<div class="avanza-busqueda" style="margin-bottom:6px;">' +
-      '<input type="search" id="avanza-bus-search" placeholder="Ej.: serie 52xx o coche 5234" aria-label="Buscar autobús por coche, serie o destino" autocomplete="off">' +
-      '<p class="nota" id="avanza-bus-search-status" aria-live="polite">Mostrando todos los vehículos.</p>' +
-      '</div>' +
-      '<div class="seccion-vista"><h3>Vehículos localizados <span class="contador" id="avanza-list-count">0</span></h3>' +
-      '<div id="avanza-bus-list" role="list"><p class="cargando">Buscando autobuses de Avanza…</p></div></div>' +
-      '<div class="fila-acciones">' +
-      '<button class="btn" type="button" id="avanza-forzar"><i class="fa-solid fa-rotate"></i>Forzar barrido</button>' +
-      '<button class="btn peligro" type="button" id="avanza-salir"><i class="fa-solid fa-right-from-bracket"></i>Cerrar sesión</button>' +
-      '</div>';
-    $("avanza-bus-search").addEventListener("input", renderizarListadoAvanza);
-    $("avanza-forzar").addEventListener("click", function () { actualizarAvanzaUrbanos(true); });
-    $("avanza-salir").addEventListener("click", cerrarSesionAvanza);
-    if (datosIniciales) pintarDatosAvanza(datosIniciales);
-    actualizarAvanzaUrbanos(!!forzar);
-    estado.avanzaIntervalo = setInterval(function () { actualizarAvanzaUrbanos(false); }, 3000);
-  }
-
-  async function cerrarSesionAvanza() {
-    detenerAvanza();
-    try {
-      await fetch("/api/avanza/logout", {
-        method: "POST", credentials: "same-origin", cache: "no-store"
-      });
-    } catch (e) {
-      // El panel ya está cerrado; la sesión también caducará por tiempo.
-    }
-    if (estado.vista === "avanza") pintarLoginAvanza("");
-  }
-
-  function normalizarBusquedaAvanza(valor) {
-    return String(valor || "")
-      .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
-      .toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim();
-  }
-
-  function colorLineaAvanza(linea) {
-    var paleta = ["#176f94", "#b9232b", "#387b63", "#8a5ca7", "#bd7a32", "#4266a6"];
-    var texto = String(linea || "");
-    var hash = 0;
-    for (var i = 0; i < texto.length; i++) hash += texto.charCodeAt(i);
-    return paleta[hash % paleta.length];
-  }
-
-  function renderizarListadoAvanza() {
-    var contenedor = $("avanza-bus-list");
-    var campo = $("avanza-bus-search");
-    if (!contenedor || !campo) return;
-    var consultaOriginal = String(campo.value || "").trim();
-    var consulta = normalizarBusquedaAvanza(consultaOriginal);
-    var buscarPorSerie = /\bSERIE(S)?\b/.test(consulta);
-    var terminos = consulta.split(/\s+/).filter(Boolean).filter(function (palabra) {
-      return ["SERIE", "SERIES", "BUS", "AUTOBUS", "AUTOBUSES", "COCHE", "COCHES", "NUMERO", "NUM", "DE", "DEL", "EL", "N"].indexOf(palabra) === -1;
-    });
-    var filtrados = !terminos.length ? estado.avanzaVehiculos : estado.avanzaVehiculos.filter(function (bus) {
-      var coche = normalizarBusquedaAvanza(bus.coche);
-      var serie = normalizarBusquedaAvanza(bus.serie);
-      var texto = normalizarBusquedaAvanza([bus.coche, bus.serie, bus.modelo, bus.destino].join(" "));
-      return terminos.every(function (termino) {
-        if (!buscarPorSerie) return texto.indexOf(termino) !== -1;
-        var codigoSerie = termino.replace(/X+$/g, "");
-        var prefijoSerie = /^\d{4,}$/.test(codigoSerie) ? codigoSerie.slice(0, 2) : codigoSerie;
-        return (serie && serie.indexOf(codigoSerie) !== -1) || (prefijoSerie && coche.indexOf(prefijoSerie) === 0);
-      });
-    });
-    var listadoHTML;
-    if (filtrados.length) {
-      listadoHTML = filtrados.map(function (bus) {
-        return '<div class="avanza-fila" role="listitem">' +
-          '<span class="coche">' + esc(bus.coche) + '</span>' +
-          '<span class="linea" style="--color-linea:' + esc(colorLineaAvanza(bus.linea)) + '">' + esc(bus.linea) + '</span>' +
-          '<span class="destino" title="' + esc(bus.destino) + '">' + esc(bus.destino) + '</span>' +
-          '</div>';
-      }).join("");
-    } else {
-      listadoHTML = '<div class="vacio"><svg class="ico-svg" aria-hidden="true"><use href="#i-bus"/></svg><p>' +
-        (estado.avanzaVehiculos.length
-          ? 'No hay autobuses que coincidan con «' + esc(consultaOriginal) + '».'
-          : esc(estado.avanzaMensajeVacio)) + '</p></div>';
-    }
-    if (contenedor.dataset.rendered !== listadoHTML) {
-      contenedor.innerHTML = listadoHTML;
-      contenedor.dataset.rendered = listadoHTML;
-    }
-    var contador = $("avanza-list-count");
-    if (contador) contador.textContent = String(filtrados.length);
-    var estadoBusqueda = $("avanza-bus-search-status");
-    if (estadoBusqueda) {
-      estadoBusqueda.textContent = consultaOriginal
-        ? filtrados.length + " de " + estado.avanzaVehiculos.length + " vehículos coinciden con la búsqueda."
-        : "Mostrando " + estado.avanzaVehiculos.length + " vehículos.";
-    }
-  }
-
-  async function actualizarAvanzaUrbanos(forzar) {
-    if (!estado.avanzaActivo || estado.avanzaEnCurso) return;
-    estado.avanzaEnCurso = true;
-    var version = estado.avanzaVersion;
-    try {
-      var respuesta = await fetch("/api/avanza/urbanos" + (forzar ? "?forzar=1" : ""), {
-        credentials: "same-origin",
-        cache: "no-store"
-      });
-      var datos = await respuesta.json();
-      if (version !== estado.avanzaVersion) return;
-      if (respuesta.status === 401) {
-        detenerAvanza();
-        pintarLoginAvanza((datos && datos.error) || "La sesión ha caducado. Vuelve a introducir tus credenciales.");
-        return;
-      }
-      if (!respuesta.ok || (datos.error && !datos.escaneo_en_curso)) {
-        throw new Error((datos && datos.error) || "No se ha podido consultar el GPS de Avanza.");
-      }
-      if (!estado.avanzaActivo) return;
-      pintarDatosAvanza(datos);
-    } catch (error) {
-      if (!estado.avanzaActivo || version !== estado.avanzaVersion) return;
-      var lista = $("avanza-bus-list");
-      if (lista && !lista.querySelector(".avanza-fila")) {
-        lista.innerHTML = '<div class="vacio"><svg class="ico-svg" aria-hidden="true"><use href="#i-alert"/></svg><p>' +
-          esc((error && error.message) || "No se ha podido actualizar la información de Avanza.") + '</p></div>';
-        lista.dataset.rendered = lista.innerHTML;
-      }
-      var pill = $("avanza-live-pill");
-      if (pill) pill.dataset.state = "error";
-      var textoPill = $("avanza-live-text");
-      if (textoPill) textoPill.textContent = "SIN CONEXIÓN";
-    } finally {
-      if (version === estado.avanzaVersion) estado.avanzaEnCurso = false;
-    }
-  }
-
-  // Pinta una respuesta de /api/avanza/urbanos (sondeo o sesión ya
-  // abierta): lista, estadísticas, líneas y estado en vivo.
-  function pintarDatosAvanza(datos) {
-    var enEscaneo = !!datos.escaneo_en_curso;
-    var buses = Array.isArray(datos.buses) ? datos.buses : [];
-    var scanId = String(datos.scan_id || "");
-    // Un scan_id nuevo significa un barrido independiente: nunca se mezclan listas.
-    if (scanId && scanId !== estado.avanzaScanId) {
-      estado.avanzaScanId = scanId;
-      var listaAnterior = $("avanza-bus-list");
-      if (listaAnterior) {
-        listaAnterior.innerHTML = '<p class="cargando">Localizando autobuses del nuevo barrido…</p>';
-        listaAnterior.dataset.rendered = "";
-      }
-    }
-    var listaVehiculos = buses
-      .filter(function (bus) { return String(bus.coche || bus.id || "").trim(); })
-      .map(function (bus) {
-        return {
-          coche: String(bus.coche || bus.id || "").trim(),
-          serie: String(bus.serie || bus.serie_bus || bus.series || bus.bus_series || "").trim(),
-          modelo: String(bus.modelo || bus.model || "").trim(),
-          linea: String(bus.linea || "?").trim(),
-          destino: String(bus.destino || bus.sentido || "Destino no indicado").trim()
-        };
-      })
-      .sort(function (a, b) {
-        return a.linea.localeCompare(b.linea, "es", { numeric: true }) ||
-          a.coche.localeCompare(b.coche, "es", { numeric: true });
-      });
-    var lineasDetectadas = Array.isArray(datos.lineas_detectadas)
-      ? datos.lineas_detectadas.map(function (linea) { return String(linea).trim(); }).filter(Boolean)
-      : Array.from(new Set(listaVehiculos.map(function (bus) { return bus.linea; })))
-        .sort(function (a, b) { return a.localeCompare(b, "es", { numeric: true }); });
-    var resumenLineas = $("avanza-lines-summary");
-    if (resumenLineas) {
-      resumenLineas.textContent = lineasDetectadas.length
-        ? "Líneas con autobuses detectados (" + lineasDetectadas.length + "): " + lineasDetectadas.join(" · ")
-        : "Todavía no se han detectado autobuses por línea.";
-    }
-    estado.avanzaVehiculos = listaVehiculos;
-    estado.avanzaMensajeVacio = datos.fase === "error"
-      ? (datos.ultimo_error || datos.error || "No se ha podido consultar el GPS de Avanza.")
-      : (datos.reinicio_pendiente
-        ? "Interrumpiendo las consultas anteriores para liberar el GPS… " + String(Number(datos.reinicio_espera_segundos) || 0) + " s"
-        : (enEscaneo ? "Localizando autobuses; aparecerán aquí conforme lleguen los datos GPS…"
-          : "No se han localizado autobuses en este barrido."));
-    renderizarListadoAvanza();
-    var contadorBuses = $("avanza-bus-count");
-    if (contadorBuses) contadorBuses.textContent = String(listaVehiculos.length);
-    var marcaTiempo = enEscaneo
-      ? (datos.actualizado || datos.inicio_escaneo || null)
-      : (datos.actualizado || datos.fin_escaneo || datos.inicio_escaneo || null);
-    var actualizado = marcaTiempo ? new Date(marcaTiempo) : null;
-    var ultima = $("avanza-last-update");
-    if (ultima) {
-      ultima.textContent = (!actualizado || isNaN(actualizado.getTime()))
-        ? "—" : actualizado.toLocaleTimeString("es-ES");
-    }
-    var pill = $("avanza-live-pill");
-    if (pill) {
-      pill.dataset.state = datos.fase === "error" ? "error"
-        : (enEscaneo ? "loading" : (listaVehiculos.length ? "online" : "empty"));
-    }
-    var textoPill = $("avanza-live-text");
-    if (textoPill) {
-      textoPill.textContent =
-        datos.fase === "error" ? "ERROR GPS"
-          : (datos.reinicio_pendiente ? "REINICIANDO"
-            : (enEscaneo ? (datos.fase === "descubriendo_paradas" ? "PREPARANDO LISTADO" : "ACTUALIZANDO FLOTA")
-              : (datos.seguimiento_en_curso ? "SEGUIMIENTO ACTIVO"
-                : (listaVehiculos.length ? "LISTADO ACTUALIZADO" : "SIN VEHÍCULOS"))));
-    }
-  }
-
   /* ----- Vista Inicio / Buscador (P1) ----- */
 
   // ── Diseño sencillo (2026-12-19): secciones en lenguaje de viajero ──
@@ -8053,7 +7697,6 @@
       '<div class="seccion-vista"><h3>Más</h3>' +
       '<div class="fila-acciones" style="margin-bottom:0;">' +
       '<button class="btn" type="button" data-accion="ir-buzon"><svg class="ico-svg" aria-hidden="true"><use href="#i-mail"/></svg>Buzón</button>' +
-      '<button class="btn" type="button" data-accion="ir-avanza"><svg class="ico-svg" aria-hidden="true"><use href="#i-bus"/></svg>Avanza · Urbanos</button>' +
       '</div></div>' +
       '<p class="pie-inicio">Horarios oficiales de la Dirección General de Transportes de Aragón.</p>' +
       (movil ? '</div>' : '');
@@ -8108,12 +7751,6 @@
     if (btnBuzon) {
       btnBuzon.addEventListener("click", function () {
         if (window.MapaTPARouter) MapaTPARouter.navegar("/buzon");
-      });
-    }
-    var btnAvanza = cont.querySelector('[data-accion="ir-avanza"]');
-    if (btnAvanza) {
-      btnAvanza.addEventListener("click", function () {
-        if (window.MapaTPARouter) MapaTPARouter.navegar("/avanza");
       });
     }
     cont.querySelectorAll("[data-parada-fav]").forEach(function (el) {
@@ -9920,10 +9557,10 @@
       (window.MapaTPARouter && MapaTPARouter.resolverRuta(window.location.pathname));
     if (!resuelta) resuelta = { vista: null, params: [] };
     limpiarTimerParada();
-    // Al salir de Favoritos o de Avanza se paran sus sondeos: las
-    // próximas salidas (60 s) y la lista de urbanos (3 s) solo se
-    // refrescan con su vista visible. El sondeo de avisos (60 s) es
-    // global y sigue con la app abierta, como en la v1.
+    // Al salir de Favoritos se para su sondeo: las próximas
+    // salidas (60 s) solo se refrescan con su vista visible. El
+    // sondeo de avisos (60 s) es global y sigue con la app
+    // abierta, como en la v1.
     var vista = resuelta.vista;
     // /localidad/<pueblo>: ruta del router; este respaldo cubre
     // un router.js viejo en caché (vista null).
@@ -9969,7 +9606,6 @@
       estado.paradaSeleccionada = null;
       actualizarVisibilidadParadas();
     }
-    if (vista !== "avanza") detenerAvanza();
     if (vista !== "favoritos") limpiarTimerFavoritos();
     if (vista === "inicio") {
       estado.vista = "inicio";
@@ -10128,15 +9764,6 @@
     }
     if (vista === "favoritos") {
       estado.vista = "favoritos";
-      estado.busSeleccionado = null;
-      estado.paradaSeleccionada = null;
-      estado.lineaSeleccionada = null;
-      renderContenido();
-      return;
-    }
-    if (vista === "avanza") {
-      tituloVista("Avanza · Urbanos");
-      estado.vista = "avanza";
       estado.busSeleccionado = null;
       estado.paradaSeleccionada = null;
       estado.lineaSeleccionada = null;

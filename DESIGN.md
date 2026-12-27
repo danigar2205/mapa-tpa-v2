@@ -14,6 +14,8 @@
 
 ---
 
+> **2026-12-28:** los autobuses urbanos de Zaragoza (integración Avanza: vista `/avanza`, endpoints `/api/avanza/*`, login y barrido GPS) se eliminaron por completo de la v2 por orden de Daniel. Las menciones a Avanza que quedan en este documento son historia de fases anteriores, salvo el operador de las concesiones interurbanas T01/T03 en el catálogo. El Redis compartido se queda para el registro T05-01 y los recordatorios del reloj.
+
 ## 0. Principio: interfaz limpia y despejada (regla prioritaria del usuario)
 
 Esta es la regla que rige **todas** las pantallas de la v2, por encima de
@@ -210,7 +212,7 @@ Leído de `app.py` (5.054 líneas), `templates/index.html` (11.956 líneas),
 
 | # | Función | Lógica actual | En v2 |
 |---|---|---|---|
-| F39 | Login Avanza: `POST /api/avanza/login` con `{usuario, password}`; compara con `hmac.compare_digest` contra credenciales de entorno (`AVANZA_LOGIN_USER`/`AVANZA_LOGIN_PASSWORD`, por defecto `user`/`busero`) **o** credenciales iniciales (`user`/`busero`); guarda `session["avanza_autorizado"]=True`; nunca devuelve las credenciales | `login_avanza()` | **Idéntico.** Mismo endpoint, mismo path (`/api/avanza/login`, sin versionar — ver §3.1), misma sesión |
+| F39 | Login Avanza: `POST /api/avanza/login` con `{usuario, password}`; compara con `hmac.compare_digest` contra credenciales de entorno (`AVANZA_LOGIN_USER`/`AVANZA_LOGIN_PASSWORD`, por defecto unas credenciales iniciales) **o** credenciales iniciales; guarda `session["avanza_autorizado"]=True`; nunca devuelve las credenciales | `login_avanza()` | **Idéntico.** Mismo endpoint, mismo path (`/api/avanza/login`, sin versionar — ver §3.1), misma sesión |
 | F40 | Logout: `POST /api/avanza/logout` limpia la sesión | `logout_avanza()` | Idéntico |
 | F41 | Panel urbanos: `GET /api/avanza/urbanos[?forzar=1]` → 401 sin sesión; devuelve el último barrido único + progreso, sin bloquear: `{buses[], actualizado, actualizado_epoch, fase, escaneo_en_curso, seguimiento_en_curso, progreso, total_progreso, paradas_consultadas_count, paradas_sin_respuesta_count, lineas_detectadas[], coches_unicos_detectados, errores[], ...}`; las claves internas (`_postes_red`, `buses_parciales`, …) se eliminan antes de responder; `Cache-Control: no-store` | `get_avanza_urbanos()` | Idéntico (endpoint sin versionar). El frontend lo consume igual, en vista propia |
 | F42 | Barrido de toda la red de postes: (1) lee líneas y postes por sentido de la web de Avanza; (2) consulta `fRefrescaEmpresaExternos` una vez por poste (`coche=0`) en `https://gps.avanzabus.com/index.php/zaragoza/fRefrescaEmpresaExternos`; (3) fusiona por coche; un coche puede no aparecer en los dos próximos de un poste pero sí en otro; la fuente limita lo anunciado por poste: **no se puede prometer que un coche ausente no esté circulando** | `descubrir_postes_avanza()`, `consultar_flota_avanza_urbana()`, `_trabajador_barrido_avanza()`, `_trabajador_seguimiento_avanza()` | Idéntico. Mover el código a `app/avanza/` sin cambiar la lógica |

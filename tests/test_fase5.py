@@ -1,5 +1,5 @@
-"""Fase 5: Favoritos y alertas (P7), Avanza como vista propia (P8) y
-repaso de Linea/Parada y demanda.
+"""Fase 5: Favoritos y alertas (P7) y repaso de Linea/Parada y
+demanda. (La vista Avanza P8 se elimino el 2026-12-28.)
 
 - Favoritos: mismo formato y clave que la v1
   (``mapa-tpa-favoritos-v1``) para no perder los favoritos ya
@@ -8,14 +8,12 @@ repaso de Linea/Parada y demanda.
 - Alertas: sondeo cada 60 s, ventana <= 10 min, anti-duplicado por
   clave estable (trip_id, o linea + sentido + hora) y solo
   con la app abierta; permiso denegado con aviso inline.
-- Avanza: mismos endpoints que la v1 (login/logout/urbanos, sin
-  versionar); solo cambia el contenedor (vista propia).
 - Demanda: repaso T13-07, T14-53/T14-60, T01 entera, rojo en mapa.
 - Delicias T01: en la fase 5 se confirmo la nota de la fase 4 (101 m
   entre las dos paradas); la fusion se hizo en la fase 6 (auditoria),
   ver ``DeliciasT01FusionTests``.
 
-La logica JS de favoritos/alertas/Avanza se verifica leyendo el
+La logica JS de favoritos/alertas se verifica leyendo el
 template (como hacen los tests de vistas de la fase 4) y, ademas,
 ejecutando sus funciones puras en Node es parte de la revision
 manual de la fase (ver PROGRESS.md). Estilo unittest.
@@ -106,7 +104,7 @@ class FavoritosFormatoTests(unittest.TestCase):
         self.assertNotIn("llegan en la fase 5", self.html)
 
     def test_rutas_de_vista_devuelven_la_shell(self):
-        for ruta in ("/favoritos", "/avanza"):
+        for ruta in ("/favoritos",):
             r = self.client.get(ruta)
             self.assertEqual(r.status_code, 200)
             self.assertIn("Mapa TPA", r.get_data(as_text=True))
@@ -363,78 +361,6 @@ class AlertasTests(unittest.TestCase):
         self.assertEqual(
             self.client.get("/api/v2/paradas/no-existe/llegadas"
                             "?concesion=T05").status_code, 404)
-
-
-class AvanzaVistaTests(unittest.TestCase):
-    """Avanza como vista propia: mismos endpoints que la v1."""
-
-    def setUp(self):
-        self.client = app.test_client()
-        self.html = _shell(self.client, "/avanza")
-
-    def test_vista_avanza_con_login_y_lista(self):
-        self.assertIn("renderAvanzaContenido", self.html)
-        self.assertIn("pintarLoginAvanza", self.html)
-        self.assertIn('id="form-login-avanza"', self.html)
-        self.assertIn('id="avanza-bus-list"', self.html)
-        self.assertIn('id="avanza-bus-search"', self.html)
-        self.assertIn("actualizarAvanzaUrbanos", self.html)
-        self.assertIn("setInterval(function () { actualizarAvanzaUrbanos(false); }, 3000)", self.html)
-        self.assertIn("Avanza · Urbanos", self.html)
-        # Entrada desde Inicio (menú) y desde el router.
-        inicio = _shell(self.client, "/")
-        self.assertIn('data-accion="ir-avanza"', inicio)
-        router = self.client.get("/static/js/router.js").get_data(as_text=True)
-        self.assertIn("avanza", router)
-
-    def test_mismos_endpoints_que_la_v1_sin_versionar(self):
-        self.assertIn('"/api/avanza/login"', self.html)
-        self.assertIn('"/api/avanza/logout"', self.html)
-        self.assertIn('"/api/avanza/urbanos"', self.html)
-        self.assertNotIn("/api/v2/avanza", self.html)
-
-    def test_login_por_formulario_y_sin_filtrar_credenciales(self):
-        import app as app_module
-        respuesta = self.client.post(
-            "/api/avanza/login",
-            data={"usuario": app_module.AVANZA_LOGIN_USER,
-                  "password": app_module.AVANZA_LOGIN_PASSWORD},
-        )
-        self.assertEqual(respuesta.status_code, 200)
-        self.assertEqual(respuesta.get_json(), {"ok": True})
-        self.assertNotIn("busero", respuesta.get_data(as_text=True))
-
-    def test_urbanos_con_sesion_sin_claves_internas_y_sin_cache(self):
-        import app as app_module
-        self.client.post(
-            "/api/avanza/login",
-            json={"usuario": app_module.AVANZA_LOGIN_USER,
-                  "password": app_module.AVANZA_LOGIN_PASSWORD},
-        )
-        datos_anteriores = {"buses": [], "actualizado": None,
-                            "actualizado_epoch": None}
-        estado = {"escaneo_en_curso": False, "fase": "completado"}
-        with patch("app.avanza.orquestador.iniciar_barrido_avanza_si_necesario"), \
-                patch("app.avanza.estado._sincronizar_avanza_estado_compartido",
-                      return_value=(datos_anteriores, estado, 0)):
-            respuesta = self.client.get("/api/avanza/urbanos")
-        self.assertEqual(respuesta.status_code, 200)
-        self.assertEqual(respuesta.headers.get("Cache-Control"), "no-store")
-        datos = respuesta.get_json()
-        self.assertIn("buses", datos)
-        for clave_interna in ("_postes_red", "paradas_consultadas",
-                              "buses_parciales"):
-            self.assertNotIn(clave_interna, datos)
-
-    def test_urbanos_tras_logout_vuelve_a_ser_401(self):
-        import app as app_module
-        self.client.post(
-            "/api/avanza/login",
-            json={"usuario": app_module.AVANZA_LOGIN_USER,
-                  "password": app_module.AVANZA_LOGIN_PASSWORD},
-        )
-        self.assertEqual(self.client.post("/api/avanza/logout").status_code, 200)
-        self.assertEqual(self.client.get("/api/avanza/urbanos").status_code, 401)
 
 
 class DemandaRepasoTests(unittest.TestCase):
@@ -1032,8 +958,6 @@ class CorreccionInterfazTests(unittest.TestCase):
         self.assertIn('<span class="sr-only">Quitar de favoritos</span>',
                       self.html)
         self.assertNotIn('role="application"', self.html)
-        self.assertNotIn(
-            'id="avanza-bus-list" role="list" aria-live="polite"', self.html)
         self.assertNotIn("u.focus()", self.html)
         self.assertNotIn("min-height:32px", self.html)
         self.assertNotIn("min-height: 24px", self.html)

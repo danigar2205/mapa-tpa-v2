@@ -1145,7 +1145,7 @@ class CatchAllSpaTests(unittest.TestCase):
                      f"/parada/T05/8ddaeb32-d3d4-4d85-85b9-b553093d0507",
                      f"/parada/T13/{CALATAYUD_EST}",
                      "/bus/T05/trip-de-ejemplo",
-                     "/planificar", "/favoritos", "/buzon", "/avanza"):
+                     "/planificar", "/favoritos", "/buzon"):
             r = self.client.get(ruta)
             self.assertEqual(r.status_code, 200, ruta)
             self.assertIn("Mapa TPA", r.get_data(as_text=True))
@@ -1209,10 +1209,10 @@ class CatchAllSpaTests(unittest.TestCase):
     def test_router_js_define_todas_las_vistas(self):
         texto = (RAIZ / "static" / "js" / "router.js").read_text(encoding="utf-8")
         for vista in ("inicio", "mapa", "parada", "linea", "bus",
-                      "planificar", "favoritos", "buzon", "avanza"):
+                      "planificar", "favoritos", "buzon"):
             self.assertIn(f'"{vista}"', texto)
         for ruta in ("/mapa/", "/parada/", "/linea/", "/bus/",
-                     "/planificar", "/favoritos", "/buzon", "/avanza"):
+                     "/planificar", "/favoritos", "/buzon"):
             self.assertIn(ruta, texto)
         self.assertIn("pushState", texto)
         self.assertIn("popstate", texto)

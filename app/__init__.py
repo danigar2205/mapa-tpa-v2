@@ -1,7 +1,7 @@
 """Mapa TPA v2 — factoría de la app Flask y compatibilidad con la v1.
 
 La app se crea con :func:`create_app` (patrón factoría): carga los datasets,
-registra los blueprints (API v2, buzón, Avanza y shim de compatibilidad con
+registra los blueprints (API v2, buzón y shim de compatibilidad con
 las rutas v1 que usa la interfaz del mapa en vivo) y sirve la shell SPA
 (``templates/index.html``) tanto en ``/`` como en las rutas profundas de
 cliente (catch-all), para que recargar o abrir un enlace compartido
@@ -34,11 +34,6 @@ from . import state as _state  # noqa: F401  (datasets y estado runtime)
 # ---------------------------------------------------------------- reexports v1
 # (mismos nombres y mismos objetos que el antiguo app.py)
 from .state import (  # noqa: F401  (compatibilidad con tests y bot_worker)
-    AVANZA_GPS_NEXT_REQUEST_AT,
-    AVANZA_REDIS_ACTIVE_LOCK_TOKEN,
-    AVANZA_REDIS_CLIENT,
-    AVANZA_URBANOS_CACHE,
-    AVANZA_URBANOS_STATE,
     BUZON_CUOTAS,
     BUZON_ULTIMO_ENVIO,
     CACHE_RESPUESTAS_GTFSRT,
@@ -50,20 +45,10 @@ from .state import (  # noqa: F401  (compatibilidad con tests y bot_worker)
     obtener_dataset_gtfs,
 )
 from .config import (  # noqa: F401
-    AVANZA_CATALOGO_VERSION,
     FUENTES_GTFSRT_POR_CONCESION,
     TRIPUPDATES_ENDPOINTS,
     VEHICLES_ENDPOINTS,
     BUZON_VENTANA_SEGUNDOS,
-    AVANZA_LOGIN_CREDENCIALES_INICIALES,
-    AVANZA_LOGIN_PASSWORD,
-    AVANZA_LOGIN_USER,
-    AVANZA_REDIS_CACHE_DATA_KEY,
-    AVANZA_REDIS_CATALOG_DATA_KEY,
-    AVANZA_REDIS_LOCK_KEY,
-    AVANZA_REDIS_STATE_DATA_KEY,
-    AVANZA_REDIS_STATE_KEY,
-    AVANZA_SCAN_VERSION,
     ZONA_HORARIA,
 )
 from .data.datasets import (  # noqa: F401
@@ -114,38 +99,12 @@ from .api.buzon import (  # noqa: F401
     normalizar_texto_buzon,
     obtener_configuracion_buzon,
 )
-from .avanza.estado import (  # noqa: F401
-    _actualizar_estado_avanza,
-    _buses_parciales_del_mismo_escaneo,
-    _cache_avanza_es_compatible,
-    _cache_avanza_sin_catalogo,
-    _catalogo_avanza_es_compatible,
-    _guardar_avanza_estado_compartido,
-    _leer_avanza_estado_compartido,
-    _preservar_solicitud_nuevo_barrido,
-)
-from .avanza.barrido import (  # noqa: F401
-    AvanzaBarridoInterrumpido,
-    _avanza_reinicio_pendiente,
-    extraer_llegadas_tablatiempos_avanza,
-)
-from .avanza.gps import (  # noqa: F401
-    _avanza_resultado_permite_reintento,
-    _fusionar_buses_avanza,
-    _registrar_resultado_parada_avanza,
-    buses_de_respuesta_gps_avanza,
-)
-from .avanza.orquestador import (  # noqa: F401
-    _solicitar_nuevo_barrido_avanza_si_ocupado,
-    _trabajador_barrido_avanza,
-)
-
 # Rutas de cliente (SPA): primer segmento de las vistas con URL propia
 # (DESIGN.md §2.9 + navegacion instantanea con History API). El router SPA
 # de la interfaz las resuelve sin recargar; el servidor sirve la shell.
 RUTAS_CLIENTE = frozenset({
     "mapa", "parada", "linea", "bus", "planificar", "favoritos", "buzon",
-    "avanza", "inicio", "paradas", "en-vivo", "datos",
+    "inicio", "paradas", "en-vivo", "datos",
 })
 
 
@@ -166,10 +125,10 @@ def create_app():
         template_folder=str(raiz / "templates"),
         static_folder=str(raiz / "static"),
     )
-    # Acceso Avanza y secret_key: sin cambios respecto a la v1.
+    # Clave de sesión Flask (en Render llega por FLASK_SECRET_KEY).
     app.secret_key = os.environ.get(
         "FLASK_SECRET_KEY",
-        "mapa-tpa-avanza-session-key-configura-un-secreto-propio",
+        "mapa-tpa-session-key-configura-un-secreto-propio",
     )
     app.config.update({
         "SESSION_COOKIE_HTTPONLY": True,
@@ -237,12 +196,11 @@ def create_app():
             pass
         return respuesta
 
-    # Blueprints: API v2, buzon, Avanza (sin versionar) y shim v1.
+    # Blueprints: API v2, buzon y shim v1.
     from .api.v2 import bp as bp_v2
     from .api.paradas import bp_paradas
     from .api.planificador_api import bp_planificador
     from .api.buzon import bp_buzon
-    from .avanza.app_avanza import bp_avanza
     from .api.compat_v1 import crear_blueprint_compat
     from .cercanias import (arrancar_registro_pasos, bp_cercanias,
                             bp_trenes)
@@ -253,7 +211,6 @@ def create_app():
     app.register_blueprint(bp_trenes)
     app.register_blueprint(bp_planificador)
     app.register_blueprint(bp_buzon)
-    app.register_blueprint(bp_avanza)
     app.register_blueprint(crear_blueprint_compat("/api"))
     app.register_blueprint(crear_blueprint_compat("/api/v1"))
     # Registro de pasos de tren desde el arranque del servidor,
@@ -397,7 +354,7 @@ def create_app():
         if primer in {"mapa", "parada", "bus"}:
             vista = "mapa"
         elif primer in {"linea", "planificar", "favoritos", "buzon",
-                        "avanza", "localidad", "paradas", "en-vivo", "datos"}:
+                        "localidad", "paradas", "en-vivo", "datos"}:
             vista = "otra"
         else:
             vista = "inicio"

@@ -6,6 +6,8 @@ actual sigue intacta en `~/workspace/mapa-tpa` (main, PR #65) y no se
 toca; todo el trabajo nuevo vive aquí y **no se publica nada** hasta que
 la app esté completa y el usuario dé el visto bueno.
 
+> **2026-12-28:** los autobuses urbanos de Zaragoza (integración Avanza: vista `/avanza`, endpoints `/api/avanza/*`, login y barrido GPS) se eliminaron por completo de la v2 por orden de Daniel. Las menciones a Avanza que quedan en este documento son historia de fases anteriores, salvo el operador de las concesiones interurbanas T01/T03 en el catálogo. El Redis compartido se queda para el registro T05-01 y los recordatorios del reloj.
+
 Diseño: [`DESIGN.md`](DESIGN.md) (§3 API v2, §4 arquitectura, §5 fases).
 Progreso por fases: [`PROGRESS.md`](PROGRESS.md).
 

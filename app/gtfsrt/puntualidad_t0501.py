@@ -49,7 +49,7 @@ tramo camino a Zaragoza: diferencia de desviación entre Osera
 y Pina dentro de la misma expedición, solo expediciones con
 ambos pasos registrados.
 
-No toca la web visual, ni Avanza, ni el registro de pasos ni
+No toca la web visual, ni el registro de pasos ni
 la recogida de ocupación del estudio T05-01: solo lee los
 pasos que el registro ya guardó.
 """
