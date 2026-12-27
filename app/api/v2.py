@@ -2751,9 +2751,49 @@ def reloj_recordatorios():
             lista.sort(key=lambda r: (r["fecha"], r["texto"]))
         if not _reloj_guardar(lista):
             return jsonify({"error": "No se pudo guardar"}), 503
-    respuesta = jsonify({"recordatorios": lista})
+    respuesta = jsonify({"recordatorios": lista, "aviso": _reloj_aviso()})
     respuesta.headers["Cache-Control"] = "no-store"
     return respuesta
+
+
+def _reloj_aviso():
+    cliente = registro_rt._obtener_cliente_redis()
+    if cliente is None:
+        return None
+    try:
+        crudo = cliente.get("reloj-abuela:aviso")
+    except Exception:
+        return None
+    if not crudo:
+        return None
+    try:
+        aviso = json.loads(crudo)
+    except (ValueError, TypeError):
+        return None
+    if not isinstance(aviso, dict) or not str(aviso.get("texto", "")).strip():
+        return None
+    return aviso
+
+
+@bp.route("/reloj-0f46cd1c21b04404/aviso", methods=["POST"])
+def reloj_aviso():
+    datos = request.get_json(silent=True) or {}
+    texto = str(datos.get("texto", "")).strip()[:200]
+    if not texto:
+        return jsonify({"error": "Escribe el aviso"}), 400
+    cliente = registro_rt._obtener_cliente_redis()
+    if cliente is None:
+        return jsonify({"error": "Almacén no disponible ahora"}), 503
+    aviso = {"id": uuid.uuid4().hex, "texto": texto,
+             "creado": int(time.time())}
+    try:
+        # Caduca solo al minuto: si la tablet no estaba conectada,
+        # no suena tarde.
+        cliente.set("reloj-abuela:aviso", json.dumps(aviso, ensure_ascii=False),
+                    ex=60)
+    except Exception:
+        return jsonify({"error": "No se pudo enviar"}), 503
+    return jsonify({"ok": True})
 
 
 @bp.route("/reloj-0f46cd1c21b04404/recordatorios/borrar", methods=["POST"])
@@ -2786,7 +2826,11 @@ li{font-size:19px;margin:12px 0}li button{width:auto;padding:6px 14px;font-size:
 <label>Día<input id="fecha" type="date"></label>
 <label>Recordatorio<input id="texto" placeholder="Ej.: Viene el médico a las 10"></label>
 <button id="guardar">Guardar recordatorio</button>
-<p id="aviso"></p><h2>Programados</h2><ul id="lista"></ul>
+<p id="aviso"></p>
+<h2>Aviso sonoro ahora</h2>
+<label>Mensaje<input id="texto-aviso" placeholder="Ej.: Abuela, coge el teléfono"></label>
+<button id="enviar-aviso">Enviar aviso sonoro</button>
+<h2>Programados</h2><ul id="lista"></ul>
 <script>
 const $=id=>document.getElementById(id);
 $('fecha').value=new Date().toISOString().slice(0,10);
@@ -2818,6 +2862,11 @@ $('guardar').onclick=async()=>{
   try{pintar(await api('/api/v2/reloj-0f46cd1c21b04404/recordatorios','POST',
     {fecha:$('fecha').value,texto:$('texto').value}));
     $('texto').value='';$('aviso').textContent='Guardado. Saldrá en la tablet ese día.';}
+  catch(e){$('aviso').textContent=e.message;}
+};
+$('enviar-aviso').onclick=async()=>{
+  try{await api('/api/v2/reloj-0f46cd1c21b04404/aviso','POST',{texto:$('texto-aviso').value});
+    $('texto-aviso').value='';$('aviso').textContent='Aviso enviado. Sonará en la tablet en unos segundos.';}
   catch(e){$('aviso').textContent=e.message;}
 };
 cargar();
