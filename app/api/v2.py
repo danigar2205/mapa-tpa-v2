@@ -2675,3 +2675,156 @@ def get_viaje(concesion, trip_id):
         payload = dict(payload)
         payload.setdefault("modo", "autobus")
     return jsonify(payload), estado
+
+
+# --- Recordatorios del reloj de la abuela de Daniel (2026-12-27) ---
+# Daniel programa recordatorios desde su móvil en /api/v2/reloj/ y la
+# tablet los descarga cuando tiene internet, los guarda y muestra los
+# de cada día. Clave propia en el mismo Redis, sin tocar ninguna clave
+# existente. Acceso con código (solo su hash aquí).
+_RELOJ_CODIGO_HASH = "5d2acf1d4d639ada811bf51c6a6b64c1594dcc3950ee8c5a5fc159d3f9e96113"
+_RELOJ_REDIS_KEY = "reloj-abuela:recordatorios"
+
+
+def _reloj_autorizado():
+    codigo = request.headers.get("X-Relog-Codigo", "")
+    return hmac.compare_digest(
+        hashlib.sha256(codigo.encode()).hexdigest(), _RELOJ_CODIGO_HASH)
+
+
+def _reloj_leer():
+    cliente = registro_rt._obtener_cliente_redis()
+    if cliente is None:
+        return None
+    try:
+        crudo = cliente.get(_RELOJ_REDIS_KEY)
+    except Exception:
+        return None
+    if not crudo:
+        return []
+    try:
+        datos = json.loads(crudo)
+    except (ValueError, TypeError):
+        return []
+    hoy = datetime.now(config.ZONA_HORARIA).date().isoformat()
+    limpios = []
+    for r in datos if isinstance(datos, list) else []:
+        if isinstance(r, dict) and str(r.get("fecha", "")) >= hoy \
+                and str(r.get("texto", "")).strip():
+            limpios.append({"fecha": str(r["fecha"]),
+                            "texto": str(r["texto"]).strip()[:200]})
+    limpios.sort(key=lambda r: (r["fecha"], r["texto"]))
+    return limpios
+
+
+def _reloj_guardar(lista):
+    cliente = registro_rt._obtener_cliente_redis()
+    if cliente is None:
+        return False
+    try:
+        cliente.set(_RELOJ_REDIS_KEY,
+                    json.dumps(lista[:100], ensure_ascii=False),
+                    ex=90 * 24 * 3600)
+        return True
+    except Exception:
+        return False
+
+
+@bp.route("/reloj/recordatorios", methods=["GET", "POST"])
+def reloj_recordatorios():
+    if not _reloj_autorizado():
+        return jsonify({"error": "Código incorrecto"}), 401
+    lista = _reloj_leer()
+    if lista is None:
+        return jsonify({"error": "Almacén no disponible ahora"}), 503
+    if request.method == "POST":
+        datos = request.get_json(silent=True) or {}
+        fecha = str(datos.get("fecha", "")).strip()
+        texto = str(datos.get("texto", "")).strip()[:200]
+        hoy = datetime.now(config.ZONA_HORARIA).date().isoformat()
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", fecha) or fecha < hoy \
+                or not texto:
+            return jsonify({"error": "Fecha o texto no válidos"}), 400
+        nuevo = {"fecha": fecha, "texto": texto}
+        if nuevo not in lista:
+            lista.append(nuevo)
+            lista.sort(key=lambda r: (r["fecha"], r["texto"]))
+        if not _reloj_guardar(lista):
+            return jsonify({"error": "No se pudo guardar"}), 503
+    respuesta = jsonify({"recordatorios": lista})
+    respuesta.headers["Cache-Control"] = "no-store"
+    return respuesta
+
+
+@bp.route("/reloj/recordatorios/borrar", methods=["POST"])
+def reloj_borrar():
+    if not _reloj_autorizado():
+        return jsonify({"error": "Código incorrecto"}), 401
+    lista = _reloj_leer()
+    if lista is None:
+        return jsonify({"error": "Almacén no disponible ahora"}), 503
+    datos = request.get_json(silent=True) or {}
+    lista = [r for r in lista
+             if not (r["fecha"] == str(datos.get("fecha", ""))
+                     and r["texto"] == str(datos.get("texto", "")))]
+    if not _reloj_guardar(lista):
+        return jsonify({"error": "No se pudo guardar"}), 503
+    return jsonify({"recordatorios": lista})
+
+
+@bp.route("/reloj/", methods=["GET"])
+def reloj_pagina():
+    respuesta = Response("""<!doctype html><html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Recordatorios del reloj</title>
+<style>body{font-family:sans-serif;margin:20px;background:#111;color:#fff}
+input,button{font-size:20px;padding:12px;margin:6px 0;width:100%;box-sizing:border-box}
+button{background:#f6b500;border:0;border-radius:10px;font-weight:bold}
+li{font-size:19px;margin:12px 0}li button{width:auto;padding:6px 14px;font-size:16px}
+</style></head><body>
+<h1>Recordatorios del reloj</h1>
+<label>Código<input id="codigo" autocomplete="off"></label>
+<label>Día<input id="fecha" type="date"></label>
+<label>Recordatorio<input id="texto" placeholder="Ej.: Viene el médico a las 10"></label>
+<button id="guardar">Guardar recordatorio</button>
+<p id="aviso"></p><h2>Programados</h2><ul id="lista"></ul>
+<script>
+const $=id=>document.getElementById(id);
+$('codigo').value=localStorage.getItem('reloj-codigo')||'';
+$('fecha').value=new Date().toISOString().slice(0,10);
+async function api(ruta,metodo,cuerpo){
+  const r=await fetch(ruta,{method:metodo,headers:{'Content-Type':'application/json',
+    'X-Relog-Codigo':$('codigo').value.trim()},
+    body:cuerpo?JSON.stringify(cuerpo):undefined});
+  const d=await r.json().catch(()=>({}));
+  if(!r.ok) throw new Error(d.error||'Error');
+  return d.recordatorios;
+}
+function pintar(lista){
+  $('lista').innerHTML='';
+  for(const r of lista){
+    const li=document.createElement('li');
+    li.textContent=r.fecha+' — '+r.texto+' ';
+    const b=document.createElement('button');b.textContent='Borrar';
+    b.onclick=async()=>{try{pintar(await api('/api/v2/reloj/recordatorios/borrar','POST',r));}
+      catch(e){$('aviso').textContent=e.message;}};
+    li.appendChild(b);$('lista').appendChild(li);
+  }
+  if(!lista.length)$('lista').innerHTML='<li>Ninguno programado</li>';
+}
+async function cargar(){
+  localStorage.setItem('reloj-codigo',$('codigo').value.trim());
+  try{pintar(await api('/api/v2/reloj/recordatorios','GET'));$('aviso').textContent='';}
+  catch(e){$('aviso').textContent=e.message;}
+}
+$('guardar').onclick=async()=>{
+  try{pintar(await api('/api/v2/reloj/recordatorios','POST',
+    {fecha:$('fecha').value,texto:$('texto').value}));
+    $('texto').value='';$('aviso').textContent='Guardado. Saldrá en la tablet ese día.';}
+  catch(e){$('aviso').textContent=e.message;}
+};
+$('codigo').onchange=cargar;
+if($('codigo').value)cargar();
+</script></body></html>""", mimetype="text/html")
+    respuesta.headers["Cache-Control"] = "no-store"
+    return respuesta
