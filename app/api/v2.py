@@ -2687,9 +2687,9 @@ _RELOJ_REDIS_KEY = "reloj-abuela:recordatorios"
 
 
 def _reloj_autorizado():
-    codigo = request.headers.get("X-Relog-Codigo", "")
-    return hmac.compare_digest(
-        hashlib.sha256(codigo.encode()).hexdigest(), _RELOJ_CODIGO_HASH)
+    # Sin código: la ruta lleva una parte secreta que solo conoce
+    # Daniel (enlace guardado en favoritos). No compartir el enlace.
+    return True
 
 
 def _reloj_leer():
@@ -2730,7 +2730,7 @@ def _reloj_guardar(lista):
         return False
 
 
-@bp.route("/reloj/recordatorios", methods=["GET", "POST"])
+@bp.route("/reloj-0f46cd1c21b04404/recordatorios", methods=["GET", "POST"])
 def reloj_recordatorios():
     if not _reloj_autorizado():
         return jsonify({"error": "Código incorrecto"}), 401
@@ -2756,7 +2756,7 @@ def reloj_recordatorios():
     return respuesta
 
 
-@bp.route("/reloj/recordatorios/borrar", methods=["POST"])
+@bp.route("/reloj-0f46cd1c21b04404/recordatorios/borrar", methods=["POST"])
 def reloj_borrar():
     if not _reloj_autorizado():
         return jsonify({"error": "Código incorrecto"}), 401
@@ -2772,7 +2772,7 @@ def reloj_borrar():
     return jsonify({"recordatorios": lista})
 
 
-@bp.route("/reloj/", methods=["GET"])
+@bp.route("/reloj-0f46cd1c21b04404/", methods=["GET"])
 def reloj_pagina():
     respuesta = Response("""<!doctype html><html lang="es"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -2783,18 +2783,16 @@ button{background:#f6b500;border:0;border-radius:10px;font-weight:bold}
 li{font-size:19px;margin:12px 0}li button{width:auto;padding:6px 14px;font-size:16px}
 </style></head><body>
 <h1>Recordatorios del reloj</h1>
-<label>Código<input id="codigo" autocomplete="off"></label>
 <label>Día<input id="fecha" type="date"></label>
 <label>Recordatorio<input id="texto" placeholder="Ej.: Viene el médico a las 10"></label>
 <button id="guardar">Guardar recordatorio</button>
 <p id="aviso"></p><h2>Programados</h2><ul id="lista"></ul>
 <script>
 const $=id=>document.getElementById(id);
-$('codigo').value=localStorage.getItem('reloj-codigo')||'';
 $('fecha').value=new Date().toISOString().slice(0,10);
 async function api(ruta,metodo,cuerpo){
   const r=await fetch(ruta,{method:metodo,headers:{'Content-Type':'application/json',
-    'X-Relog-Codigo':$('codigo').value.trim()},
+    'X-Relog-Codigo':''},
     body:cuerpo?JSON.stringify(cuerpo):undefined});
   const d=await r.json().catch(()=>({}));
   if(!r.ok) throw new Error(d.error||'Error');
@@ -2806,25 +2804,23 @@ function pintar(lista){
     const li=document.createElement('li');
     li.textContent=r.fecha+' — '+r.texto+' ';
     const b=document.createElement('button');b.textContent='Borrar';
-    b.onclick=async()=>{try{pintar(await api('/api/v2/reloj/recordatorios/borrar','POST',r));}
+    b.onclick=async()=>{try{pintar(await api('/api/v2/reloj-0f46cd1c21b04404/recordatorios/borrar','POST',r));}
       catch(e){$('aviso').textContent=e.message;}};
     li.appendChild(b);$('lista').appendChild(li);
   }
   if(!lista.length)$('lista').innerHTML='<li>Ninguno programado</li>';
 }
 async function cargar(){
-  localStorage.setItem('reloj-codigo',$('codigo').value.trim());
-  try{pintar(await api('/api/v2/reloj/recordatorios','GET'));$('aviso').textContent='';}
+  try{pintar(await api('/api/v2/reloj-0f46cd1c21b04404/recordatorios','GET'));$('aviso').textContent='';}
   catch(e){$('aviso').textContent=e.message;}
 }
 $('guardar').onclick=async()=>{
-  try{pintar(await api('/api/v2/reloj/recordatorios','POST',
+  try{pintar(await api('/api/v2/reloj-0f46cd1c21b04404/recordatorios','POST',
     {fecha:$('fecha').value,texto:$('texto').value}));
     $('texto').value='';$('aviso').textContent='Guardado. Saldrá en la tablet ese día.';}
   catch(e){$('aviso').textContent=e.message;}
 };
-$('codigo').onchange=cargar;
-if($('codigo').value)cargar();
+cargar();
 </script></body></html>""", mimetype="text/html")
     respuesta.headers["Cache-Control"] = "no-store"
     return respuesta
