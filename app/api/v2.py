@@ -2897,6 +2897,7 @@ def _viaje_y_paradas(concesion, trip_id, fecha):
 
 _VIAJERO_MAX_SESIONES = 200
 _VIAJERO_MAX_INICIOS_IP_HORA = 20
+_VIAJERO_MAX_IPS_TRACKED = 10000
 _viajero_inicios = {}
 _viajero_inicios_cerrojo = threading.Lock()
 # Serializa la comprobación del cupo y el alta. Gunicorn se configura
@@ -2907,7 +2908,20 @@ _viajero_altas_cerrojo = threading.Lock()
 
 def _viajero_inicio_permitido(ip):
     ahora = time.time()
+    ip = str(ip or "?")[:128]
     with _viajero_inicios_cerrojo:
+        # Podar direcciones antiguas y limitar la tabla para que el
+        # limitador no acumule memoria si llegan muchas IP diferentes.
+        if (len(_viajero_inicios) >= _VIAJERO_MAX_IPS_TRACKED
+                and ip not in _viajero_inicios):
+            for direccion, marcas in list(_viajero_inicios.items()):
+                recientes_ip = [t for t in marcas if ahora - t < 3600]
+                if recientes_ip:
+                    _viajero_inicios[direccion] = recientes_ip
+                else:
+                    _viajero_inicios.pop(direccion, None)
+            if len(_viajero_inicios) >= _VIAJERO_MAX_IPS_TRACKED:
+                return False
         recientes = [t for t in _viajero_inicios.get(ip, [])
                      if ahora - t < 3600]
         if len(recientes) >= _VIAJERO_MAX_INICIOS_IP_HORA:
