@@ -3088,13 +3088,15 @@ _RELOJ_REDIS_KEY = "reloj-abuela:recordatorios"
 
 
 def _reloj_autorizado(ruta):
-    # La credencial es el segmento secreto de la ruta, guardado
-    # solo en la variable de entorno RELOJ_RUTA_SECRETA de Render
-    # (nunca en el repositorio). Comparación en tiempo constante
-    # en todos los endpoints; sin ella, 401.
-    esperada = os.environ.get("RELOJ_RUTA_SECRETA", "")
-    return bool(esperada) and hmac.compare_digest(
-        str(ruta or ""), esperada)
+    # Credencial aleatoria guardada solo en el entorno. Exigir un
+    # token URL-safe de al menos 32 caracteres evita secretos débiles;
+    # compare_digest evita comparaciones dependientes del prefijo.
+    esperada = os.environ.get("RELOJ_RUTA_SECRETA", "").strip()
+    if not re.fullmatch(r"[A-Za-z0-9_-]{32,128}", esperada):
+        return False
+    recibida = str(ruta or "")
+    return hmac.compare_digest(
+        recibida.encode("utf-8"), esperada.encode("ascii"))
 
 
 def _reloj_leer():
