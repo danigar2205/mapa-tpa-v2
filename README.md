@@ -95,7 +95,7 @@ Variables principales:
 
 - `FLASK_SECRET_KEY`: obligatoria en producción; el arranque rechaza valores ausentes o de menos de 32 caracteres cuando el entorno se identifica como producción.
 - `REGISTRO_VIVO_REDIS_URL`: Redis para persistir estado temporal del registro en vivo y otros módulos que lo utilizan.
-- `RELOJ_RUTA_SECRETA` y `CENTRO_GESTION_RUTA`: credenciales privadas de las páginas correspondientes.
+- `RELOJ_RUTA_SECRETA` y `CENTRO_GESTION_RUTA`: tokens URL-safe de 32 a 128 caracteres para las rutas privadas del reloj y del centro de gestión. Deben rotarse si se han compartido o aparecen en registros.
 - Variables `BUZON_*`: necesarias para activar el envío del buzón.
 - `TELEGRAM_BOT_TOKEN` y `BOT_STATE_DB`: solo si se despliega también el worker.
 
@@ -253,7 +253,7 @@ Herramienta reutilizable: `scripts/auditar_paridad.py` (con
 
 ## Pendientes conocidos
 
-- Revisar la autenticación de las páginas privadas para no transportar credenciales en el propio camino URL; aunque las credenciales se obtienen del entorno y no están en el código, una ruta secreta puede acabar en historiales o registros de acceso.
+- Sustituir a medio plazo las rutas privadas basadas en tokens de URL por autenticación con sesión/cookie segura o cabecera Authorization, ya que las rutas pueden acabar en historiales, analítica o logs del proxy. Mientras tanto, usar tokens aleatorios largos y rotarlos periódicamente.
 - Completar los datos de contacto que todavía aparecen como marcadores en los textos legales y someter la política de privacidad a una revisión legal antes de abrir el servicio al público.
 - Verificar el funcionamiento real del despliegue, Redis, buzón y feeds externos en Render. Las pruebas automáticas no sustituyen esa comprobación en producción.
 - Mantener actualizados los datasets GTFS y las fechas de vigencia; los horarios caducados no deben mostrarse como vigentes.
