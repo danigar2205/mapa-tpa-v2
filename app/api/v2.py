@@ -2435,8 +2435,8 @@ def get_concesion(codigo):
         # detalle directo sí existe para enlaces de tren.
         return jsonify({
             "codigo": cercanias.CONCESION,
-            "descripcion": ("Trenes en Aragón: Cercanías C1, "
-                            "Regional, Avant y AVE (solo trayectos "
+            "descripcion": ("Trenes en Aragón: Cercanías C1 y "
+                            "Regional (solo trayectos "
                             "dentro de Aragón)"),
             "operador": cercanias.OPERADOR,
             "logo": None,

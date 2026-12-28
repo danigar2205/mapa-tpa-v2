@@ -57,7 +57,10 @@ NOMBRE_LARGO = "Casetas - Miraflores"
 # salida/tramo es el tipo (C1/Regional/Avant/AVE): es lo que la app
 # enseña en la chapa y lo que distingue un Regional que pasa por
 # estaciones C1 de un Cercanías de verdad.
-TIPOS_TREN = ("C1", "Regional", "Avant", "AVE")
+# Daniel, 2026-12-28: fuera AVE y Avant de la app; quedan C1 y
+# Regional. Los datos LD siguen en el JSON (reversible): basta
+# volver a añadir los tipos aquí y en el planificador.
+TIPOS_TREN = ("C1", "Regional")
 COLORES_TIPO = {
     "C1": COLOR,
     "Regional": "#007A33",
@@ -191,6 +194,8 @@ def _cargar():
                     "continua_fuera_de_aragon": False,
                 })
             for viaje in datos_ld.get("viajes", []):
+                if viaje.get("tipo_tren") not in TIPOS_TREN:
+                    continue  # AVE/Avant fuera por orden de Daniel.
                 viaje = dict(viaje)
                 viaje.setdefault("direccion", None)
                 viaje.setdefault("route_id",
@@ -2031,6 +2036,78 @@ def _posicion_en_aragon(lat, lon):
     return dentro
 
 
+def _sin_duplicados_cabecera(lista, indice, ahora):
+    """Un tren físico en cabecera, una sola posición.
+
+    Renfe publica la expedición de vuelta ya parada en la
+    estación de origen antes de que llegue el tren que da la
+    vuelta (visto el 2026-12-28: el 31517 aún en Utebo camino
+    de Casetas, llegada 12:05, y el 31514 ya pintado en
+    Casetas para salir a las 12:10; es el mismo tren). Mientras
+    el que llega no esté en la estación, la vuelta no se
+    enseña: su posición en origen es anticipada, no real. Si
+    el que llega ya está en la estación y la vuelta también,
+    se enseña solo la vuelta (la llegada ya terminó). Sin
+    inventar posiciones: se quita la duplicada, nada más.
+    """
+    hoy = ahora.date().isoformat()
+    ahora_s = (ahora.hour * 3600 + ahora.minute * 60
+               + ahora.second)
+    info = []
+    for entrada in lista:
+        viaje = indice["viajes"].get((entrada["trip_id"], hoy))
+        if viaje is None or not viaje.get("paradas"):
+            info.append(None)
+            continue
+        origen = viaje["paradas"][0]
+        destino = viaje["paradas"][-1]
+        est_origen = indice["estaciones"].get(origen[0]) or {}
+        est_destino = indice["estaciones"].get(destino[0]) or {}
+        info.append({
+            "origen": origen[0],
+            "destino": destino[0],
+            "salida": origen[2] if origen[2] is not None
+                      else origen[1],
+            "llegada": destino[1] if destino[1] is not None
+                       else destino[2],
+            "dist_origen": _distancia_m(
+                entrada["lat"], entrada["lon"],
+                est_origen.get("lat") or 0,
+                est_origen.get("lon") or 0),
+            "dist_destino": _distancia_m(
+                entrada["lat"], entrada["lon"],
+                est_destino.get("lat") or 0,
+                est_destino.get("lon") or 0),
+        })
+    ocultar = set()
+    for i, salida in enumerate(info):
+        if salida is None or salida["salida"] is None:
+            continue
+        # Vuelta aún sin salir, pintada en su estación de origen.
+        if ahora_s >= salida["salida"] \
+                or salida["dist_origen"] > 300:
+            continue
+        for j, llegada in enumerate(info):
+            if i == j or llegada is None \
+                    or llegada["llegada"] is None:
+                continue
+            if llegada["destino"] != salida["origen"]:
+                continue
+            # Vuelta inmediata: llega poco antes de que salga.
+            if not salida["salida"] - 1800 <= llegada["llegada"] \
+                    <= salida["salida"] + 900:
+                continue
+            if llegada["dist_destino"] > 300:
+                # El tren que da la vuelta aún viene de camino:
+                # la posición de la vuelta en origen sobra.
+                ocultar.add(i)
+            else:
+                # Ya llegó: la expedición terminada sobra.
+                ocultar.add(j)
+    return [e for i, e in enumerate(lista) if i not in ocultar]
+
+
+
 def _vehiculos_calcular():
     """Trenes en vivo en Aragón según Renfe: (vehiculos, estado,
     mensaje).
@@ -2197,7 +2274,8 @@ def _vehiculos_calcular():
                     es_ld and viaje["tipo_tren"] != LINEA
                     and not previa["_es_ld"]):
                 por_tren[clave] = entrada
-    lista = list(por_tren.values())
+    lista = _sin_duplicados_cabecera(
+        list(por_tren.values()), indice, ahora)
     for entrada in lista:
         entrada.pop("_es_ld", None)
     lista.sort(key=lambda v: (v["tipo_tren"],

@@ -141,7 +141,7 @@ class ApiRenfeAragonTests(unittest.TestCase):
         d = self.client.get("/api/v2/trenes/estaciones").get_json()
         self.assertEqual(len(d["estaciones"]), 83)
         self.assertEqual(d["tipos_tren"],
-                         ["C1", "Regional", "Avant", "AVE"])
+                         ["C1", "Regional"])
         self.assertEqual(d["cruce_cercanias"]
                          ["exacto_todas_las_paradas_c1"], 656)
         self.assertEqual(d["atribucion"],
@@ -158,14 +158,15 @@ class ApiRenfeAragonTests(unittest.TestCase):
             trenes = [p["stop_id"] for p in d["paradas"]
                       if p.get("modo") == "tren"]
             self.assertIn(stop_id, trenes, q)
-        d = self.client.get("/api/v2/paradas?q=ave&limite=50").get_json()
-        trenes = [p for p in d["paradas"] if p.get("modo") == "tren"]
-        self.assertEqual(len(trenes), 4)
-        self.assertTrue(all("AVE" in p["tipos_tren"] for p in trenes))
-        d = self.client.get(
-            "/api/v2/paradas?q=avant&limite=50").get_json()
-        trenes = [p for p in d["paradas"] if p.get("modo") == "tren"]
-        self.assertEqual(len(trenes), 2)
+        # Daniel, 2026-12-28: AVE y Avant fuera de la app.
+        for q in ("ave", "avant"):
+            d = self.client.get(
+                f"/api/v2/paradas?q={q}&limite=50").get_json()
+            trenes = [p for p in d["paradas"]
+                      if p.get("modo") == "tren"]
+            self.assertFalse(any(
+                {"AVE", "Avant"} & set(p.get("tipos_tren") or [])
+                for p in trenes), q)
         for q in ("madrid", "barcelona", "lleida"):
             d = self.client.get(
                 f"/api/v2/paradas?q={q}&limite=50").get_json()
@@ -175,7 +176,7 @@ class ApiRenfeAragonTests(unittest.TestCase):
     def test_salidas_delicias_mezcla_sin_duplicados(self):
         d = self.salidas("04040")
         tipos = {s["tipo_tren"] for s in d["salidas"]}
-        self.assertEqual(tipos, {"C1", "Regional", "Avant", "AVE"})
+        self.assertEqual(tipos, {"C1", "Regional"})
         timestamps = [s["timestamp"] for s in d["salidas"]]
         self.assertEqual(timestamps, sorted(timestamps))
         claves = [(s["tipo_tren"], s["numero_tren"],
@@ -190,30 +191,21 @@ class ApiRenfeAragonTests(unittest.TestCase):
         self.assertFalse(regional[0]["necesita_reserva"])
         self.assertIsNone(regional[0]["aviso_billete"])
         for salida in d["salidas"]:
-            self.assertEqual(
-                salida["necesita_reserva"],
-                salida["tipo_tren"] in ("Avant", "AVE"))
-            if salida["necesita_reserva"]:
-                self.assertIn("reserva", salida["aviso_billete"])
+            self.assertFalse(salida["necesita_reserva"])
+            self.assertIsNone(salida["aviso_billete"])
 
     def test_salidas_huesca_y_calatayud(self):
-        d = self.salidas("74200")
-        self.assertEqual({s["tipo_tren"] for s in d["salidas"]},
-                         {"Regional", "AVE"})
-        # Acoplado idéntico 3272/10272: una sola salida AVE.
-        ave_0805 = [s for s in d["salidas"]
-                    if s["tipo_tren"] == "AVE"
-                    and s["hora_programada"] == "08:05"]
-        self.assertEqual(len(ave_0805), 1)
-        d = self.salidas("70600")
-        self.assertEqual({s["tipo_tren"] for s in d["salidas"]},
-                         {"Regional", "Avant", "AVE"})
-        # Avant y AVE a la misma hora son productos distintos.
-        numeros = {s["numero_tren"] for s in d["salidas"]
-                   if s["hora_programada"] == "07:42"}
-        self.assertEqual(numeros, {"3063", "34963"})
+        # Sin AVE ni Avant (Daniel, 2026-12-28): solo Regional.
+        for estacion in ("74200", "70600"):
+            d = self.salidas(estacion)
+            self.assertEqual(
+                {s["tipo_tren"] for s in d["salidas"]},
+                {"Regional"}, estacion)
+            numeros = {s["numero_tren"] for s in d["salidas"]}
+            self.assertNotIn("3063", numeros)
+            self.assertNotIn("34963", numeros)
 
-    def test_grupo_intermodal_cuatro_tipos(self):
+    def test_grupo_intermodal_c1_y_regional(self):
         inter = self.client.get(
             "/api/v2/paradas?q=zaragoza&limite=1").get_json(
             )["paradas"][0]
@@ -226,7 +218,7 @@ class ApiRenfeAragonTests(unittest.TestCase):
         self.assertEqual(
             {s["tipo_tren"] for s in d["salidas"]
              if s["modo"] == "tren"},
-            {"C1", "Regional", "Avant", "AVE"})
+            {"C1", "Regional"})
         timestamps = [s["timestamp"] for s in d["salidas"]]
         self.assertEqual(timestamps, sorted(timestamps))
         self.assertEqual(d["alertas_renfe"], d["alertas_cercanias"])
@@ -246,23 +238,17 @@ class ApiRenfeAragonTests(unittest.TestCase):
             self.assertTrue(all(
                 p["stop_id"].startswith("renfe:")
                 for p in viaje["paradas"]))
-        ave = next(s for s in self.salidas("70600")["salidas"]
-                   if s["numero_tren"] == "3063")
-        viaje = self.client.get(
-            f"/api/v2/viaje/RENFE/{ave['trip_id']}"
-            f"?fecha={FECHA}").get_json()
-        self.assertEqual(viaje["tipo_tren"], "AVE")
-        self.assertTrue(viaje["necesita_reserva"])
-        # Destino enseñado: última parada en Aragón, sin nombrar
-        # ninguna estación de fuera.
-        self.assertEqual(viaje["destino"], "Zaragoza Delicias")
-        self.assertNotIn("Madrid", json.dumps(viaje))
+        # El AVE 3063 ya no existe en la API.
+        self.assertNotIn(
+            "3063",
+            {s["numero_tren"]
+             for s in self.salidas("70600")["salidas"]})
 
     def test_lineas_y_recorrido_por_tipo(self):
         d = self.client.get("/api/v2/concesiones/RENFE/lineas").get_json()
         self.assertEqual([l["short_name"] for l in d["lineas"]],
-                         ["C1", "Regional", "Avant", "AVE"])
-        for tipo in ("Regional", "Avant", "AVE"):
+                         ["C1", "Regional"])
+        for tipo in ("Regional",):
             r = self.client.get(
                 f"/api/v2/lineas/RENFE/{tipo}/recorrido"
                 f"?fecha={FECHA}")
@@ -276,7 +262,7 @@ class ApiRenfeAragonTests(unittest.TestCase):
         d = self.client.get("/api/v2/lineas/buscar?q=huesca").get_json()
         trenes = {l["short_name"] for l in d["lineas"]
                   if l.get("modo") == "tren"}
-        self.assertTrue({"Regional", "AVE"} <= trenes)
+        self.assertEqual(trenes, {"Regional"})
 
 
 class PlanificadorRenfeAragonTests(unittest.TestCase):
@@ -301,16 +287,17 @@ class PlanificadorRenfeAragonTests(unittest.TestCase):
         self.assertIsNone(regionales[0]["aviso_billete"])
         self.assertFalse(regionales[0]["necesita_reserva"])
 
-    def test_calatayud_zaragoza_avant_y_ave(self):
+    def test_calatayud_zaragoza_sin_avant_ni_ave(self):
         d = self.planificar({"stop_id": "renfe:70600"},
                             {"stop_id": "renfe:04040"})
-        por_numero = {t["numero_tren"]: t
-                      for o in d["opciones"] for t in o["tramos"]
-                      if t.get("modo") == "tren"}
-        self.assertEqual(por_numero["3063"]["tipo_tren"], "AVE")
-        self.assertEqual(por_numero["34963"]["tipo_tren"], "Avant")
-        self.assertTrue(por_numero["3063"]["necesita_reserva"])
-        self.assertTrue(por_numero["34963"]["necesita_reserva"])
+        trenes = [t for o in d["opciones"] for t in o["tramos"]
+                  if t.get("modo") == "tren"]
+        self.assertTrue(trenes)
+        self.assertEqual({t["tipo_tren"] for t in trenes},
+                         {"Regional"})
+        numeros = {t["numero_tren"] for t in trenes}
+        self.assertNotIn("3063", numeros)
+        self.assertNotIn("34963", numeros)
 
     def test_combinado_autobus_regional(self):
         paradas = self.client.get(
@@ -468,3 +455,33 @@ class TiempoRealLdTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CabeceraDuplicadaTests(unittest.TestCase):
+    """Daniel, 2026-12-28: el 31517 venía por Utebo hacia
+    Casetas (llegada 12:05) y Renfe ya pintaba el 31514 parado
+    en Casetas para salir a las 12:10. Es el mismo tren dando
+    la vuelta: una sola posición, la real del que llega."""
+
+    def _lista(self, lat_llegada, lon_llegada):
+        return [
+            {"trip_id": "7061L31517C1",
+             "lat": lat_llegada, "lon": lon_llegada},
+            {"trip_id": "7061L31514C1",
+             "lat": 41.722747802734375,
+             "lon": -1.0201380252838135},
+        ]
+
+    def test_vuelta_no_se_ensena_antes_de_que_llegue(self):
+        _datos, indice = cercanias_mod._cargar()
+        ahora = datetime(2026, 12, 28, 12, 4, tzinfo=ZONA)
+        lista = cercanias_mod._sin_duplicados_cabecera(
+            self._lista(41.710933685302734,
+                        -0.9985415935516357), indice, ahora)
+        self.assertEqual([e["trip_id"] for e in lista],
+                         ["7061L31517C1"])
+        # Ya en Casetas: queda solo la vuelta.
+        lista = cercanias_mod._sin_duplicados_cabecera(
+            self._lista(41.7226479, -1.0201916), indice, ahora)
+        self.assertEqual([e["trip_id"] for e in lista],
+                         ["7061L31514C1"])

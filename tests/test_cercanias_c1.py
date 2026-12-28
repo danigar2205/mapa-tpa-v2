@@ -161,11 +161,11 @@ class CercaniasDatosTests(unittest.TestCase):
         d = self.client.get(
             f"/api/v2/paradas/{inter['stop_id']}"
             f"?concesion={inter['concesion']}").get_json()
-        for tipo in ("C1", "Regional", "Avant", "AVE"):
+        for tipo in ("C1", "Regional"):
             self.assertIn(tipo, d["lineas"])
             self.assertEqual(d["linea_concesion"][tipo], "RENFE")
         self.assertEqual(d["trenes"]["tipos_tren"],
-                         ["C1", "Regional", "Avant", "AVE"])
+                         ["C1", "Regional"])
         self.assertTrue(d["tiene_trenes"])
         self.assertEqual(d["modos"], ["autobus", "tren"])
         # Favoritos/grupo de autobús sin cambios: RENFE fuera de
@@ -187,12 +187,10 @@ class CercaniasDatosTests(unittest.TestCase):
             for salida in d["salidas"]:
                 self.assertEqual(salida["modo"], "tren")
                 self.assertIn(salida["linea"],
-                              ("C1", "Regional", "Avant", "AVE"))
+                              ("C1", "Regional"))
                 self.assertEqual(salida["tipo_tren"], salida["linea"])
                 self.assertTrue(salida["numero_tren"])
-                self.assertEqual(
-                    salida["necesita_reserva"],
-                    salida["tipo_tren"] in ("Avant", "AVE"))
+                self.assertFalse(salida["necesita_reserva"])
                 self.assertEqual(salida["concesion"], "RENFE")
                 self.assertEqual(salida["fuente"], "Horario oficial")
                 self.assertIsNone(salida["retraso_segundos"])

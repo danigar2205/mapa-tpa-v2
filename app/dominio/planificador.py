@@ -128,7 +128,9 @@ CONCESIONES = sorted(datasets.CONCESIONES_REVISADAS)
 # lee los JSON directamente para seguir sin Flask).
 CONCESION_RENFE = "RENFE"
 LINEA_CERCANIAS = "C1"
-TIPOS_TREN = ("C1", "Regional", "Avant", "AVE")
+# Daniel, 2026-12-28: fuera AVE y Avant; quedan C1 y Regional
+# (mismo filtro que app/cercanias.py, reversible).
+TIPOS_TREN = ("C1", "Regional")
 OPERADORES_TIPO = {
     "C1": "Renfe Cercanías",
     "Regional": "Renfe Regional",
@@ -207,7 +209,8 @@ def _estaciones_tren():
                   for e in _datos_cercanias().get("estaciones", [])}
         estaciones = []
         for estacion in datos_ld["estaciones"]:
-            tipos = list(estacion.get("tipos") or [])
+            tipos = [t for t in (estacion.get("tipos") or [])
+                     if t in TIPOS_TREN]
             if str(estacion.get("id") or "") in ids_c1 \
                     and LINEA_CERCANIAS not in tipos:
                 tipos = [LINEA_CERCANIAS] + tipos
