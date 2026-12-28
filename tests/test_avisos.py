@@ -184,6 +184,98 @@ class AvisosGmvTests(unittest.TestCase):
         self.assertNotIn("Sin avisos", estado["mensaje"])
 
 
+class AvisosRenfeOtroNucleoTests(unittest.TestCase):
+    """Líneas de otro núcleo que pasan por Aragón (2026-12-28)."""
+
+    def _ids(self, feed, estacion_id=None):
+        return [a["id"] for a in
+                cercanias_mod._alertas_de_feed(feed, estacion_id)]
+
+    def test_aviso_470390_c5_valencia_real(self):
+        # Caso real del feed nacional: sin título, solo rutas
+        # 40T...C5 de Cercanías València y la mención a
+        # Zaragoza-Teruel dentro de la URL de la descripción.
+        feed = _feed()
+        entidad = feed.entity.add()
+        entidad.id = "AVISO_470390"
+        alerta = entidad.alert
+        periodo = alerta.active_period.add()
+        periodo.start = AHORA - 86400
+        traduccion = alerta.description_text.translation.add()
+        traduccion.text = (
+            "SERVICIO POR AUTOBÚS C-5: Plan alternativo de "
+            "transporte por carretera. Más información: "
+            "https://www.renfe.com/es/es/grupo-renfe/comunicacion/"
+            "renfe-al-dia/avisos/plan-alternativo-carretera-"
+            "zaragoza-teruel-sagunto-valencia-obras")
+        traduccion.language = "es"
+        for ruta in ("40T0031C5", "40T0053C5", "40T0056C5",
+                     "40T0020C5", "40T0012C5", "40T0011C5",
+                     "40T0019C5"):
+            alerta.informed_entity.add().route_id = ruta
+        self.assertEqual(self._ids(feed), ["AVISO_470390"])
+        # En la estación de Teruel (67200) y en Zaragoza Delicias
+        # (04040) sí; en Casetas (70800), que no menciona, no.
+        self.assertEqual(self._ids(feed, "67200"), ["AVISO_470390"])
+        self.assertEqual(self._ids(feed, "04040"), ["AVISO_470390"])
+        self.assertEqual(self._ids(feed, "70800"), [])
+
+    def test_c5_especifica_si_nucleo_valencia_no(self):
+        feed = _feed()
+        # Específico de la C-5 aunque el texto no nombre lugares:
+        # la línea es Zaragoza-Teruel-Sagunto-València.
+        alerta = _alerta(feed, "c5-sola", "Servicio por autobús C-5",
+                         "Plan alternativo por carretera.",
+                         inicio=AHORA - 3600)
+        alerta.informed_entity.add().route_id = "40T0031C5"
+        alerta.informed_entity.add().route_id = "40T0011C5"
+        # De todo Cercanías València (mezcla C1/C5/C6, como el de
+        # horarios de fiestas): ajeno, no entra por la ruta C5.
+        alerta = _alerta(
+            feed, "valencia-entera", "",
+            "Los servicios de Cercanías València adaptan sus "
+            "horarios por las festividades.",
+            inicio=AHORA - 3600)
+        for ruta in ("40T0001C1", "40T0031C5", "40T0013C6"):
+            alerta.informed_entity.add().route_id = ruta
+        self.assertEqual(self._ids(feed), ["c5-sola"])
+
+    def test_corredor_zaragoza_guadalajara_por_mencion(self):
+        feed = _feed()
+        # Rutas de otro núcleo, pero estaciones aragonesas del
+        # corredor en el texto.
+        alerta = _alerta(
+            feed, "corredor-1", "Corte de vía",
+            "Sin trenes entre Calatayud y Ariza; autobús entre "
+            "Alhama de Aragón y Ateca.",
+            inicio=AHORA - 3600)
+        alerta.informed_entity.add().route_id = "10T0001C2"
+        alerta = _alerta(
+            feed, "corredor-2", "Obras",
+            "Obras en Épila y Ricla, paso por Morata de Jalón "
+            "con limitación de velocidad.",
+            inicio=AHORA - 3600)
+        alerta.informed_entity.add().route_id = "10T0002C2"
+        self.assertEqual(self._ids(feed),
+                         ["corredor-1", "corredor-2"])
+
+    def test_ascensor_alcala_guadalajara_no_es_aragon(self):
+        # Falso positivo real del feed: ascensor madrileño sentido
+        # Alcalá-Guadalajara. «Guadalajara» a secas no cuenta.
+        feed = _feed()
+        alerta = _alerta(
+            feed, "AVISO_533105", "",
+            "ASC 3 con acceso a vestíbulo superior a vías 4 y 5 "
+            "sentido P. Pío/ Alcalá-Guadalajara\r\nLINEAS C8 Y C10",
+            inicio=AHORA - 3600)
+        alerta.informed_entity.add().stop_id = "10200"
+        alerta = _alerta(feed, "guadalajara-sola", "",
+                         "Ascensor fuera de servicio en Guadalajara.",
+                         inicio=AHORA - 3600)
+        alerta.informed_entity.add().stop_id = "10200"
+        self.assertEqual(self._ids(feed), [])
+
+
 class AvisosEndpointTests(unittest.TestCase):
     def setUp(self):
         self.client = create_app().test_client()
@@ -198,7 +290,7 @@ class AvisosEndpointTests(unittest.TestCase):
         informada = alerta.informed_entity.add()
         informada.stop_id = "70800"
         # Y una nacional fuera de Aragón: no debe salir.
-        alerta = _alerta(feed_renfe, "renfe-2", "Fuera de Aragón",
+        alerta = _alerta(feed_renfe, "renfe-2", "Obras en Sevilla",
                          "No sale.", inicio=AHORA - 3600,
                          fin=AHORA + 3600)
         informada = alerta.informed_entity.add()

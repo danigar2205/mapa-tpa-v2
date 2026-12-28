@@ -56,3 +56,22 @@ def test_centro_gestion_y_mantenimiento_web():
     c.post("/gestion-prueba-test/guardar",
            json={"mantenimiento_web": False, "aviso": ""})
     assert c.get("/").status_code == 200
+
+
+def test_sin_ajustes_de_compartir_posicion():
+    c = _cliente()
+    ajustes = c.get("/api/v2/configuracion").get_json()["ajustes"]
+    for clave in ("compartir_activo", "consentimiento_viajero",
+                  "viajero_intervalo_s", "viajero_distancia_m",
+                  "viajero_sin_moverse_min", "viajero_max_horas",
+                  "viajero_destino_m"):
+        assert clave not in ajustes, clave
+    pagina = c.get("/gestion-prueba-test/").data
+    assert b"aj-compartir" not in pagina
+    assert b"aj-viajero" not in pagina
+    assert b"aj-consentimiento" not in pagina
+    # Aunque lleguen campos antiguos guardados, se descartan.
+    limpios = gestion._limpiar_ajustes(
+        {"compartir_activo": True, "viajero_intervalo_s": 10})
+    assert "compartir_activo" not in limpios
+    assert "viajero_intervalo_s" not in limpios

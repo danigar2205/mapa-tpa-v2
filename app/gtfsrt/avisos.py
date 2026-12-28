@@ -451,7 +451,7 @@ def _normalizar_aviso_renfe(alerta, ahora_ts):
         "efecto_texto": EFECTOS.get(efecto),
         "severidad": None,
         "severidad_texto": None,
-        "url": None,
+        "url": alerta.get("url"),
         "inicio": inicio,
         "fin": fin,
         "periodos": ([{"inicio": inicio, "fin": fin}]

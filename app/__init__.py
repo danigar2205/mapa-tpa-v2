@@ -379,7 +379,8 @@ def create_app():
         # versión nueva (ver shell_cliente).
         return _servir_shell("inicio")
 
-    @app.route("/<path:ruta>")
+    @app.route("/<path:ruta>",
+               methods=["GET", "POST", "PUT", "PATCH", "DELETE"])
     def shell_cliente(ruta):
         """Catch-all SPA: sirve la shell para las rutas de cliente.
 
@@ -402,7 +403,10 @@ def create_app():
         y las rutas desconocidas caen en Inicio.
         """
         primer = ruta.split("/", 1)[0]
-        if primer in {"api", "static"}:
+        if primer in {"api", "static"} or request.method != "GET":
+            # Sin esto, un POST a una ruta /api/* inexistente (p. ej.
+            # un endpoint retirado) caía en 405 por el catch-all GET
+            # en vez del 404 que promete el docstring.
             return jsonify({"error": "No encontrado",
                             "codigo": "NO_ENCONTRADO"}), 404
         # La shell no se guarda en caché: tras cada publicación el

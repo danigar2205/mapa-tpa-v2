@@ -676,13 +676,95 @@ def _texto_traduccion(campo):
     return mejor
 
 
+# --- Alertas de líneas de otro núcleo que pasan por Aragón ---
+# Caso real cazado por Daniel (2026-12-28): AVISO_470390, plan
+# alternativo por carretera Zaragoza-Teruel-Sagunto-València, solo
+# trae rutas de la C-5 de Cercanías València (40T...C5), sin
+# stop_id aragonés ni viaje conocido, y el filtro por
+# informed_entity lo perdía. La C-5 es la línea
+# Zaragoza-Teruel-Sagunto-València, pero un aviso de todo el
+# núcleo de València también lista las rutas C5 entre las demás
+# (p. ej. horarios de fiestas), así que la ruta sola no basta:
+# cuenta como aragonesa si TODAS sus rutas son de la C-5 (aviso
+# específico de esa línea) o si el título/texto/URL menciona un
+# lugar aragonés inequívoco. La mención cubre también el corredor
+# Zaragoza-Guadalajara (Calatayud, Ariza, Alhama de Aragón, Ateca,
+# Ricla, Morata de Jalón, Épila...), cuyas rutas serían de otro
+# núcleo: «Guadalajara» a secas NO cuenta, porque es terminal de
+# Cercanías Madrid y saldría el ascensor madrileño sentido
+# Alcalá-Guadalajara; un aviso de esa línea que afecte a Aragón
+# mencionará Zaragoza o una estación aragonesa del corredor.
+# Fuera de la lista los nombres comunes o repetidos fuera de
+# Aragón (Casetas, Quinto, Samper, Villahermosa, Paracuellos...).
+_RUTA_C5_VALENCIA = re.compile(r"^40T\d{4}C5$")
+_MENCIONES_ARAGON = (
+    "zaragoza", "teruel", "huesca", "aragon",
+    "alagon", "alhama de aragon", "anzanigo", "aranales de muel",
+    "ariza", "ateca", "ayerbe", "badules", "binefar", "bubierca",
+    "cabanas de ebro", "calamocha", "calatayud", "calatorao",
+    "caldearenas", "caminreal", "canfranc", "carinena", "caspe",
+    "cella", "cetina", "cuencabuena", "embid de jalon",
+    "encinacorba", "fabara", "ferreruela", "fuentes de ebro",
+    "gallur", "granen", "grisen", "jaca", "la puebla de hijar",
+    "la zaida", "lechago", "longares", "luceni", "maria de huerva",
+    "monreal de ariza", "monreal del campo", "monzon",
+    "mora de rubielos", "morata de jalon", "mores", "nonaspe",
+    "paracuellos de la ribera", "pedrola", "plasencia de jalon",
+    "puebla de valverde", "purroy", "ricla", "riglos",
+    "rubielos de mora", "rueda de jalon", "sabinan", "sabinanigo",
+    "salillas de jalon", "santa eulalia del campo",
+    "santa maria y la pena", "sarinena", "sarrion", "tardienta",
+    "terrer", "torrijo del campo", "utebo", "villadoz",
+    "villafranca del campo", "villanueva de gallego", "villanua",
+    "villarreal de huerva", "epila",
+)
+
+
+def _normalizar_para_mencion(texto):
+    """Minúsculas sin acentos y separadores como espacios.
+
+    Así la URL .../plan-alternativo-carretera-zaragoza-teruel-...
+    y «Épila»/«Epila» casan igual que el texto normal.
+    """
+    sin_acentos = "".join(
+        c for c in unicodedata.normalize("NFD", str(texto or ""))
+        if unicodedata.category(c) != "Mn")
+    return re.sub(r"[^a-z0-9]+", " ", sin_acentos.lower()).strip()
+
+
+def _menciones_aragon_en(textos):
+    """Lugares aragoneses inequívocos mencionados, como conjunto."""
+    junto = " " + " ".join(
+        _normalizar_para_mencion(t) for t in textos if t) + " "
+    return {m for m in _MENCIONES_ARAGON if " " + m + " " in junto}
+
+
+def _menciona_estacion(menciones, indice, estacion_id):
+    """True si la mención aragonesa es de esa estación/localidad.
+
+    Para el filtro por estación: un aviso que solo menciona
+    Zaragoza sale en las estaciones de Zaragoza, no en todas.
+    """
+    if not menciones:
+        return False
+    est = indice["estaciones"].get(str(estacion_id)) or {}
+    nombres = {_normalizar_para_mencion(est.get(clave))
+               for clave in ("nombre_oficial", "localidad",
+                             "nombre_corto")}
+    return bool(menciones & nombres)
+
+
 def _alertas_de_feed(feed, estacion_id=None):
     """Alertas de trenes/estaciones de Aragón, vigentes o futuras.
 
     Filtra por informed_entity: route_id C1 o de un viaje LD en
     Aragón, stop_id de una estación aragonesa o viaje conocido.
-    Las ya terminadas no se enseñan; las que empiezan en el futuro
-    sí (aviso anticipado), con su inicio declarado.
+    Además, líneas de otro núcleo que pasan por Aragón (C-5 de
+    València, corredor Zaragoza-Guadalajara): aviso específico de
+    la C-5 o mención a un lugar aragonés en título/texto/URL; ver
+    _MENCIONES_ARAGON. Las ya terminadas no se enseñan; las que
+    empiezan en el futuro sí (aviso anticipado), con su inicio
+    declarado.
     """
     if feed is None:
         return []
@@ -705,18 +787,36 @@ def _alertas_de_feed(feed, estacion_id=None):
                 viajes.append(informada.trip.trip_id)
                 if informada.trip.route_id:
                     rutas.append(informada.trip.route_id)
+        titulo = _texto_traduccion(
+            alerta.header_text
+            if alerta.HasField("header_text") else None)
+        descripcion = _texto_traduccion(
+            alerta.description_text
+            if alerta.HasField("description_text") else None)
+        url = _texto_traduccion(
+            alerta.url if alerta.HasField("url") else None)
+        menciones = _menciones_aragon_en((titulo, descripcion, url))
+        # Aviso específico de la C-5 de València (todas sus rutas
+        # son 40T...C5): la línea es Zaragoza-Teruel-Sagunto-
+        # València. Si mezcla rutas de otras líneas es un aviso de
+        # todo el núcleo y solo entra si menciona Aragón.
+        es_c5_valencia = bool(rutas) and all(
+            _RUTA_C5_VALENCIA.match(r) for r in rutas)
         es_aragon = (
             any(r in indice["rutas_c1"] or r in indice["rutas_ld"]
                 for r in rutas)
             or any(e in indice["estaciones"] for e in estaciones)
-            or any(v in indice["alias"] for v in viajes))
+            or any(v in indice["alias"] for v in viajes)
+            or es_c5_valencia
+            or bool(menciones))
         if not es_aragon:
             continue
         if estacion_id is not None and not (
                 estacion_id in estaciones
                 or any(r in indice["rutas_c1"]
                        or r in indice["rutas_ld"] for r in rutas)
-                or any(v in indice["alias"] for v in viajes)):
+                or any(v in indice["alias"] for v in viajes)
+                or _menciona_estacion(menciones, indice, estacion_id)):
             continue
         tipo_alerta = LINEA if any(
             r in indice["rutas_c1"] for r in rutas) else None
@@ -746,15 +846,10 @@ def _alertas_de_feed(feed, estacion_id=None):
             fin = max(fines) if fines else None
         if not vigente:
             continue
-        descripcion = _texto_traduccion(
-            alerta.description_text
-            if alerta.HasField("description_text") else None)
-        titulo = _texto_traduccion(
-            alerta.header_text
-            if alerta.HasField("header_text") else None)
         alertas.append({
             "id": str(entidad.id or ""),
             "titulo": titulo,
+            "url": url,
             "texto": descripcion,
             "descripcion": descripcion,
             "causa": (alerta.cause if alerta.HasField("cause")

@@ -32,24 +32,12 @@ _FICHERO_RESPALDO = "/tmp/mapa-tpa-gestion.json"
 _AJUSTES_DEFECTO = {
     "tema_navidad": True,
     "saludo_navidad": "Feliz Navidad",
-    "compartir_activo": True,
     "calendario_activo": True,
-    "consentimiento_viajero": "",
-    "viajero_intervalo_s": 10,
-    "viajero_distancia_m": 25,
-    "viajero_sin_moverse_min": 10,
-    "viajero_max_horas": 3,
-    "viajero_destino_m": 300,
     "cache_vehiculos_s": 15,
     "cache_salidas_s": 45,
     "gestion_intervalo_s": 30,
 }
 _AJUSTES_RANGOS = {
-    "viajero_intervalo_s": (5, 60),
-    "viajero_distancia_m": (10, 200),
-    "viajero_sin_moverse_min": (2, 60),
-    "viajero_max_horas": (1, 6),
-    "viajero_destino_m": (100, 1000),
     "cache_vehiculos_s": (5, 120),
     "cache_salidas_s": (10, 600),
     "gestion_intervalo_s": (15, 300),
@@ -68,16 +56,12 @@ _DEFECTO = {
 def _limpiar_ajustes(datos):
     ajustes = dict(_AJUSTES_DEFECTO)
     if isinstance(datos, dict):
-        for clave in ("tema_navidad", "compartir_activo",
-                      "calendario_activo"):
+        for clave in ("tema_navidad", "calendario_activo"):
             if clave in datos:
                 ajustes[clave] = bool(datos[clave])
         if "saludo_navidad" in datos:
             ajustes["saludo_navidad"] = str(
                 datos["saludo_navidad"] or "")[:60]
-        if "consentimiento_viajero" in datos:
-            ajustes["consentimiento_viajero"] = str(
-                datos["consentimiento_viajero"] or "")[:800]
         for clave, (minimo, maximo) in _AJUSTES_RANGOS.items():
             if clave in datos:
                 try:
@@ -287,15 +271,7 @@ label{display:block;margin-top:10px;color:#ccc}
 <div class="estado">
 <label><input type="checkbox" id="aj-tema-navidad" style="width:auto"> Tema navideño (nieve en Inicio)</label>
 <label>Saludo navideño<input id="aj-saludo-navidad"></label>
-<label><input type="checkbox" id="aj-compartir" style="width:auto"> Compartir posición como viajero</label>
 <label><input type="checkbox" id="aj-calendario" style="width:auto"> Calendario de festivos</label>
-<label>Texto de consentimiento al compartir (vacío = el de la app)
-<textarea id="aj-consentimiento" rows="3"></textarea></label>
-<label>Compartir: enviar posición cada (segundos, 5-60)<input id="aj-viajero-intervalo" type="number" min="5" max="60"></label>
-<label>Compartir: distancia mínima GPS (metros, 10-200)<input id="aj-viajero-distancia" type="number" min="10" max="200"></label>
-<label>Compartir: parar si no se mueve (minutos, 2-60)<input id="aj-viajero-sin-moverse" type="number" min="2" max="60"></label>
-<label>Compartir: máximo (horas, 1-6)<input id="aj-viajero-max-horas" type="number" min="1" max="6"></label>
-<label>Compartir: parar a esta distancia del destino (metros, 100-1000)<input id="aj-viajero-destino" type="number" min="100" max="1000"></label>
 <label>Caché vehículos en vivo (segundos, 5-120)<input id="aj-cache-vehiculos" type="number" min="5" max="120"></label>
 <label>Caché salidas de parada (segundos, 10-600)<input id="aj-cache-salidas" type="number" min="10" max="600"></label>
 <label>Comprobar mantenimiento/aviso cada (segundos, 15-300)<input id="aj-gestion-intervalo" type="number" min="15" max="300"></label>
@@ -321,14 +297,7 @@ function pintar(){
   const marcar=(id,v)=>{const el=$(id);if(el)el.checked=!!v;};
   marcar('aj-tema-navidad',aj.tema_navidad);
   poner('aj-saludo-navidad',aj.saludo_navidad);
-  marcar('aj-compartir',aj.compartir_activo);
   marcar('aj-calendario',aj.calendario_activo);
-  poner('aj-consentimiento',aj.consentimiento_viajero);
-  poner('aj-viajero-intervalo',aj.viajero_intervalo_s);
-  poner('aj-viajero-distancia',aj.viajero_distancia_m);
-  poner('aj-viajero-sin-moverse',aj.viajero_sin_moverse_min);
-  poner('aj-viajero-max-horas',aj.viajero_max_horas);
-  poner('aj-viajero-destino',aj.viajero_destino_m);
   poner('aj-cache-vehiculos',aj.cache_vehiculos_s);
   poner('aj-cache-salidas',aj.cache_salidas_s);
   poner('aj-gestion-intervalo',aj.gestion_intervalo_s);
@@ -378,14 +347,7 @@ $('quitar-aviso').onclick=()=>guardar({aviso:''},'Aviso quitado.');
 $('guardar-ajustes').onclick=()=>guardar({ajustes:{
   tema_navidad:$('aj-tema-navidad').checked,
   saludo_navidad:$('aj-saludo-navidad').value,
-  compartir_activo:$('aj-compartir').checked,
   calendario_activo:$('aj-calendario').checked,
-  consentimiento_viajero:$('aj-consentimiento').value,
-  viajero_intervalo_s:Number($('aj-viajero-intervalo').value),
-  viajero_distancia_m:Number($('aj-viajero-distancia').value),
-  viajero_sin_moverse_min:Number($('aj-viajero-sin-moverse').value),
-  viajero_max_horas:Number($('aj-viajero-max-horas').value),
-  viajero_destino_m:Number($('aj-viajero-destino').value),
   cache_vehiculos_s:Number($('aj-cache-vehiculos').value),
   cache_salidas_s:Number($('aj-cache-salidas').value),
   gestion_intervalo_s:Number($('aj-gestion-intervalo').value)}},
