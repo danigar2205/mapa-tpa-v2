@@ -2218,6 +2218,88 @@ def get_puntualidad_autobus():
     return respuesta
 
 
+
+_CACHE_CALENDARIO = {}
+
+
+@bp.route("/calendario", methods=["GET"])
+def get_calendario():
+    """Calendario de servicio de un mes (araMobi 0.29.0).
+
+    Cada día se clasifica por las expediciones reales de autobús
+    que los horarios oficiales cargados ponen ese día: laborable,
+    sábado, domingo, festivo (día de lunes a viernes con servicio
+    de domingo, como el 25 de diciembre o el 1 de enero) o
+    sin_datos cuando los horarios cargados ya no cubren esa fecha.
+    No se inventa ningún festivo: sale de contar expediciones.
+    """
+    import calendar as _calendar
+    from datetime import date as _date
+
+    mes_txt = (request.args.get("mes") or "").strip()
+    try:
+        ano, mes = (int(x) for x in mes_txt.split("-"))
+        primer_dia = _date(ano, mes, 1)
+    except (ValueError, TypeError):
+        hoy = datetime.now(config.ZONA_HORARIA).date()
+        primer_dia = _date(hoy.year, hoy.month, 1)
+    clave = primer_dia.strftime("%Y-%m")
+    if clave in _CACHE_CALENDARIO:
+        return jsonify(_CACHE_CALENDARIO[clave])
+    from ..dominio import planificador as _planificador
+
+    dias_mes = _calendar.monthrange(primer_dia.year, primer_dia.month)[1]
+    conteos = []
+    for dia in range(1, dias_mes + 1):
+        fecha = _date(primer_dia.year, primer_dia.month, dia)
+        viajes = _planificador.obtener_viajes(fecha)["viajes"]
+        autobuses = sum(1 for v in viajes.values()
+                        if v.get("concesion") != "RENFE")
+        trenes = len(viajes) - autobuses
+        conteos.append((fecha, autobuses, trenes))
+    # Referencia laborable: mediana de expediciones de autobús de
+    # los lunes a viernes del mes con datos. Un laborable por
+    # debajo del 55 % de esa referencia lleva servicio de festivo.
+    laborables = sorted(c[1] for c in conteos
+                        if c[0].weekday() < 5 and c[1] > 0)
+    referencia = laborables[len(laborables) // 2] if laborables else 0
+    domingos = sorted(c[1] for c in conteos
+                      if c[0].weekday() == 6 and c[1] > 0)
+    referencia_domingo = domingos[len(domingos) // 2] if domingos else 0
+    dias = []
+    for fecha, autobuses, trenes in conteos:
+        if autobuses == 0:
+            tipo = "sin_datos"
+        elif fecha.weekday() == 5:
+            tipo = "sabado"
+        elif fecha.weekday() == 6:
+            tipo = "domingo"
+        elif (referencia and autobuses < referencia * 0.55) or (
+                referencia_domingo
+                and autobuses <= referencia_domingo * 1.25):
+            tipo = "festivo"
+        else:
+            tipo = "laborable"
+        dias.append({
+            "fecha": fecha.isoformat(),
+            "dia": fecha.day,
+            "dia_semana": fecha.weekday(),
+            "tipo": tipo,
+            "expediciones_autobus": autobuses,
+            "expediciones_tren": trenes,
+        })
+    respuesta = {
+        "mes": clave,
+        "dias": dias,
+        "nota": ("Tipo de día según las expediciones reales de los "
+                 "horarios oficiales cargados; sin_datos cuando ya "
+                 "no cubren esa fecha."),
+    }
+    if len(_CACHE_CALENDARIO) >= 6:
+        _CACHE_CALENDARIO.clear()
+    _CACHE_CALENDARIO[clave] = respuesta
+    return jsonify(respuesta)
+
 @bp.route("/estado", methods=["GET"])
 def get_estado():
     """Salud global: vigencia GTFS, concesiones revisadas y feeds RT (v2).
