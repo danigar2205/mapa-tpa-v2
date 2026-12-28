@@ -1,24 +1,15 @@
-# Blueprint de Render para Mapa TPA v2 (servicio de PRUEBA APARTE).
+# Blueprint de Render para Mapa TPA v2.
 #
-# IMPORTANTE: este blueprint NO va al repo danigar2205/mapa-tpa (la v1 en
-# vivo) ni a su rama main. La v2 no está en ningún repositorio todavía: el
-# blueprint se aplica al repositorio que contenga el código de la v2
-# (pendiente de crear, p. ej. danigar2205/mapa-tpa-v2) cuando se despliegue
-# el servicio de prueba. Los nombres de servicio son distintos a los de la
-# v1 (mapa-tpa / mapa-tpa-telegram) para no chocar con el servicio en vivo.
-# La v2 es el paquete modular `app/` (DESIGN.md §4.1): el servicio web
-# arranca con `gunicorn app.wsgi:app`. El worker de Telegram sigue siendo
-# `bot_worker.py` (sin cambios de logica). Para probar solo la web, el
-# worker es opcional y puede crearse después.
+# Este fichero forma parte del repositorio danigar2205/mapa-tpa-v2. No debe
+# confundirse con el servicio histórico de la v1, que usa otro repositorio.
+# Define la web Flask y un worker de Telegram opcional. Aplicarlo desde
+# Render puede crear o actualizar servicios; revisa el plan y las variables
+# antes de confirmar cualquier cambio desde el Dashboard.
 #
-# Las variables se declaran SOLO por nombre (sync: false): sus valores se
-# gestionan en el Dashboard de Render. Aquí no hay ningún secreto ni valor.
-# No se fija plan ni región: no constan en la documentación del repo.
-# El disco persistente del worker (/var/data, BOT_STATE_DB) tampoco se define
-# aquí porque su tamaño no está documentado; se añade a mano en el Dashboard
-# según TELEGRAM_BOT.md y luego se fija BOT_STATE_DB a
-# /var/data/mapa-tpa-telegram.sqlite3. Sin disco, el worker guarda el estado
-# en data/telegram_bot.sqlite3 y un redeploy puede repetir avisos.
+# Los secretos se declaran por nombre (sync: false) y sus valores se
+# gestionan exclusivamente en Render. No pongas valores secretos en GitHub.
+# El estado real del despliegue, los recursos y las variables configuradas
+# no se pueden deducir de este YAML: hay que comprobarlos en Render.
 services:
   - type: web
     name: mapa-tpa-v2
