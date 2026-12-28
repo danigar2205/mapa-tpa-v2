@@ -26,14 +26,66 @@ from . import config
 
 _CLAVE_REDIS = "mapa-tpa:gestion"
 _FICHERO_RESPALDO = "/tmp/mapa-tpa-gestion.json"
+# Ajustes remotos de la app (0.32.0): Daniel los cambia desde el
+# centro de gestión y la app los descarga sin actualizar APK.
+# Cada ajuste lleva rango seguro; fuera de rango se recorta.
+_AJUSTES_DEFECTO = {
+    "tema_navidad": True,
+    "saludo_navidad": "Feliz Navidad",
+    "compartir_activo": True,
+    "calendario_activo": True,
+    "consentimiento_viajero": "",
+    "viajero_intervalo_s": 10,
+    "viajero_distancia_m": 25,
+    "viajero_sin_moverse_min": 10,
+    "viajero_max_horas": 3,
+    "viajero_destino_m": 300,
+    "cache_vehiculos_s": 15,
+    "cache_salidas_s": 45,
+    "gestion_intervalo_s": 30,
+}
+_AJUSTES_RANGOS = {
+    "viajero_intervalo_s": (5, 60),
+    "viajero_distancia_m": (10, 200),
+    "viajero_sin_moverse_min": (2, 60),
+    "viajero_max_horas": (1, 6),
+    "viajero_destino_m": (100, 1000),
+    "cache_vehiculos_s": (5, 120),
+    "cache_salidas_s": (10, 600),
+    "gestion_intervalo_s": (15, 300),
+}
 _DEFECTO = {
     "mantenimiento_web": False,
     "mantenimiento_app": False,
     "mensaje": "Cerrado temporalmente por tareas de mantenimiento.",
     "vuelta": "",
     "aviso": "",
+    "ajustes": dict(_AJUSTES_DEFECTO),
     "actualizado": None,
 }
+
+
+def _limpiar_ajustes(datos):
+    ajustes = dict(_AJUSTES_DEFECTO)
+    if isinstance(datos, dict):
+        for clave in ("tema_navidad", "compartir_activo",
+                      "calendario_activo"):
+            if clave in datos:
+                ajustes[clave] = bool(datos[clave])
+        if "saludo_navidad" in datos:
+            ajustes["saludo_navidad"] = str(
+                datos["saludo_navidad"] or "")[:60]
+        if "consentimiento_viajero" in datos:
+            ajustes["consentimiento_viajero"] = str(
+                datos["consentimiento_viajero"] or "")[:800]
+        for clave, (minimo, maximo) in _AJUSTES_RANGOS.items():
+            if clave in datos:
+                try:
+                    valor = int(datos[clave])
+                except (TypeError, ValueError):
+                    continue
+                ajustes[clave] = max(minimo, min(maximo, valor))
+    return ajustes
 _bloqueo = threading.Lock()
 _cache = None          # (epoch, estado)
 _errores = deque(maxlen=20)
@@ -61,6 +113,7 @@ def _limpiar(datos):
         estado["mensaje"] = str(datos.get("mensaje") or _DEFECTO["mensaje"])[:300]
         estado["vuelta"] = str(datos.get("vuelta") or "")[:80]
         estado["aviso"] = str(datos.get("aviso") or "")[:300]
+        estado["ajustes"] = _limpiar_ajustes(datos.get("ajustes"))
         estado["actualizado"] = datos.get("actualizado")
     return estado
 
@@ -100,6 +153,10 @@ def guardar_estado(cambios):
                   "mensaje", "vuelta", "aviso"):
         if clave in cambios:
             estado[clave] = cambios[clave]
+    if isinstance(cambios.get("ajustes"), dict):
+        fusion = dict(estado.get("ajustes") or {})
+        fusion.update(cambios["ajustes"])
+        estado["ajustes"] = fusion
     estado = _limpiar(estado)
     estado["actualizado"] = datetime.now(config.ZONA_HORARIA).isoformat()
     crudo = json.dumps(estado, ensure_ascii=False)
@@ -128,6 +185,7 @@ def estado_publico():
         "mensaje": e["mensaje"],
         "vuelta": e["vuelta"],
         "aviso": e["aviso"],
+        "ajustes": e["ajustes"],
     }
 
 
@@ -225,6 +283,24 @@ label{display:block;margin-top:10px;color:#ccc}
 <input id="aviso" placeholder="Ej.: Hoy los tiempos en vivo pueden fallar"></label>
 <button class="gris" id="guardar-aviso">Guardar aviso</button>
 <button class="gris" id="quitar-aviso">Quitar aviso</button>
+<h2>Ajustes de la aplicación (sin actualizar APK)</h2>
+<div class="estado">
+<label><input type="checkbox" id="aj-tema-navidad" style="width:auto"> Tema navideño (nieve en Inicio)</label>
+<label>Saludo navideño<input id="aj-saludo-navidad"></label>
+<label><input type="checkbox" id="aj-compartir" style="width:auto"> Compartir posición como viajero</label>
+<label><input type="checkbox" id="aj-calendario" style="width:auto"> Calendario de festivos</label>
+<label>Texto de consentimiento al compartir (vacío = el de la app)
+<textarea id="aj-consentimiento" rows="3"></textarea></label>
+<label>Compartir: enviar posición cada (segundos, 5-60)<input id="aj-viajero-intervalo" type="number" min="5" max="60"></label>
+<label>Compartir: distancia mínima GPS (metros, 10-200)<input id="aj-viajero-distancia" type="number" min="10" max="200"></label>
+<label>Compartir: parar si no se mueve (minutos, 2-60)<input id="aj-viajero-sin-moverse" type="number" min="2" max="60"></label>
+<label>Compartir: máximo (horas, 1-6)<input id="aj-viajero-max-horas" type="number" min="1" max="6"></label>
+<label>Compartir: parar a esta distancia del destino (metros, 100-1000)<input id="aj-viajero-destino" type="number" min="100" max="1000"></label>
+<label>Caché vehículos en vivo (segundos, 5-120)<input id="aj-cache-vehiculos" type="number" min="5" max="120"></label>
+<label>Caché salidas de parada (segundos, 10-600)<input id="aj-cache-salidas" type="number" min="10" max="600"></label>
+<label>Comprobar mantenimiento/aviso cada (segundos, 15-300)<input id="aj-gestion-intervalo" type="number" min="15" max="300"></label>
+</div>
+<button class="gris" id="guardar-ajustes">Guardar ajustes de la aplicación</button>
 <h2>Estado del servidor</h2>
 <div class="estado" id="servidor">Cargando…</div>
 <button class="gris" id="refrescar">Actualizar estado</button>
@@ -240,6 +316,22 @@ function pintar(){
   if(document.activeElement!==$('mensaje'))$('mensaje').value=estado.mensaje||'';
   if(document.activeElement!==$('vuelta'))$('vuelta').value=estado.vuelta||'';
   if(document.activeElement!==$('aviso'))$('aviso').value=estado.aviso||'';
+  const aj=estado.ajustes||{};
+  const poner=(id,v)=>{const el=$(id);if(el&&document.activeElement!==el)el.value=v??'';};
+  const marcar=(id,v)=>{const el=$(id);if(el)el.checked=!!v;};
+  marcar('aj-tema-navidad',aj.tema_navidad);
+  poner('aj-saludo-navidad',aj.saludo_navidad);
+  marcar('aj-compartir',aj.compartir_activo);
+  marcar('aj-calendario',aj.calendario_activo);
+  poner('aj-consentimiento',aj.consentimiento_viajero);
+  poner('aj-viajero-intervalo',aj.viajero_intervalo_s);
+  poner('aj-viajero-distancia',aj.viajero_distancia_m);
+  poner('aj-viajero-sin-moverse',aj.viajero_sin_moverse_min);
+  poner('aj-viajero-max-horas',aj.viajero_max_horas);
+  poner('aj-viajero-destino',aj.viajero_destino_m);
+  poner('aj-cache-vehiculos',aj.cache_vehiculos_s);
+  poner('aj-cache-salidas',aj.cache_salidas_s);
+  poner('aj-gestion-intervalo',aj.gestion_intervalo_s);
 }
 async function pedir(ruta,metodo,cuerpo){
   const r=await fetch(base+ruta,{method:metodo||'GET',
@@ -283,6 +375,21 @@ $('abrir-todo').onclick=()=>guardar({mantenimiento_web:false,mantenimiento_app:f
 $('guardar-mensaje').onclick=()=>guardar({mensaje:$('mensaje').value,vuelta:$('vuelta').value},'Mensaje guardado.');
 $('guardar-aviso').onclick=()=>guardar({aviso:$('aviso').value},'Aviso guardado.');
 $('quitar-aviso').onclick=()=>guardar({aviso:''},'Aviso quitado.');
+$('guardar-ajustes').onclick=()=>guardar({ajustes:{
+  tema_navidad:$('aj-tema-navidad').checked,
+  saludo_navidad:$('aj-saludo-navidad').value,
+  compartir_activo:$('aj-compartir').checked,
+  calendario_activo:$('aj-calendario').checked,
+  consentimiento_viajero:$('aj-consentimiento').value,
+  viajero_intervalo_s:Number($('aj-viajero-intervalo').value),
+  viajero_distancia_m:Number($('aj-viajero-distancia').value),
+  viajero_sin_moverse_min:Number($('aj-viajero-sin-moverse').value),
+  viajero_max_horas:Number($('aj-viajero-max-horas').value),
+  viajero_destino_m:Number($('aj-viajero-destino').value),
+  cache_vehiculos_s:Number($('aj-cache-vehiculos').value),
+  cache_salidas_s:Number($('aj-cache-salidas').value),
+  gestion_intervalo_s:Number($('aj-gestion-intervalo').value)}},
+  'Ajustes guardados. La aplicación los coge al abrir o en unos minutos, sin actualizar APK.');
 $('refrescar').onclick=cargar;
 cargar();
 </script></body></html>"""
@@ -318,6 +425,12 @@ def crear_blueprint():
     @bp.route("/api/v2/gestion/estado", methods=["GET"])
     def gestion_estado_publico():
         respuesta = jsonify(estado_publico())
+        respuesta.headers["Cache-Control"] = "no-store"
+        return respuesta
+
+    @bp.route("/api/v2/configuracion", methods=["GET"])
+    def configuracion_publica():
+        respuesta = jsonify({"ajustes": leer_estado()["ajustes"]})
         respuesta.headers["Cache-Control"] = "no-store"
         return respuesta
 
