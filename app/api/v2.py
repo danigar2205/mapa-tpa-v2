@@ -2426,6 +2426,91 @@ def get_avisos():
     return jsonify(avisos_rt.payload_avisos())
 
 
+@bp.route("/tarifas", methods=["GET"])
+def get_tarifas():
+    """Tarifas y billetes (sección tipo OK Transporte, 2026-12-29).
+
+    Datos en app/data/tarifas.json, solo precios de fuentes
+    oficiales citadas en cada bloque con su vigencia; ninguna
+    cifra inventada. Estático por despliegue: se sirve cacheado.
+    """
+    def construir():
+        ruta = Path(__file__).resolve().parent.parent / "data" / "tarifas.json"
+        try:
+            return json.loads(ruta.read_text(encoding="utf-8"))
+        except Exception:
+            return {"actualizado": None, "bloques": [],
+                    "nota": "Tarifas no disponibles ahora mismo."}
+    return _respuesta_bytes(("tarifas",), construir)
+
+
+@bp.route("/planos", methods=["GET"])
+def get_planos():
+    """Planos de la red (sección tipo OK Transporte, 2026-12-29).
+
+    Esquema propio generado desde los datos reales cargados:
+    cada línea TPA con su recorrido de paradas en orden (nombre y
+    coordenadas) y los trenes de Aragón (C1 en orden de línea y
+    estaciones Regional). Sin geometría inventada: las paradas
+    son las de los PDF oficiales reconstruidos.
+    """
+    def construir():
+        concesiones = []
+        for codigo in sorted(datasets.CONCESIONES_REVISADAS):
+            dataset = state.obtener_dataset_gtfs(codigo)
+            mapa = dataset["map"]
+            coords = {}
+            for paradas_linea in mapa.get("stops", {}).values():
+                for p in paradas_linea:
+                    sid = str(p.get("id") or p.get("stop_id") or "")
+                    if sid and sid not in coords:
+                        coords[sid] = (p.get("lat"), p.get("lon"))
+            lineas = []
+            for route_id, info in mapa.get("routes", {}).items():
+                nombre = info.get("short_name", codigo)
+                sentidos = []
+                for sentido in recorrido.sentidos_recorrido_linea(
+                        dataset, route_id, info):
+                    paradas = []
+                    for p in sentido.get("paradas", []):
+                        lat, lon = coords.get(str(p.get("id") or ""),
+                                              (None, None))
+                        paradas.append({
+                            "nombre": p.get("name", ""),
+                            "lat": lat, "lon": lon,
+                            "a_demanda": bool(p.get("a_demanda")),
+                        })
+                    if paradas:
+                        sentidos.append({
+                            "destino": sentido.get("destino", ""),
+                            "paradas": paradas,
+                        })
+                if not sentidos:
+                    continue
+                lineas.append({
+                    "linea": nombre,
+                    "nombre": info.get("long_name", ""),
+                    "color": "#" + str(info.get("color", "2563EB")).lstrip("#"),
+                    "a_demanda": bool(info.get("a_demanda")),
+                    "sentidos": sentidos,
+                })
+            lineas.sort(key=lambda x: x["linea"])
+            concesiones.append({
+                "codigo": codigo,
+                "operador": catalogo.OPERADORES.get(codigo, ""),
+                "lineas": lineas,
+            })
+        return {
+            "concesiones": concesiones,
+            "trenes": {
+                "c1": cercanias.estaciones_c1_payload(),
+                "estaciones": cercanias.estaciones_payload(),
+                "atribucion": cercanias.ATRIBUCION,
+            },
+        }
+    return _respuesta_bytes(("planos",), construir)
+
+
 @bp.route("/diag-red", methods=["GET"])
 def diag_red():
     """Diagnóstico temporal de red hacia GMV desde este proceso.

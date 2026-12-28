@@ -1,0 +1,497 @@
+{
+ "actualizado": "2026-12-29",
+ "nota": "Precios de fuentes oficiales citadas en cada bloque y en cada operador, consultados el 29-12-2026. En las líneas T cada trayecto origen-destino tiene su precio en la web de cada operador; si un trayecto no consta en los precios oficiales cargados, se dice y se enlaza al operador, sin inventar ni estimar cifras.",
+ "bloques": [
+  {
+   "titulo": "Autobús interurbano de Aragón (líneas T)",
+   "vigencia": "Mapa concesional TPA, consultado el 29-12-2026",
+   "precios": [
+    {
+     "nombre": "Billete sencillo",
+     "detalle": "Tarifa única por distancia en todo Aragón: mínimo concesional los primeros 15 km y 0,08 €/km a partir de ahí. Cada trayecto origen-destino tiene su precio en la web de cada operador; abajo puedes buscarlo.",
+     "precio": "desde 1,35 €"
+    },
+    {
+     "nombre": "Fraga → Zaragoza",
+     "detalle": "Ejemplo oficial del sencillo T05-01",
+     "precio": "9,85 €"
+    },
+    {
+     "nombre": "Bujaraloz → Zaragoza",
+     "detalle": "Ejemplo oficial del sencillo",
+     "precio": "6,05 €"
+    },
+    {
+     "nombre": "Abonos multiviaje TPA",
+     "detalle": "Descuento adicional sobre el sencillo según título; ejemplo joven 25 viajes Fraga-Zaragoza 5,00 €/trayecto y Ejea-Zaragoza 2,57 €/trayecto",
+     "precio": "45-60 % menos"
+    }
+   ],
+   "nota": "No calculamos precios desde la distancia entre paradas: el precio que vale es el de la distancia tarifaria oficial de cada trayecto, publicado por cada operador.",
+   "fuente": "Gobierno de Aragón, mapa de las concesiones",
+   "url": "https://www.aragon.es/transportes/infraestructuras-y-concesiones/mapa-de-las-concesiones"
+  },
+  {
+   "titulo": "Autobús metropolitano CTAZ: bonificación 2026",
+   "vigencia": "Hasta el 31-12-2026",
+   "precios": [
+    {
+     "nombre": "Títulos multiviaje",
+     "detalle": "Monedero Lazo/Interbús y bonos",
+     "precio": "-40 %"
+    },
+    {
+     "nombre": "Menores de 15 años",
+     "detalle": "Con tarjeta personalizada sin coste",
+     "precio": "gratis"
+    }
+   ],
+   "nota": "Para 2027 consta la ayuda estatal (infantil gratis, joven -50 %, resto -20 %); a 29-12-2026 no consta si CTAZ/Gobierno de Aragón mantienen su parte extra hasta el 40 %. No prometemos el 40 % en 2027.",
+   "fuente": "CTAZ",
+   "url": "https://www.ctaz.es/continuan-hasta-el-31-12-2026-las-bonificaciones-en-el-transporte-metropolitano-40-de-descuento-y-gratuidad-para-menores-de-15-anos/"
+  },
+  {
+   "titulo": "Tarjeta Lazo",
+   "vigencia": "Consultado el 29-12-2026",
+   "precios": [
+    {
+     "nombre": "Compra de la tarjeta",
+     "detalle": "Anónima y recargable, con 9 € de saldo precargado. Sirve en bus metropolitano, urbano, tranvía, Cercanías, BiZi y parquímetros.",
+     "precio": "12 €"
+    }
+   ],
+   "nota": "El saldo de tu tarjeta Lazo o Avanza se puede leer acercándola al móvil en «El saldo de tu tarjeta» de esta app, si tu móvil admite MIFARE Classic.",
+   "fuente": "Lazo / CTAZ",
+   "url": "https://lazo.app/tarjetalazo/"
+  },
+  {
+   "titulo": "Tarjeta Interbús y transbordos",
+   "vigencia": "Consultado el 29-12-2026",
+   "precios": [
+    {
+     "nombre": "Compra de la tarjeta",
+     "detalle": "10 € de saldo + 2 € de soporte no reembolsable. Recarga mínima 5 €, saldo máximo 60 €, el saldo no caduca.",
+     "precio": "12 €"
+    },
+    {
+     "nombre": "Transbordo hacia Zaragoza",
+     "detalle": "1 transbordo gratuito a tranvía, bus urbano o barrios rurales en 75 minutos con Lazo/Interbús/bono",
+     "precio": "incluido"
+    },
+    {
+     "nombre": "Transbordo desde Zaragoza",
+     "detalle": "Transbordo bonificado a interurbano, Cercanías o aeropuerto en 60 minutos",
+     "precio": "bonificado"
+    }
+   ],
+   "nota": "En Cercanías se descuenta el sencillo Renfe vigente.",
+   "fuente": "CTAZ",
+   "url": "https://www.ctaz.es/tarjeta-interbus/"
+  },
+  {
+   "titulo": "Bonos multiviaje CTAZ",
+   "vigencia": "Consultado el 29-12-2026; bonificación 2026 aparte",
+   "precios": [
+    {
+     "nombre": "Bono 50/60",
+     "detalle": "50 viajes en 60 días, un origen-destino, individual. Zona mínima 48,60 € antes de la bonificación 2026.",
+     "precio": "36 × sencillo"
+    },
+    {
+     "nombre": "Bono 80/60",
+     "detalle": "80 viajes en 60 días, multipersonal hasta 3 validaciones seguidas. Zona mínima 72,90 € antes de la bonificación.",
+     "precio": "54 × sencillo"
+    },
+    {
+     "nombre": "Bono 50/60 desempleados",
+     "detalle": "Demandantes de empleo, cualquier origen-destino",
+     "precio": "10 €"
+    },
+    {
+     "nombre": "Familia numerosa",
+     "detalle": "Sobre el bono general: general -20 %, especial -50 %",
+     "precio": "-20 / -50 %"
+    }
+   ],
+   "nota": "Precios antes de aplicar la bonificación del 40 % vigente hasta el 31-12-2026.",
+   "fuente": "CTAZ",
+   "url": "https://www.ctaz.es/bonos-multiviaje-integrados-del-ctaz/"
+  },
+  {
+   "titulo": "Cercanías C1 Zaragoza: abonos bonificados",
+   "vigencia": "2026 y 2027",
+   "precios": [
+    {
+     "nombre": "Abono mensual",
+     "detalle": "Ilimitado en todos los núcleos y zonas de Cercanías, personal, 1 mes desde el inicio elegido",
+     "precio": "20 €"
+    },
+    {
+     "nombre": "Abono mensual joven",
+     "detalle": "Ilimitado en todos los núcleos. 2026: nacidos 2000-2011. 2027: nacidos 2001-2012. Requiere código de registro del Ministerio.",
+     "precio": "10 €"
+    },
+    {
+     "nombre": "Abono infantil",
+     "detalle": "Gratuito. 2026: nacidos desde 2012. 2027: nacidos desde 2013. Requiere código de registro.",
+     "precio": "gratis"
+    },
+    {
+     "nombre": "Bonotren 10 viajes",
+     "detalle": "Multipersonal, validez 1 año. El importe de Zaragoza no consta confirmado en fuente oficial localizada, así que no ponemos cifra.",
+     "precio": "según zona"
+    },
+    {
+     "nombre": "Tarjeta +Renfe&Tú",
+     "detalle": "Personalizada 2 €; no personalizada 1 €",
+     "precio": "1-2 €"
+    }
+   ],
+   "nota": "El abono gratuito recurrente ya no existe en Zaragoza en 2026-2027. El precio del billete sencillo C1 no consta confirmado en fuente oficial localizada; en Interbús/Lazo se descuenta la tarifa vigente del sencillo Renfe.",
+   "fuente": "Renfe, abonos bonificados",
+   "url": "https://www.renfe.com/es/es/promociones/abonos-renfe/abonos-bonificados/preguntas-frecuentes"
+  },
+  {
+   "titulo": "Cercanías C1: descuentos",
+   "vigencia": "Consultado el 29-12-2026",
+   "precios": [
+    {
+     "nombre": "Tarjeta Dorada",
+     "detalle": "Mayores de 60, discapacidad ≥33 % y pensionistas de incapacidad: -40 % en sencillo e ida y vuelta. Tarjeta 6 €/año.",
+     "precio": "-40 %"
+    },
+    {
+     "nombre": "Familia numerosa",
+     "detalle": "General -20 %, especial -50 %, también sobre abonos bonificados",
+     "precio": "-20 / -50 %"
+    },
+    {
+     "nombre": "Más Renfe Joven 14-25",
+     "detalle": "Tarjeta 50 €/año; -25 % en Cercanías, Regional y Avant sobre tarifa general/base",
+     "precio": "-25 %"
+    }
+   ],
+   "nota": "Cronos con tarjeta bancaria: -40 % desde el 5.º viaje del mes natural con la misma tarjeta, validando entrada y salida.",
+   "fuente": "Renfe Cercanías Zaragoza",
+   "url": "https://www.renfe.com/es/es/cercanias/cercanias-zaragoza/tarifas/descuentos/mayores-de-60"
+  },
+  {
+   "titulo": "Regional Renfe en Aragón",
+   "vigencia": "Consultado el 29-12-2026",
+   "precios": [
+    {
+     "nombre": "Billete sencillo",
+     "detalle": "Tarifa General/Base de cada origen-destino; no hay tabla fija pública por trayecto, se consulta en Renfe al comprar",
+     "precio": "según trayecto"
+    },
+    {
+     "nombre": "Ida y vuelta",
+     "detalle": "Compradas a la vez, sobre la tarifa General/Base de cada trayecto",
+     "precio": "-20 %"
+    },
+    {
+     "nombre": "Abono mensual bonificado",
+     "detalle": "Sobre abonos tarifa T2 del origen-destino, máx. 4 viajes/día con formalización. 2026 y 2027.",
+     "precio": "-40 %"
+    },
+    {
+     "nombre": "Abono mensual joven",
+     "detalle": "Sobre el abono mensual bonificado (= -70 % sobre T2). Cohortes por año y código del Ministerio.",
+     "precio": "-50 % extra"
+    },
+    {
+     "nombre": "Abono infantil",
+     "detalle": "Gratuito origen-destino, cohortes por año con código del Ministerio",
+     "precio": "gratis"
+    },
+    {
+     "nombre": "Abono 10 viajes",
+     "detalle": "Sobre tarifa Exprés T2, validez 1 año, multipersonal",
+     "precio": "-40 %"
+    }
+   ],
+   "nota": "También Dorada -40 %, familia numerosa -20/-50 %, Más Renfe Joven -25 % y Carné Joven autonómico -20 % en Regional, según Renfe.",
+   "fuente": "Renfe, billetes Avant y Regional",
+   "url": "https://www.renfe.com/es/es/viajar/prepara-tu-viaje/trenes-avant-y-regional/billetes-avant-y-regional"
+  },
+  {
+   "titulo": "Abono Único Regional y Cercanías",
+   "vigencia": "Desde el 19-01-2026; venta 2027 desde el 23-12-2026",
+   "precios": [
+    {
+     "nombre": "Abono Único 30 días",
+     "detalle": "Ilimitado en todo Regional y todos los núcleos de Cercanías, personal, máx. 4 reservas/día en Regional",
+     "precio": "60 €"
+    },
+    {
+     "nombre": "Jóvenes y niños",
+     "detalle": "2026 nacidos desde 2000; 2027 desde 2001, con código del Ministerio",
+     "precio": "30 €"
+    }
+   ],
+   "nota": "No consta adhesión del CTAZ ni del Gobierno de Aragón: en Aragón cubre Cercanías C1 y Regional, no el bus interurbano autonómico ni el metropolitano.",
+   "fuente": "Renfe, Abono Único",
+   "url": "https://www.renfe.com/es/es/viajar/prepara-tu-viaje/trenes-avant-y-regional/abonos-avant-y-regional/regional/abono-unico"
+  }
+ ],
+ "operadores": [
+  {
+   "operador": "Ágreda Bus / ALSA",
+   "concesiones": "T05",
+   "url": "https://www.alsa.es/regionales/aragon",
+   "consultado": "2026-12-29",
+   "nota": "No publica tabla abierta de precios por trayecto: el precio sale en su buscador de compra origen-destino-fecha. Los dos precios cargados son ejemplos oficiales del Gobierno de Aragón.",
+   "trayectos": [
+    {
+     "linea": "T05-01",
+     "origen": "Fraga",
+     "destino": "Zaragoza",
+     "precio": "9,85 €"
+    },
+    {
+     "linea": "T05-01",
+     "origen": "Bujaraloz",
+     "destino": "Zaragoza",
+     "precio": "6,05 €"
+    }
+   ]
+  },
+  {
+   "operador": "Avanza interurbano Aragón",
+   "concesiones": "T01 y T03",
+   "url": "https://front-aragon-prd.lfr.cloud/tarifas-y-titulos",
+   "consultado": "2026-12-29",
+   "nota": "Tabla oficial de recorridos publicada por Avanza (19 recorridos del área T01; no aparecen recorridos T03 ni Huesca-Zaragoza en la tabla visible, sin fecha de vigencia en la página). Abonos Personal/Joven/Mayores 10/25/50 en 30 días con 5-30 % de descuento sobre el sencillo.",
+   "trayectos": [
+    {
+     "linea": "Avanza Aragón",
+     "origen": "Astún",
+     "destino": "Huesca",
+     "precio": "8,40 €"
+    },
+    {
+     "linea": "Avanza Aragón",
+     "origen": "Astún",
+     "destino": "Jaca",
+     "precio": "2,85 €"
+    },
+    {
+     "linea": "Avanza Aragón",
+     "origen": "Astún",
+     "destino": "Zaragoza",
+     "precio": "14,45 €"
+    },
+    {
+     "linea": "Avanza Aragón",
+     "origen": "Huesca",
+     "destino": "Formigal",
+     "precio": "7,70 €"
+    },
+    {
+     "linea": "Avanza Aragón",
+     "origen": "Huesca",
+     "destino": "Sabiñánigo",
+     "precio": "4,40 €"
+    },
+    {
+     "linea": "Avanza Aragón",
+     "origen": "Huesca",
+     "destino": "Jaca",
+     "precio": "5,75 €"
+    },
+    {
+     "linea": "Avanza Aragón",
+     "origen": "Jaca",
+     "destino": "Zaragoza",
+     "precio": "11,80 €"
+    },
+    {
+     "linea": "Avanza Aragón",
+     "origen": "Jaca",
+     "destino": "Formigal",
+     "precio": "4,55 €"
+    },
+    {
+     "linea": "Avanza Aragón",
+     "origen": "Jaca",
+     "destino": "Panticosa Balneario",
+     "precio": "4,60 €"
+    },
+    {
+     "linea": "Avanza Aragón",
+     "origen": "Jaca",
+     "destino": "Candanchú",
+     "precio": "2,55 €"
+    },
+    {
+     "linea": "Avanza Aragón",
+     "origen": "Sabiñánigo",
+     "destino": "Biescas",
+     "precio": "1,45 €"
+    },
+    {
+     "linea": "Avanza Aragón",
+     "origen": "Sabiñánigo",
+     "destino": "Broto",
+     "precio": "3,40 €"
+    },
+    {
+     "linea": "Avanza Aragón",
+     "origen": "Aínsa",
+     "destino": "Sabiñánigo",
+     "precio": "4,60 €"
+    },
+    {
+     "linea": "Avanza Aragón",
+     "origen": "Fiscal",
+     "destino": "Sabiñánigo",
+     "precio": "2,40 €"
+    },
+    {
+     "linea": "Avanza Aragón",
+     "origen": "Zaragoza",
+     "destino": "Formigal",
+     "precio": "13,75 €"
+    },
+    {
+     "linea": "Avanza Aragón",
+     "origen": "Ayerbe",
+     "destino": "Huesca",
+     "precio": "2,55 €"
+    },
+    {
+     "linea": "Avanza Aragón",
+     "origen": "Gurrea del Gállego",
+     "destino": "Zaragoza",
+     "precio": "3,80 €"
+    },
+    {
+     "linea": "Avanza Aragón",
+     "origen": "Gurrea de Gállego",
+     "destino": "Huesca",
+     "precio": "3,15 €"
+    },
+    {
+     "linea": "Avanza Aragón",
+     "origen": "Murillo de Gállego",
+     "destino": "Huesca",
+     "precio": "3,40 €"
+    }
+   ]
+  },
+  {
+   "operador": "Monbus",
+   "concesiones": "T02, T09 y T13",
+   "url": "https://monbus.es/es/search/results",
+   "consultado": "2026-12-29",
+   "nota": "No publica tabla de tarifas: el precio de cada trayecto se consulta en su buscador de compra origen-destino-fecha.",
+   "trayectos": []
+  },
+  {
+   "operador": "Therpasa",
+   "concesiones": "T04 y T15",
+   "url": "https://ventas.therpasa.es/online/",
+   "consultado": "2026-12-29",
+   "nota": "No publica tabla de tarifas: el precio se consulta en su compra online eligiendo origen y destino.",
+   "trayectos": []
+  },
+  {
+   "operador": "HIFE",
+   "concesiones": "T06 y T07",
+   "url": "https://www.hife.es/condiciones",
+   "consultado": "2026-12-29",
+   "nota": "No publica tabla de tarifas: en su web/app buscas origen, destino y día y salen los horarios con la tarifa. El total online puede incluir coste de gestión.",
+   "trayectos": []
+  },
+  {
+   "operador": "Aragón Sur Bus",
+   "concesiones": "T08",
+   "url": "https://aragonsurbus.com/lineas-regulares",
+   "consultado": "2026-12-29",
+   "nota": "Cada línea tiene apartado de tarifas en su web, pero los precios no constan en texto consultable; no cargamos cifras sin verificarlas en su página.",
+   "trayectos": []
+  },
+  {
+   "operador": "Samar / La Veloz (Albarracín Movilidad)",
+   "concesiones": "T10",
+   "url": "https://albarracinmovilidad.es/tarifas/",
+   "consultado": "2026-12-29",
+   "nota": "Tabla abierta oficial por trayecto (tarifa normal; familia numerosa general -20 % y reducida -50 %). Cargados los trayectos principales; la tabla completa está en su web.",
+   "trayectos": [
+    {
+     "linea": "T10",
+     "origen": "Orihuela del Tremedal",
+     "destino": "Bronchales",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T10",
+     "origen": "Teruel",
+     "destino": "Albarracín",
+     "precio": "4,15 €"
+    },
+    {
+     "linea": "T10",
+     "origen": "Orihuela del Tremedal",
+     "destino": "Teruel",
+     "precio": "6,90 €"
+    },
+    {
+     "linea": "T10",
+     "origen": "Teruel",
+     "destino": "Griegos",
+     "precio": "9,05 €"
+    }
+   ]
+  },
+  {
+   "operador": "Jiménez Movilidad",
+   "concesiones": "T11",
+   "url": "https://zaragozateruel.jimenezmovilidad.es/lineas-de-autobus-zaragoza-teruel/",
+   "consultado": "2026-12-29",
+   "nota": "No publica tabla de tarifas: su web T11 solo ofrece horarios por línea; el precio sale en la compra online.",
+   "trayectos": []
+  },
+  {
+   "operador": "Samar / La Veloz (Autobuses Campo de Belchite)",
+   "concesiones": "T12",
+   "url": "https://autobusescampodebelchite.es/tarifas/",
+   "consultado": "2026-12-29",
+   "nota": "Tabla abierta oficial por trayecto (tarifa normal; familia numerosa general -20 % y reducida -50 %). Cargados los trayectos principales; la tabla completa está en su web.",
+   "trayectos": [
+    {
+     "linea": "T12-01",
+     "origen": "Belchite",
+     "destino": "Lécera",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Belchite",
+     "destino": "Zaragoza",
+     "precio": "4,40 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Muniesa",
+     "destino": "Zaragoza",
+     "precio": "7,45 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Utrillas",
+     "destino": "Zaragoza",
+     "precio": "9,90 €"
+    }
+   ]
+  },
+  {
+   "operador": "Aragón Movilidad (Monbus-LINEcar)",
+   "concesiones": "T14",
+   "url": "https://aragonmovilidad.es/",
+   "consultado": "2026-12-29",
+   "nota": "Su web trae avisos y horarios PDF sin precios; la compra y el precio van por monbus.es.",
+   "trayectos": []
+  }
+ ]
+}
