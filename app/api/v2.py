@@ -2813,6 +2813,9 @@ def _viajero_leer(token):
 
 
 def _viajero_borrar(token):
+    token = str(token or "")
+    if not re.fullmatch(r"[a-f0-9]{32}", token):
+        return
     with _viajeros_cerrojo:
         _viajeros.pop(token, None)
     cliente = registro_rt._obtener_cliente_redis()
