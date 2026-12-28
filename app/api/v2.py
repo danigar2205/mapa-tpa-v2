@@ -2763,20 +2763,44 @@ def _viajero_guardar(token, datos):
             pass
 
 
+def _viajero_datos_vigentes(datos, ahora=None):
+    """Valida el TTL también al leer Redis, no solo al enumerar sesiones."""
+    if not isinstance(datos, dict):
+        return False
+    try:
+        epoch = float(datos.get("epoch", 0))
+        instante = time.time() if ahora is None else float(ahora)
+    except (TypeError, ValueError, OverflowError):
+        return False
+    return (math.isfinite(epoch) and epoch > 0
+            and epoch <= instante + 60
+            and instante - epoch <= _VIAJERO_TTL_SEG)
+
+
 def _viajero_leer(token):
+    clave = "mapa-tpa:viajero:" + str(token or "")
     with _viajeros_cerrojo:
         datos = _viajeros.get(token)
     if datos is not None:
-        if time.time() - datos.get("epoch", 0) <= _VIAJERO_TTL_SEG:
+        if _viajero_datos_vigentes(datos):
             return datos
         _viajero_borrar(token)
         return None
     cliente = registro_rt._obtener_cliente_redis()
     if cliente is not None:
         try:
-            crudo = cliente.get("mapa-tpa:viajero:" + token)
-            if crudo:
-                return json.loads(crudo)
+            crudo = cliente.get(clave)
+            if not crudo:
+                return None
+            datos = json.loads(crudo)
+            if _viajero_datos_vigentes(datos):
+                return datos
+            cliente.delete(clave)
+        except (TypeError, ValueError, UnicodeDecodeError):
+            try:
+                cliente.delete(clave)
+            except Exception:
+                pass
         except Exception:
             pass
     return None
@@ -2798,7 +2822,7 @@ def _viajeros_vivos():
     vivos = {}
     with _viajeros_cerrojo:
         for token, datos in list(_viajeros.items()):
-            if ahora - datos.get("epoch", 0) <= _VIAJERO_TTL_SEG:
+            if _viajero_datos_vigentes(datos, ahora):
                 vivos[token] = datos
             else:
                 _viajeros.pop(token, None)
@@ -2807,20 +2831,27 @@ def _viajeros_vivos():
         try:
             for clave in cliente.scan_iter(
                     match="mapa-tpa:viajero:*", count=50):
-                token = str(clave).rsplit(":", 1)[-1]
-                if token in vivos:
-                    continue
-                crudo = cliente.get(clave)
-                if not crudo:
-                    continue
-                datos = json.loads(crudo)
-                if ahora - datos.get("epoch", 0) <= _VIAJERO_TTL_SEG:
-                    vivos[token] = datos
-                else:
+                try:
+                    token = str(clave).rsplit(":", 1)[-1]
+                    if token in vivos:
+                        continue
+                    crudo = cliente.get(clave)
+                    if not crudo:
+                        continue
+                    datos = json.loads(crudo)
+                    if _viajero_datos_vigentes(datos, ahora):
+                        vivos[token] = datos
+                    else:
+                        cliente.delete(clave)
+                except (TypeError, ValueError, UnicodeDecodeError):
                     try:
                         cliente.delete(clave)
                     except Exception:
                         pass
+                except Exception:
+                    # Un registro corrupto no debe ocultar el resto
+                    # de las sesiones válidas del mismo barrido.
+                    continue
         except Exception:
             pass
     return list(vivos.values())
@@ -2859,6 +2890,10 @@ _VIAJERO_MAX_SESIONES = 200
 _VIAJERO_MAX_INICIOS_IP_HORA = 20
 _viajero_inicios = {}
 _viajero_inicios_cerrojo = threading.Lock()
+# Serializa la comprobación del cupo y el alta. Gunicorn se configura
+# con un worker y varios hilos; sin este cerrojo, dos altas simultáneas
+# podían observar el mismo cupo libre y superar el máximo.
+_viajero_altas_cerrojo = threading.Lock()
 
 
 def _viajero_inicio_permitido(ip):
@@ -2889,14 +2924,21 @@ def viajero_empezar():
         return jsonify({"error": "Esa expedición no circula hoy "
                                  "o no se conoce."}), 404
     token = uuid.uuid4().hex
-    _viajero_guardar(token, {
+    sesion = {
         "concesion": concesion,
         "linea": str(viaje.get("short_name") or datos.get("linea") or ""),
         "trip_id": trip_id,
         "destino": paradas[-1][0],
         "lat": None, "lon": None, "epoch": time.time(),
         "ultima_posicion_epoch": 0,
-    })
+    }
+    # Repite el recuento justo antes de guardar y dentro del cerrojo:
+    # la primera comprobación evita trabajo innecesario, esta evita
+    # que varias peticiones concurrentes rebasen el cupo a la vez.
+    with _viajero_altas_cerrojo:
+        if len(_viajeros_vivos()) >= _VIAJERO_MAX_SESIONES:
+            return jsonify({"error": "Ahora mismo no se puede compartir."}), 429
+        _viajero_guardar(token, sesion)
     return jsonify({"token": token, "ttl_segundos": _VIAJERO_TTL_SEG})
 
 
