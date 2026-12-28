@@ -47,6 +47,7 @@ from ..data import indice as indice
 from ..dominio import demanda as demanda
 from ..dominio import horarios as horarios
 from ..dominio import recorrido as recorrido
+from ..gtfsrt import avisos as avisos_rt
 from ..gtfsrt import cliente as cliente
 from ..gtfsrt import identidad as identidad_rt
 from ..gtfsrt import llegadas as llegadas
@@ -2412,6 +2413,18 @@ def get_estado():
             f"{version_datos_num}"
         ),
     })
+
+
+@bp.route("/avisos", methods=["GET"])
+def get_avisos():
+    """Avisos de servicio: autobús (GMV/DGA ServiceAlerts) + tren
+    (Renfe en Aragón), vigentes primero.
+
+    Cada fuente declara su estado honesto en ``fuentes``: si un
+    feed no respondió, ``disponible`` es False y el mensaje dice
+    que no se pudo comprobar, nunca «sin avisos». Atribución Renfe
+    CC BY 4.0 en la respuesta. Ver app/gtfsrt/avisos.py."""
+    return jsonify(avisos_rt.payload_avisos())
 
 
 @bp.route("/diag-red", methods=["GET"])

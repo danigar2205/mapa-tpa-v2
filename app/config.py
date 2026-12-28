@@ -56,6 +56,16 @@ TRIPUPDATES_ENDPOINTS = [
 ]
 
 
+# Avisos de servicio (GTFS-RT ServiceAlerts) de la red TPA. Solo se
+# descarga bajo demanda al abrir la sección Avisos
+# (app/gtfsrt/avisos.py, caché ~90 s): el registrador sondea
+# familias fijas (vehiclepositions/tripupdates) y NO itera
+# FUENTES_GTFSRT, así que añadirla aquí no mete sondeo en bucle.
+SERVICEALERTS_ENDPOINTS = [
+    "https://tpaits.gmv.com/gtfsrtapi/api/servicealerts/",
+]
+
+
 # Un único feed GTFS-RT (GMV) para toda la red: hoy solo publica
 # vehículos de la T05, pero cada entidad se identifica contra los
 # datasets de las 15 concesiones (app/gtfsrt/identidad.py), así que
@@ -64,6 +74,7 @@ TRIPUPDATES_ENDPOINTS = [
 FUENTES_GTFSRT = {
     "vehiclepositions": VEHICLES_ENDPOINTS,
     "tripupdates": TRIPUPDATES_ENDPOINTS,
+    "servicealerts": SERVICEALERTS_ENDPOINTS,
 }
 
 # Compatibilidad: las mismas fuentes para cualquier concesión.

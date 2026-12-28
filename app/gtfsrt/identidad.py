@@ -58,7 +58,20 @@ def _indice():
         ruta_por_id = {}
         viaje_por_id = {}
         expediciones = {}
+        parada_por_id = {}
         for codigo, dataset in state.GTFS_DATASETS.items():
+            # stop_id -> nombre y concesiones que lo usan (una
+            # misma parada física puede estar en dos concesiones
+            # con el mismo stop_id y nombre; se declara tal cual).
+            for stop_id, nombre in dataset.get("lookup", {}).get(
+                    "stops", {}).items():
+                parada = parada_por_id.setdefault(str(stop_id), {
+                    "stop_id": str(stop_id),
+                    "nombre": nombre,
+                    "concesiones": [],
+                })
+                if codigo not in parada["concesiones"]:
+                    parada["concesiones"].append(codigo)
             for route_id, info in dataset.get("map", {}).get(
                     "routes", {}).items():
                 ruta_por_id[str(route_id)] = {
@@ -125,8 +138,54 @@ def _indice():
             "ruta_por_id": ruta_por_id,
             "viaje_por_id": viaje_por_id,
             "expediciones": expediciones,
+            "parada_por_id": parada_por_id,
         }
         return _INDICE
+
+
+def info_ruta(route_id):
+    """{concesion, route_id, linea, long_name} de un route_id del
+    feed, o None si no casa con ninguna de las 15 concesiones."""
+    ruta = _indice()["ruta_por_id"].get(str(route_id or ""))
+    if ruta is None:
+        return None
+    return {
+        "concesion": ruta["concesion"],
+        "route_id": ruta["route_id"],
+        "linea": ruta["linea"],
+        "long_name": ruta.get("long_name", ""),
+    }
+
+
+def info_viaje(trip_id):
+    """{concesion, route_id, linea, trip_id, direccion, destino}
+    de un trip_id conocido, o None si no casa."""
+    indice = _indice()
+    viaje = indice["viaje_por_id"].get(str(trip_id or ""))
+    if viaje is None:
+        return None
+    ruta = indice["ruta_por_id"].get(viaje["route_id"], {})
+    return {
+        "concesion": viaje["concesion"],
+        "route_id": viaje["route_id"],
+        "linea": ruta.get("linea", viaje["concesion"]),
+        "trip_id": viaje["trip_id"],
+        "direccion": viaje.get("direccion"),
+        "destino": viaje.get("destino"),
+    }
+
+
+def info_parada(stop_id):
+    """{stop_id, nombre, concesiones} de un stop_id conocido, o
+    None si no casa con ninguna parada de los datasets."""
+    parada = _indice()["parada_por_id"].get(str(stop_id or ""))
+    if parada is None:
+        return None
+    return {
+        "stop_id": parada["stop_id"],
+        "nombre": parada["nombre"],
+        "concesiones": list(parada["concesiones"]),
+    }
 
 
 def _direccion_valida(valor):
