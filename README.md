@@ -51,9 +51,6 @@ mapa-tpa-v2/
       compat_v1.py     # shim /api/* y /api/v1/* -> handlers v2
     dominio/
       planificador.py  # RAPTOR puro (Fase 4; testeable sin servidor)
-    avanza/
-      estado.py  barrido.py  gps.py  flota.py  orquestador.py
-      app_avanza.py    # login/logout/urbanos (sin cambios de logica)
   bot_worker.py        # worker de Telegram (sin cambios; importa `app`)
   scripts/             # importador GTFS reutilizado tal cual
   data/                # datasets GTFS + correcciones_gtfs.json (intactos)
@@ -63,15 +60,10 @@ mapa-tpa-v2/
                        #   Planificador y Detalle de ruta (una zona de
                        #   contenido; Inicio/Planificador a pantalla
                        #   completa sin mapa)
-  tests/               # 214 heredados (adaptados a los nuevos imports)
-                       #   + 118 nuevos (API v2, buscador y planificador,
-                       #     favoritos/alertas/Avanza, auditoría de paridad)
-                       # Total: 332 tests en verde, 0 fallidos (2026-12-09).
+  tests/               # pruebas unitarias y de regresión; ver CI en Actions.
 ```
 
-Reglas que no se negocian (DESIGN.md §1): tiempo real **solo T05**;
-menú solo con **T01/T05/T12/T13/T14** seleccionables (resto
-«En preparación»); Avanza intacto; datos corregidos sin reescribir.
+La disponibilidad de cada concesión y de sus datos de tiempo real se determina en el catálogo, los datasets y los feeds vigentes. La integración de autobuses urbanos Avanza no forma parte de esta versión.
 
 ## Arrancar en local
 
@@ -93,10 +85,7 @@ python -m pytest tests/ -q
 python -m unittest discover -s tests
 ```
 
-Variables de entorno (mismas que la v1, ver `render.yaml`):
-`FLASK_SECRET_KEY`, `AVANZA_LOGIN_USER` / `AVANZA_LOGIN_PASSWORD`,
-`BUZON_RESEND_API_KEY` (o SMTP `BUZON_SMTP_*`), `TELEGRAM_BOT_TOKEN`,
-`BOT_POLL_INTERVAL`, `BOT_STATE_DB`, `LOG_LEVEL`. Sin secretos en el repo.
+Variables de entorno: consulta la sección «Despliegue en Render». No se deben reutilizar variables de la v1 por inercia ni subir credenciales al repositorio.
 
 ## Despliegue en Render
 
@@ -226,37 +215,18 @@ hay servicio; 503 si ningún feed responde):
 
 El servidor sirve la shell en `/`, `/mapa/:concesion`,
 `/parada/:concesion/:stopId`, `/linea/:concesion/:linea`,
-`/bus/:concesion/:tripId`, `/planificar`, `/favoritos`, `/buzon` y
-`/avanza`. Ejemplos: `/linea/T13/T13-01`, `/parada/T05/<id>`,
+`/bus/:concesion/:tripId`, `/planificar`, `/favoritos` y
+`/buzon`. Ejemplos: `/linea/T13/T13-01`, `/parada/T05/<id>`,
 `/mapa/T05` → 200 con la shell; `/ruta-inexistente` y `/api/inexistente`
 → 404. Al navegar dentro de la app no hay recarga (History API,
 `static/js/router.js`); al recargar o abrir un enlace, el servidor
 sirve la shell y el router resuelve la vista.
 
-## Qué se reutilizó y qué se reescribió
+## Estructura y compatibilidad
 
-- **Reutilizado tal cual:** datasets GTFS (45 ficheros),
-  `data/correcciones_gtfs.json`, `scripts/importar_gtfs*.py`,
-  `bot_worker.py`, `static/` (logos/marca). Toda la lógica de dominio,
-  GTFS-RT, demanda, buzón y Avanza se **portó** desde `app.py`
-  (5.409 líneas) a módulos sin cambiar su comportamiento: los 214
-  tests heredados siguen en verde y lo demuestran (incluidos
-  `/api/viaje` y el `timestamp` de `/api/buses` del mapa en vivo).
-  `templates/index.html` se amplió en la Fase 3 con las vistas de
-  horarios sin reescribir el mapa en vivo, y en la Fase 5 con las
-  vistas Favoritos (`/favoritos`) y Avanza (`/avanza`).
-- **Reescrito:** la organización en paquetes/blueprints, la API v2
-  (endpoints nuevos y fusión RT+programado en backend), el catálogo con
-  operador/logo, la búsqueda de paradas, el catch-all SPA, el router
-  cableado (`static/js/router.js`) y las vistas Parada, Línea, Bus,
-  Buzón, Favoritos y Avanza.
-- **Eliminado:** el monolito `app.py` (sustituido por el paquete `app/`);
-  la v1 sigue intacta en `~/workspace/mapa-tpa`. `gtfs_datasets.py` en
-  raíz queda como shim que reexporta `app.data.datasets` (lo usan los
-  tests del importador).
-- **Adaptación mínima en tests heredados:** solo los objetivos de los
-  `patch()` de `unittest.mock` (ahora apuntan al módulo real donde vive
-  cada función) y ningún cambio en las aserciones de comportamiento.
+La aplicación está organizada en `app/`, con módulos para API, datos GTFS, dominio de horarios y planificación, GTFS-RT, Cercanías y Renfe, buzón, gestión y textos legales. `templates/index.html` contiene la interfaz web y `static/` los recursos de la PWA.
+
+Se mantiene un shim de compatibilidad para los endpoints antiguos que todavía consume la interfaz. No se debe asumir que cualquier módulo o endpoint descrito en documentación histórica sigue activo: el estado vigente es el código de la rama y el resultado de la suite automatizada.
 
 ## Tests y automatización
 
