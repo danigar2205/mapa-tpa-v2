@@ -414,32 +414,2432 @@
   {
    "operador": "Samar / La Veloz (Albarracín Movilidad)",
    "concesiones": "T10",
-   "url": "https://albarracinmovilidad.es/tarifas/",
+   "url": "https://albarracinmovilidad.es/detalle-tarifa?id_tarifa=1",
    "consultado": "2026-12-29",
-   "nota": "Tabla abierta oficial por trayecto (tarifa normal; familia numerosa general -20 % y reducida -50 %). Cargados los trayectos principales; la tabla completa está en su web.",
+   "nota": "Tabla abierta oficial completa por trayecto, cargada fila a fila (404 trayectos, tarifa normal; familia numerosa general -20 % y reducida -50 %).",
    "trayectos": [
     {
-     "linea": "T10",
+     "linea": "1001",
      "origen": "Orihuela del Tremedal",
      "destino": "Bronchales",
      "precio": "1,35 €"
     },
     {
-     "linea": "T10",
-     "origen": "Teruel",
+     "linea": "1001",
+     "origen": "Bronchales",
+     "destino": "Orihuela del Tremedal",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1001",
+     "origen": "Bronchales",
+     "destino": "Pozondón",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1001",
+     "origen": "Pozondón",
+     "destino": "Santa Eulalia",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1001",
+     "origen": "Santa Eulalia",
+     "destino": "Villarquemado",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1001",
+     "origen": "Celadas",
+     "destino": "Cella",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1001",
+     "origen": "Teruel. Estación de Autobuses",
+     "destino": "Caudé Iglesia",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1001",
+     "origen": "Villarquemado",
+     "destino": "Santa Eulalia",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1001",
+     "origen": "Santa Eulalia",
+     "destino": "Pozondón",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1001",
+     "origen": "Pozondón",
+     "destino": "Bronchales",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1001",
+     "origen": "Cella",
+     "destino": "Celadas",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1001",
+     "origen": "Cella",
+     "destino": "Caudé Iglesia",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1001",
+     "origen": "Caudé Iglesia",
+     "destino": "Teruel. Estación de Autobuses",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1001",
+     "origen": "Caudé Iglesia",
+     "destino": "Cella",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Teruel. Estación de Autobuses",
+     "destino": "Villastar",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Tormón",
+     "destino": "Alobras",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Tormón",
+     "destino": "Veguillas de la Sierra",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Alobras",
+     "destino": "Tormón",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Alobras",
+     "destino": "Veguillas de la Sierra",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Veguillas de la Sierra",
+     "destino": "Tormón",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Veguillas de la Sierra",
+     "destino": "Alobras",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Mas de la Cabrera",
+     "destino": "Tramacastiel",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Mas de la Cabrera",
+     "destino": "Libros",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Tramacastiel",
+     "destino": "Mas de la Cabrera",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Tramacastiel",
+     "destino": "Libros",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Tramacastiel",
+     "destino": "Campo (El)",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Libros",
+     "destino": "Villel",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Libros",
+     "destino": "Campo (El)",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Villel",
+     "destino": "Villastar",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Villastar",
+     "destino": "Teruel. Estación de Autobuses",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Villastar",
+     "destino": "Villel",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Villastar",
+     "destino": "Campo (El)",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Villel",
+     "destino": "Libros",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Villel",
+     "destino": "Campo (El)",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Libros",
+     "destino": "Mas de la Cabrera",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Libros",
+     "destino": "Tramacastiel",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Campo (El)",
+     "destino": "Tramacastiel",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Campo (El)",
+     "destino": "Villel",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Campo (El)",
+     "destino": "Villastar",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Campo (El)",
+     "destino": "Libros",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Teruel. Estación de Autobuses",
+     "destino": "Villastar",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Teruel. Estación de Autobuses",
+     "destino": "Villaspesa",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Villel",
+     "destino": "Villastar",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Villel",
+     "destino": "Villaspesa",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Villastar",
+     "destino": "Teruel. Estación de Autobuses",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Villastar",
+     "destino": "Villaspesa",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Villastar",
+     "destino": "Villel",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Villel",
+     "destino": "Cubla",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Villel",
+     "destino": "Cascante del Rio",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Riodeva",
+     "destino": "Camarena de la Sierra",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Camarena de la Sierra",
+     "destino": "Riodeva",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Camarena de la Sierra",
+     "destino": "Mas del Navarrete",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Camarena de la Sierra",
+     "destino": "Valacloche",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Camarena de la Sierra",
+     "destino": "Cubla",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Mas del Navarrete",
+     "destino": "Camarena de la Sierra",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Mas del Navarrete",
+     "destino": "Valacloche",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Mas del Navarrete",
+     "destino": "Cubla",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Mas del Navarrete",
+     "destino": "Cascante del Rio",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Valacloche",
+     "destino": "Camarena de la Sierra",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Valacloche",
+     "destino": "Mas del Navarrete",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Valacloche",
+     "destino": "Cubla",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Valacloche",
+     "destino": "Cascante del Rio",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Cubla",
+     "destino": "Villel",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Cubla",
+     "destino": "Camarena de la Sierra",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Cubla",
+     "destino": "Mas del Navarrete",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Cubla",
+     "destino": "Valacloche",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Cubla",
+     "destino": "Cascante del Rio",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Cascante del Rio",
+     "destino": "Villel",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Cascante del Rio",
+     "destino": "Mas del Navarrete",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Cascante del Rio",
+     "destino": "Valacloche",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Cascante del Rio",
+     "destino": "Cubla",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Villaspesa",
+     "destino": "Teruel. Estación de Autobuses",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Villaspesa",
+     "destino": "Villastar",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Villaspesa",
+     "destino": "Villel",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Griegos",
+     "destino": "Guadalaviar",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Griegos",
+     "destino": "Villar del Cobo",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Guadalaviar",
+     "destino": "Griegos",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Guadalaviar",
+     "destino": "Villar del Cobo",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Villar del Cobo",
+     "destino": "Griegos",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Villar del Cobo",
+     "destino": "Guadalaviar",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Tramacastilla",
+     "destino": "Noguera",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Tramacastilla",
+     "destino": "Torres de Albarracín",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Noguera",
+     "destino": "Tramacastilla",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Noguera",
+     "destino": "Torres de Albarracín",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Torres de Albarracín",
+     "destino": "Tramacastilla",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Torres de Albarracín",
+     "destino": "Noguera",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Torres de Albarracín",
+     "destino": "Albarracín",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Torres de Albarracín",
+     "destino": "Albarracín IES",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Albarracín",
+     "destino": "Torres de Albarracín",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Albarracín",
+     "destino": "Albarracín IES",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Albarracín",
+     "destino": "Valdevecar",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Albarracín IES",
+     "destino": "Torres de Albarracín",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Albarracín IES",
+     "destino": "Albarracín",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Albarracín IES",
+     "destino": "Valdevecar",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Albarracín IES",
+     "destino": "Gea de Albarracín",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Valdevecar",
+     "destino": "Albarracín",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Valdevecar",
+     "destino": "Albarracín IES",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Valdevecar",
+     "destino": "Gea de Albarracín",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Cella",
+     "destino": "Gea de Albarracín",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Gea de Albarracín",
+     "destino": "Albarracín IES",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Gea de Albarracín",
+     "destino": "Valdevecar",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Gea de Albarracín",
+     "destino": "Cella",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "1001",
+     "origen": "Villarquemado",
+     "destino": "Celadas",
+     "precio": "1,40 €"
+    },
+    {
+     "linea": "1001",
+     "origen": "Celadas",
+     "destino": "Villarquemado",
+     "precio": "1,40 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Mas de la Cabrera",
+     "destino": "Campo (El)",
+     "precio": "1,40 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Campo (El)",
+     "destino": "Mas de la Cabrera",
+     "precio": "1,40 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Villastar",
+     "destino": "Cascante del Rio",
+     "precio": "1,40 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Cascante del Rio",
+     "destino": "Villastar",
+     "precio": "1,40 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Torres de Albarracín",
+     "destino": "Valdevecar",
+     "precio": "1,40 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Albarracín",
+     "destino": "Gea de Albarracín",
+     "precio": "1,40 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Gea de Albarracín",
+     "destino": "Albarracín",
+     "precio": "1,40 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Teruel. Estación de Autobuses",
+     "destino": "Villel",
+     "precio": "1,45 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Villel",
+     "destino": "Teruel. Estación de Autobuses",
+     "precio": "1,45 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Villel",
+     "destino": "Valacloche",
+     "precio": "1,45 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Valacloche",
+     "destino": "Villel",
+     "precio": "1,45 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Valdevecar",
+     "destino": "Torres de Albarracín",
+     "precio": "1,45 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Camarena de la Sierra",
+     "destino": "Cascante del Rio",
+     "precio": "1,50 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Cascante del Rio",
+     "destino": "Camarena de la Sierra",
+     "precio": "1,50 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Tramacastilla",
+     "destino": "Albarracín",
+     "precio": "1,50 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Albarracín",
+     "destino": "Tramacastilla",
+     "precio": "1,50 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Teruel. Estación de Autobuses",
+     "destino": "Villel",
+     "precio": "1,55 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Villel",
+     "destino": "Teruel. Estación de Autobuses",
+     "precio": "1,55 €"
+    },
+    {
+     "linea": "1001",
+     "origen": "Celadas",
+     "destino": "Teruel. Estación de Autobuses",
+     "precio": "1,60 €"
+    },
+    {
+     "linea": "1001",
+     "origen": "Teruel. Estación de Autobuses",
+     "destino": "Celadas",
+     "precio": "1,60 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Tramacastiel",
+     "destino": "Villel",
+     "precio": "1,60 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Villel",
+     "destino": "Tramacastiel",
+     "precio": "1,60 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Tramacastilla",
+     "destino": "Albarracín IES",
+     "precio": "1,60 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Albarracín IES",
+     "destino": "Tramacastilla",
+     "precio": "1,60 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Libros",
+     "destino": "Villastar",
+     "precio": "1,65 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Villastar",
+     "destino": "Libros",
+     "precio": "1,65 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "El Cuervo",
+     "destino": "Mas de la Cabrera",
+     "precio": "1,70 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Mas de la Cabrera",
+     "destino": "El Cuervo",
+     "precio": "1,70 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Villel",
+     "destino": "Mas del Navarrete",
+     "precio": "1,75 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Mas del Navarrete",
+     "destino": "Villel",
+     "precio": "1,75 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Villastar",
+     "destino": "Cubla",
+     "precio": "1,80 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Riodeva",
+     "destino": "Mas del Navarrete",
+     "precio": "1,80 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Mas del Navarrete",
+     "destino": "Riodeva",
+     "precio": "1,80 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Cubla",
+     "destino": "Villastar",
+     "precio": "1,80 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Cascante del Rio",
+     "destino": "Villaspesa",
+     "precio": "1,80 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Villaspesa",
+     "destino": "Cascante del Rio",
+     "precio": "1,80 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Villar del Cobo",
+     "destino": "Noguera",
+     "precio": "1,80 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Noguera",
+     "destino": "Villar del Cobo",
+     "precio": "1,80 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Tramacastilla",
+     "destino": "Valdevecar",
+     "precio": "1,85 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Valdevecar",
+     "destino": "Tramacastilla",
+     "precio": "1,85 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Cella",
+     "destino": "Valdevecar",
+     "precio": "1,85 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Valdevecar",
+     "destino": "Cella",
+     "precio": "1,90 €"
+    },
+    {
+     "linea": "1001",
+     "origen": "Orihuela del Tremedal",
+     "destino": "Pozondón",
+     "precio": "1,95 €"
+    },
+    {
+     "linea": "1001",
+     "origen": "Pozondón",
+     "destino": "Orihuela del Tremedal",
+     "precio": "1,95 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Teruel. Estación de Autobuses",
+     "destino": "Cella",
+     "precio": "1,95 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Cella",
+     "destino": "Teruel. Estación de Autobuses",
+     "precio": "1,95 €"
+    },
+    {
+     "linea": "1001",
+     "origen": "Pozondón",
+     "destino": "Villarquemado",
+     "precio": "2,00 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Mas de la Cabrera",
+     "destino": "Villel",
+     "precio": "2,00 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Villel",
+     "destino": "Mas de la Cabrera",
+     "precio": "2,00 €"
+    },
+    {
+     "linea": "1001",
+     "origen": "Celadas",
+     "destino": "Santa Eulalia",
+     "precio": "2,05 €"
+    },
+    {
+     "linea": "1001",
+     "origen": "Villarquemado",
+     "destino": "Pozondón",
+     "precio": "2,05 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Teruel. Estación de Autobuses",
+     "destino": "Campo (El)",
+     "precio": "2,05 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Campo (El)",
+     "destino": "Teruel. Estación de Autobuses",
+     "precio": "2,05 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Villastar",
+     "destino": "Valacloche",
+     "precio": "2,05 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Valacloche",
+     "destino": "Villastar",
+     "precio": "2,05 €"
+    },
+    {
+     "linea": "1001",
+     "origen": "Santa Eulalia",
+     "destino": "Celadas",
+     "precio": "2,10 €"
+    },
+    {
+     "linea": "1001",
+     "origen": "Teruel. Estación de Autobuses",
+     "destino": "Cella",
+     "precio": "2,10 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Veguillas de la Sierra",
+     "destino": "El Cuervo",
+     "precio": "2,10 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "El Cuervo",
+     "destino": "Veguillas de la Sierra",
+     "precio": "2,10 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "El Cuervo",
+     "destino": "Tramacastiel",
+     "precio": "2,10 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Tramacastiel",
+     "destino": "El Cuervo",
+     "precio": "2,10 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Riodeva",
+     "destino": "Valacloche",
+     "precio": "2,10 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Valacloche",
+     "destino": "Riodeva",
+     "precio": "2,10 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Noguera",
+     "destino": "Albarracín",
+     "precio": "2,10 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Albarracín",
+     "destino": "Noguera",
+     "precio": "2,10 €"
+    },
+    {
+     "linea": "1001",
+     "origen": "Celadas",
+     "destino": "Caudé Iglesia",
+     "precio": "2,15 €"
+    },
+    {
+     "linea": "1001",
+     "origen": "Caudé Iglesia",
+     "destino": "Celadas",
+     "precio": "2,15 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Noguera",
+     "destino": "Albarracín IES",
+     "precio": "2,15 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Albarracín IES",
+     "destino": "Noguera",
+     "precio": "2,15 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Albarracín IES",
+     "destino": "Cella",
+     "precio": "2,15 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Cella",
+     "destino": "Albarracín IES",
+     "precio": "2,15 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Tramacastiel",
+     "destino": "Villastar",
+     "precio": "2,20 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Villastar",
+     "destino": "Tramacastiel",
+     "precio": "2,20 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Cubla",
+     "destino": "Villaspesa",
+     "precio": "2,20 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Villaspesa",
+     "destino": "Cubla",
+     "precio": "2,20 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Albarracín",
+     "destino": "Cella",
+     "precio": "2,20 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Cella",
+     "destino": "Albarracín",
+     "precio": "2,20 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Villel",
+     "destino": "Camarena de la Sierra",
+     "precio": "2,25 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Camarena de la Sierra",
+     "destino": "Villel",
+     "precio": "2,25 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Guadalaviar",
+     "destino": "Noguera",
+     "precio": "2,30 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Noguera",
+     "destino": "Guadalaviar",
+     "precio": "2,30 €"
+    },
+    {
+     "linea": "1001",
+     "origen": "Cella",
+     "destino": "Teruel. Estación de Autobuses",
+     "precio": "2,35 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Teruel. Estación de Autobuses",
+     "destino": "Cascante del Rio",
+     "precio": "2,35 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Villastar",
+     "destino": "Mas del Navarrete",
+     "precio": "2,35 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Riodeva",
+     "destino": "Cubla",
+     "precio": "2,35 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Mas del Navarrete",
+     "destino": "Villastar",
+     "precio": "2,35 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Cubla",
+     "destino": "Riodeva",
+     "precio": "2,35 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Cascante del Rio",
+     "destino": "Teruel. Estación de Autobuses",
+     "precio": "2,35 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Villar del Cobo",
+     "destino": "Tramacastilla",
+     "precio": "2,40 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Tramacastilla",
+     "destino": "Villar del Cobo",
+     "precio": "2,40 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Noguera",
+     "destino": "Valdevecar",
+     "precio": "2,40 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Valdevecar",
+     "destino": "Noguera",
+     "precio": "2,40 €"
+    },
+    {
+     "linea": "1001",
+     "origen": "Bronchales",
+     "destino": "Santa Eulalia",
+     "precio": "2,45 €"
+    },
+    {
+     "linea": "1001",
+     "origen": "Santa Eulalia",
+     "destino": "Bronchales",
+     "precio": "2,45 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Valacloche",
+     "destino": "Villaspesa",
+     "precio": "2,45 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Villaspesa",
+     "destino": "Valacloche",
+     "precio": "2,45 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Teruel. Estación de Autobuses",
+     "destino": "Libros",
+     "precio": "2,50 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Libros",
+     "destino": "Teruel. Estación de Autobuses",
+     "precio": "2,50 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Torres de Albarracín",
+     "destino": "Gea de Albarracín",
+     "precio": "2,50 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Gea de Albarracín",
+     "destino": "Torres de Albarracín",
+     "precio": "2,50 €"
+    },
+    {
+     "linea": "1001",
+     "origen": "Villarquemado",
+     "destino": "Cella",
+     "precio": "2,55 €"
+    },
+    {
+     "linea": "1001",
+     "origen": "Cella",
+     "destino": "Villarquemado",
+     "precio": "2,55 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Alobras",
+     "destino": "El Cuervo",
+     "precio": "2,60 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "El Cuervo",
+     "destino": "Alobras",
+     "precio": "2,60 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "El Cuervo",
+     "destino": "Libros",
+     "precio": "2,60 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Mas de la Cabrera",
+     "destino": "Villastar",
+     "precio": "2,60 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Villastar",
+     "destino": "Mas de la Cabrera",
+     "precio": "2,60 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Libros",
+     "destino": "El Cuervo",
+     "precio": "2,60 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Cubla",
+     "destino": "Teruel. Estación de Autobuses",
+     "precio": "2,70 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Teruel. Estación de Autobuses",
+     "destino": "Cubla",
+     "precio": "2,75 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Riodeva",
+     "destino": "Cascante del Rio",
+     "precio": "2,75 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Mas del Navarrete",
+     "destino": "Villaspesa",
+     "precio": "2,75 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Cascante del Rio",
+     "destino": "Riodeva",
+     "precio": "2,75 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Villaspesa",
+     "destino": "Mas del Navarrete",
+     "precio": "2,75 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Teruel. Estación de Autobuses",
+     "destino": "Gea de Albarracín",
+     "precio": "2,75 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Gea de Albarracín",
+     "destino": "Teruel. Estación de Autobuses",
+     "precio": "2,75 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Villar del Cobo",
+     "destino": "Torres de Albarracín",
+     "precio": "2,80 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Torres de Albarracín",
+     "destino": "Villar del Cobo",
+     "precio": "2,80 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Villastar",
+     "destino": "Camarena de la Sierra",
+     "precio": "2,85 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Camarena de la Sierra",
+     "destino": "Villastar",
+     "precio": "2,85 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Griegos",
+     "destino": "Noguera",
+     "precio": "2,90 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Guadalaviar",
+     "destino": "Tramacastilla",
+     "precio": "2,90 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Tramacastilla",
+     "destino": "Guadalaviar",
+     "precio": "2,90 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Tramacastilla",
+     "destino": "Gea de Albarracín",
+     "precio": "2,90 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Noguera",
+     "destino": "Griegos",
+     "precio": "2,90 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Gea de Albarracín",
+     "destino": "Tramacastilla",
+     "precio": "2,90 €"
+    },
+    {
+     "linea": "1001",
+     "origen": "Teruel. Estación de Autobuses",
+     "destino": "Villarquemado",
+     "precio": "2,95 €"
+    },
+    {
+     "linea": "1001",
+     "origen": "Villarquemado",
+     "destino": "Teruel. Estación de Autobuses",
+     "precio": "3,00 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Teruel. Estación de Autobuses",
+     "destino": "Valacloche",
+     "precio": "3,00 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Valacloche",
+     "destino": "Teruel. Estación de Autobuses",
+     "precio": "3,00 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Teruel. Estación de Autobuses",
+     "destino": "Tramacastiel",
+     "precio": "3,05 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Tormón",
+     "destino": "El Cuervo",
+     "precio": "3,05 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "El Cuervo",
+     "destino": "Tormón",
+     "precio": "3,05 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "El Cuervo",
+     "destino": "Campo (El)",
+     "precio": "3,05 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Tramacastiel",
+     "destino": "Teruel. Estación de Autobuses",
+     "precio": "3,05 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Campo (El)",
+     "destino": "El Cuervo",
+     "precio": "3,05 €"
+    },
+    {
+     "linea": "1001",
+     "origen": "Bronchales",
+     "destino": "Villarquemado",
+     "precio": "3,15 €"
+    },
+    {
+     "linea": "1001",
+     "origen": "Villarquemado",
+     "destino": "Bronchales",
+     "precio": "3,15 €"
+    },
+    {
+     "linea": "1001",
+     "origen": "Orihuela del Tremedal",
+     "destino": "Santa Eulalia",
+     "precio": "3,25 €"
+    },
+    {
+     "linea": "1001",
+     "origen": "Santa Eulalia",
+     "destino": "Cella",
+     "precio": "3,25 €"
+    },
+    {
+     "linea": "1001",
+     "origen": "Santa Eulalia",
+     "destino": "Orihuela del Tremedal",
+     "precio": "3,25 €"
+    },
+    {
+     "linea": "1001",
+     "origen": "Cella",
+     "destino": "Santa Eulalia",
+     "precio": "3,25 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Camarena de la Sierra",
+     "destino": "Villaspesa",
+     "precio": "3,25 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Villaspesa",
+     "destino": "Camarena de la Sierra",
+     "precio": "3,25 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Teruel. Estación de Autobuses",
+     "destino": "Mas del Navarrete",
+     "precio": "3,30 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Mas del Navarrete",
+     "destino": "Teruel. Estación de Autobuses",
+     "precio": "3,30 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Guadalaviar",
+     "destino": "Torres de Albarracín",
+     "precio": "3,30 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Torres de Albarracín",
+     "destino": "Guadalaviar",
+     "precio": "3,30 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Torres de Albarracín",
+     "destino": "Cella",
+     "precio": "3,30 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Cella",
+     "destino": "Torres de Albarracín",
+     "precio": "3,30 €"
+    },
+    {
+     "linea": "1001",
+     "origen": "Pozondón",
+     "destino": "Celadas",
+     "precio": "3,40 €"
+    },
+    {
+     "linea": "1001",
+     "origen": "Celadas",
+     "destino": "Pozondón",
+     "precio": "3,40 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Teruel. Estación de Autobuses",
+     "destino": "Mas de la Cabrera",
+     "precio": "3,40 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Mas de la Cabrera",
+     "destino": "Teruel. Estación de Autobuses",
+     "precio": "3,40 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Griegos",
+     "destino": "Tramacastilla",
+     "precio": "3,45 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Tramacastilla",
+     "destino": "Griegos",
+     "precio": "3,45 €"
+    },
+    {
+     "linea": "1001",
+     "origen": "Caudé Iglesia",
+     "destino": "Villarquemado",
+     "precio": "3,50 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Noguera",
+     "destino": "Gea de Albarracín",
+     "precio": "3,50 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Gea de Albarracín",
+     "destino": "Noguera",
+     "precio": "3,50 €"
+    },
+    {
+     "linea": "1001",
+     "origen": "Villarquemado",
+     "destino": "Caudé Iglesia",
+     "precio": "3,55 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Villel",
+     "destino": "Riodeva",
+     "precio": "3,55 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Riodeva",
+     "destino": "Villel",
+     "precio": "3,55 €"
+    },
+    {
+     "linea": "1001",
+     "origen": "Santa Eulalia",
+     "destino": "Teruel. Estación de Autobuses",
+     "precio": "3,65 €"
+    },
+    {
+     "linea": "1001",
+     "origen": "Teruel. Estación de Autobuses",
+     "destino": "Santa Eulalia",
+     "precio": "3,65 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "El Cuervo",
+     "destino": "Villel",
+     "precio": "3,65 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Villel",
+     "destino": "El Cuervo",
+     "precio": "3,65 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Tramacastilla",
+     "destino": "Cella",
+     "precio": "3,70 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Cella",
+     "destino": "Tramacastilla",
+     "precio": "3,70 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Veguillas de la Sierra",
+     "destino": "Mas de la Cabrera",
+     "precio": "3,80 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Mas de la Cabrera",
+     "destino": "Veguillas de la Sierra",
+     "precio": "3,80 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Teruel. Estación de Autobuses",
+     "destino": "Camarena de la Sierra",
+     "precio": "3,80 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Camarena de la Sierra",
+     "destino": "Teruel. Estación de Autobuses",
+     "precio": "3,80 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Teruel. Estación de Autobuses",
+     "destino": "Valdevecar",
+     "precio": "3,80 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Griegos",
+     "destino": "Torres de Albarracín",
+     "precio": "3,85 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Torres de Albarracín",
+     "destino": "Griegos",
+     "precio": "3,85 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Valdevecar",
+     "destino": "Teruel. Estación de Autobuses",
+     "precio": "3,85 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Villar del Cobo",
+     "destino": "Albarracín",
+     "precio": "3,90 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Albarracín",
+     "destino": "Villar del Cobo",
+     "precio": "3,90 €"
+    },
+    {
+     "linea": "1001",
+     "origen": "Orihuela del Tremedal",
+     "destino": "Villarquemado",
+     "precio": "3,95 €"
+    },
+    {
+     "linea": "1001",
+     "origen": "Villarquemado",
+     "destino": "Orihuela del Tremedal",
+     "precio": "3,95 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Villar del Cobo",
+     "destino": "Albarracín IES",
+     "precio": "3,95 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Albarracín IES",
+     "destino": "Villar del Cobo",
+     "precio": "3,95 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Teruel. Estación de Autobuses",
+     "destino": "Albarracín IES",
+     "precio": "4,05 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Albarracín IES",
+     "destino": "Teruel. Estación de Autobuses",
+     "precio": "4,10 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Veguillas de la Sierra",
+     "destino": "Tramacastiel",
+     "precio": "4,15 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Tramacastiel",
+     "destino": "Veguillas de la Sierra",
+     "precio": "4,15 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Villastar",
+     "destino": "Riodeva",
+     "precio": "4,15 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Riodeva",
+     "destino": "Villastar",
+     "precio": "4,15 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Teruel. Estación de Autobuses",
      "destino": "Albarracín",
      "precio": "4,15 €"
     },
     {
-     "linea": "T10",
+     "linea": "1053",
+     "origen": "Albarracín",
+     "destino": "Teruel. Estación de Autobuses",
+     "precio": "4,15 €"
+    },
+    {
+     "linea": "1001",
+     "origen": "Santa Eulalia",
+     "destino": "Caudé Iglesia",
+     "precio": "4,20 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Villar del Cobo",
+     "destino": "Valdevecar",
+     "precio": "4,20 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Valdevecar",
+     "destino": "Villar del Cobo",
+     "precio": "4,20 €"
+    },
+    {
+     "linea": "1001",
+     "origen": "Caudé Iglesia",
+     "destino": "Santa Eulalia",
+     "precio": "4,25 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Alobras",
+     "destino": "Mas de la Cabrera",
+     "precio": "4,25 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "El Cuervo",
+     "destino": "Villastar",
+     "precio": "4,25 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Mas de la Cabrera",
+     "destino": "Alobras",
+     "precio": "4,25 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Villastar",
+     "destino": "El Cuervo",
+     "precio": "4,25 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Cella",
+     "destino": "Noguera",
+     "precio": "4,25 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Noguera",
+     "destino": "Cella",
+     "precio": "4,30 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Guadalaviar",
+     "destino": "Albarracín",
+     "precio": "4,40 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Albarracín",
+     "destino": "Guadalaviar",
+     "precio": "4,40 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Guadalaviar",
+     "destino": "Albarracín IES",
+     "precio": "4,45 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Albarracín IES",
+     "destino": "Guadalaviar",
+     "precio": "4,45 €"
+    },
+    {
+     "linea": "1001",
+     "origen": "Bronchales",
+     "destino": "Celadas",
+     "precio": "4,55 €"
+    },
+    {
+     "linea": "1001",
+     "origen": "Pozondón",
+     "destino": "Cella",
+     "precio": "4,55 €"
+    },
+    {
+     "linea": "1001",
+     "origen": "Celadas",
+     "destino": "Bronchales",
+     "precio": "4,55 €"
+    },
+    {
+     "linea": "1001",
+     "origen": "Cella",
+     "destino": "Pozondón",
+     "precio": "4,55 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Riodeva",
+     "destino": "Villaspesa",
+     "precio": "4,55 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Villaspesa",
+     "destino": "Riodeva",
+     "precio": "4,55 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Alobras",
+     "destino": "Tramacastiel",
+     "precio": "4,65 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Tramacastiel",
+     "destino": "Alobras",
+     "precio": "4,65 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Tormón",
+     "destino": "Mas de la Cabrera",
+     "precio": "4,70 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Veguillas de la Sierra",
+     "destino": "Libros",
+     "precio": "4,70 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Mas de la Cabrera",
+     "destino": "Tormón",
+     "precio": "4,70 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Libros",
+     "destino": "Veguillas de la Sierra",
+     "precio": "4,70 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Guadalaviar",
+     "destino": "Valdevecar",
+     "precio": "4,70 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Valdevecar",
+     "destino": "Guadalaviar",
+     "precio": "4,70 €"
+    },
+    {
+     "linea": "1001",
+     "origen": "Teruel. Estación de Autobuses",
+     "destino": "Pozondón",
+     "precio": "4,95 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Griegos",
+     "destino": "Albarracín",
+     "precio": "4,95 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Albarracín",
+     "destino": "Griegos",
+     "precio": "4,95 €"
+    },
+    {
+     "linea": "1001",
+     "origen": "Pozondón",
+     "destino": "Teruel. Estación de Autobuses",
+     "precio": "5,00 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Griegos",
+     "destino": "Albarracín IES",
+     "precio": "5,00 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Albarracín IES",
+     "destino": "Griegos",
+     "precio": "5,00 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Teruel. Estación de Autobuses",
+     "destino": "Riodeva",
+     "precio": "5,05 €"
+    },
+    {
+     "linea": "1021",
+     "origen": "Riodeva",
+     "destino": "Teruel. Estación de Autobuses",
+     "precio": "5,05 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Teruel. Estación de Autobuses",
+     "destino": "El Cuervo",
+     "precio": "5,10 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Tormón",
+     "destino": "Tramacastiel",
+     "precio": "5,10 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "El Cuervo",
+     "destino": "Teruel. Estación de Autobuses",
+     "precio": "5,10 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Tramacastiel",
+     "destino": "Tormón",
+     "precio": "5,10 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Veguillas de la Sierra",
+     "destino": "Campo (El)",
+     "precio": "5,15 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Campo (El)",
+     "destino": "Veguillas de la Sierra",
+     "precio": "5,15 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Alobras",
+     "destino": "Libros",
+     "precio": "5,20 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Libros",
+     "destino": "Alobras",
+     "precio": "5,20 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Teruel. Estación de Autobuses",
+     "destino": "Torres de Albarracín",
+     "precio": "5,20 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Torres de Albarracín",
+     "destino": "Teruel. Estación de Autobuses",
+     "precio": "5,20 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Griegos",
+     "destino": "Valdevecar",
+     "precio": "5,25 €"
+    },
+    {
+     "linea": "1001",
+     "origen": "Celadas",
+     "destino": "Orihuela del Tremedal",
+     "precio": "5,30 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Villar del Cobo",
+     "destino": "Gea de Albarracín",
+     "precio": "5,30 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Valdevecar",
+     "destino": "Griegos",
+     "precio": "5,30 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Gea de Albarracín",
+     "destino": "Villar del Cobo",
+     "precio": "5,30 €"
+    },
+    {
+     "linea": "1001",
      "origen": "Orihuela del Tremedal",
-     "destino": "Teruel",
+     "destino": "Celadas",
+     "precio": "5,35 €"
+    },
+    {
+     "linea": "1001",
+     "origen": "Pozondón",
+     "destino": "Caudé Iglesia",
+     "precio": "5,50 €"
+    },
+    {
+     "linea": "1001",
+     "origen": "Caudé Iglesia",
+     "destino": "Pozondón",
+     "precio": "5,55 €"
+    },
+    {
+     "linea": "1001",
+     "origen": "Bronchales",
+     "destino": "Cella",
+     "precio": "5,65 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Tormón",
+     "destino": "Libros",
+     "precio": "5,65 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Alobras",
+     "destino": "Campo (El)",
+     "precio": "5,65 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Libros",
+     "destino": "Tormón",
+     "precio": "5,65 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Campo (El)",
+     "destino": "Alobras",
+     "precio": "5,65 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Teruel. Estación de Autobuses",
+     "destino": "Tramacastilla",
+     "precio": "5,65 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Tramacastilla",
+     "destino": "Teruel. Estación de Autobuses",
+     "precio": "5,65 €"
+    },
+    {
+     "linea": "1001",
+     "origen": "Cella",
+     "destino": "Bronchales",
+     "precio": "5,70 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Veguillas de la Sierra",
+     "destino": "Villel",
+     "precio": "5,75 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Villel",
+     "destino": "Veguillas de la Sierra",
+     "precio": "5,75 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Guadalaviar",
+     "destino": "Gea de Albarracín",
+     "precio": "5,80 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Gea de Albarracín",
+     "destino": "Guadalaviar",
+     "precio": "5,80 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Tormón",
+     "destino": "Campo (El)",
+     "precio": "6,05 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Campo (El)",
+     "destino": "Tormón",
+     "precio": "6,05 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Cella",
+     "destino": "Villar del Cobo",
+     "precio": "6,05 €"
+    },
+    {
+     "linea": "1001",
+     "origen": "Teruel. Estación de Autobuses",
+     "destino": "Bronchales",
+     "precio": "6,10 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Villar del Cobo",
+     "destino": "Cella",
+     "precio": "6,10 €"
+    },
+    {
+     "linea": "1001",
+     "origen": "Bronchales",
+     "destino": "Teruel. Estación de Autobuses",
+     "precio": "6,15 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Teruel. Estación de Autobuses",
+     "destino": "Noguera",
+     "precio": "6,20 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Noguera",
+     "destino": "Teruel. Estación de Autobuses",
+     "precio": "6,20 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Alobras",
+     "destino": "Villel",
+     "precio": "6,25 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Villel",
+     "destino": "Alobras",
+     "precio": "6,25 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Veguillas de la Sierra",
+     "destino": "Villastar",
+     "precio": "6,35 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Villastar",
+     "destino": "Veguillas de la Sierra",
+     "precio": "6,35 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Griegos",
+     "destino": "Gea de Albarracín",
+     "precio": "6,35 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Gea de Albarracín",
+     "destino": "Griegos",
+     "precio": "6,35 €"
+    },
+    {
+     "linea": "1001",
+     "origen": "Orihuela del Tremedal",
+     "destino": "Cella",
+     "precio": "6,45 €"
+    },
+    {
+     "linea": "1001",
+     "origen": "Cella",
+     "destino": "Orihuela del Tremedal",
+     "precio": "6,45 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Cella",
+     "destino": "Guadalaviar",
+     "precio": "6,55 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Guadalaviar",
+     "destino": "Cella",
+     "precio": "6,60 €"
+    },
+    {
+     "linea": "1001",
+     "origen": "Bronchales",
+     "destino": "Caudé Iglesia",
+     "precio": "6,65 €"
+    },
+    {
+     "linea": "1001",
+     "origen": "Caudé Iglesia",
+     "destino": "Bronchales",
+     "precio": "6,65 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Tormón",
+     "destino": "Villel",
+     "precio": "6,65 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Villel",
+     "destino": "Tormón",
+     "precio": "6,65 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Alobras",
+     "destino": "Villastar",
+     "precio": "6,85 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Villastar",
+     "destino": "Alobras",
+     "precio": "6,85 €"
+    },
+    {
+     "linea": "1001",
+     "origen": "Orihuela del Tremedal",
+     "destino": "Teruel. Estación de Autobuses",
      "precio": "6,90 €"
     },
     {
-     "linea": "T10",
-     "origen": "Teruel",
+     "linea": "1001",
+     "origen": "Teruel. Estación de Autobuses",
+     "destino": "Orihuela del Tremedal",
+     "precio": "6,90 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Cella",
      "destino": "Griegos",
+     "precio": "7,10 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Teruel. Estación de Autobuses",
+     "destino": "Veguillas de la Sierra",
+     "precio": "7,15 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Veguillas de la Sierra",
+     "destino": "Teruel. Estación de Autobuses",
+     "precio": "7,15 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Griegos",
+     "destino": "Cella",
+     "precio": "7,15 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Tormón",
+     "destino": "Villastar",
+     "precio": "7,25 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Villastar",
+     "destino": "Tormón",
+     "precio": "7,25 €"
+    },
+    {
+     "linea": "1001",
+     "origen": "Orihuela del Tremedal",
+     "destino": "Caudé Iglesia",
+     "precio": "7,45 €"
+    },
+    {
+     "linea": "1001",
+     "origen": "Caudé Iglesia",
+     "destino": "Orihuela del Tremedal",
+     "precio": "7,45 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Teruel. Estación de Autobuses",
+     "destino": "Alobras",
+     "precio": "7,65 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Alobras",
+     "destino": "Teruel. Estación de Autobuses",
+     "precio": "7,65 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Teruel. Estación de Autobuses",
+     "destino": "Villar del Cobo",
+     "precio": "8,00 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Villar del Cobo",
+     "destino": "Teruel. Estación de Autobuses",
+     "precio": "8,00 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Teruel. Estación de Autobuses",
+     "destino": "Tormón",
+     "precio": "8,10 €"
+    },
+    {
+     "linea": "1020",
+     "origen": "Tormón",
+     "destino": "Teruel. Estación de Autobuses",
+     "precio": "8,10 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Teruel. Estación de Autobuses",
+     "destino": "Guadalaviar",
+     "precio": "8,50 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Guadalaviar",
+     "destino": "Teruel. Estación de Autobuses",
+     "precio": "8,50 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Teruel. Estación de Autobuses",
+     "destino": "Griegos",
+     "precio": "9,05 €"
+    },
+    {
+     "linea": "1053",
+     "origen": "Griegos",
+     "destino": "Teruel. Estación de Autobuses",
      "precio": "9,05 €"
     }
    ]
@@ -455,32 +2855,3572 @@
   {
    "operador": "Samar / La Veloz (Autobuses Campo de Belchite)",
    "concesiones": "T12",
-   "url": "https://autobusescampodebelchite.es/tarifas/",
+   "url": "https://autobusescampodebelchite.es/detalle-tarifa?id_tarifa=1",
    "consultado": "2026-12-29",
-   "nota": "Tabla abierta oficial por trayecto (tarifa normal; familia numerosa general -20 % y reducida -50 %). Cargados los trayectos principales; la tabla completa está en su web.",
+   "nota": "Tabla abierta oficial completa por trayecto, cargada fila a fila (594 trayectos, tarifa normal; familia numerosa general -20 % y reducida -50 %).",
    "trayectos": [
     {
      "linea": "T12-01",
-     "origen": "Belchite",
+     "origen": "Belchite. C/Mayor 18",
      "destino": "Lécera",
      "precio": "1,35 €"
     },
     {
      "linea": "T12-01",
-     "origen": "Belchite",
-     "destino": "Zaragoza",
+     "origen": "Cortes de Aragón. Carretera A-2514",
+     "destino": "La Hoz de la Vieja",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Cortes de Aragón. Carretera A-2514",
+     "destino": "Muniesa. Marquesina C/Los Muros 35",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "El Burgo de Ebro",
+     "destino": "Cartuja Baja",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "La Hoz de la Vieja",
+     "destino": "Cortes de Aragón. Carretera A-2514",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "La Hoz de la Vieja",
+     "destino": "Armillas. Cruce",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "La Hoz de la Vieja",
+     "destino": "Montalbán",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "La Hoz de la Vieja",
+     "destino": "Muniesa. Marquesina C/Los Muros 35",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "La Hoz de la Vieja",
+     "destino": "Utrillas. C/ San Vicente de Paul",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Lécera",
+     "destino": "Belchite. C/Mayor 18",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Lécera",
+     "destino": "Belchite. C/Mayor 78",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Armillas. Cruce",
+     "destino": "La Hoz de la Vieja",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Armillas. Cruce",
+     "destino": "Montalbán",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Armillas. Cruce",
+     "destino": "Utrillas. C/ San Vicente de Paul",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Montalbán",
+     "destino": "La Hoz de la Vieja",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Montalbán",
+     "destino": "Armillas. Cruce",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Montalbán",
+     "destino": "Utrillas. C/ San Vicente de Paul",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Muniesa. Marquesina C/Los Muros 35",
+     "destino": "Cortes de Aragón. Carretera A-2514",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Muniesa. Marquesina C/Los Muros 35",
+     "destino": "La Hoz de la Vieja",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Utrillas. C/ San Vicente de Paul",
+     "destino": "La Hoz de la Vieja",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Utrillas. C/ San Vicente de Paul",
+     "destino": "Armillas. Cruce",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Utrillas. C/ San Vicente de Paul",
+     "destino": "Montalbán",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Belchite. C/Mayor 78",
+     "destino": "Lécera",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Cartuja Baja",
+     "destino": "El Burgo de Ebro",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-02",
+     "origen": "Belchite. C/Mayor 18",
+     "destino": "Codo. Marquesina",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-02",
+     "origen": "Belchite. C/Mayor 18",
+     "destino": "Lécera",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-02",
+     "origen": "Codo. Marquesina",
+     "destino": "Belchite. C/Mayor 18",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-02",
+     "origen": "Codo. Marquesina",
+     "destino": "Belchite. C/Mayor 78",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-02",
+     "origen": "Codo. Marquesina",
+     "destino": "Belchite. C/ Mayor, 134 (Ies Benjamín Jarnés)",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-02",
+     "origen": "El Burgo de Ebro",
+     "destino": "Cartuja Baja",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-02",
+     "origen": "Lécera",
+     "destino": "Belchite. C/Mayor 18",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-02",
+     "origen": "Lécera",
+     "destino": "Belchite. C/Mayor 78",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-02",
+     "origen": "Lécera",
+     "destino": "Belchite. C/ Mayor, 134 (Ies Benjamín Jarnés)",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-02",
+     "origen": "Cartuja Baja",
+     "destino": "El Burgo de Ebro",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-02",
+     "origen": "Belchite. C/Mayor 78",
+     "destino": "Codo. Marquesina",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-02",
+     "origen": "Belchite. C/Mayor 78",
+     "destino": "Lécera",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-02",
+     "origen": "Belchite. C/ Mayor, 134 (Ies Benjamín Jarnés)",
+     "destino": "Codo. Marquesina",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-02",
+     "origen": "Belchite. C/ Mayor, 134 (Ies Benjamín Jarnés)",
+     "destino": "Lécera",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-03",
+     "origen": "Puebla de Albortón",
+     "destino": "Valmadrid. Entrada",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-03",
+     "origen": "Valmadrid. Entrada",
+     "destino": "Puebla de Albortón",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-03",
+     "origen": "Valmadrid. Entrada",
+     "destino": "Torrecilla de Valmadrid",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-03",
+     "origen": "Torrecilla de Valmadrid",
+     "destino": "Valmadrid. Entrada",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Azuara. Marquesina Ctra. Zaragoza (El Portal)",
+     "destino": "Fuendetodos",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Blesa",
+     "destino": "Moyuela. Marquesina A-2306",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Blesa",
+     "destino": "Muniesa. Marquesina C/Los Muros 35",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Blesa",
+     "destino": "Plenas. Marquesina carretera de entrada",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Botorrita. Marquesina C/ Zaragoza S/N",
+     "destino": "Jaulín",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Fuendetodos",
+     "destino": "Azuara. Marquesina Ctra. Zaragoza (El Portal)",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Jaulín",
+     "destino": "Botorrita. Marquesina C/ Zaragoza S/N",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Moneva .Marquesina Plaza Cuello de las heras",
+     "destino": "Moyuela. Marquesina A-2306",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Moyuela. Marquesina A-2306",
+     "destino": "Blesa",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Moyuela. Marquesina A-2306",
+     "destino": "Moneva .Marquesina Plaza Cuello de las heras",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Moyuela. Marquesina A-2306",
+     "destino": "Plenas. Marquesina carretera de entrada",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Muniesa. Marquesina C/Los Muros 35",
+     "destino": "Blesa",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Plenas. Marquesina carretera de entrada",
+     "destino": "Blesa",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Plenas. Marquesina carretera de entrada",
+     "destino": "Moyuela. Marquesina A-2306",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Almonacid de la Cuba",
+     "destino": "Azuara. Marquesina Ctra. Zaragoza (El Portal)",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Almonacid de la Cuba",
+     "destino": "Belchite. C/Mayor 18",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Almonacid de la Cuba",
+     "destino": "Letux",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Almonacid de la Cuba",
+     "destino": "Samper del Salz. Carretera",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Almonacid de la Cuba",
+     "destino": "Belchite. C/Mayor 78",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Almonacid de la Cuba",
+     "destino": "Lagata (Marquesina)",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Almonacid de la Cuba",
+     "destino": "Belchite. C/ Mayor, 134 (Ies Benjamín Jarnés)",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Azuara. Marquesina Ctra. Zaragoza (El Portal)",
+     "destino": "Almonacid de la Cuba",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Azuara. Marquesina Ctra. Zaragoza (El Portal)",
+     "destino": "Fuendetodos",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Azuara. Marquesina Ctra. Zaragoza (El Portal)",
+     "destino": "Lagata. Marquesina",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Azuara. Marquesina Ctra. Zaragoza (El Portal)",
+     "destino": "Letux",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Azuara. Marquesina Ctra. Zaragoza (El Portal)",
+     "destino": "Samper del Salz. Carretera",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Azuara. Marquesina Ctra. Zaragoza (El Portal)",
+     "destino": "Almonacid de la Cuba (Cruce)",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Belchite. C/Mayor 18",
+     "destino": "Almonacid de la Cuba",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Belchite. C/Mayor 18",
+     "destino": "Letux",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Belchite. C/Mayor 18",
+     "destino": "Lagata (Marquesina)",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Belchite. C/Mayor 18",
+     "destino": "Almonacid de la Cuba (Cruce)",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Fuendetodos",
+     "destino": "Azuara. Marquesina Ctra. Zaragoza (El Portal)",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Fuentes de Ebro. Estación de Autobuses",
+     "destino": "Mediana de Aragon. Calle Mayor",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Lagata. Marquesina",
+     "destino": "Almonacid de la Cuba",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Lagata. Marquesina",
+     "destino": "Belchite. C/Mayor 18",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Lagata. Marquesina",
+     "destino": "Samper del Salz. Carretera",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Lagata. Marquesina",
+     "destino": "Belchite. C/Mayor 78",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Lagata. Marquesina",
+     "destino": "Almonacid de la Cuba (Cruce)",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Lagata. Marquesina",
+     "destino": "Belchite. C/ Mayor, 134 (Ies Benjamín Jarnés)",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Letux",
+     "destino": "Almonacid de la Cuba",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Letux",
+     "destino": "Azuara. Marquesina Ctra. Zaragoza (El Portal)",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Letux",
+     "destino": "Belchite. C/Mayor 18",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Letux",
+     "destino": "Lagata. Marquesina",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Letux",
+     "destino": "Samper del Salz. Carretera",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Letux",
+     "destino": "Belchite. C/Mayor 78",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Letux",
+     "destino": "Almonacid de la Cuba (Cruce)",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Letux",
+     "destino": "Belchite. C/ Mayor, 134 (Ies Benjamín Jarnés)",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Mediana de Aragon. Calle Mayor",
+     "destino": "Fuentes de Ebro. Estación de Autobuses",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Samper del Salz. Carretera",
+     "destino": "Almonacid de la Cuba",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Samper del Salz. Carretera",
+     "destino": "Azuara. Marquesina Ctra. Zaragoza (El Portal)",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Samper del Salz. Carretera",
+     "destino": "Letux",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Samper del Salz. Carretera",
+     "destino": "Almonacid de la Cuba (Cruce)",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Belchite. C/Mayor 78",
+     "destino": "Almonacid de la Cuba",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Belchite. C/Mayor 78",
+     "destino": "Letux",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Belchite. C/Mayor 78",
+     "destino": "Lagata (Marquesina)",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Belchite. C/Mayor 78",
+     "destino": "Almonacid de la Cuba (Cruce)",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Lagata (Marquesina)",
+     "destino": "Azuara. Marquesina Ctra. Zaragoza (El Portal)",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Lagata (Marquesina)",
+     "destino": "Letux",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Lagata (Marquesina)",
+     "destino": "Samper del Salz. Carretera",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Almonacid de la Cuba (Cruce)",
+     "destino": "Azuara. Marquesina Ctra. Zaragoza (El Portal)",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Almonacid de la Cuba (Cruce)",
+     "destino": "Belchite. C/Mayor 18",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Almonacid de la Cuba (Cruce)",
+     "destino": "Letux",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Almonacid de la Cuba (Cruce)",
+     "destino": "Samper del Salz. Carretera",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Almonacid de la Cuba (Cruce)",
+     "destino": "Belchite. C/Mayor 78",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Almonacid de la Cuba (Cruce)",
+     "destino": "Lagata (Marquesina)",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Almonacid de la Cuba (Cruce)",
+     "destino": "Belchite. C/ Mayor, 134 (Ies Benjamín Jarnés)",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Belchite. C/ Mayor, 134 (Ies Benjamín Jarnés)",
+     "destino": "Almonacid de la Cuba",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Belchite. C/ Mayor, 134 (Ies Benjamín Jarnés)",
+     "destino": "Letux",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Belchite. C/ Mayor, 134 (Ies Benjamín Jarnés)",
+     "destino": "Lagata (Marquesina)",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Belchite. C/ Mayor, 134 (Ies Benjamín Jarnés)",
+     "destino": "Almonacid de la Cuba (Cruce)",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-53",
+     "origen": "Blesa",
+     "destino": "Muniesa. Marquesina C/Los Muros 35",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-53",
+     "origen": "Muniesa. Marquesina C/Los Muros 35",
+     "destino": "Blesa",
+     "precio": "1,35 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Av. Cesáreo Alierta, 36",
+     "destino": "Cartuja Baja",
+     "precio": "1,40 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Av. Cesáreo Alierta, 72",
+     "destino": "Cartuja Baja",
+     "precio": "1,40 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Cartuja Baja",
+     "destino": "Av. Cesáreo Alierta, 15",
+     "precio": "1,40 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Cartuja Baja",
+     "destino": "Av. Cesáreo Alierta, 95",
+     "precio": "1,40 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Cartuja Baja",
+     "destino": "Zaragoza. Estación Intermodal",
+     "precio": "1,40 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Zaragoza. Estación Intermodal",
+     "destino": "Cartuja Baja",
+     "precio": "1,40 €"
+    },
+    {
+     "linea": "T12-02",
+     "origen": "Av. Cesáreo Alierta, 36",
+     "destino": "Cartuja Baja",
+     "precio": "1,40 €"
+    },
+    {
+     "linea": "T12-02",
+     "origen": "Av. Cesáreo Alierta, 72",
+     "destino": "Cartuja Baja",
+     "precio": "1,40 €"
+    },
+    {
+     "linea": "T12-02",
+     "origen": "Cartuja Baja",
+     "destino": "Av. Cesáreo Alierta, 15",
+     "precio": "1,40 €"
+    },
+    {
+     "linea": "T12-02",
+     "origen": "Cartuja Baja",
+     "destino": "Av. Cesáreo Alierta, 95",
+     "precio": "1,40 €"
+    },
+    {
+     "linea": "T12-02",
+     "origen": "Cartuja Baja",
+     "destino": "Zaragoza. Estación Intermodal",
+     "precio": "1,40 €"
+    },
+    {
+     "linea": "T12-02",
+     "origen": "Zaragoza. Estación Intermodal",
+     "destino": "Cartuja Baja",
+     "precio": "1,40 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Fuendetodos",
+     "destino": "Jaulín",
+     "precio": "1,40 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Jaulín",
+     "destino": "Fuendetodos",
+     "precio": "1,40 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Belchite. C/Mayor 18",
+     "destino": "Samper del Salz. Carretera",
+     "precio": "1,40 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Samper del Salz. Carretera",
+     "destino": "Belchite. C/Mayor 18",
+     "precio": "1,40 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Samper del Salz. Carretera",
+     "destino": "Belchite. C/Mayor 78",
+     "precio": "1,40 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Samper del Salz. Carretera",
+     "destino": "Belchite. C/ Mayor, 134 (Ies Benjamín Jarnés)",
+     "precio": "1,40 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Belchite. C/Mayor 78",
+     "destino": "Samper del Salz. Carretera",
+     "precio": "1,40 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Belchite. C/ Mayor, 134 (Ies Benjamín Jarnés)",
+     "destino": "Samper del Salz. Carretera",
+     "precio": "1,40 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "El Burgo de Ebro",
+     "destino": "Av. Cesáreo Alierta, 15",
+     "precio": "1,50 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "El Burgo de Ebro",
+     "destino": "Av. Cesáreo Alierta, 95",
+     "precio": "1,50 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "El Burgo de Ebro",
+     "destino": "Zaragoza. Estación Intermodal",
+     "precio": "1,50 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Av. Cesáreo Alierta, 36",
+     "destino": "El Burgo de Ebro",
+     "precio": "1,50 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Av. Cesáreo Alierta, 72",
+     "destino": "El Burgo de Ebro",
+     "precio": "1,50 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Zaragoza. Estación Intermodal",
+     "destino": "El Burgo de Ebro",
+     "precio": "1,50 €"
+    },
+    {
+     "linea": "T12-02",
+     "origen": "El Burgo de Ebro",
+     "destino": "Av. Cesáreo Alierta, 15",
+     "precio": "1,50 €"
+    },
+    {
+     "linea": "T12-02",
+     "origen": "El Burgo de Ebro",
+     "destino": "Av. Cesáreo Alierta, 95",
+     "precio": "1,50 €"
+    },
+    {
+     "linea": "T12-02",
+     "origen": "El Burgo de Ebro",
+     "destino": "Zaragoza. Estación Intermodal",
+     "precio": "1,50 €"
+    },
+    {
+     "linea": "T12-02",
+     "origen": "Av. Cesáreo Alierta, 36",
+     "destino": "El Burgo de Ebro",
+     "precio": "1,50 €"
+    },
+    {
+     "linea": "T12-02",
+     "origen": "Av. Cesáreo Alierta, 72",
+     "destino": "El Burgo de Ebro",
+     "precio": "1,50 €"
+    },
+    {
+     "linea": "T12-02",
+     "origen": "Zaragoza. Estación Intermodal",
+     "destino": "El Burgo de Ebro",
+     "precio": "1,50 €"
+    },
+    {
+     "linea": "T12-03",
+     "origen": "Belchite. C/Mayor 18",
+     "destino": "Puebla de Albortón",
+     "precio": "1,50 €"
+    },
+    {
+     "linea": "T12-03",
+     "origen": "Puebla de Albortón",
+     "destino": "Belchite. C/Mayor 18",
+     "precio": "1,50 €"
+    },
+    {
+     "linea": "T12-03",
+     "origen": "Puebla de Albortón",
+     "destino": "Belchite. C/Mayor 78",
+     "precio": "1,50 €"
+    },
+    {
+     "linea": "T12-03",
+     "origen": "Belchite. C/Mayor 78",
+     "destino": "Puebla de Albortón",
+     "precio": "1,50 €"
+    },
+    {
+     "linea": "T12-02",
+     "origen": "Codo. Marquesina",
+     "destino": "Lécera",
+     "precio": "1,55 €"
+    },
+    {
+     "linea": "T12-02",
+     "origen": "Lécera",
+     "destino": "Codo. Marquesina",
+     "precio": "1,55 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Azuara. Marquesina Ctra. Zaragoza (El Portal)",
+     "destino": "Moyuela. Marquesina A-2306",
+     "precio": "1,55 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Blesa",
+     "destino": "Moneva .Marquesina Plaza Cuello de las heras",
+     "precio": "1,55 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Moneva .Marquesina Plaza Cuello de las heras",
+     "destino": "Blesa",
+     "precio": "1,55 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Moyuela. Marquesina A-2306",
+     "destino": "Azuara. Marquesina Ctra. Zaragoza (El Portal)",
+     "precio": "1,55 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Almonacid de la Cuba",
+     "destino": "Fuendetodos",
+     "precio": "1,55 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Azuara. Marquesina Ctra. Zaragoza (El Portal)",
+     "destino": "Belchite. C/Mayor 18",
+     "precio": "1,55 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Azuara. Marquesina Ctra. Zaragoza (El Portal)",
+     "destino": "Belchite. C/Mayor 78",
+     "precio": "1,55 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Azuara. Marquesina Ctra. Zaragoza (El Portal)",
+     "destino": "Belchite. C/ Mayor, 134 (Ies Benjamín Jarnés)",
+     "precio": "1,55 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Belchite. C/Mayor 18",
+     "destino": "Azuara. Marquesina Ctra. Zaragoza (El Portal)",
+     "precio": "1,55 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Fuendetodos",
+     "destino": "Almonacid de la Cuba",
+     "precio": "1,55 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Fuendetodos",
+     "destino": "Almonacid de la Cuba (Cruce)",
+     "precio": "1,55 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Belchite. C/Mayor 78",
+     "destino": "Azuara. Marquesina Ctra. Zaragoza (El Portal)",
+     "precio": "1,55 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Almonacid de la Cuba (Cruce)",
+     "destino": "Fuendetodos",
+     "precio": "1,55 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Belchite. C/ Mayor, 134 (Ies Benjamín Jarnés)",
+     "destino": "Azuara. Marquesina Ctra. Zaragoza (El Portal)",
+     "precio": "1,55 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Cortes de Aragón. Carretera A-2514",
+     "destino": "Armillas. Cruce",
+     "precio": "1,60 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Armillas. Cruce",
+     "destino": "Cortes de Aragón. Carretera A-2514",
+     "precio": "1,60 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Moyuela. Marquesina A-2306",
+     "destino": "Muniesa. Marquesina C/Los Muros 35",
+     "precio": "1,65 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Muniesa. Marquesina C/Los Muros 35",
+     "destino": "Moyuela. Marquesina A-2306",
+     "precio": "1,65 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Moneva .Marquesina Plaza Cuello de las heras",
+     "destino": "Muniesa. Marquesina C/Los Muros 35",
+     "precio": "1,70 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Muniesa. Marquesina C/Los Muros 35",
+     "destino": "Moneva .Marquesina Plaza Cuello de las heras",
+     "precio": "1,70 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Belchite. C/Mayor 18",
+     "destino": "Fuendetodos",
+     "precio": "1,70 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Fuendetodos",
+     "destino": "Belchite. C/Mayor 18",
+     "precio": "1,70 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Fuendetodos",
+     "destino": "Belchite. C/Mayor 78",
+     "precio": "1,70 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Fuendetodos",
+     "destino": "Belchite. C/ Mayor, 134 (Ies Benjamín Jarnés)",
+     "precio": "1,70 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Belchite. C/Mayor 78",
+     "destino": "Fuendetodos",
+     "precio": "1,70 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Belchite. C/ Mayor, 134 (Ies Benjamín Jarnés)",
+     "destino": "Fuendetodos",
+     "precio": "1,70 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Belchite. C/Mayor 18",
+     "destino": "Mediana de Aragon. Calle Mayor",
+     "precio": "1,75 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Mediana de Aragon. Calle Mayor",
+     "destino": "Belchite. C/Mayor 18",
+     "precio": "1,75 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Mediana de Aragon. Calle Mayor",
+     "destino": "Belchite. C/Mayor 78",
+     "precio": "1,75 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Mediana de Aragon. Calle Mayor",
+     "destino": "Belchite. C/ Mayor, 134 (Ies Benjamín Jarnés)",
+     "precio": "1,75 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Belchite. C/Mayor 78",
+     "destino": "Mediana de Aragon. Calle Mayor",
+     "precio": "1,75 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Belchite. C/ Mayor, 134 (Ies Benjamín Jarnés)",
+     "destino": "Mediana de Aragon. Calle Mayor",
+     "precio": "1,75 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Fuendetodos",
+     "destino": "Letux",
+     "precio": "1,80 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Letux",
+     "destino": "Fuendetodos",
+     "precio": "1,80 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Cortes de Aragón. Carretera A-2514",
+     "destino": "Montalbán",
+     "precio": "1,85 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Montalbán",
+     "destino": "Cortes de Aragón. Carretera A-2514",
+     "precio": "1,85 €"
+    },
+    {
+     "linea": "T12-03",
+     "origen": "Puebla de Albortón",
+     "destino": "Torrecilla de Valmadrid",
+     "precio": "1,85 €"
+    },
+    {
+     "linea": "T12-03",
+     "origen": "Torrecilla de Valmadrid",
+     "destino": "Puebla de Albortón",
+     "precio": "1,85 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Cortes de Aragón. Carretera A-2514",
+     "destino": "Utrillas. C/ San Vicente de Paul",
+     "precio": "1,90 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Utrillas. C/ San Vicente de Paul",
+     "destino": "Cortes de Aragón. Carretera A-2514",
+     "precio": "1,90 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Azuara. Marquesina Ctra. Zaragoza (El Portal)",
+     "destino": "Plenas. Marquesina carretera de entrada",
+     "precio": "1,90 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Plenas. Marquesina carretera de entrada",
+     "destino": "Azuara. Marquesina Ctra. Zaragoza (El Portal)",
+     "precio": "1,90 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Fuendetodos",
+     "destino": "Lagata. Marquesina",
+     "precio": "1,95 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Lagata (Marquesina)",
+     "destino": "Fuendetodos",
+     "precio": "1,95 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Lécera",
+     "destino": "Muniesa. Marquesina C/Los Muros 35",
+     "precio": "2,00 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Muniesa. Marquesina C/Los Muros 35",
+     "destino": "Lécera",
+     "precio": "2,00 €"
+    },
+    {
+     "linea": "T12-03",
+     "origen": "Av. Cesáreo Alierta, 72",
+     "destino": "Torrecilla de Valmadrid",
+     "precio": "2,00 €"
+    },
+    {
+     "linea": "T12-03",
+     "origen": "Torrecilla de Valmadrid",
+     "destino": "Av. Cesáreo Alierta, 95",
+     "precio": "2,00 €"
+    },
+    {
+     "linea": "T12-03",
+     "origen": "Torrecilla de Valmadrid",
+     "destino": "Zaragoza. Estación Intermodal",
+     "precio": "2,00 €"
+    },
+    {
+     "linea": "T12-03",
+     "origen": "Zaragoza. Estación Intermodal",
+     "destino": "Torrecilla de Valmadrid",
+     "precio": "2,00 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Botorrita. Marquesina C/ Zaragoza S/N",
+     "destino": "Fuendetodos",
+     "precio": "2,00 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Fuendetodos",
+     "destino": "Botorrita. Marquesina C/ Zaragoza S/N",
+     "precio": "2,00 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Botorrita. Marquesina C/ Zaragoza S/N",
+     "destino": "Zaragoza. Estación Intermodal",
+     "precio": "2,05 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Botorrita. Marquesina C/ Zaragoza S/N",
+     "destino": "Zaragoza (Hospital Clínico)",
+     "precio": "2,05 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Muniesa. Marquesina C/Los Muros 35",
+     "destino": "Plenas. Marquesina carretera de entrada",
+     "precio": "2,05 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Plenas. Marquesina carretera de entrada",
+     "destino": "Muniesa. Marquesina C/Los Muros 35",
+     "precio": "2,05 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Zaragoza. Estación Intermodal",
+     "destino": "Botorrita. Marquesina C/ Zaragoza S/N",
+     "precio": "2,05 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Zaragoza (Cámara de Comercio)",
+     "destino": "Botorrita. Marquesina C/ Zaragoza S/N",
+     "precio": "2,05 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Fuendetodos",
+     "destino": "Samper del Salz. Carretera",
+     "precio": "2,15 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Samper del Salz. Carretera",
+     "destino": "Fuendetodos",
+     "precio": "2,15 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Armillas. Cruce",
+     "destino": "Muniesa. Marquesina C/Los Muros 35",
+     "precio": "2,25 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Muniesa. Marquesina C/Los Muros 35",
+     "destino": "Armillas. Cruce",
+     "precio": "2,25 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Azuara. Marquesina Ctra. Zaragoza (El Portal)",
+     "destino": "Moneva .Marquesina Plaza Cuello de las heras",
+     "precio": "2,40 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Moneva .Marquesina Plaza Cuello de las heras",
+     "destino": "Azuara. Marquesina Ctra. Zaragoza (El Portal)",
+     "precio": "2,40 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Montalbán",
+     "destino": "Muniesa. Marquesina C/Los Muros 35",
+     "precio": "2,50 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Muniesa. Marquesina C/Los Muros 35",
+     "destino": "Montalbán",
+     "precio": "2,50 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Azuara. Marquesina Ctra. Zaragoza (El Portal)",
+     "destino": "Blesa",
+     "precio": "2,50 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Blesa",
+     "destino": "Azuara. Marquesina Ctra. Zaragoza (El Portal)",
+     "precio": "2,50 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Fuentes de Ebro. Estación de Autobuses",
+     "destino": "Av. Cesáreo Alierta, 15",
+     "precio": "2,50 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Fuentes de Ebro. Estación de Autobuses",
+     "destino": "Av. Cesáreo Alierta, 95",
+     "precio": "2,50 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Fuentes de Ebro. Estación de Autobuses",
+     "destino": "Zaragoza. Estación Intermodal",
+     "precio": "2,50 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Av. Cesáreo Alierta, 36",
+     "destino": "Fuentes de Ebro. Estación de Autobuses",
+     "precio": "2,50 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Av. Cesáreo Alierta, 72",
+     "destino": "Fuentes de Ebro. Estación de Autobuses",
+     "precio": "2,50 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Zaragoza. Estación Intermodal",
+     "destino": "Fuentes de Ebro. Estación de Autobuses",
+     "precio": "2,50 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Muniesa. Marquesina C/Los Muros 35",
+     "destino": "Utrillas. C/ San Vicente de Paul",
+     "precio": "2,55 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Utrillas. C/ San Vicente de Paul",
+     "destino": "Muniesa. Marquesina C/Los Muros 35",
+     "precio": "2,55 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Azuara. Marquesina Ctra. Zaragoza (El Portal)",
+     "destino": "Jaulín",
+     "precio": "2,55 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Jaulín",
+     "destino": "Azuara. Marquesina Ctra. Zaragoza (El Portal)",
+     "precio": "2,55 €"
+    },
+    {
+     "linea": "T12-03",
+     "origen": "Belchite. C/Mayor 18",
+     "destino": "Valmadrid. Entrada",
+     "precio": "2,60 €"
+    },
+    {
+     "linea": "T12-03",
+     "origen": "Valmadrid. Entrada",
+     "destino": "Belchite. C/Mayor 18",
+     "precio": "2,60 €"
+    },
+    {
+     "linea": "T12-03",
+     "origen": "Valmadrid. Entrada",
+     "destino": "Belchite. C/Mayor 78",
+     "precio": "2,60 €"
+    },
+    {
+     "linea": "T12-03",
+     "origen": "Belchite. C/Mayor 78",
+     "destino": "Valmadrid. Entrada",
+     "precio": "2,60 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Almonacid de la Cuba",
+     "destino": "Mediana de Aragon. Calle Mayor",
+     "precio": "2,60 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Belchite. C/Mayor 18",
+     "destino": "Fuentes de Ebro. Estación de Autobuses",
+     "precio": "2,60 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Fuentes de Ebro. Estación de Autobuses",
+     "destino": "Belchite. C/Mayor 18",
+     "precio": "2,60 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Fuentes de Ebro. Estación de Autobuses",
+     "destino": "Belchite. C/Mayor 78",
+     "precio": "2,60 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Fuentes de Ebro. Estación de Autobuses",
+     "destino": "Belchite. C/ Mayor, 134 (Ies Benjamín Jarnés)",
+     "precio": "2,60 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Mediana de Aragon. Calle Mayor",
+     "destino": "Almonacid de la Cuba",
+     "precio": "2,60 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Mediana de Aragon. Calle Mayor",
+     "destino": "Almonacid de la Cuba (Cruce)",
+     "precio": "2,60 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Belchite. C/Mayor 78",
+     "destino": "Fuentes de Ebro. Estación de Autobuses",
+     "precio": "2,60 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Almonacid de la Cuba (Cruce)",
+     "destino": "Mediana de Aragon. Calle Mayor",
+     "precio": "2,60 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Belchite. C/ Mayor, 134 (Ies Benjamín Jarnés)",
+     "destino": "Fuentes de Ebro. Estación de Autobuses",
+     "precio": "2,60 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Cortes de Aragón. Carretera A-2514",
+     "destino": "Lécera",
+     "precio": "2,65 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Lécera",
+     "destino": "Cortes de Aragón. Carretera A-2514",
+     "precio": "2,65 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Jaulín",
+     "destino": "Zaragoza. Estación Intermodal",
+     "precio": "2,65 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Jaulín",
+     "destino": "Zaragoza (Hospital Clínico)",
+     "precio": "2,65 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Zaragoza. Estación Intermodal",
+     "destino": "Jaulín",
+     "precio": "2,65 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Zaragoza (Cámara de Comercio)",
+     "destino": "Jaulín",
+     "precio": "2,65 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Letux",
+     "destino": "Mediana de Aragon. Calle Mayor",
+     "precio": "2,65 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Mediana de Aragon. Calle Mayor",
+     "destino": "Letux",
+     "precio": "2,65 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Fuendetodos",
+     "destino": "Moyuela. Marquesina A-2306",
+     "precio": "2,75 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Moyuela. Marquesina A-2306",
+     "destino": "Fuendetodos",
+     "precio": "2,75 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Mediana de Aragon. Calle Mayor",
+     "destino": "Av. Cesáreo Alierta, 15",
+     "precio": "2,75 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Mediana de Aragon. Calle Mayor",
+     "destino": "Av. Cesáreo Alierta, 95",
+     "precio": "2,75 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Mediana de Aragon. Calle Mayor",
+     "destino": "Zaragoza. Estación Intermodal",
+     "precio": "2,75 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Av. Cesáreo Alierta, 36",
+     "destino": "Mediana de Aragon. Calle Mayor",
+     "precio": "2,75 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Av. Cesáreo Alierta, 72",
+     "destino": "Mediana de Aragon. Calle Mayor",
+     "precio": "2,75 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Zaragoza. Estación Intermodal",
+     "destino": "Mediana de Aragon. Calle Mayor",
+     "precio": "2,75 €"
+    },
+    {
+     "linea": "T12-03",
+     "origen": "Valmadrid. Entrada",
+     "destino": "Av. Cesáreo Alierta, 95",
+     "precio": "2,80 €"
+    },
+    {
+     "linea": "T12-03",
+     "origen": "Valmadrid. Entrada",
+     "destino": "Zaragoza. Estación Intermodal",
+     "precio": "2,80 €"
+    },
+    {
+     "linea": "T12-03",
+     "origen": "Av. Cesáreo Alierta, 72",
+     "destino": "Valmadrid. Entrada",
+     "precio": "2,80 €"
+    },
+    {
+     "linea": "T12-03",
+     "origen": "Zaragoza. Estación Intermodal",
+     "destino": "Valmadrid. Entrada",
+     "precio": "2,80 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Lagata. Marquesina",
+     "destino": "Mediana de Aragon. Calle Mayor",
+     "precio": "2,80 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Mediana de Aragon. Calle Mayor",
+     "destino": "Lagata (Marquesina)",
+     "precio": "2,80 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Belchite. C/Mayor 18",
+     "destino": "El Burgo de Ebro",
+     "precio": "2,90 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "El Burgo de Ebro",
+     "destino": "Belchite. C/Mayor 18",
+     "precio": "2,90 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "El Burgo de Ebro",
+     "destino": "Belchite. C/Mayor 78",
+     "precio": "2,90 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Belchite. C/Mayor 78",
+     "destino": "El Burgo de Ebro",
+     "precio": "2,90 €"
+    },
+    {
+     "linea": "T12-02",
+     "origen": "Belchite. C/Mayor 18",
+     "destino": "El Burgo de Ebro",
+     "precio": "2,90 €"
+    },
+    {
+     "linea": "T12-02",
+     "origen": "El Burgo de Ebro",
+     "destino": "Belchite. C/Mayor 18",
+     "precio": "2,90 €"
+    },
+    {
+     "linea": "T12-02",
+     "origen": "El Burgo de Ebro",
+     "destino": "Belchite. C/Mayor 78",
+     "precio": "2,90 €"
+    },
+    {
+     "linea": "T12-02",
+     "origen": "El Burgo de Ebro",
+     "destino": "Belchite. C/ Mayor, 134 (Ies Benjamín Jarnés)",
+     "precio": "2,90 €"
+    },
+    {
+     "linea": "T12-02",
+     "origen": "Belchite. C/Mayor 78",
+     "destino": "El Burgo de Ebro",
+     "precio": "2,90 €"
+    },
+    {
+     "linea": "T12-02",
+     "origen": "Belchite. C/ Mayor, 134 (Ies Benjamín Jarnés)",
+     "destino": "El Burgo de Ebro",
+     "precio": "2,90 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Mediana de Aragon. Calle Mayor",
+     "destino": "Samper del Salz. Carretera",
+     "precio": "3,00 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Samper del Salz. Carretera",
+     "destino": "Mediana de Aragon. Calle Mayor",
+     "precio": "3,00 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Fuendetodos",
+     "destino": "Plenas. Marquesina carretera de entrada",
+     "precio": "3,05 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Plenas. Marquesina carretera de entrada",
+     "destino": "Fuendetodos",
+     "precio": "3,05 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Azuara. Marquesina Ctra. Zaragoza (El Portal)",
+     "destino": "Mediana de Aragon. Calle Mayor",
+     "precio": "3,15 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Mediana de Aragon. Calle Mayor",
+     "destino": "Azuara. Marquesina Ctra. Zaragoza (El Portal)",
+     "precio": "3,15 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Belchite. C/Mayor 18",
+     "destino": "Muniesa. Marquesina C/Los Muros 35",
+     "precio": "3,20 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "La Hoz de la Vieja",
+     "destino": "Lécera",
+     "precio": "3,20 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Lécera",
+     "destino": "La Hoz de la Vieja",
+     "precio": "3,20 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Muniesa. Marquesina C/Los Muros 35",
+     "destino": "Belchite. C/Mayor 18",
+     "precio": "3,20 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Muniesa. Marquesina C/Los Muros 35",
+     "destino": "Belchite. C/Mayor 78",
+     "precio": "3,20 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Belchite. C/Mayor 78",
+     "destino": "Muniesa. Marquesina C/Los Muros 35",
+     "precio": "3,20 €"
+    },
+    {
+     "linea": "T12-02",
+     "origen": "Codo. Marquesina",
+     "destino": "El Burgo de Ebro",
+     "precio": "3,20 €"
+    },
+    {
+     "linea": "T12-02",
+     "origen": "El Burgo de Ebro",
+     "destino": "Codo. Marquesina",
+     "precio": "3,20 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Azuara. Marquesina Ctra. Zaragoza (El Portal)",
+     "destino": "Botorrita. Marquesina C/ Zaragoza S/N",
+     "precio": "3,20 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Azuara. Marquesina Ctra. Zaragoza (El Portal)",
+     "destino": "Muniesa. Marquesina C/Los Muros 35",
+     "precio": "3,20 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Botorrita. Marquesina C/ Zaragoza S/N",
+     "destino": "Azuara. Marquesina Ctra. Zaragoza (El Portal)",
+     "precio": "3,20 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Muniesa. Marquesina C/Los Muros 35",
+     "destino": "Azuara. Marquesina Ctra. Zaragoza (El Portal)",
+     "precio": "3,20 €"
+    },
+    {
+     "linea": "T12-03",
+     "origen": "Belchite. C/Mayor 18",
+     "destino": "Torrecilla de Valmadrid",
+     "precio": "3,35 €"
+    },
+    {
+     "linea": "T12-03",
+     "origen": "Torrecilla de Valmadrid",
+     "destino": "Belchite. C/Mayor 18",
+     "precio": "3,35 €"
+    },
+    {
+     "linea": "T12-03",
+     "origen": "Torrecilla de Valmadrid",
+     "destino": "Belchite. C/Mayor 78",
+     "precio": "3,35 €"
+    },
+    {
+     "linea": "T12-03",
+     "origen": "Belchite. C/Mayor 78",
+     "destino": "Torrecilla de Valmadrid",
+     "precio": "3,35 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Almonacid de la Cuba",
+     "destino": "Fuentes de Ebro. Estación de Autobuses",
+     "precio": "3,45 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Fuendetodos",
+     "destino": "Mediana de Aragon. Calle Mayor",
+     "precio": "3,45 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Fuentes de Ebro. Estación de Autobuses",
+     "destino": "Almonacid de la Cuba",
+     "precio": "3,45 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Fuentes de Ebro. Estación de Autobuses",
+     "destino": "Almonacid de la Cuba (Cruce)",
+     "precio": "3,45 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Mediana de Aragon. Calle Mayor",
+     "destino": "Fuendetodos",
+     "precio": "3,45 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Almonacid de la Cuba (Cruce)",
+     "destino": "Fuentes de Ebro. Estación de Autobuses",
+     "precio": "3,45 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Fuentes de Ebro. Estación de Autobuses",
+     "destino": "Letux",
+     "precio": "3,50 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Letux",
+     "destino": "Fuentes de Ebro. Estación de Autobuses",
+     "precio": "3,50 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Fuendetodos",
+     "destino": "Moneva .Marquesina Plaza Cuello de las heras",
+     "precio": "3,55 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Moneva .Marquesina Plaza Cuello de las heras",
+     "destino": "Fuendetodos",
+     "precio": "3,55 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Belchite. C/Mayor 18",
+     "destino": "Cartuja Baja",
+     "precio": "3,65 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Belchite. C/Mayor 78",
+     "destino": "Cartuja Baja",
+     "precio": "3,65 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Cartuja Baja",
+     "destino": "Belchite. C/Mayor 18",
+     "precio": "3,65 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Cartuja Baja",
+     "destino": "Belchite. C/Mayor 78",
+     "precio": "3,65 €"
+    },
+    {
+     "linea": "T12-02",
+     "origen": "Belchite. C/Mayor 18",
+     "destino": "Cartuja Baja",
+     "precio": "3,65 €"
+    },
+    {
+     "linea": "T12-02",
+     "origen": "Cartuja Baja",
+     "destino": "Belchite. C/Mayor 18",
+     "precio": "3,65 €"
+    },
+    {
+     "linea": "T12-02",
+     "origen": "Cartuja Baja",
+     "destino": "Belchite. C/Mayor 78",
+     "precio": "3,65 €"
+    },
+    {
+     "linea": "T12-02",
+     "origen": "Cartuja Baja",
+     "destino": "Belchite. C/ Mayor, 134 (Ies Benjamín Jarnés)",
+     "precio": "3,65 €"
+    },
+    {
+     "linea": "T12-02",
+     "origen": "Belchite. C/Mayor 78",
+     "destino": "Cartuja Baja",
+     "precio": "3,65 €"
+    },
+    {
+     "linea": "T12-02",
+     "origen": "Belchite. C/ Mayor, 134 (Ies Benjamín Jarnés)",
+     "destino": "Cartuja Baja",
+     "precio": "3,65 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Fuentes de Ebro. Estación de Autobuses",
+     "destino": "Lagata (Marquesina)",
+     "precio": "3,65 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Lagata. Marquesina",
+     "destino": "Fuentes de Ebro. Estación de Autobuses",
+     "precio": "3,65 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Blesa",
+     "destino": "Fuendetodos",
+     "precio": "3,70 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Fuendetodos",
+     "destino": "Blesa",
+     "precio": "3,70 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Belchite. C/Mayor 18",
+     "destino": "Cortes de Aragón. Carretera A-2514",
+     "precio": "3,85 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Cortes de Aragón. Carretera A-2514",
+     "destino": "Belchite. C/Mayor 18",
+     "precio": "3,85 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Cortes de Aragón. Carretera A-2514",
+     "destino": "Belchite. C/Mayor 78",
+     "precio": "3,85 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Belchite. C/Mayor 78",
+     "destino": "Cortes de Aragón. Carretera A-2514",
+     "precio": "3,85 €"
+    },
+    {
+     "linea": "T12-03",
+     "origen": "Puebla de Albortón",
+     "destino": "Av. Cesáreo Alierta, 95",
+     "precio": "3,85 €"
+    },
+    {
+     "linea": "T12-03",
+     "origen": "Puebla de Albortón",
+     "destino": "Zaragoza. Estación Intermodal",
+     "precio": "3,85 €"
+    },
+    {
+     "linea": "T12-03",
+     "origen": "Av. Cesáreo Alierta, 72",
+     "destino": "Puebla de Albortón",
+     "precio": "3,85 €"
+    },
+    {
+     "linea": "T12-03",
+     "origen": "Zaragoza. Estación Intermodal",
+     "destino": "Puebla de Albortón",
+     "precio": "3,85 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Fuentes de Ebro. Estación de Autobuses",
+     "destino": "Samper del Salz. Carretera",
+     "precio": "3,85 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Samper del Salz. Carretera",
+     "destino": "Fuentes de Ebro. Estación de Autobuses",
+     "precio": "3,85 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "El Burgo de Ebro",
+     "destino": "Lécera",
+     "precio": "3,95 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Lécera",
+     "destino": "El Burgo de Ebro",
+     "precio": "3,95 €"
+    },
+    {
+     "linea": "T12-02",
+     "origen": "Codo. Marquesina",
+     "destino": "Cartuja Baja",
+     "precio": "3,95 €"
+    },
+    {
+     "linea": "T12-02",
+     "origen": "El Burgo de Ebro",
+     "destino": "Lécera",
+     "precio": "3,95 €"
+    },
+    {
+     "linea": "T12-02",
+     "origen": "Lécera",
+     "destino": "El Burgo de Ebro",
+     "precio": "3,95 €"
+    },
+    {
+     "linea": "T12-02",
+     "origen": "Cartuja Baja",
+     "destino": "Codo. Marquesina",
+     "precio": "3,95 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Fuendetodos",
+     "destino": "Zaragoza. Estación Intermodal",
+     "precio": "4,00 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Fuendetodos",
+     "destino": "Zaragoza (Hospital Clínico)",
+     "precio": "4,00 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Zaragoza. Estación Intermodal",
+     "destino": "Fuendetodos",
+     "precio": "4,00 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Zaragoza (Cámara de Comercio)",
+     "destino": "Fuendetodos",
+     "precio": "4,00 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Azuara. Marquesina Ctra. Zaragoza (El Portal)",
+     "destino": "Fuentes de Ebro. Estación de Autobuses",
+     "precio": "4,00 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Fuendetodos",
+     "destino": "Av. Cesáreo Alierta, 15",
+     "precio": "4,00 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Fuendetodos",
+     "destino": "Av. Cesáreo Alierta, 95",
+     "precio": "4,00 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Fuendetodos",
+     "destino": "Zaragoza. Estación Intermodal",
+     "precio": "4,00 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Fuentes de Ebro. Estación de Autobuses",
+     "destino": "Azuara. Marquesina Ctra. Zaragoza (El Portal)",
+     "precio": "4,00 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Av. Cesáreo Alierta, 36",
+     "destino": "Fuendetodos",
+     "precio": "4,00 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Av. Cesáreo Alierta, 72",
+     "destino": "Fuendetodos",
+     "precio": "4,00 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Zaragoza. Estación Intermodal",
+     "destino": "Fuendetodos",
+     "precio": "4,00 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Jaulín",
+     "destino": "Moyuela. Marquesina A-2306",
+     "precio": "4,10 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Moyuela. Marquesina A-2306",
+     "destino": "Jaulín",
+     "precio": "4,10 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Lécera",
+     "destino": "Armillas. Cruce",
+     "precio": "4,20 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Armillas. Cruce",
+     "destino": "Lécera",
+     "precio": "4,20 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Fuendetodos",
+     "destino": "Fuentes de Ebro. Estación de Autobuses",
+     "precio": "4,30 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Fuentes de Ebro. Estación de Autobuses",
+     "destino": "Fuendetodos",
+     "precio": "4,30 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Fuendetodos",
+     "destino": "Muniesa. Marquesina C/Los Muros 35",
+     "precio": "4,35 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Muniesa. Marquesina C/Los Muros 35",
+     "destino": "Fuendetodos",
+     "precio": "4,35 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Belchite. C/Mayor 18",
+     "destino": "La Hoz de la Vieja",
      "precio": "4,40 €"
     },
     {
      "linea": "T12-01",
-     "origen": "Muniesa",
-     "destino": "Zaragoza",
+     "origen": "Belchite. C/Mayor 18",
+     "destino": "Av. Cesáreo Alierta, 15",
+     "precio": "4,40 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Belchite. C/Mayor 18",
+     "destino": "Av. Cesáreo Alierta, 95",
+     "precio": "4,40 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Belchite. C/Mayor 18",
+     "destino": "Zaragoza. Estación Intermodal",
+     "precio": "4,40 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "La Hoz de la Vieja",
+     "destino": "Belchite. C/Mayor 18",
+     "precio": "4,40 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "La Hoz de la Vieja",
+     "destino": "Belchite. C/Mayor 78",
+     "precio": "4,40 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Av. Cesáreo Alierta, 36",
+     "destino": "Belchite. C/Mayor 18",
+     "precio": "4,40 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Av. Cesáreo Alierta, 36",
+     "destino": "Belchite. C/Mayor 78",
+     "precio": "4,40 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Av. Cesáreo Alierta, 72",
+     "destino": "Belchite. C/Mayor 18",
+     "precio": "4,40 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Av. Cesáreo Alierta, 72",
+     "destino": "Belchite. C/Mayor 78",
+     "precio": "4,40 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Zaragoza. Estación Intermodal",
+     "destino": "Belchite. C/Mayor 18",
+     "precio": "4,40 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Zaragoza. Estación Intermodal",
+     "destino": "Belchite. C/Mayor 78",
+     "precio": "4,40 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Belchite. C/Mayor 78",
+     "destino": "La Hoz de la Vieja",
+     "precio": "4,40 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Belchite. C/Mayor 78",
+     "destino": "Av. Cesáreo Alierta, 15",
+     "precio": "4,40 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Belchite. C/Mayor 78",
+     "destino": "Av. Cesáreo Alierta, 95",
+     "precio": "4,40 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Belchite. C/Mayor 78",
+     "destino": "Zaragoza. Estación Intermodal",
+     "precio": "4,40 €"
+    },
+    {
+     "linea": "T12-02",
+     "origen": "Belchite. C/Mayor 18",
+     "destino": "Av. Cesáreo Alierta, 15",
+     "precio": "4,40 €"
+    },
+    {
+     "linea": "T12-02",
+     "origen": "Belchite. C/Mayor 18",
+     "destino": "Av. Cesáreo Alierta, 95",
+     "precio": "4,40 €"
+    },
+    {
+     "linea": "T12-02",
+     "origen": "Belchite. C/Mayor 18",
+     "destino": "Zaragoza. Estación Intermodal",
+     "precio": "4,40 €"
+    },
+    {
+     "linea": "T12-02",
+     "origen": "Av. Cesáreo Alierta, 36",
+     "destino": "Belchite. C/Mayor 18",
+     "precio": "4,40 €"
+    },
+    {
+     "linea": "T12-02",
+     "origen": "Av. Cesáreo Alierta, 36",
+     "destino": "Belchite. C/Mayor 78",
+     "precio": "4,40 €"
+    },
+    {
+     "linea": "T12-02",
+     "origen": "Av. Cesáreo Alierta, 36",
+     "destino": "Belchite. C/ Mayor, 134 (Ies Benjamín Jarnés)",
+     "precio": "4,40 €"
+    },
+    {
+     "linea": "T12-02",
+     "origen": "Av. Cesáreo Alierta, 72",
+     "destino": "Belchite. C/Mayor 18",
+     "precio": "4,40 €"
+    },
+    {
+     "linea": "T12-02",
+     "origen": "Av. Cesáreo Alierta, 72",
+     "destino": "Belchite. C/Mayor 78",
+     "precio": "4,40 €"
+    },
+    {
+     "linea": "T12-02",
+     "origen": "Av. Cesáreo Alierta, 72",
+     "destino": "Belchite. C/ Mayor, 134 (Ies Benjamín Jarnés)",
+     "precio": "4,40 €"
+    },
+    {
+     "linea": "T12-02",
+     "origen": "Zaragoza. Estación Intermodal",
+     "destino": "Belchite. C/Mayor 18",
+     "precio": "4,40 €"
+    },
+    {
+     "linea": "T12-02",
+     "origen": "Zaragoza. Estación Intermodal",
+     "destino": "Belchite. C/Mayor 78",
+     "precio": "4,40 €"
+    },
+    {
+     "linea": "T12-02",
+     "origen": "Zaragoza. Estación Intermodal",
+     "destino": "Belchite. C/ Mayor, 134 (Ies Benjamín Jarnés)",
+     "precio": "4,40 €"
+    },
+    {
+     "linea": "T12-02",
+     "origen": "Belchite. C/Mayor 78",
+     "destino": "Av. Cesáreo Alierta, 15",
+     "precio": "4,40 €"
+    },
+    {
+     "linea": "T12-02",
+     "origen": "Belchite. C/Mayor 78",
+     "destino": "Av. Cesáreo Alierta, 95",
+     "precio": "4,40 €"
+    },
+    {
+     "linea": "T12-02",
+     "origen": "Belchite. C/Mayor 78",
+     "destino": "Zaragoza. Estación Intermodal",
+     "precio": "4,40 €"
+    },
+    {
+     "linea": "T12-02",
+     "origen": "Belchite. C/ Mayor, 134 (Ies Benjamín Jarnés)",
+     "destino": "Av. Cesáreo Alierta, 15",
+     "precio": "4,40 €"
+    },
+    {
+     "linea": "T12-02",
+     "origen": "Belchite. C/ Mayor, 134 (Ies Benjamín Jarnés)",
+     "destino": "Av. Cesáreo Alierta, 95",
+     "precio": "4,40 €"
+    },
+    {
+     "linea": "T12-02",
+     "origen": "Belchite. C/ Mayor, 134 (Ies Benjamín Jarnés)",
+     "destino": "Zaragoza. Estación Intermodal",
+     "precio": "4,40 €"
+    },
+    {
+     "linea": "T12-03",
+     "origen": "Belchite. C/Mayor 18",
+     "destino": "Av. Cesáreo Alierta, 95",
+     "precio": "4,40 €"
+    },
+    {
+     "linea": "T12-03",
+     "origen": "Belchite. C/Mayor 18",
+     "destino": "Zaragoza. Estación Intermodal",
+     "precio": "4,40 €"
+    },
+    {
+     "linea": "T12-03",
+     "origen": "Av. Cesáreo Alierta, 72",
+     "destino": "Belchite. C/Mayor 18",
+     "precio": "4,40 €"
+    },
+    {
+     "linea": "T12-03",
+     "origen": "Av. Cesáreo Alierta, 72",
+     "destino": "Belchite. C/Mayor 78",
+     "precio": "4,40 €"
+    },
+    {
+     "linea": "T12-03",
+     "origen": "Zaragoza. Estación Intermodal",
+     "destino": "Belchite. C/Mayor 18",
+     "precio": "4,40 €"
+    },
+    {
+     "linea": "T12-03",
+     "origen": "Zaragoza. Estación Intermodal",
+     "destino": "Belchite. C/Mayor 78",
+     "precio": "4,40 €"
+    },
+    {
+     "linea": "T12-03",
+     "origen": "Belchite. C/Mayor 78",
+     "destino": "Av. Cesáreo Alierta, 95",
+     "precio": "4,40 €"
+    },
+    {
+     "linea": "T12-03",
+     "origen": "Belchite. C/Mayor 78",
+     "destino": "Zaragoza. Estación Intermodal",
+     "precio": "4,40 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Belchite. C/Mayor 18",
+     "destino": "Av. Cesáreo Alierta, 15",
+     "precio": "4,40 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Belchite. C/Mayor 18",
+     "destino": "Av. Cesáreo Alierta, 95",
+     "precio": "4,40 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Belchite. C/Mayor 18",
+     "destino": "Zaragoza. Estación Intermodal",
+     "precio": "4,40 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Av. Cesáreo Alierta, 36",
+     "destino": "Belchite. C/Mayor 18",
+     "precio": "4,40 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Av. Cesáreo Alierta, 36",
+     "destino": "Belchite. C/Mayor 78",
+     "precio": "4,40 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Av. Cesáreo Alierta, 36",
+     "destino": "Belchite. C/ Mayor, 134 (Ies Benjamín Jarnés)",
+     "precio": "4,40 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Av. Cesáreo Alierta, 72",
+     "destino": "Belchite. C/Mayor 18",
+     "precio": "4,40 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Av. Cesáreo Alierta, 72",
+     "destino": "Belchite. C/Mayor 78",
+     "precio": "4,40 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Av. Cesáreo Alierta, 72",
+     "destino": "Belchite. C/ Mayor, 134 (Ies Benjamín Jarnés)",
+     "precio": "4,40 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Zaragoza. Estación Intermodal",
+     "destino": "Belchite. C/Mayor 18",
+     "precio": "4,40 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Zaragoza. Estación Intermodal",
+     "destino": "Belchite. C/Mayor 78",
+     "precio": "4,40 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Zaragoza. Estación Intermodal",
+     "destino": "Belchite. C/ Mayor, 134 (Ies Benjamín Jarnés)",
+     "precio": "4,40 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Belchite. C/Mayor 78",
+     "destino": "Av. Cesáreo Alierta, 15",
+     "precio": "4,40 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Belchite. C/Mayor 78",
+     "destino": "Av. Cesáreo Alierta, 95",
+     "precio": "4,40 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Belchite. C/Mayor 78",
+     "destino": "Zaragoza. Estación Intermodal",
+     "precio": "4,40 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Belchite. C/ Mayor, 134 (Ies Benjamín Jarnés)",
+     "destino": "Av. Cesáreo Alierta, 15",
+     "precio": "4,40 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Belchite. C/ Mayor, 134 (Ies Benjamín Jarnés)",
+     "destino": "Av. Cesáreo Alierta, 95",
+     "precio": "4,40 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Belchite. C/ Mayor, 134 (Ies Benjamín Jarnés)",
+     "destino": "Zaragoza. Estación Intermodal",
+     "precio": "4,40 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Lécera",
+     "destino": "Montalbán",
+     "precio": "4,45 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Lécera",
+     "destino": "Utrillas. C/ San Vicente de Paul",
+     "precio": "4,45 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Montalbán",
+     "destino": "Lécera",
+     "precio": "4,45 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Utrillas. C/ San Vicente de Paul",
+     "destino": "Lécera",
+     "precio": "4,45 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Jaulín",
+     "destino": "Plenas. Marquesina carretera de entrada",
+     "precio": "4,45 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Plenas. Marquesina carretera de entrada",
+     "destino": "Jaulín",
+     "precio": "4,45 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Lécera",
+     "destino": "Cartuja Baja",
+     "precio": "4,70 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Cartuja Baja",
+     "destino": "Lécera",
+     "precio": "4,70 €"
+    },
+    {
+     "linea": "T12-02",
+     "origen": "Codo. Marquesina",
+     "destino": "Av. Cesáreo Alierta, 15",
+     "precio": "4,70 €"
+    },
+    {
+     "linea": "T12-02",
+     "origen": "Codo. Marquesina",
+     "destino": "Av. Cesáreo Alierta, 95",
+     "precio": "4,70 €"
+    },
+    {
+     "linea": "T12-02",
+     "origen": "Codo. Marquesina",
+     "destino": "Zaragoza. Estación Intermodal",
+     "precio": "4,70 €"
+    },
+    {
+     "linea": "T12-02",
+     "origen": "Lécera",
+     "destino": "Cartuja Baja",
+     "precio": "4,70 €"
+    },
+    {
+     "linea": "T12-02",
+     "origen": "Av. Cesáreo Alierta, 36",
+     "destino": "Codo. Marquesina",
+     "precio": "4,70 €"
+    },
+    {
+     "linea": "T12-02",
+     "origen": "Av. Cesáreo Alierta, 72",
+     "destino": "Codo. Marquesina",
+     "precio": "4,70 €"
+    },
+    {
+     "linea": "T12-02",
+     "origen": "Cartuja Baja",
+     "destino": "Lécera",
+     "precio": "4,70 €"
+    },
+    {
+     "linea": "T12-02",
+     "origen": "Zaragoza. Estación Intermodal",
+     "destino": "Codo. Marquesina",
+     "precio": "4,70 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Botorrita. Marquesina C/ Zaragoza S/N",
+     "destino": "Moyuela. Marquesina A-2306",
+     "precio": "4,75 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Moyuela. Marquesina A-2306",
+     "destino": "Botorrita. Marquesina C/ Zaragoza S/N",
+     "precio": "4,75 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Jaulín",
+     "destino": "Moneva .Marquesina Plaza Cuello de las heras",
+     "precio": "4,90 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Moneva .Marquesina Plaza Cuello de las heras",
+     "destino": "Jaulín",
+     "precio": "4,90 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Blesa",
+     "destino": "Jaulín",
+     "precio": "5,05 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Botorrita. Marquesina C/ Zaragoza S/N",
+     "destino": "Plenas. Marquesina carretera de entrada",
+     "precio": "5,05 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Jaulín",
+     "destino": "Blesa",
+     "precio": "5,05 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Plenas. Marquesina carretera de entrada",
+     "destino": "Botorrita. Marquesina C/ Zaragoza S/N",
+     "precio": "5,05 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Azuara. Marquesina Ctra. Zaragoza (El Portal)",
+     "destino": "Zaragoza. Estación Intermodal",
+     "precio": "5,20 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Azuara. Marquesina Ctra. Zaragoza (El Portal)",
+     "destino": "Zaragoza (Hospital Clínico)",
+     "precio": "5,20 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Zaragoza. Estación Intermodal",
+     "destino": "Azuara. Marquesina Ctra. Zaragoza (El Portal)",
+     "precio": "5,20 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Zaragoza (Cámara de Comercio)",
+     "destino": "Azuara. Marquesina Ctra. Zaragoza (El Portal)",
+     "precio": "5,20 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Azuara. Marquesina Ctra. Zaragoza (El Portal)",
+     "destino": "Av. Cesáreo Alierta, 15",
+     "precio": "5,20 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Azuara. Marquesina Ctra. Zaragoza (El Portal)",
+     "destino": "Av. Cesáreo Alierta, 95",
+     "precio": "5,20 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Azuara. Marquesina Ctra. Zaragoza (El Portal)",
+     "destino": "Zaragoza. Estación Intermodal",
+     "precio": "5,20 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Av. Cesáreo Alierta, 36",
+     "destino": "Azuara. Marquesina Ctra. Zaragoza (El Portal)",
+     "precio": "5,20 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Av. Cesáreo Alierta, 72",
+     "destino": "Azuara. Marquesina Ctra. Zaragoza (El Portal)",
+     "precio": "5,20 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Zaragoza. Estación Intermodal",
+     "destino": "Azuara. Marquesina Ctra. Zaragoza (El Portal)",
+     "precio": "5,20 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Almonacid de la Cuba",
+     "destino": "Av. Cesáreo Alierta, 15",
+     "precio": "5,25 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Almonacid de la Cuba",
+     "destino": "Av. Cesáreo Alierta, 95",
+     "precio": "5,25 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Almonacid de la Cuba",
+     "destino": "Zaragoza. Estación Intermodal",
+     "precio": "5,25 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Av. Cesáreo Alierta, 36",
+     "destino": "Almonacid de la Cuba",
+     "precio": "5,25 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Av. Cesáreo Alierta, 36",
+     "destino": "Almonacid de la Cuba (Cruce)",
+     "precio": "5,25 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Av. Cesáreo Alierta, 72",
+     "destino": "Almonacid de la Cuba",
+     "precio": "5,25 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Av. Cesáreo Alierta, 72",
+     "destino": "Almonacid de la Cuba (Cruce)",
+     "precio": "5,25 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Zaragoza. Estación Intermodal",
+     "destino": "Almonacid de la Cuba",
+     "precio": "5,25 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Zaragoza. Estación Intermodal",
+     "destino": "Almonacid de la Cuba (Cruce)",
+     "precio": "5,25 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Almonacid de la Cuba (Cruce)",
+     "destino": "Av. Cesáreo Alierta, 15",
+     "precio": "5,25 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Almonacid de la Cuba (Cruce)",
+     "destino": "Av. Cesáreo Alierta, 95",
+     "precio": "5,25 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Almonacid de la Cuba (Cruce)",
+     "destino": "Zaragoza. Estación Intermodal",
+     "precio": "5,25 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Letux",
+     "destino": "Av. Cesáreo Alierta, 15",
+     "precio": "5,30 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Letux",
+     "destino": "Av. Cesáreo Alierta, 95",
+     "precio": "5,30 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Letux",
+     "destino": "Zaragoza. Estación Intermodal",
+     "precio": "5,30 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Av. Cesáreo Alierta, 36",
+     "destino": "Letux",
+     "precio": "5,30 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Av. Cesáreo Alierta, 72",
+     "destino": "Letux",
+     "precio": "5,30 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Zaragoza. Estación Intermodal",
+     "destino": "Letux",
+     "precio": "5,30 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Belchite. C/Mayor 18",
+     "destino": "Armillas. Cruce",
+     "precio": "5,40 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Armillas. Cruce",
+     "destino": "Belchite. C/Mayor 18",
+     "precio": "5,40 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Armillas. Cruce",
+     "destino": "Belchite. C/Mayor 78",
+     "precio": "5,40 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Belchite. C/Mayor 78",
+     "destino": "Armillas. Cruce",
+     "precio": "5,40 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Lécera",
+     "destino": "Av. Cesáreo Alierta, 15",
+     "precio": "5,45 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Lécera",
+     "destino": "Av. Cesáreo Alierta, 95",
+     "precio": "5,45 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Lécera",
+     "destino": "Zaragoza. Estación Intermodal",
+     "precio": "5,45 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Av. Cesáreo Alierta, 36",
+     "destino": "Lécera",
+     "precio": "5,45 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Av. Cesáreo Alierta, 72",
+     "destino": "Lécera",
+     "precio": "5,45 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Zaragoza. Estación Intermodal",
+     "destino": "Lécera",
+     "precio": "5,45 €"
+    },
+    {
+     "linea": "T12-02",
+     "origen": "Lécera",
+     "destino": "Av. Cesáreo Alierta, 15",
+     "precio": "5,45 €"
+    },
+    {
+     "linea": "T12-02",
+     "origen": "Lécera",
+     "destino": "Av. Cesáreo Alierta, 95",
+     "precio": "5,45 €"
+    },
+    {
+     "linea": "T12-02",
+     "origen": "Lécera",
+     "destino": "Zaragoza. Estación Intermodal",
+     "precio": "5,45 €"
+    },
+    {
+     "linea": "T12-02",
+     "origen": "Av. Cesáreo Alierta, 36",
+     "destino": "Lécera",
+     "precio": "5,45 €"
+    },
+    {
+     "linea": "T12-02",
+     "origen": "Av. Cesáreo Alierta, 72",
+     "destino": "Lécera",
+     "precio": "5,45 €"
+    },
+    {
+     "linea": "T12-02",
+     "origen": "Zaragoza. Estación Intermodal",
+     "destino": "Lécera",
+     "precio": "5,45 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Lagata. Marquesina",
+     "destino": "Av. Cesáreo Alierta, 15",
+     "precio": "5,45 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Lagata. Marquesina",
+     "destino": "Av. Cesáreo Alierta, 95",
+     "precio": "5,45 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Lagata. Marquesina",
+     "destino": "Zaragoza. Estación Intermodal",
+     "precio": "5,45 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Av. Cesáreo Alierta, 36",
+     "destino": "Lagata (Marquesina)",
+     "precio": "5,45 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Av. Cesáreo Alierta, 72",
+     "destino": "Lagata (Marquesina)",
+     "precio": "5,45 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Zaragoza. Estación Intermodal",
+     "destino": "Lagata (Marquesina)",
+     "precio": "5,45 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Botorrita. Marquesina C/ Zaragoza S/N",
+     "destino": "Moneva .Marquesina Plaza Cuello de las heras",
+     "precio": "5,55 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Moneva .Marquesina Plaza Cuello de las heras",
+     "destino": "Botorrita. Marquesina C/ Zaragoza S/N",
+     "precio": "5,55 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Belchite. C/Mayor 18",
+     "destino": "Montalbán",
+     "precio": "5,65 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Belchite. C/Mayor 18",
+     "destino": "Utrillas. C/ San Vicente de Paul",
+     "precio": "5,65 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Montalbán",
+     "destino": "Belchite. C/Mayor 18",
+     "precio": "5,65 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Montalbán",
+     "destino": "Belchite. C/Mayor 78",
+     "precio": "5,65 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Utrillas. C/ San Vicente de Paul",
+     "destino": "Belchite. C/Mayor 18",
+     "precio": "5,65 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Utrillas. C/ San Vicente de Paul",
+     "destino": "Belchite. C/Mayor 78",
+     "precio": "5,65 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Belchite. C/Mayor 78",
+     "destino": "Montalbán",
+     "precio": "5,65 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Belchite. C/Mayor 78",
+     "destino": "Utrillas. C/ San Vicente de Paul",
+     "precio": "5,65 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Samper del Salz. Carretera",
+     "destino": "Av. Cesáreo Alierta, 15",
+     "precio": "5,65 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Samper del Salz. Carretera",
+     "destino": "Av. Cesáreo Alierta, 95",
+     "precio": "5,65 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Samper del Salz. Carretera",
+     "destino": "Zaragoza. Estación Intermodal",
+     "precio": "5,65 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Av. Cesáreo Alierta, 36",
+     "destino": "Samper del Salz. Carretera",
+     "precio": "5,65 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Av. Cesáreo Alierta, 72",
+     "destino": "Samper del Salz. Carretera",
+     "precio": "5,65 €"
+    },
+    {
+     "linea": "T12-51",
+     "origen": "Zaragoza. Estación Intermodal",
+     "destino": "Samper del Salz. Carretera",
+     "precio": "5,65 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Blesa",
+     "destino": "Botorrita. Marquesina C/ Zaragoza S/N",
+     "precio": "5,70 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Botorrita. Marquesina C/ Zaragoza S/N",
+     "destino": "Blesa",
+     "precio": "5,70 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Jaulín",
+     "destino": "Muniesa. Marquesina C/Los Muros 35",
+     "precio": "5,70 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Muniesa. Marquesina C/Los Muros 35",
+     "destino": "Jaulín",
+     "precio": "5,70 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "El Burgo de Ebro",
+     "destino": "Muniesa. Marquesina C/Los Muros 35",
+     "precio": "5,95 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Muniesa. Marquesina C/Los Muros 35",
+     "destino": "El Burgo de Ebro",
+     "precio": "5,95 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Botorrita. Marquesina C/ Zaragoza S/N",
+     "destino": "Muniesa. Marquesina C/Los Muros 35",
+     "precio": "6,35 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Muniesa. Marquesina C/Los Muros 35",
+     "destino": "Botorrita. Marquesina C/ Zaragoza S/N",
+     "precio": "6,35 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Cortes de Aragón. Carretera A-2514",
+     "destino": "El Burgo de Ebro",
+     "precio": "6,60 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "El Burgo de Ebro",
+     "destino": "Cortes de Aragón. Carretera A-2514",
+     "precio": "6,60 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Muniesa. Marquesina C/Los Muros 35",
+     "destino": "Cartuja Baja",
+     "precio": "6,70 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Cartuja Baja",
+     "destino": "Muniesa. Marquesina C/Los Muros 35",
+     "precio": "6,70 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Moyuela. Marquesina A-2306",
+     "destino": "Zaragoza. Estación Intermodal",
+     "precio": "6,75 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Moyuela. Marquesina A-2306",
+     "destino": "Zaragoza (Hospital Clínico)",
+     "precio": "6,75 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Zaragoza. Estación Intermodal",
+     "destino": "Moyuela. Marquesina A-2306",
+     "precio": "6,75 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Zaragoza (Cámara de Comercio)",
+     "destino": "Moyuela. Marquesina A-2306",
+     "precio": "6,75 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Moneva .Marquesina Plaza Cuello de las heras",
+     "destino": "Zaragoza. Estación Intermodal",
+     "precio": "7,00 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Moneva .Marquesina Plaza Cuello de las heras",
+     "destino": "Zaragoza (Hospital Clínico)",
+     "precio": "7,00 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Zaragoza. Estación Intermodal",
+     "destino": "Moneva .Marquesina Plaza Cuello de las heras",
+     "precio": "7,00 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Zaragoza (Cámara de Comercio)",
+     "destino": "Moneva .Marquesina Plaza Cuello de las heras",
+     "precio": "7,00 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Plenas. Marquesina carretera de entrada",
+     "destino": "Zaragoza. Estación Intermodal",
+     "precio": "7,05 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Plenas. Marquesina carretera de entrada",
+     "destino": "Zaragoza (Hospital Clínico)",
+     "precio": "7,05 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Zaragoza. Estación Intermodal",
+     "destino": "Plenas. Marquesina carretera de entrada",
+     "precio": "7,05 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Zaragoza (Cámara de Comercio)",
+     "destino": "Plenas. Marquesina carretera de entrada",
+     "precio": "7,05 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "El Burgo de Ebro",
+     "destino": "La Hoz de la Vieja",
+     "precio": "7,15 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "La Hoz de la Vieja",
+     "destino": "El Burgo de Ebro",
+     "precio": "7,15 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Cortes de Aragón. Carretera A-2514",
+     "destino": "Cartuja Baja",
+     "precio": "7,35 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Cartuja Baja",
+     "destino": "Cortes de Aragón. Carretera A-2514",
+     "precio": "7,35 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Muniesa. Marquesina C/Los Muros 35",
+     "destino": "Av. Cesáreo Alierta, 15",
      "precio": "7,45 €"
     },
     {
      "linea": "T12-01",
-     "origen": "Utrillas",
-     "destino": "Zaragoza",
+     "origen": "Muniesa. Marquesina C/Los Muros 35",
+     "destino": "Av. Cesáreo Alierta, 95",
+     "precio": "7,45 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Muniesa. Marquesina C/Los Muros 35",
+     "destino": "Zaragoza. Estación Intermodal",
+     "precio": "7,45 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Av. Cesáreo Alierta, 36",
+     "destino": "Muniesa. Marquesina C/Los Muros 35",
+     "precio": "7,45 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Av. Cesáreo Alierta, 72",
+     "destino": "Muniesa. Marquesina C/Los Muros 35",
+     "precio": "7,45 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Zaragoza. Estación Intermodal",
+     "destino": "Muniesa. Marquesina C/Los Muros 35",
+     "precio": "7,45 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Muniesa. Marquesina C/Los Muros 35",
+     "destino": "Zaragoza. Estación Intermodal",
+     "precio": "7,45 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Muniesa. Marquesina C/Los Muros 35",
+     "destino": "Zaragoza (Hospital Clínico)",
+     "precio": "7,45 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Zaragoza. Estación Intermodal",
+     "destino": "Muniesa. Marquesina C/Los Muros 35",
+     "precio": "7,45 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Zaragoza (Cámara de Comercio)",
+     "destino": "Muniesa. Marquesina C/Los Muros 35",
+     "precio": "7,45 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Blesa",
+     "destino": "Zaragoza. Estación Intermodal",
+     "precio": "7,70 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Blesa",
+     "destino": "Zaragoza (Hospital Clínico)",
+     "precio": "7,70 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Zaragoza. Estación Intermodal",
+     "destino": "Blesa",
+     "precio": "7,70 €"
+    },
+    {
+     "linea": "T12-20",
+     "origen": "Zaragoza (Cámara de Comercio)",
+     "destino": "Blesa",
+     "precio": "7,70 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "La Hoz de la Vieja",
+     "destino": "Cartuja Baja",
+     "precio": "7,90 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Cartuja Baja",
+     "destino": "La Hoz de la Vieja",
+     "precio": "7,90 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Cortes de Aragón. Carretera A-2514",
+     "destino": "Av. Cesáreo Alierta, 15",
+     "precio": "8,10 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Cortes de Aragón. Carretera A-2514",
+     "destino": "Av. Cesáreo Alierta, 95",
+     "precio": "8,10 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Cortes de Aragón. Carretera A-2514",
+     "destino": "Zaragoza. Estación Intermodal",
+     "precio": "8,10 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Av. Cesáreo Alierta, 36",
+     "destino": "Cortes de Aragón. Carretera A-2514",
+     "precio": "8,10 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Av. Cesáreo Alierta, 72",
+     "destino": "Cortes de Aragón. Carretera A-2514",
+     "precio": "8,10 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Zaragoza. Estación Intermodal",
+     "destino": "Cortes de Aragón. Carretera A-2514",
+     "precio": "8,10 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "El Burgo de Ebro",
+     "destino": "Armillas. Cruce",
+     "precio": "8,15 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Armillas. Cruce",
+     "destino": "El Burgo de Ebro",
+     "precio": "8,15 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "El Burgo de Ebro",
+     "destino": "Montalbán",
+     "precio": "8,40 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "El Burgo de Ebro",
+     "destino": "Utrillas. C/ San Vicente de Paul",
+     "precio": "8,40 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Montalbán",
+     "destino": "El Burgo de Ebro",
+     "precio": "8,40 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Utrillas. C/ San Vicente de Paul",
+     "destino": "El Burgo de Ebro",
+     "precio": "8,40 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "La Hoz de la Vieja",
+     "destino": "Av. Cesáreo Alierta, 15",
+     "precio": "8,65 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "La Hoz de la Vieja",
+     "destino": "Av. Cesáreo Alierta, 95",
+     "precio": "8,65 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "La Hoz de la Vieja",
+     "destino": "Zaragoza. Estación Intermodal",
+     "precio": "8,65 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Av. Cesáreo Alierta, 36",
+     "destino": "La Hoz de la Vieja",
+     "precio": "8,65 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Av. Cesáreo Alierta, 72",
+     "destino": "La Hoz de la Vieja",
+     "precio": "8,65 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Zaragoza. Estación Intermodal",
+     "destino": "La Hoz de la Vieja",
+     "precio": "8,65 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Armillas. Cruce",
+     "destino": "Cartuja Baja",
+     "precio": "8,90 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Cartuja Baja",
+     "destino": "Armillas. Cruce",
+     "precio": "8,90 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Montalbán",
+     "destino": "Cartuja Baja",
+     "precio": "9,15 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Utrillas. C/ San Vicente de Paul",
+     "destino": "Cartuja Baja",
+     "precio": "9,15 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Cartuja Baja",
+     "destino": "Montalbán",
+     "precio": "9,15 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Cartuja Baja",
+     "destino": "Utrillas. C/ San Vicente de Paul",
+     "precio": "9,15 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Armillas. Cruce",
+     "destino": "Av. Cesáreo Alierta, 15",
+     "precio": "9,65 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Armillas. Cruce",
+     "destino": "Av. Cesáreo Alierta, 95",
+     "precio": "9,65 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Armillas. Cruce",
+     "destino": "Zaragoza. Estación Intermodal",
+     "precio": "9,65 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Av. Cesáreo Alierta, 36",
+     "destino": "Armillas. Cruce",
+     "precio": "9,65 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Av. Cesáreo Alierta, 72",
+     "destino": "Armillas. Cruce",
+     "precio": "9,65 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Zaragoza. Estación Intermodal",
+     "destino": "Armillas. Cruce",
+     "precio": "9,65 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Montalbán",
+     "destino": "Av. Cesáreo Alierta, 15",
+     "precio": "9,85 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Montalbán",
+     "destino": "Av. Cesáreo Alierta, 95",
+     "precio": "9,85 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Montalbán",
+     "destino": "Zaragoza. Estación Intermodal",
+     "precio": "9,85 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Av. Cesáreo Alierta, 36",
+     "destino": "Montalbán",
+     "precio": "9,85 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Av. Cesáreo Alierta, 72",
+     "destino": "Montalbán",
+     "precio": "9,85 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Zaragoza. Estación Intermodal",
+     "destino": "Montalbán",
+     "precio": "9,85 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Utrillas. C/ San Vicente de Paul",
+     "destino": "Av. Cesáreo Alierta, 15",
+     "precio": "9,90 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Utrillas. C/ San Vicente de Paul",
+     "destino": "Av. Cesáreo Alierta, 95",
+     "precio": "9,90 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Utrillas. C/ San Vicente de Paul",
+     "destino": "Zaragoza. Estación Intermodal",
+     "precio": "9,90 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Av. Cesáreo Alierta, 36",
+     "destino": "Utrillas. C/ San Vicente de Paul",
+     "precio": "9,90 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Av. Cesáreo Alierta, 72",
+     "destino": "Utrillas. C/ San Vicente de Paul",
+     "precio": "9,90 €"
+    },
+    {
+     "linea": "T12-01",
+     "origen": "Zaragoza. Estación Intermodal",
+     "destino": "Utrillas. C/ San Vicente de Paul",
      "precio": "9,90 €"
     }
    ]
