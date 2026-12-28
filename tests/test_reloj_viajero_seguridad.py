@@ -76,6 +76,18 @@ def test_viajero_limite_inicios_por_ip():
     v2._viajero_inicios.clear()
 
 
+def test_viajero_limitador_poda_ips_antiguas(monkeypatch):
+    ahora = time.time()
+    v2._viajero_inicios.clear()
+    v2._viajero_inicios.update({
+        "ip-antigua-" + str(i): [ahora - 7200]
+        for i in range(v2._VIAJERO_MAX_IPS_TRACKED)
+    })
+    assert v2._viajero_inicio_permitido("ip-nueva")
+    assert len(v2._viajero_inicios) == 1
+    v2._viajero_inicios.clear()
+
+
 class RedisFalso:
     def __init__(self, valores):
         self.valores = valores
