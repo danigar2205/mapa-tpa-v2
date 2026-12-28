@@ -13,12 +13,12 @@ No se ha tenido acceso al panel de Render ni se ha podido confirmar qué commit 
 | Posiciones de viajeros mezcladas entre concesiones | Corregido en `main`: filtrado por concesión y clave de deduplicación `(concesion, trip_id)`. |
 | Posiciones de viajero duplicadas cuando existe GPS oficial | Corregido en `main`: el GPS oficial prevalece para la misma concesión y expedición. |
 | Caducidad de sesión no aplicada de forma uniforme | Parcialmente corregido en `main`: TTL en memoria y enumeración Redis. Se refuerza en esta rama para validar también al leer directamente de Redis, restringir el token al formato UUID hexadecimal emitido por el servidor y limpiar claves caducadas o corruptas. |
-| Límite de altas de viajeros por IP | Añadido en `main`: máximo de inicios por IP y hora. |
+| Límite de altas de viajeros por IP | Añadido en `main`: máximo de inicios por IP y hora. En esta rama se acota también la tabla de IPs guardadas y se podan entradas antiguas. |
 | Cupo global de sesiones con posibles altas concurrentes | Reforzado en esta rama con un cerrojo para serializar el recuento final y el alta dentro del proceso. Con más de un worker/instancia se necesitaría un límite atómico en Redis. |
 | Ruta de reloj hardcodeada en código público | Corregido en `main`: pasa a depender de `RELOJ_RUTA_SECRETA`. En esta rama además se rechazan secretos que no tengan entre 32 y 128 caracteres URL-safe. |
 | Clave de Flask débil o ausente en producción | Corregido en `main`: el arranque falla si falta o mide menos de 32 caracteres cuando se identifica el entorno de producción. Hay tests adicionales en esta rama. |
 | Ruta privada del centro de gestión | Se endurece en esta rama: exige token URL-safe de 32–128 caracteres y comparación en tiempo constante. |
-| Falta de pruebas específicas de viajeros/seguridad | Añadidas y ampliadas en `tests/test_reloj_viajero_seguridad.py`, incluyendo Redis vencido/corrupto, filtro/dedupe, cuota, cupo concurrente lógico y secretos débiles. |
+| Falta de pruebas específicas de viajeros/seguridad | Añadidas y ampliadas en `tests/test_reloj_viajero_seguridad.py`, incluyendo Redis vencido/corrupto, token malformado, filtro/dedupe, cuota y poda de IPs, cupo concurrente lógico y secretos débiles. |
 | Ausencia de CI | Añadido `.github/workflows/tests.yml` para ejecutar `pytest` con Python 3.11 en push y pull request. El resultado debe verificarse en Actions para el commit de esta rama. |
 | README contradicho por el repositorio y la eliminación de Avanza | Actualizado el README para reflejar que este repositorio contiene la v2, que la integración urbana Avanza fue retirada, y que Render no se declara desplegado sin verificación del panel. |
 | Comentarios antiguos del blueprint de Render | Actualizados para eliminar la afirmación de que el repositorio de v2 no existe. |
@@ -37,7 +37,7 @@ El workflow nuevo ejecuta `python -m pytest -q`. No se da por hecho que la suite
 
 ## Archivos modificados en esta mejora
 
-- `app/api/v2.py`: validación defensiva del TTL tanto en memoria como en Redis; limpieza de registros corruptos; validación del formato del token; revalidación del cupo de sesiones antes de guardar.
+- `app/api/v2.py`: validación defensiva del TTL tanto en memoria como en Redis; limpieza de registros corruptos; validación del formato del token al leer y borrar; limitador por IP acotado en memoria; revalidación del cupo de sesiones antes de guardar.
 - `app/gestion.py`: tokens robustos y comparación segura para el centro de gestión.
 - `tests/test_reloj_viajero_seguridad.py`: pruebas adicionales para los casos anteriores.
 - `.github/workflows/tests.yml`: ejecución automática de pytest.
