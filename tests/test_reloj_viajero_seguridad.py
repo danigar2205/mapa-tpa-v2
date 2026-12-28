@@ -97,6 +97,18 @@ def test_viajero_token_malformado_no_consulta_redis(monkeypatch):
     assert v2._viajero_leer("token-inventado") is None
 
 
+def test_viajero_parar_token_malformado_no_toca_redis(monkeypatch):
+    class RedisQueFalla:
+        def delete(self, _clave):
+            raise AssertionError("No debería consultarse Redis")
+
+    monkeypatch.setattr(v2.registro_rt, "_obtener_cliente_redis",
+                        lambda: RedisQueFalla())
+    respuesta = create_app().test_client().post(
+        "/api/v2/viajero/parar", json={"token": "token-inventado"})
+    assert respuesta.status_code == 200
+
+
 def test_viajero_redis_caducado_se_borra(monkeypatch):
     token = "tok-redis-caducado"
     clave = "mapa-tpa:viajero:" + token
