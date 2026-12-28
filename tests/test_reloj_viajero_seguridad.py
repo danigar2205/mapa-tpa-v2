@@ -8,6 +8,7 @@ import json
 import pytest
 from app import create_app
 from app.api import v2
+from app import gestion
 
 
 def test_reloj_sin_credencial_401_en_todo(monkeypatch):
@@ -131,3 +132,23 @@ def test_produccion_rechaza_clave_flask_ausente_o_debil(monkeypatch):
     monkeypatch.setenv("FLASK_SECRET_KEY", "corta")
     with pytest.raises(RuntimeError, match="FLASK_SECRET_KEY"):
         create_app()
+
+
+
+def test_centro_gestion_rechaza_secreto_debil(monkeypatch):
+    monkeypatch.setenv("CENTRO_GESTION_RUTA", "corta")
+    assert gestion.ruta_secreta() is None
+    cliente = create_app().test_client()
+    assert cliente.get("/corta/").status_code == 404
+    assert cliente.get("/corta/datos").status_code == 404
+    assert cliente.post("/corta/guardar", json={}).status_code == 404
+
+
+def test_centro_gestion_acepta_token_urlsafe_largo(monkeypatch):
+    secreto = "centro-privado-" + "x" * 40
+    monkeypatch.setenv("CENTRO_GESTION_RUTA", secreto)
+    assert gestion.ruta_secreta() == secreto
+    cliente = create_app().test_client()
+    respuesta = cliente.get("/" + secreto + "/")
+    assert respuesta.status_code == 200
+    assert secreto.encode() not in respuesta.data
