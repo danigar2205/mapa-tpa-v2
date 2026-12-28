@@ -1,6 +1,6 @@
 """Regional/Avant/AVE solo Aragón + deduplicación Cercanías/Regional.
 
-Datos reales de data/renfe_aragon.json (recorte LD 2026-12-20 a
+Datos reales de data/renfe_aragon.json (recorte LD 2026-12-27 a
 2027-01-24) y feeds GTFS-RT simulados. Ninguna estación ni destino
 de fuera de Aragón debe aparecer en buscador, salidas, detalle ni
 planificador; el tren que el GTFS de Cercanías enseña como C1 y es
@@ -74,7 +74,7 @@ class DatosRenfeAragonTests(unittest.TestCase):
     def test_recorte_solo_aragon(self):
         datos = self.datos
         self.assertEqual(len(datos["estaciones"]), 83)
-        self.assertEqual(datos["vigencia"]["desde"], "2026-12-20")
+        self.assertEqual(datos["vigencia"]["desde"], "2026-12-27")
         self.assertEqual(datos["vigencia"]["hasta"], "2027-01-24")
         ids = {e["id"] for e in datos["estaciones"]}
         por_tipo = Counter(
@@ -85,7 +85,7 @@ class DatosRenfeAragonTests(unittest.TestCase):
         tipos_viaje = Counter(v["tipo_tren"] for v in datos["viajes"])
         self.assertEqual(set(tipos_viaje),
                          {"Regional", "Avant", "AVE"})
-        self.assertEqual(sum(tipos_viaje.values()), 3158)
+        self.assertEqual(sum(tipos_viaje.values()), 2459)
         for viaje in datos["viajes"]:
             self.assertGreaterEqual(len(viaje["paradas"]), 2)
             for estacion_id, _llegada, _salida in viaje["paradas"]:
@@ -94,18 +94,18 @@ class DatosRenfeAragonTests(unittest.TestCase):
     def test_cruce_cercanias_regional(self):
         datos = self.datos
         cruce = datos["cruce_cercanias"]
-        self.assertEqual(len(datos["c1_suprimidos"]), 841)
-        self.assertEqual(cruce["exacto_todas_las_paradas_c1"], 697)
-        self.assertEqual(cruce["parcial_horas_difieren_en_alguna"], 57)
-        self.assertEqual(cruce["sin_horas_exactas_comunes"], 87)
-        self.assertEqual(cruce["c1_sin_regional_ese_dia"], 1345)
+        self.assertEqual(len(datos["c1_suprimidos"]), 786)
+        self.assertEqual(cruce["exacto_todas_las_paradas_c1"], 656)
+        self.assertEqual(cruce["parcial_horas_difieren_en_alguna"], 51)
+        self.assertEqual(cruce["sin_horas_exactas_comunes"], 79)
+        self.assertEqual(cruce["c1_sin_regional_ese_dia"], 1409)
         numeros = {s["numero_tren"] for s in datos["c1_suprimidos"]}
         self.assertEqual(len(numeros), 45)
         self.assertIn("15646", numeros)
         # 15646: en C1 solo Delicias-Miraflores; es el Regional a
         # Huesca y queda cosido con su trip_id de Cercanías.
         viaje = next(v for v in datos["viajes"]
-                     if v["fecha"] == "2026-12-21"
+                     if v["fecha"] == "2026-12-28"
                      and v["numero_tren"] == "15646")
         self.assertEqual(viaje["tipo_tren"], "Regional")
         self.assertTrue(viaje["c1_trip_id"].endswith("15646C1"))
@@ -114,7 +114,7 @@ class DatosRenfeAragonTests(unittest.TestCase):
         # y queda cosido (Miraflores en el recorrido Regional).
         for numero in ("18502", "18515"):
             cosidos = [v for v in datos["viajes"]
-                       if v["fecha"] == "2026-12-21"
+                       if v["fecha"] == "2026-12-28"
                        and v["numero_tren"] == numero
                        and v.get("incluye_tramo_cercanias")]
             self.assertTrue(cosidos, numero)
@@ -143,7 +143,7 @@ class ApiRenfeAragonTests(unittest.TestCase):
         self.assertEqual(d["tipos_tren"],
                          ["C1", "Regional", "Avant", "AVE"])
         self.assertEqual(d["cruce_cercanias"]
-                         ["exacto_todas_las_paradas_c1"], 697)
+                         ["exacto_todas_las_paradas_c1"], 656)
         self.assertEqual(d["atribucion"],
                          "Datos: Renfe Operadora, CC BY 4.0")
 

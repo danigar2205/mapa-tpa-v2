@@ -1,7 +1,7 @@
 """Renfe en Aragón en conjunto con el autobús (API v2).
 
 Datos reales de los recortes data/cercanias_c1.json (C1, GTFS
-Renfe 2026-12-18 a 2027-01-16) y data/renfe_aragon.json
+Renfe 2026-12-23 a 2027-01-21) y data/renfe_aragon.json
 (Regional/Avant/AVE solo Aragón, hasta 2027-01-24), y feeds
 GTFS-RT simulados: vacío, caído y con un tren, para comprobar que
 nunca se inventa posición ni retraso y que el Regional que el
@@ -86,8 +86,8 @@ class CercaniasDatosTests(unittest.TestCase):
         self.assertEqual(d["total_aragon"], 83)
         self.assertEqual(d["atribucion"],
                          "Datos: Renfe Operadora, CC BY 4.0")
-        self.assertEqual(d["vigencia"]["desde"], "2026-12-18")
-        self.assertEqual(d["vigencia"]["hasta"], "2027-01-16")
+        self.assertEqual(d["vigencia"]["desde"], "2026-12-23")
+        self.assertEqual(d["vigencia"]["hasta"], "2027-01-21")
 
     def test_busqueda_estaciones(self):
         casos = {
