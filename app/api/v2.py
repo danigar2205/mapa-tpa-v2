@@ -2778,7 +2778,13 @@ def _viajero_datos_vigentes(datos, ahora=None):
 
 
 def _viajero_leer(token):
-    clave = "mapa-tpa:viajero:" + str(token or "")
+    token = str(token or "")
+    # Los tokens válidos los genera uuid.uuid4().hex: 32 caracteres
+    # hexadecimales. No consultar Redis con claves arbitrarias enviadas
+    # por el cliente.
+    if not re.fullmatch(r"[a-f0-9]{32}", token):
+        return None
+    clave = "mapa-tpa:viajero:" + token
     with _viajeros_cerrojo:
         datos = _viajeros.get(token)
     if datos is not None:
