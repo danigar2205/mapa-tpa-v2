@@ -1,58 +1,23 @@
-# Mapa TPA v2 — Núcleo y horarios (Fases 2–3)
+# Mapa TPA v2 — aplicación web de transporte público de Aragón
 
-Reconstrucción de [Mapa TPA](https://github.com/danigar2205/mapa-tpa)
-(transporte público de Aragón) con backend modular y API v2. La app
-actual sigue intacta en `~/workspace/mapa-tpa` (main, PR #65) y no se
-toca; todo el trabajo nuevo vive aquí y **no se publica nada** hasta que
-la app esté completa y el usuario dé el visto bueno.
+Este repositorio contiene el código de **Mapa TPA v2**, una aplicación web Flask con API versionada, cartografía, horarios GTFS, seguimiento en vivo y planificación de viajes. Es el repositorio de la v2; no debe confundirse con el repositorio histórico de la v1, que se mantiene separado.
 
-> **2026-12-28:** los autobuses urbanos de Zaragoza (integración Avanza: vista `/avanza`, endpoints `/api/avanza/*`, login y barrido GPS) se eliminaron por completo de la v2 por orden de Daniel. Las menciones a Avanza que quedan en este documento son historia de fases anteriores, salvo el operador de las concesiones interurbanas T01/T03 en el catálogo. El Redis compartido se queda para el registro T05-01 y los recordatorios del reloj.
+> **Estado del repositorio (28 de diciembre de 2026):** la v2 está publicada en GitHub. Este repositorio incluye configuración para Render, pero el código por sí solo no confirma qué servicio está desplegado ni qué variables están cargadas en el panel de Render. La versión urbana de Avanza se retiró de la v2; que una concesión interurbana tenga Avanza como operador no significa que exista integración con los autobuses urbanos de Zaragoza.
 
-Diseño: [`DESIGN.md`](DESIGN.md) (§3 API v2, §4 arquitectura, §5 fases).
-Progreso por fases: [`PROGRESS.md`](PROGRESS.md).
+Diseño: [`DESIGN.md`](DESIGN.md). Progreso: [`PROGRESS.md`](PROGRESS.md). La auditoría de paridad de datos se documenta en [`AUDIT.md`](AUDIT.md).
 
-## Qué hay en esta fase (Fase 2, núcleo + Fase 3, horarios)
+## Funcionalidades principales
 
-- Backend Flask modular (`app/`, ningún fichero > ~650 líneas) con
-  blueprints, config por entorno, logging y manejo de errores.
-- Capa de datos: los 45 datasets GTFS (`data/*.json.gz.b64`) y
-  `data/correcciones_gtfs.json` se reutilizan **tal cual, sin reescribir
-  ni una hora ni un día**. Las correcciones de coordenadas y los grupos
-  de paradas fusionadas, antes hardcodeadas, son ahora datos versionados
-  en `app/data/correcciones_runtime.json`.
-- API v2 completa, incluido el planificador (Fase 4): estado, concesiones,
-  mapa, líneas, recorrido, paradas (búsqueda y detalle), salidas
-  unificadas (RT + programado fusionados en backend), llegadas,
-  horarios, vehículos en vivo (solo T05), buzón y rutas (`POST
-  /api/v2/rutas/planificar`, RAPTOR, máx. 2 transbordos).
-- Compatibilidad con la v1 y con el mapa en vivo ya entregado: las rutas
-  `/api/...` antiguas siguen respondiendo igual (shim en
-  `app/api/compat_v1.py`, también bajo `/api/v1/...`), incluidos
-  `/api/buses` (con `timestamp` por autobús) y `/api/viaje`.
-- Avanza (`/api/avanza/*`) y el bot de Telegram (`bot_worker.py`) **sin
-  cambios de lógica**, solo movidos a módulos.
-- Interfaz del mapa en vivo (`templates/index.html`, 1.068 líneas en la
-  fase del mapa en vivo; ampliada en la Fase 3 sin reescribirla): al
-  entrar carga la T05 en vivo y refresca cada 5 s.
-- Navegación SPA con URL propia por vista: el servidor sirve la shell
-  (`templates/index.html`) en `/` y en todas las rutas profundas de
-  cliente (catch-all), así recargar o abrir un enlace compartido llega a
-  la vista sin recargar la página al navegar (History API;
-  router cableado en `static/js/router.js` + `templates/index.html`).
-- Vistas de horarios (Fase 3, en la misma zona de contenido del mapa,
-  sin popups ni paneles apilados): Parada (`/parada/:concesion/:stopId`,
-  salidas unificadas RT + programado, selector de fecha hoy … vigencia
-  GTFS con `proxima_fecha_disponible` y botón «Ver próximo servicio»,
-  demanda por sentido con el tramo completo, teléfono y nota exacta),
-  Línea/Recorrido (`/linea/:concesion/:linea`, sentidos ordenados con
-  hora de paso y tramo a la demanda por sentido), Bus
-  (`/bus/:concesion/:tripId`, detalle en vivo o recorrido programado si
-  ya no está en el feed) y Buzón (`/buzon`, formulario propio con las
-  mismas validaciones que la v1). Al pulsar una parada o un bus en el
-  mapa se navega a su vista; el botón Atrás funciona y abrir una URL
-  profunda carga esa vista directamente. Los 11 tests de la v1 sobre
-  buzón, selector de fecha, nota de reserva, textos resumen del tramo y
-  panel de recorrido quedan resueltos en esta fase.
+- Backend Flask modular y API `/api/v2`, con compatibilidad de rutas antiguas donde sigue siendo necesaria.
+- Datos GTFS de concesiones interurbanas, correcciones de coordenadas y agrupaciones de paradas.
+- Mapa de líneas y paradas, búsqueda, fichas de parada, recorridos por sentido y salidas programadas.
+- Feed GTFS-RT de GMV; la disponibilidad real depende de lo que publique el proveedor en cada momento. El código no debe presentar como oficial una posición compartida por un viajero.
+- Planificador de rutas RAPTOR, con transbordos y tramos a pie.
+- Integración de trenes de Aragón y datos de horarios sujetos a su vigencia.
+- Buzón de sugerencias y quejas, con validación y límites antiabuso.
+- Sesiones temporales de posición compartida por viajeros en el backend: caducidad, validación geográfica, deduplicación frente al GPS oficial y límites de inicio.
+- Centro de gestión y recordatorios privados, habilitados únicamente cuando se configuran sus credenciales en variables de entorno.
+- Interfaz web adaptable e instalable como PWA.
 
 ## Arquitectura
 
@@ -86,9 +51,6 @@ mapa-tpa-v2/
       compat_v1.py     # shim /api/* y /api/v1/* -> handlers v2
     dominio/
       planificador.py  # RAPTOR puro (Fase 4; testeable sin servidor)
-    avanza/
-      estado.py  barrido.py  gps.py  flota.py  orquestador.py
-      app_avanza.py    # login/logout/urbanos (sin cambios de logica)
   bot_worker.py        # worker de Telegram (sin cambios; importa `app`)
   scripts/             # importador GTFS reutilizado tal cual
   data/                # datasets GTFS + correcciones_gtfs.json (intactos)
@@ -98,15 +60,10 @@ mapa-tpa-v2/
                        #   Planificador y Detalle de ruta (una zona de
                        #   contenido; Inicio/Planificador a pantalla
                        #   completa sin mapa)
-  tests/               # 214 heredados (adaptados a los nuevos imports)
-                       #   + 118 nuevos (API v2, buscador y planificador,
-                       #     favoritos/alertas/Avanza, auditoría de paridad)
-                       # Total: 332 tests en verde, 0 fallidos (2026-12-09).
+  tests/               # pruebas unitarias y de regresión; ver CI en Actions.
 ```
 
-Reglas que no se negocian (DESIGN.md §1): tiempo real **solo T05**;
-menú solo con **T01/T05/T12/T13/T14** seleccionables (resto
-«En preparación»); Avanza intacto; datos corregidos sin reescribir.
+La disponibilidad de cada concesión y de sus datos de tiempo real se determina en el catálogo, los datasets y los feeds vigentes. La integración de autobuses urbanos Avanza no forma parte de esta versión.
 
 ## Arrancar en local
 
@@ -122,78 +79,27 @@ FLASK_ENV=development python -m app.wsgi
 # o con gunicorn (como en Render):
 gunicorn app.wsgi:app
 
-# Tests (332: 214 heredados + 118 nuevos, 0 fallidos):
+# Tests:
 python -m pytest tests/ -q
 # o bien:
 python -m unittest discover -s tests
 ```
 
-Variables de entorno (mismas que la v1, ver `render.yaml`):
-`FLASK_SECRET_KEY`, `AVANZA_LOGIN_USER` / `AVANZA_LOGIN_PASSWORD`,
-`BUZON_RESEND_API_KEY` (o SMTP `BUZON_SMTP_*`), `TELEGRAM_BOT_TOKEN`,
-`BOT_POLL_INTERVAL`, `BOT_STATE_DB`, `LOG_LEVEL`. Sin secretos en el repo.
+Variables de entorno: consulta la sección «Despliegue en Render». No se deben reutilizar variables de la v1 por inercia ni subir credenciales al repositorio.
 
-## Despliegue de prueba en Render (servicio aparte, sin sustituir la v1)
+## Despliegue en Render
 
-Estado (2026-12-09, fase 7): **todo preparado, nada desplegado**. La v2
-está verificada en local (332 tests, 0 fallidos; todas las vistas y la API
-responden 200; planificación real Zaragoza→Calatayud 22:00→23:30), el
-`render.yaml` es válido como blueprint y no hay secretos en el repo.
-**No hay enlace de prueba todavía**: falta lo siguiente, y ninguna de
-estas acciones la puede hacer Muse por su cuenta.
+El repositorio incluye un `render.yaml` con un servicio web Flask y una definición opcional del worker de Telegram. Antes de desplegar o actualizar el servicio, comprueba los valores y recursos en el Dashboard de Render: el YAML declara nombres de variables, pero no contiene sus secretos.
 
-### Lo que falta (en orden)
+Variables principales:
 
-1. **Repositorio con el código de la v2.** La v2 no está en ningún repo
-   git (es solo la carpeta `~/workspace/mapa-tpa-v2`). Hay que crear un
-   repositorio nuevo en GitHub (p. ej. `danigar2205/mapa-tpa-v2`) y subir
-   ahí el contenido de esta carpeta, incluido `render.yaml`. NO usar el
-   repo `danigar2205/mapa-tpa` ni su rama `main`: ahí vive la v1 en vivo
-   y el servicio actual apunta a él.
-2. **Acceso a Render.** Muse no tiene conector ni clave API de Render.
-   Opciones:
-   - **(a) Con clave API de Render del usuario:** Daniel crea una API Key
-     en el panel de Render (Account Settings → API Keys) y se la pasa a
-     Muse por el flujo seguro. Con ella Muse puede crear el servicio web
-     `mapa-tpa-v2` desde el repo nuevo (Blueprint `render.yaml`) y
-     devolver la URL `https://mapa-tpa-v2.onrender.com`.
-   - **(b) Creándolo Daniel en el panel:** en Render → New → Web Service
-     → Build and deploy from a Git repository → elegir el repo nuevo de
-     la v2 → Render detecta `render.yaml` y crea el servicio
-     `mapa-tpa-v2` (web, `gunicorn app.wsgi:app`). Después, en
-     Environment, rellenar las variables de `render.yaml` (obligatoria
-     para producción: `FLASK_SECRET_KEY` con un valor aleatorio propio;
-     opcionales al principio: Avanza, buzón y Telegram — sin ellas la
-     web funciona, pero Avanza pedirá login sin credenciales guardadas,
-     el buzón no enviará correo y el bot no arrancará).
-   - **(c) Otra vía — Tailscale Funnel:** sin GitHub ni Render. Daniel
-     conecta esta máquina a su red Tailscale (la VM no está conectada
-     ahora) y Muse expone el servidor local con `tailscale serve` +
-     Funnel, que da una URL pública `https://<nombre>.ts.net`. Requiere
-     que Daniel inicie sesión en Tailscale en esta máquina; el enlace
-     solo vive mientras el túnel esté en marcha.
-   - **No viables en este entorno (probado 2026-12-09):** túnel rápido de
-     Cloudflare (`trycloudflare.com`, falla el TLS contra su API) y
-     localtunnel (`npx localtunnel`, no llega a publicar la URL).
-     Vercel tampoco está conectado y la app es Flask+gunicorn, no
-     encaja sin adaptarla.
+- `FLASK_SECRET_KEY`: obligatoria en producción; el arranque rechaza valores ausentes o de menos de 32 caracteres cuando el entorno se identifica como producción.
+- `REGISTRO_VIVO_REDIS_URL`: Redis para persistir estado temporal del registro en vivo y otros módulos que lo utilizan.
+- `RELOJ_RUTA_SECRETA` y `CENTRO_GESTION_RUTA`: tokens URL-safe de 32 a 128 caracteres para las rutas privadas del reloj y del centro de gestión. Deben rotarse si se han compartido o aparecen en registros.
+- Variables `BUZON_*`: necesarias para activar el envío del buzón.
+- `TELEGRAM_BOT_TOKEN` y `BOT_STATE_DB`: solo si se despliega también el worker.
 
-3. **(Opcional, después de probar la web) el worker de Telegram:**
-   crear el servicio `mapa-tpa-telegram-v2` del mismo `render.yaml`
-   (o dejarlo sin crear: la web no lo necesita). Si se crea, hacen
-   falta `TELEGRAM_BOT_TOKEN` y un disco persistente en `/var/data`
-   con `BOT_STATE_DB=/var/data/mapa-tpa-telegram.sqlite3`
-   (sin disco, un redeploy puede repetir avisos; ver `TELEGRAM_BOT.md`).
-
-### Sustitución de la v1 (solo cuando Daniel lo diga)
-
-Cuando el enlace de prueba le guste, la sustitución NO es automática:
-hay que decidir si la v2 pasa a `danigar2205/mapa-tpa` (rama `main`) y
-al servicio `mapa-tpa` de Render, o si el servicio `mapa-tpa-v2` pasa a
-ser el definitivo. Antes de eso quedan pendientes: parada de Enlaces
-(falta su ubicación y líneas), coordenadas de «Pradilla de Ebro.
-Marquesina C/Costa» por confirmar, y ver un autobús real de la T05
-moviéndose en el mapa en horario de servicio.
+No guardes valores secretos en GitHub. Después de cualquier cambio de variables, comprueba el arranque, los registros y las rutas principales desde el servicio de prueba. Esta documentación no afirma que el servicio esté actualmente desplegado ni que las variables estén configuradas: eso requiere comprobar el panel de Render.
 
 ## API v2 (contrato común: JSON; errores `{error, codigo}` + HTTP correcto)
 
@@ -215,7 +121,6 @@ moviéndose en el mapa en horario de servicio.
 | `GET /api/v2/vehiculos?concesion=T05&linea=` | buses en vivo (200 `[]` sin buses, 404, 503 si cae el feed) |
 | `GET /api/v2/viaje/{concesion}/{trip_id}` | recorrido con programada/estimada/retraso por parada |
 | `GET /api/v2/buzon/estado` · `POST /api/v2/buzon` | buzón (mismas validaciones, cuotas y moderación que la v1) |
-| `POST /api/avanza/login` · `POST /api/avanza/logout` · `GET /api/avanza/urbanos` | Avanza, **sin versionar**, sin cambios |
 
 El planificador (`POST /api/v2/rutas/planificar`, Fase 4) recibe
 `{origen: {stop_id|lat,lon|favorito}, destino: {…}, fecha, hora,
@@ -309,75 +214,24 @@ hay servicio; 503 si ningún feed responde):
 
 El servidor sirve la shell en `/`, `/mapa/:concesion`,
 `/parada/:concesion/:stopId`, `/linea/:concesion/:linea`,
-`/bus/:concesion/:tripId`, `/planificar`, `/favoritos`, `/buzon` y
-`/avanza`. Ejemplos: `/linea/T13/T13-01`, `/parada/T05/<id>`,
+`/bus/:concesion/:tripId`, `/planificar`, `/favoritos` y
+`/buzon`. Ejemplos: `/linea/T13/T13-01`, `/parada/T05/<id>`,
 `/mapa/T05` → 200 con la shell; `/ruta-inexistente` y `/api/inexistente`
 → 404. Al navegar dentro de la app no hay recarga (History API,
 `static/js/router.js`); al recargar o abrir un enlace, el servidor
 sirve la shell y el router resuelve la vista.
 
-## Qué se reutilizó y qué se reescribió
+## Estructura y compatibilidad
 
-- **Reutilizado tal cual:** datasets GTFS (45 ficheros),
-  `data/correcciones_gtfs.json`, `scripts/importar_gtfs*.py`,
-  `bot_worker.py`, `static/` (logos/marca). Toda la lógica de dominio,
-  GTFS-RT, demanda, buzón y Avanza se **portó** desde `app.py`
-  (5.409 líneas) a módulos sin cambiar su comportamiento: los 214
-  tests heredados siguen en verde y lo demuestran (incluidos
-  `/api/viaje` y el `timestamp` de `/api/buses` del mapa en vivo).
-  `templates/index.html` se amplió en la Fase 3 con las vistas de
-  horarios sin reescribir el mapa en vivo, y en la Fase 5 con las
-  vistas Favoritos (`/favoritos`) y Avanza (`/avanza`).
-- **Reescrito:** la organización en paquetes/blueprints, la API v2
-  (endpoints nuevos y fusión RT+programado en backend), el catálogo con
-  operador/logo, la búsqueda de paradas, el catch-all SPA, el router
-  cableado (`static/js/router.js`) y las vistas Parada, Línea, Bus,
-  Buzón, Favoritos y Avanza.
-- **Eliminado:** el monolito `app.py` (sustituido por el paquete `app/`);
-  la v1 sigue intacta en `~/workspace/mapa-tpa`. `gtfs_datasets.py` en
-  raíz queda como shim que reexporta `app.data.datasets` (lo usan los
-  tests del importador).
-- **Adaptación mínima en tests heredados:** solo los objetivos de los
-  `patch()` de `unittest.mock` (ahora apuntan al módulo real donde vive
-  cada función) y ningún cambio en las aserciones de comportamiento.
+La aplicación está organizada en `app/`, con módulos para API, datos GTFS, dominio de horarios y planificación, GTFS-RT, Cercanías y Renfe, buzón, gestión y textos legales. `templates/index.html` contiene la interfaz web y `static/` los recursos de la PWA.
 
-## Tests
+Se mantiene un shim de compatibilidad para los endpoints antiguos que todavía consume la interfaz. No se debe asumir que cualquier módulo o endpoint descrito en documentación histórica sigue activo: el estado vigente es el código de la rama y el resultado de la suite automatizada.
 
-332 tests en verde (0 fallidos), con `pytest` y con `unittest`:
+## Tests y automatización
 
-- 214 heredados de la v1 + mapa en vivo (buzones, horarios, demanda por
-  sentido, Avanza, bot, importador).
-- 44 nuevos en `tests/test_api_v2.py`: capa de datos (conteos, rutas
-  eliminadas T13-25/59 y T12-04/21/22/52/54/55, Hispanidad), cada
-  endpoint v2, la 22:00 Zaragoza → Calatayud (miércoles sí, sábado no)
-  y la 20:30 de vuelta, el tramo T13-08 por sentido, la nota exacta de
-  la T12-53, la fusión RT+programado, vehículos (200 `[]`, 404, 503),
-  buzón v2, compat v1 y el catch-all SPA; en la Fase 3 se añaden las
-  salidas de Blesa (T12-53, nota exacta y tramo de una sola parada), el
-  tramo completo de la T13-08 desde Calatayud, la próxima fecha con
-  servicio (Tiermas, T01-12) y el cableado del router SPA (navegación
-  sin recarga, Atrás, enlaces profundos, vistas Parada/Línea/Buzón).
-- 24 nuevos en `tests/test_fase5.py`: favoritos (misma clave y formato
-  que la v1, migración, guardar/quitar parada y línea), alertas
-  (sondeo 60 s, ventana ≤ 10 min, anti-duplicado por trip_id, solo
-  T05, permiso denegado), Avanza como vista propia (mismos endpoints
-  que la v1, sin claves internas ni caché), repaso de demanda
-  (T13-07, T14-53/T14-60, T01 entera, Blesa mixta sin rojo) y la
-  confirmación de la parada T01 de Delicias a 101 m de la T13
-  (fusionada en la Fase 6).
-  La lógica JS de favoritos/alertas/Avanza se verificó además
-  ejecutando sus funciones tal cual en Node (23 + 16 + 18
-  comprobaciones, 0 fallos).
-- 14 nuevos en `tests/test_auditoria.py` (Fase 6): ficheros de datos
-  idénticos a la v1 (sha256), días de circulación según el PDF
-  (T14-04 ida LXV+S, vueltas 15:30 LX / 18:30 V / 18:00 S; T01-12
-  13:30 solo-domingo/festivo y 08:20 solo-sábado; T13-01 22:00 y 20:30
-  LMXJV), demanda (conteos y teléfonos, T13 21 líneas / 80 pares,
-  T12 solo Blesa), notas exactas (T12-53, T14-53, T14-60), tramo
-  T13-08 por sentido, Hispanidad, rutas eliminadas (ausentes y 404),
-  menú (solo T01/T05/T12/T13/T14) y tiempo real solo T05, fusión de
-  Delicias T01, y la auditoría completa v1 ↔ v2 como test
-  (1.709 expediciones, 0 discrepancias).
+La carpeta `tests/` contiene pruebas unitarias, de API, de horarios y de regresión. Las pruebas nuevas de seguridad cubren, entre otros puntos, la autenticación del reloj, el rechazo de claves de Flask débiles en producción, la caducidad de sesiones de viajeros almacenadas en Redis y el control del cupo de sesiones.
+
+El workflow `.github/workflows/tests.yml` ejecuta `python -m pytest -q` con Python 3.11 en cada push a `main` y en las solicitudes de cambios. El estado que debe considerarse válido es el resultado real de GitHub Actions para el commit correspondiente; las cifras históricas de pruebas de fases anteriores no se presentan como una ejecución reciente.
 
 ## Fase 6: auditoría de datos (terminada)
 
@@ -396,9 +250,9 @@ tramo a pie de 101 m y Tiermas → Delicias llega a las 11:30.
 Herramienta reutilizable: `scripts/auditar_paridad.py` (con
 `scripts/volcar_canonico.py --app v1|v2`).
 
-## Qué queda para la siguiente fase (Fase 7: entrega con enlace de prueba)
-- Pendientes conocidos (no de esta fase): parada de Enlaces (falta
-  ubicación y líneas, pendiente de Daniel); coordenadas de «Pradilla de
-  Ebro. Marquesina C/Costa» por confirmar; comprobación visual del mapa
-  en vivo con autobuses reales en horario de servicio (el feed
-  devolvía `[]` fuera de horario).
+## Pendientes conocidos
+
+- Sustituir a medio plazo las rutas privadas basadas en tokens de URL por autenticación con sesión/cookie segura o cabecera Authorization, ya que las rutas pueden acabar en historiales, analítica o logs del proxy. Mientras tanto, usar tokens aleatorios largos y rotarlos periódicamente.
+- Completar los datos de contacto que todavía aparecen como marcadores en los textos legales y someter la política de privacidad a una revisión legal antes de abrir el servicio al público.
+- Verificar el funcionamiento real del despliegue, Redis, buzón y feeds externos en Render. Las pruebas automáticas no sustituyen esa comprobación en producción.
+- Mantener actualizados los datasets GTFS y las fechas de vigencia; los horarios caducados no deben mostrarse como vigentes.

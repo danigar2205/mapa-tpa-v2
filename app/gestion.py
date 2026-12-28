@@ -12,9 +12,11 @@ cierran.
 from __future__ import annotations
 
 import html
+import hmac
 import json
 import logging
 import os
+import re
 import threading
 import time
 from collections import deque
@@ -92,9 +94,19 @@ _errores = deque(maxlen=20)
 
 
 def ruta_secreta():
-    """Ruta del centro de gestión, o None si no está configurada."""
+    """Ruta del centro de gestión; exige token URL-safe fuerte."""
     ruta = (os.environ.get("CENTRO_GESTION_RUTA") or "").strip().strip("/")
-    return ruta or None
+    return ruta if re.fullmatch(r"[A-Za-z0-9_-]{32,128}", ruta) else None
+
+
+def _ruta_autorizada(ruta):
+    """Compara la credencial privada sin comparación por prefijo."""
+    esperada = ruta_secreta()
+    if not esperada:
+        return False
+    recibida = str(ruta or "")
+    return hmac.compare_digest(
+        recibida.encode("utf-8"), esperada.encode("ascii"))
 
 
 def _cliente_redis():
@@ -437,7 +449,7 @@ def crear_blueprint():
     @bp.route("/<ruta>/", methods=["GET"])
     @bp.route("/<ruta>", methods=["GET"])
     def gestion_pagina(ruta):
-        if not ruta_secreta() or ruta != ruta_secreta():
+        if not _ruta_autorizada(ruta):
             return jsonify({"error": "No encontrado",
                             "codigo": "NO_ENCONTRADO"}), 404
         return Response(_PAGINA, mimetype="text/html",
@@ -445,7 +457,7 @@ def crear_blueprint():
 
     @bp.route("/<ruta>/datos", methods=["GET"])
     def gestion_datos(ruta):
-        if not ruta_secreta() or ruta != ruta_secreta():
+        if not _ruta_autorizada(ruta):
             return jsonify({"error": "No encontrado",
                             "codigo": "NO_ENCONTRADO"}), 404
         respuesta = jsonify({"estado": leer_estado(),
@@ -455,7 +467,7 @@ def crear_blueprint():
 
     @bp.route("/<ruta>/guardar", methods=["POST"])
     def gestion_guardar(ruta):
-        if not ruta_secreta() or ruta != ruta_secreta():
+        if not _ruta_autorizada(ruta):
             return jsonify({"error": "No encontrado",
                             "codigo": "NO_ENCONTRADO"}), 404
         datos = request.get_json(silent=True) or {}
