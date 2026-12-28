@@ -767,6 +767,8 @@ def _agregar_viajes_cercanias(viajes, salidas_por_nodo, fecha,
                 registro.get("viene_de_fuera")),
             "continua_fuera_de_aragon": bool(
                 registro.get("continua_fuera_de_aragon")),
+            "destino_real": registro.get("destino_real"),
+            "origen_real": registro.get("origen_real"),
             "route_id": str(registro.get("route_id") or (
                 (registro.get("route_ids") or [""])[0])),
             "service_id": str(registro.get("service_id") or ""),
@@ -2000,6 +2002,8 @@ def _aristas_a_tramos(aristas, nodos, viajes, salida_min_s, fecha=None):
             tramo_vehiculo["continua_fuera_de_aragon"] = bool(
                 viaje.get("continua_fuera_de_aragon")
                 and arista["hasta_idx"] == len(viaje["paradas"]) - 1)
+            tramo_vehiculo["destino_real"] = \
+                viaje.get("destino_real")
             tramo_vehiculo["operador"] = viaje.get(
                 "operador") or OPERADORES_TIPO.get(tipo_tren, "Renfe")
             tramo_vehiculo["color"] = viaje.get(

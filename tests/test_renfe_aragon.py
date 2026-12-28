@@ -485,3 +485,71 @@ class CabeceraDuplicadaTests(unittest.TestCase):
             self._lista(41.7226479, -1.0201916), indice, ahora)
         self.assertEqual([e["trip_id"] for e in lista],
                          ["7061L31514C1"])
+
+
+class DestinoRealTests(unittest.TestCase):
+    """Daniel, 2026-12-28: destino real completo (Logroño,
+    Pamplona, Castejón...) aunque esté fuera de Aragón; la
+    última parada enseñada sigue siendo la aragonesa."""
+
+    def test_destino_real_fuera_de_aragon(self):
+        client = app.test_client()
+        d = client.get(
+            "/api/v2/trenes/estaciones/04040/salidas"
+            "?fecha=2026-12-29").get_json()
+        por_numero = {s["numero_tren"]: s for s in d["salidas"]}
+        self.assertEqual(por_numero["18019"]["destino"],
+                         "Castejón de Ebro")
+        self.assertEqual(por_numero["18019"]["destino_en_aragon"],
+                         "Gallur")
+        self.assertEqual(por_numero["18073"]["destino"], "Logroño")
+        self.assertTrue(
+            por_numero["18073"]["continua_fuera_de_aragon"])
+        # Detalle: paradas solo de Aragón y destino real.
+        viaje = client.get(
+            "/api/v2/trenes/viaje/"
+            + por_numero["18019"]["trip_id"]
+            + "?fecha=2026-12-29").get_json()
+        self.assertEqual(viaje["destino_real"], "Castejón de Ebro")
+        self.assertEqual(viaje["destino_en_aragon"], "Gallur")
+        self.assertTrue(all(
+            p["stop_id"].startswith("renfe:")
+            for p in viaje["paradas"]))
+
+
+class FueraDeAragonTests(unittest.TestCase):
+    """Daniel, 2026-12-28: un tren por Tudela (Navarra) se
+    seguía viendo en el mapa; y el 15640 a Canfranc salía sin
+    registro de paso en todas las estaciones."""
+
+    def test_tudela_fuera_gallur_dentro(self):
+        self.assertFalse(
+            cercanias_mod._posicion_en_aragon(42.0595, -1.5977))
+        self.assertTrue(
+            cercanias_mod._posicion_en_aragon(41.867164, -1.321342))
+        _datos, indice = cercanias_mod._cargar()
+        viaje = cercanias_mod._viaje_por_trip_id(
+            "1801912026-12-27", "2026-12-28")
+        if viaje is not None:
+            self.assertTrue(cercanias_mod._fuera_del_tramo_aragones(
+                viaje, 42.0595, -1.5977, indice))
+            self.assertFalse(cercanias_mod._fuera_del_tramo_aragones(
+                viaje, 41.867164, -1.321342, indice))
+
+    def test_pasos_por_posicion_sin_stop_id(self):
+        _datos, indice = cercanias_mod._cargar()
+        viaje = cercanias_mod._viaje_por_trip_id(
+            "1564012026-12-27", "2026-12-28")
+        if viaje is None:
+            self.skipTest("Sin 15640 el 2026-12-28 en los datos")
+        clave = cercanias_mod._clave_viaje(viaje)
+        cercanias_mod._PASOS_TREN.pop(clave, None)
+        cercanias_mod._registrar_vista_tren(
+            viaje, "", 1, 1798456226,
+            lat=42.748695373535156, lon=-0.5147005319595337,
+            indice=indice, retraso=660)
+        pasos = cercanias_mod._pasos_tren(viaje)
+        # Todas las ya superadas, estimadas; Canfranc aún no.
+        self.assertGreaterEqual(len(pasos), 15)
+        self.assertTrue(all(
+            p["tipo"] == "estimado" for p in pasos.values()))

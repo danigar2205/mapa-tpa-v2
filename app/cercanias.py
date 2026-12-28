@@ -1245,31 +1245,40 @@ def _guardar_pasos_persistidos():
         pass
 
 
-def _registrar_vista_tren(viaje, estacion_actual, estado, marca):
-    """Anota paso observado/estimado de un tren visto en el feed."""
+def _registrar_vista_tren(viaje, estacion_actual, estado, marca,
+                          lat=None, lon=None, indice=None,
+                          retraso=None):
+    """Anota paso observado/estimado de un tren visto en el feed.
+
+    El feed de Cercanías trae stop_id y estado; el LD no trae
+    ninguno de los dos, solo posición y retraso (visto el
+    2026-12-28 con el Regional 15640 Zaragoza-Canfranc: posición
+    y 11 min de retraso todo el recorrido y ni un paso
+    registrado, todas «sin registro de paso»). Por eso también
+    se registra por posición: proyectada sobre el recorrido de
+    estaciones, las ya superadas quedan como paso estimado con
+    la hora programada más el retraso que publica Renfe (o la
+    hora de la vista si no hay retraso), y la estación a menos
+    de 300 m como observada. Sin inventar: estimado rotulado.
+    """
     if marca is None:
         return
     ids = [parada[0] for parada in viaje["paradas"]]
-    if estacion_actual not in ids:
-        return
-    indice_actual = ids.index(estacion_actual)
     clave = _clave_viaje(viaje)
     _cargar_pasos_persistidos()
     cambio = False
     with _LOCK_PASOS:
         pasos = _PASOS_TREN.setdefault(clave, {})
         previa = _ULTIMA_VISTA_TREN.get(clave)
-        # STOPPED_AT (2): el tren está en esa estación ahora.
-        if estado == 2 and estacion_actual not in pasos:
-            pasos[estacion_actual] = {
-                "timestamp": int(marca), "tipo": "observado"}
-            cambio = True
-        # La próxima estación avanzó desde la última vista: las
-        # estaciones intermedias ya se pasaron entre ambas vistas.
-        if previa is not None:
-            indice_previo = previa[0]
-            if indice_actual > indice_previo:
-                for indice_pasada in range(indice_previo,
+        indice_actual = None
+        if estacion_actual in ids:
+            indice_actual = ids.index(estacion_actual)
+            if estado == 2 and estacion_actual not in pasos:
+                pasos[estacion_actual] = {
+                    "timestamp": int(marca), "tipo": "observado"}
+                cambio = True
+            if previa is not None and indice_actual > previa[0]:
+                for indice_pasada in range(previa[0],
                                            indice_actual):
                     estacion_pasada = ids[indice_pasada]
                     if estacion_pasada not in pasos:
@@ -1277,19 +1286,77 @@ def _registrar_vista_tren(viaje, estacion_actual, estado, marca):
                             "timestamp": int(marca),
                             "tipo": "estimado"}
                         cambio = True
-        _ULTIMA_VISTA_TREN[clave] = (indice_actual, int(marca))
-        # Limpieza: solo pasos de hoy y de las últimas 6 horas.
+        # Por posición (feed LD sin stop_id).
+        if lat is not None and lon is not None and indice:
+            coords = []
+            for estacion_id in ids:
+                est = indice["estaciones"].get(estacion_id) or {}
+                coords.append((est.get("lat"), est.get("lon")))
+            if all(c[0] is not None for c in coords):
+                # Distancia acumulada de cada estación y progreso
+                # del tren proyectado sobre los tramos.
+                acumulada = [0.0]
+                for i in range(1, len(coords)):
+                    acumulada.append(acumulada[-1] + _distancia_m(
+                        coords[i - 1][0], coords[i - 1][1],
+                        coords[i][0], coords[i][1]))
+                progreso = None
+                for i in range(len(coords) - 1):
+                    ax, ay = coords[i][1], coords[i][0]
+                    bx, by = coords[i + 1][1], coords[i + 1][0]
+                    dx, dy = bx - ax, by - ay
+                    denominador = dx * dx + dy * dy
+                    t = 0.0 if not denominador else max(0.0, min(
+                        1.0, ((lon - ax) * dx + (lat - ay) * dy)
+                        / denominador))
+                    px, py = ax + t * dx, ay + t * dy
+                    dist = _distancia_m(lat, lon, py, px)
+                    candidato = acumulada[i] + t * (
+                        acumulada[i + 1] - acumulada[i])
+                    if progreso is None or dist < progreso[1]:
+                        progreso = (candidato, dist)
+                if progreso is not None and progreso[1] < 5000:
+                    fecha = datetime.strptime(
+                        viaje["fecha"], "%Y-%m-%d").date()
+                    for i, estacion_id in enumerate(ids):
+                        dist_est = _distancia_m(
+                            lat, lon, coords[i][0], coords[i][1])
+                        if dist_est <= 300:
+                            if estacion_id not in pasos:
+                                pasos[estacion_id] = {
+                                    "timestamp": int(marca),
+                                    "tipo": "observado"}
+                                cambio = True
+                            indice_actual = max(
+                                indice_actual or 0, i)
+                        elif acumulada[i] < progreso[0] - 300:
+                            if estacion_id in pasos:
+                                continue
+                            segundos = viaje["paradas"][i][2]
+                            if segundos is None:
+                                segundos = viaje["paradas"][i][1]
+                            ts = int(marca)
+                            if segundos is not None \
+                                    and retraso is not None:
+                                ts = int(_instante(
+                                    fecha, segundos).timestamp()) \
+                                    + int(retraso)
+                            if ts <= int(marca) + 60:
+                                pasos[estacion_id] = {
+                                    "timestamp": ts,
+                                    "tipo": "estimado"}
+                                cambio = True
+        if indice_actual is not None:
+            _ULTIMA_VISTA_TREN[clave] = (indice_actual,
+                                         int(marca))
         limite = int(marca) - 6 * 3600
         for clave_vieja in list(_PASOS_TREN):
             if all(paso["timestamp"] < limite
                    for paso in _PASOS_TREN[clave_vieja].values()):
                 del _PASOS_TREN[clave_vieja]
                 _ULTIMA_VISTA_TREN.pop(clave_vieja, None)
-
-
     if cambio:
         _guardar_pasos_persistidos()
-
 
 def _pasos_tren(viaje):
     """Pasos registrados y, si falta alguno, la última hora
@@ -1713,10 +1780,18 @@ def _salida_payload(viaje, posicion, fecha, ahora, actualizacion,
             "/linea/" + CONCESION + "/" + quote(tipo, safe="")
             + "?fecha=" + fecha.isoformat()
             + "&expedicion=" + quote(viaje["trip_id"], safe="")),
-        "destino": destino_est["nombre_corto"],
+        # Destino real completo aunque esté fuera de Aragón
+        # (Daniel, 2026-12-28); el de Aragón queda en
+        # destino_en_aragon para la última parada enseñada.
+        "destino": viaje.get("destino_real")
+                   or destino_est["nombre_corto"],
+        "destino_real": viaje.get("destino_real")
+                        or destino_est["nombre_corto"],
         "destino_id": destino_est["stop_id"],
-        "sentido": destino_est["nombre_corto"],
-        "headsign": destino_est["nombre_corto"],
+        "sentido": viaje.get("destino_real")
+                   or destino_est["nombre_corto"],
+        "headsign": viaje.get("destino_real")
+                    or destino_est["nombre_corto"],
         "origen": origen_est["nombre_corto"],
         "origen_id": origen_est["stop_id"],
         "hora": hora,
@@ -2018,7 +2093,11 @@ _ARAGON_POLIGONO = (
     (-1.05, 42.85), (0.00, 42.90), (0.75, 42.75), (0.65, 42.20),
     (0.45, 41.90), (0.40, 41.40), (0.30, 41.00), (0.00, 40.60),
     (-0.90, 39.85), (-1.60, 40.00), (-2.17, 41.20), (-1.85, 41.90),
-    (-1.35, 42.35),
+    # Borde oeste afinado el 2026-12-28: Tudela (Navarra,
+    # 42,06/-1,60) caía dentro del polígono basto y un Regional
+    # ya fuera de Aragón se seguía viendo en el mapa.
+    (-1.62, 41.92), (-1.47, 42.02), (-1.42, 42.15),
+    (-1.28, 42.35),
 )
 
 
@@ -2108,6 +2187,48 @@ def _sin_duplicados_cabecera(lista, indice, ahora):
 
 
 
+
+def _fuera_del_tramo_aragones(viaje, lat, lon, indice):
+    """Posición más allá de la primera/última estación aragonesa
+    del recorrido, proyectada sobre el primer/último tramo con
+    margen de 2 km. Caza lo que el polígono basto no caza en la
+    frontera (Tudela, Lleida, Valencia...)."""
+    ids = [parada[0] for parada in viaje.get("paradas") or []]
+    if len(ids) < 2:
+        return False
+    coords = []
+    for estacion_id in ids:
+        est = indice["estaciones"].get(estacion_id) or {}
+        if est.get("lat") is None:
+            return False
+        coords.append((est["lat"], est["lon"]))
+
+    def _proyeccion(a, b):
+        ax, ay = a[1], a[0]
+        bx, by = b[1], b[0]
+        dx, dy = bx - ax, by - ay
+        denominador = dx * dx + dy * dy
+        if not denominador:
+            return 0.0
+        return ((lon - ax) * dx + (lat - ay) * dy) / denominador
+
+    # Antes de la primera estación aragonesa viniendo de fuera.
+    if viaje.get("viene_de_fuera"):
+        t = _proyeccion(coords[0], coords[1])
+        tramo = _distancia_m(coords[0][0], coords[0][1],
+                             coords[1][0], coords[1][1])
+        if t * tramo < -2000:
+            return True
+    # Después de la última estación aragonesa, ya fuera.
+    if viaje.get("continua_fuera_de_aragon"):
+        t = _proyeccion(coords[-2], coords[-1])
+        tramo = _distancia_m(coords[-2][0], coords[-2][1],
+                             coords[-1][0], coords[-1][1])
+        if (t - 1) * tramo > 2000:
+            return True
+    return False
+
+
 def _vehiculos_calcular():
     """Trenes en vivo en Aragón según Renfe: (vehiculos, estado,
     mensaje).
@@ -2179,6 +2300,10 @@ def _vehiculos_calcular():
                 continue
             if not _posicion_en_aragon(lat, lon):
                 continue
+            if _fuera_del_tramo_aragones(viaje, lat, lon, indice):
+                # Ya salió de Aragón (o aún viene de fuera):
+                # no se enseña hasta entrar / al salir desaparece.
+                continue
             marca = (int(vehiculo.timestamp)
                      if vehiculo.HasField("timestamp") else None)
             if marca is None and desfase_cabecera:
@@ -2188,8 +2313,8 @@ def _vehiculos_calcular():
             if marca is not None and ahora.timestamp() - marca \
                     > _MAX_ANTIGUEDAD_FEED_SEGUNDOS:
                 continue
-            destino = indice["estaciones"][
-                viaje["destino"]]["nombre_corto"]
+            destino = viaje.get("destino_real") or indice[
+                "estaciones"][viaje["destino"]]["nombre_corto"]
             estacion_actual = str(vehiculo.stop_id or "") \
                 if vehiculo.HasField("stop_id") else ""
             proxima = (indice["estaciones"][estacion_actual]
@@ -2209,7 +2334,8 @@ def _vehiculos_calcular():
                 viaje, estacion_actual,
                 int(vehiculo.current_status)
                 if vehiculo.HasField("current_status") else None,
-                marca)
+                marca, lat=lat, lon=lon, indice=indice,
+                retraso=retraso)
             velocidad_kmh = None
             if vehiculo.position.HasField("speed"):
                 velocidad_kmh = round(
@@ -2536,11 +2662,18 @@ def detalle_viaje(trip_id, fecha_texto=None, ahora=None):
         "trip_id": viaje["trip_id"],
         "c1_trip_id": viaje.get("c1_trip_id"),
         "direccion": viaje.get("direccion"),
-        "origen": origen_est["nombre_corto"],
+        "origen": viaje.get("origen_real")
+                  or origen_est["nombre_corto"],
+        "origen_en_aragon": origen_est["nombre_corto"],
         "origen_id": origen_est["stop_id"],
-        "destino": destino_est["nombre_corto"],
+        "destino": viaje.get("destino_real")
+                   or destino_est["nombre_corto"],
+        "destino_real": viaje.get("destino_real")
+                        or destino_est["nombre_corto"],
+        "destino_en_aragon": destino_est["nombre_corto"],
         "destino_id": destino_est["stop_id"],
-        "headsign": destino_est["nombre_corto"],
+        "headsign": viaje.get("destino_real")
+                    or destino_est["nombre_corto"],
         "hora_salida": paradas[0]["programada"] if paradas else None,
         "hora_llegada": paradas[-1]["programada"] if paradas else None,
         "retraso": _retraso_texto(
@@ -2590,8 +2723,13 @@ def _payload_expedicion(viaje, fecha, estado, es_elegida=False,
             (ultima[1] or ultima[2] or 0) >= 86400),
         "origen": {"id": origen["stop_id"], "name": origen["nombre"]},
         "destino": {"id": destino["stop_id"],
-                    "name": destino["nombre"]},
-        "destino_corto": destino["nombre_corto"],
+                    "name": viaje.get("destino_real")
+                            or destino["nombre"]},
+        "destino_real": viaje.get("destino_real")
+                        or destino["nombre_corto"],
+        "destino_en_aragon": destino["nombre_corto"],
+        "destino_corto": viaje.get("destino_real")
+                         or destino["nombre_corto"],
         "a_demanda": False,
         "a_demanda_paradas": [],
         "telefono_reserva": "",

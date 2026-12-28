@@ -263,7 +263,10 @@ def recortar(ruta_zip, ruta_cercanias=None):
             rutas[fila["route_id"]] = fila.get("route_short_name") or ""
 
         estaciones = {}
+        nombres_todas = {}
         for fila in _filas(zf, "stops.txt"):
+            nombres_todas[fila.get("stop_id")] = " ".join(
+                (fila.get("stop_name") or "").split())
             if fila.get("stop_id") not in aragon:
                 continue
             oficial = " ".join((fila.get("stop_name") or "").split())
@@ -353,6 +356,14 @@ def recortar(ruta_zip, ruta_cercanias=None):
                 "viene_de_fuera": todas[0]["stop_id"] not in aragon,
                 "continua_fuera_de_aragon":
                     todas[-1]["stop_id"] not in aragon,
+                # Destino/origen reales completos aunque estén
+                # fuera de Aragón (Daniel, 2026-12-28: destino
+                # Gallur no, Logroño/Pamplona/Vitoria sí). Solo
+                # el nombre final, sin paradas de fuera.
+                "destino_real": nombres_todas.get(
+                    todas[-1]["stop_id"]),
+                "origen_real": nombres_todas.get(
+                    todas[0]["stop_id"]),
                 "accesible": base.get("wheelchair_accessible") == "1",
                 "paradas": [list(p) for p in paradas],
             })
@@ -381,6 +392,14 @@ def recortar(ruta_zip, ruta_cercanias=None):
                     cosido["viene_de_fuera"] = (
                         cosido["viene_de_fuera"]
                         or variante["viene_de_fuera"])
+                    if variante["continua_fuera_de_aragon"] and \
+                            not cosido["continua_fuera_de_aragon"]:
+                        cosido["destino_real"] = \
+                            variante.get("destino_real")
+                    if variante["viene_de_fuera"] and \
+                            not cosido["viene_de_fuera"]:
+                        cosido["origen_real"] = \
+                            variante.get("origen_real")
                     cosido["continua_fuera_de_aragon"] = (
                         cosido["continua_fuera_de_aragon"]
                         or variante["continua_fuera_de_aragon"])
@@ -397,6 +416,8 @@ def recortar(ruta_zip, ruta_cercanias=None):
                     "viene_de_fuera": variante["viene_de_fuera"],
                     "continua_fuera_de_aragon":
                         variante["continua_fuera_de_aragon"],
+                    "destino_real": variante.get("destino_real"),
+                    "origen_real": variante.get("origen_real"),
                     "accesible": variante["accesible"],
                     "paradas": [list(p) for p in variante["paradas"]],
                 })
@@ -495,6 +516,12 @@ def recortar(ruta_zip, ruta_cercanias=None):
     for viaje in viajes:
         viaje["origen"] = viaje["paradas"][0][0]
         viaje["destino"] = viaje["paradas"][-1][0]
+        if not viaje["continua_fuera_de_aragon"]:
+            viaje["destino_real"] = estaciones[
+                viaje["destino"]]["nombre_corto"]
+        if not viaje["viene_de_fuera"]:
+            viaje["origen_real"] = estaciones[
+                viaje["origen"]]["nombre_corto"]
         viaje.setdefault("c1_trip_id", None)
         viaje.setdefault("incluye_tramo_cercanias", False)
         for parada in viaje["paradas"]:
