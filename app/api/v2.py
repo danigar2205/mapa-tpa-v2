@@ -2938,8 +2938,17 @@ def _vehiculos_viajero(oficiales):
     """Entradas En vivo de viajeros, sin duplicar GPS oficial."""
     trips_oficiales = {str(b.get("trip_id") or "")
                        for b in oficiales if b.get("trip_id")}
-    entradas = []
+    # Dos viajeros en el mismo autobús: se enseña solo la
+    # posición más reciente, nunca dos autobuses iguales.
+    por_viaje = {}
     for sesion in _viajeros_vivos():
+        if sesion.get("lat") is None:
+            continue
+        anterior = por_viaje.get(sesion.get("trip_id"))
+        if anterior is None or sesion.get("epoch", 0) > anterior.get("epoch", 0):
+            por_viaje[sesion.get("trip_id")] = sesion
+    entradas = []
+    for sesion in por_viaje.values():
         if sesion.get("lat") is None:
             continue
         if sesion.get("trip_id") in trips_oficiales:
