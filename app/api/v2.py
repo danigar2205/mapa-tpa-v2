@@ -2723,6 +2723,11 @@ def get_vehiculos():
             bus.setdefault("modo", "autobus")
             payload.append(bus)
         payload.extend(trenes)
+    if concesion != cercanias.CONCESION:
+        try:
+            payload = list(payload) + _vehiculos_viajero(payload)
+        except Exception:
+            pass
     if linea:
         payload = [b for b in payload
                    if str(b.get("linea", "")).upper() == linea]
@@ -2730,6 +2735,231 @@ def get_vehiculos():
     respuesta.headers["Cache-Control"] = "no-store"
     return respuesta
 
+
+
+# --- Posición compartida por un viajero (prototipo 0.30.0) ---
+# Un viajero en un autobús sin GPS oficial comparte su posición
+# con consentimiento expreso. Sin nombre, sin cuenta y sin
+# identificador persistente: token efímero de sesión, solo la
+# última posición, TTL de 3 minutos sin señal y borrado al parar.
+# Nunca se guarda historial de recorridos. En En vivo va rotulado
+# «posición compartida por un viajero» y estimado, y si la
+# expedición ya tiene GPS oficial manda el oficial.
+_VIAJERO_TTL_SEG = 180
+_VIAJERO_MIN_ENTRE_POSICIONES = 5
+_viajeros = {}
+_viajeros_cerrojo = threading.Lock()
+
+
+def _viajero_guardar(token, datos):
+    with _viajeros_cerrojo:
+        _viajeros[token] = datos
+    cliente = registro_rt._obtener_cliente_redis()
+    if cliente is not None:
+        try:
+            cliente.set("mapa-tpa:viajero:" + token,
+                        json.dumps(datos, ensure_ascii=False),
+                        ex=_VIAJERO_TTL_SEG)
+        except Exception:
+            pass
+
+
+def _viajero_leer(token):
+    with _viajeros_cerrojo:
+        datos = _viajeros.get(token)
+    if datos is not None:
+        return datos
+    cliente = registro_rt._obtener_cliente_redis()
+    if cliente is not None:
+        try:
+            crudo = cliente.get("mapa-tpa:viajero:" + token)
+            if crudo:
+                return json.loads(crudo)
+        except Exception:
+            pass
+    return None
+
+
+def _viajero_borrar(token):
+    with _viajeros_cerrojo:
+        _viajeros.pop(token, None)
+    cliente = registro_rt._obtener_cliente_redis()
+    if cliente is not None:
+        try:
+            cliente.delete("mapa-tpa:viajero:" + token)
+        except Exception:
+            pass
+
+
+def _viajeros_vivos():
+    ahora = time.time()
+    vivos = {}
+    with _viajeros_cerrojo:
+        for token, datos in list(_viajeros.items()):
+            if ahora - datos.get("epoch", 0) <= _VIAJERO_TTL_SEG:
+                vivos[token] = datos
+            else:
+                _viajeros.pop(token, None)
+    cliente = registro_rt._obtener_cliente_redis()
+    if cliente is not None:
+        try:
+            for clave in cliente.scan_iter(
+                    match="mapa-tpa:viajero:*", count=50):
+                token = str(clave).rsplit(":", 1)[-1]
+                if token in vivos:
+                    continue
+                crudo = cliente.get(clave)
+                if not crudo:
+                    continue
+                datos = json.loads(crudo)
+                if ahora - datos.get("epoch", 0) <= _VIAJERO_TTL_SEG:
+                    vivos[token] = datos
+        except Exception:
+            pass
+    return list(vivos.values())
+
+
+def _distancia_m(lat1, lon1, lat2, lon2):
+    radio = 6371000.0
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dp = math.radians(lat2 - lat1)
+    dl = math.radians(lon2 - lon1)
+    a = (math.sin(dp / 2) ** 2
+         + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2)
+    return 2 * radio * math.asin(min(1.0, math.sqrt(a)))
+
+
+def _viaje_y_paradas(concesion, trip_id, fecha):
+    """(viaje, [(nombre, lat, lon, salida_s)]) o (None, [])."""
+    from ..dominio import planificador as _planificador
+    viajes = _planificador.obtener_viajes(fecha)["viajes"]
+    viaje = viajes.get(str(trip_id))
+    if viaje is None or viaje.get("concesion") != concesion:
+        return None, []
+    nodos = _planificador.obtener_nodos()["nodos"]
+    paradas = []
+    for parada in viaje.get("paradas", []):
+        nodo = nodos.get(parada.get("nodo")) or {}
+        if nodo.get("lat") is None or nodo.get("lon") is None:
+            continue
+        paradas.append((str(nodo.get("name") or ""),
+                        float(nodo["lat"]), float(nodo["lon"]),
+                        parada.get("salida_s")))
+    return viaje, paradas
+
+
+@bp.route("/viajero/empezar", methods=["POST"])
+def viajero_empezar():
+    datos = request.get_json(silent=True) or {}
+    concesion = str(datos.get("concesion") or "").upper()
+    trip_id = str(datos.get("trip_id") or "")
+    hoy = datetime.now(config.ZONA_HORARIA).date()
+    viaje, paradas = _viaje_y_paradas(concesion, trip_id, hoy)
+    if viaje is None or len(paradas) < 2:
+        return jsonify({"error": "Esa expedición no circula hoy "
+                                 "o no se conoce."}), 404
+    token = uuid.uuid4().hex
+    _viajero_guardar(token, {
+        "concesion": concesion,
+        "linea": str(viaje.get("short_name") or datos.get("linea") or ""),
+        "trip_id": trip_id,
+        "destino": paradas[-1][0],
+        "lat": None, "lon": None, "epoch": time.time(),
+        "ultima_posicion_epoch": 0,
+    })
+    return jsonify({"token": token, "ttl_segundos": _VIAJERO_TTL_SEG})
+
+
+@bp.route("/viajero/posicion", methods=["POST"])
+def viajero_posicion():
+    datos = request.get_json(silent=True) or {}
+    token = str(datos.get("token") or "")
+    sesion = _viajero_leer(token) if token else None
+    if sesion is None:
+        return jsonify({"error": "Sesión caducada. Vuelve a "
+                                 "empezar a compartir."}), 410
+    ahora = time.time()
+    if ahora - sesion.get("ultima_posicion_epoch", 0) \
+            < _VIAJERO_MIN_ENTRE_POSICIONES:
+        return jsonify({"error": "Demasiado seguido."}), 429
+    try:
+        lat = float(datos.get("lat"))
+        lon = float(datos.get("lon"))
+    except (TypeError, ValueError):
+        return jsonify({"error": "Posición no válida."}), 400
+    if not (math.isfinite(lat) and math.isfinite(lon)
+            and -90 <= lat <= 90 and -180 <= lon <= 180):
+        return jsonify({"error": "Posición no válida."}), 400
+    hoy = datetime.now(config.ZONA_HORARIA).date()
+    viaje, paradas = _viaje_y_paradas(
+        sesion["concesion"], sesion["trip_id"], hoy)
+    if viaje is None:
+        _viajero_borrar(token)
+        return jsonify({"error": "La expedición ya no circula."}), 410
+    # Plausibilidad: cerca de alguna parada del recorrido (la
+    # carretera entre paradas rurales puede alejarse; 3 km es el
+    # margen) y velocidad plausible frente a la última posición.
+    distancias = [_distancia_m(lat, lon, p[1], p[2]) for p in paradas]
+    if min(distancias) > 3000:
+        return jsonify({"error": "Esa posición no encaja con el "
+                                 "recorrido de este autobús."}), 422
+    if sesion.get("lat") is not None:
+        salto = _distancia_m(lat, lon, sesion["lat"], sesion["lon"])
+        dt = max(1.0, ahora - sesion.get("epoch", ahora))
+        if salto / dt > 45:  # >162 km/h: no es este autobús
+            return jsonify({"error": "Salto de posición no "
+                                     "plausible."}), 422
+    indice_cercana = min(range(len(paradas)),
+                         key=lambda i: distancias[i])
+    proxima = (paradas[indice_cercana + 1][0]
+               if indice_cercana + 1 < len(paradas)
+               else paradas[-1][0])
+    sesion.update({
+        "lat": lat, "lon": lon, "epoch": ahora,
+        "ultima_posicion_epoch": ahora,
+        "proxima_parada": proxima,
+        "distancia_destino_m": round(distancias[-1]),
+    })
+    _viajero_guardar(token, sesion)
+    return jsonify({"ok": True, "proxima_parada": proxima,
+                    "distancia_destino_m": sesion["distancia_destino_m"]})
+
+
+@bp.route("/viajero/parar", methods=["POST"])
+def viajero_parar():
+    datos = request.get_json(silent=True) or {}
+    token = str(datos.get("token") or "")
+    if token:
+        _viajero_borrar(token)
+    return jsonify({"ok": True})
+
+
+def _vehiculos_viajero(oficiales):
+    """Entradas En vivo de viajeros, sin duplicar GPS oficial."""
+    trips_oficiales = {str(b.get("trip_id") or "")
+                       for b in oficiales if b.get("trip_id")}
+    entradas = []
+    for sesion in _viajeros_vivos():
+        if sesion.get("lat") is None:
+            continue
+        if sesion.get("trip_id") in trips_oficiales:
+            continue
+        entradas.append({
+            "id": "viajero-" + sesion["trip_id"],
+            "modo": "autobus",
+            "fuente": "viajero",
+            "rotulo": "Posición compartida por un viajero",
+            "estimado": True,
+            "concesion": sesion["concesion"],
+            "linea": sesion.get("linea") or "",
+            "destino": sesion.get("destino") or "",
+            "trip_id": sesion["trip_id"],
+            "lat": sesion["lat"], "lon": sesion["lon"],
+            "proxima_parada": sesion.get("proxima_parada") or "",
+            "timestamp": int(sesion.get("epoch") or 0),
+            "ocupacion": "Sin datos",
+        })
+    return entradas
 
 @bp.route("/viaje/<concesion>/<trip_id>", methods=["GET"])
 def get_viaje(concesion, trip_id):
