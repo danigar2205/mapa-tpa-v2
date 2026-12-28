@@ -12,7 +12,7 @@ No se ha tenido acceso al panel de Render ni se ha podido confirmar qué commit 
 |---|---|
 | Posiciones de viajeros mezcladas entre concesiones | Corregido en `main`: filtrado por concesión y clave de deduplicación `(concesion, trip_id)`. |
 | Posiciones de viajero duplicadas cuando existe GPS oficial | Corregido en `main`: el GPS oficial prevalece para la misma concesión y expedición. |
-| Caducidad de sesión no aplicada de forma uniforme | Parcialmente corregido en `main`: TTL en memoria y enumeración Redis. Se refuerza en esta rama para validar también al leer directamente de Redis y limpiar claves caducadas o corruptas. |
+| Caducidad de sesión no aplicada de forma uniforme | Parcialmente corregido en `main`: TTL en memoria y enumeración Redis. Se refuerza en esta rama para validar también al leer directamente de Redis, restringir el token al formato UUID hexadecimal emitido por el servidor y limpiar claves caducadas o corruptas. |
 | Límite de altas de viajeros por IP | Añadido en `main`: máximo de inicios por IP y hora. |
 | Cupo global de sesiones con posibles altas concurrentes | Reforzado en esta rama con un cerrojo para serializar el recuento final y el alta dentro del proceso. Con más de un worker/instancia se necesitaría un límite atómico en Redis. |
 | Ruta de reloj hardcodeada en código público | Corregido en `main`: pasa a depender de `RELOJ_RUTA_SECRETA`. En esta rama además se rechazan secretos que no tengan entre 32 y 128 caracteres URL-safe. |
@@ -37,7 +37,7 @@ El workflow nuevo ejecuta `python -m pytest -q`. No se da por hecho que la suite
 
 ## Archivos modificados en esta mejora
 
-- `app/api/v2.py`: validación defensiva del TTL tanto en memoria como en Redis; limpieza de registros corruptos; revalidación del cupo de sesiones antes de guardar.
+- `app/api/v2.py`: validación defensiva del TTL tanto en memoria como en Redis; limpieza de registros corruptos; validación del formato del token; revalidación del cupo de sesiones antes de guardar.
 - `app/gestion.py`: tokens robustos y comparación segura para el centro de gestión.
 - `tests/test_reloj_viajero_seguridad.py`: pruebas adicionales para los casos anteriores.
 - `.github/workflows/tests.yml`: ejecución automática de pytest.
