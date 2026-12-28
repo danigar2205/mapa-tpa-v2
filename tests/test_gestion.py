@@ -26,7 +26,15 @@ def test_posicion_en_aragon():
 def test_centro_gestion_y_mantenimiento_web():
     c = _cliente()
     assert c.get("/gestion-prueba-test/").status_code == 200
-    assert c.get("/gestion-otra/").status_code == 404
+    # Una ruta inventada ya no la intercepta gestión: sirve la SPA,
+    # que enseña «Esta dirección no existe» sin dar datos privados.
+    otra = c.get("/gestion-otra/")
+    assert otra.status_code == 200
+    assert b"Centro de gesti" not in otra.data
+    # Recargar o compartir pantallas SPA de un segmento funciona.
+    for ruta in ("/inicio", "/paradas", "/en-vivo", "/planificar",
+                 "/datos", "/favoritos", "/buzon"):
+        assert c.get(ruta).status_code == 200, ruta
     publico = c.get("/api/v2/gestion/estado").get_json()
     assert publico["mantenimiento_web"] is False
 

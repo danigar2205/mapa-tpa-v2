@@ -418,7 +418,10 @@ def crear_blueprint():
     """Blueprint del centro de gestión y del estado público.
 
     Las rutas secretas solo existen si CENTRO_GESTION_RUTA está
-    puesta; sin ella responden 404 como cualquier ruta desconocida.
+    puesta y se registran como rutas literales. Antes eran
+    ``/<ruta>`` y ese patrón interceptaba cualquier ruta SPA de un
+    segmento (/paradas, /en-vivo, /planificar, /datos, /favoritos
+    y /buzon devolvían un JSON 404 al recargar o abrir el enlace).
     """
     bp = Blueprint("gestion", __name__)
 
@@ -434,33 +437,28 @@ def crear_blueprint():
         respuesta.headers["Cache-Control"] = "no-store"
         return respuesta
 
-    @bp.route("/<ruta>/", methods=["GET"])
-    @bp.route("/<ruta>", methods=["GET"])
-    def gestion_pagina(ruta):
-        if not ruta_secreta() or ruta != ruta_secreta():
-            return jsonify({"error": "No encontrado",
-                            "codigo": "NO_ENCONTRADO"}), 404
-        return Response(_PAGINA, mimetype="text/html",
-                        headers={"Cache-Control": "no-store"})
+    secreta = ruta_secreta()
+    if secreta:
+        base = "/" + secreta.strip("/")
 
-    @bp.route("/<ruta>/datos", methods=["GET"])
-    def gestion_datos(ruta):
-        if not ruta_secreta() or ruta != ruta_secreta():
-            return jsonify({"error": "No encontrado",
-                            "codigo": "NO_ENCONTRADO"}), 404
-        respuesta = jsonify({"estado": leer_estado(),
-                             "servidor": _estado_servidor()})
-        respuesta.headers["Cache-Control"] = "no-store"
-        return respuesta
+        @bp.route(base + "/", methods=["GET"])
+        @bp.route(base, methods=["GET"])
+        def gestion_pagina():
+            return Response(_PAGINA, mimetype="text/html",
+                            headers={"Cache-Control": "no-store"})
 
-    @bp.route("/<ruta>/guardar", methods=["POST"])
-    def gestion_guardar(ruta):
-        if not ruta_secreta() or ruta != ruta_secreta():
-            return jsonify({"error": "No encontrado",
-                            "codigo": "NO_ENCONTRADO"}), 404
-        datos = request.get_json(silent=True) or {}
-        respuesta = jsonify({"estado": guardar_estado(datos)})
-        respuesta.headers["Cache-Control"] = "no-store"
-        return respuesta
+        @bp.route(base + "/datos", methods=["GET"])
+        def gestion_datos():
+            respuesta = jsonify({"estado": leer_estado(),
+                                 "servidor": _estado_servidor()})
+            respuesta.headers["Cache-Control"] = "no-store"
+            return respuesta
+
+        @bp.route(base + "/guardar", methods=["POST"])
+        def gestion_guardar():
+            datos = request.get_json(silent=True) or {}
+            respuesta = jsonify({"estado": guardar_estado(datos)})
+            respuesta.headers["Cache-Control"] = "no-store"
+            return respuesta
 
     return bp

@@ -275,13 +275,22 @@ def create_app():
             aviso = ""
         if aviso:
             import html as _html
+            # En flujo como primer hijo del body: la banda reserva
+            # su sitio y no tapa la cabecera (antes era fija y en
+            # móvil cubría el título y los botones de arriba).
             banda = (
-                '<div style="position:fixed;top:0;left:0;right:0;'
-                'z-index:99999;background:#f6b500;color:#222629;'
+                '<div id="banda-aviso-gestion" role="status" '
+                'style="flex:0 0 auto;position:relative;z-index:99999;'
+                'background:#f6b500;color:#222629;'
                 'font-family:sans-serif;font-size:16px;font-weight:600;'
                 'text-align:center;padding:10px 14px">'
                 + _html.escape(aviso) + "</div>").encode("utf-8")
-            con_banda = html.replace(b"</body>", banda + b"</body>", 1)
+            inicio_body = html.find(b"<body")
+            fin_body = html.find(b">", inicio_body) if inicio_body >= 0 else -1
+            if fin_body >= 0:
+                con_banda = html[:fin_body + 1] + banda + html[fin_body + 1:]
+            else:
+                con_banda = html.replace(b"</body>", banda + b"</body>", 1)
             return Response(con_banda, mimetype="text/html",
                             headers={"Cache-Control": "no-store"})
         # Revalidar con ETag: tras cada publicación cambia el hash

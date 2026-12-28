@@ -282,18 +282,20 @@ class DatosPrototipoTests(unittest.TestCase):
                       "titulo-datos"):
             self.assertIn(clase, HTML)
         self.assertIn("Fraga – Zaragoza", HTML)
-        self.assertIn("Puntualidad de esos dos días", HTML)
+        self.assertIn("Puntualidad registrada", HTML)
         self.assertIn("Donde más tiempo se pierde", HTML)
         self.assertIn("Entre Pina de Ebro y Osera de Ebro", HTML)
 
     def test_cifras_reales_rotuladas(self):
-        self.assertIn("17 y 18 de diciembre · datos en recogida", HTML)
-        self.assertIn("158 pasos registrados", HTML)
-        self.assertIn("20 observados y 138 estimados por GPS", HTML)
-        self.assertIn("Adelantado 25,9 %", HTML)
-        self.assertIn("En hora 29,7 %", HTML)
-        self.assertIn("Tarde 44,3 %", HTML)
-        self.assertIn("mediana de 5 llegadas", HTML)
+        # Las cifras salen del endpoint de puntualidad, con su
+        # periodo y su muestra; nada fijo de un día concreto (las
+        # del 17 y 18 de diciembre quedaron caducadas en pantalla).
+        self.assertIn("/api/v2/datos/puntualidad-autobus", HTML)
+        self.assertIn("pintarPuntualidadDatos", HTML)
+        self.assertIn("pasos registrados (", HTML)
+        self.assertNotIn("datos en recogida", HTML)
+        self.assertNotIn("158 pasos registrados", HTML)
+        self.assertNotIn("29,7 %", HTML)
         # La cifra de ejemplo del prototipo no se finge como real.
         self.assertNotIn("86 %", HTML)
         self.assertNotIn("Últimos 7 días", HTML)

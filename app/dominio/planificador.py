@@ -284,6 +284,8 @@ def _hhmm_a_segundos(texto):
 
 _INDICE_NODOS = None          # {"nodos": {...}, "id_a_nodo": {...}}
 _INDICE_VIAJES_POR_FECHA = {}  # fecha ISO -> indice de viajes
+_REJILLA_NODOS = None         # rejilla espacial de los nodos base
+_VECINOS_A_PIE_CACHE = {}     # (clave nodo, radio) -> vecinos base
 
 
 def _normalizar_nombre_fisico(nombre):
@@ -515,6 +517,30 @@ def _construir_rejilla(nodos):
     return rejilla
 
 
+def _obtener_rejilla(nodos):
+    """Rejilla cacheada de los nodos base, mas los virtuales geo.
+
+    Reconstruirla en cada Dijkstra (una por primera salida del dia)
+    era una parte grande de la espera del planificador. Los nodos
+    base no cambian en el proceso; un origen/destino por
+    coordenadas se anade sobre una copia, sin tocar la cache.
+    """
+    global _REJILLA_NODOS
+    if _REJILLA_NODOS is None:
+        _REJILLA_NODOS = _construir_rejilla(obtener_nodos()["nodos"])
+    extras = {clave: nodo for clave, nodo in nodos.items()
+              if clave.startswith("geo:")}
+    if not extras:
+        return _REJILLA_NODOS
+    rejilla = dict(_REJILLA_NODOS)
+    for clave, nodo in extras.items():
+        if nodo.get("lat") is None or nodo.get("lon") is None:
+            continue
+        celda = (int(nodo["lat"] // 0.005), int(nodo["lon"] // 0.005))
+        rejilla[celda] = list(rejilla.get(celda, [])) + [clave]
+    return rejilla
+
+
 def _es_enlace_intermodal(nodo_a, nodo_b):
     """True si el par es Intermodal (autobus) <-> Delicias (tren)."""
     def es_bus_intermodal(nodo):
@@ -530,7 +556,8 @@ def _es_enlace_intermodal(nodo_a, nodo_b):
             or (es_delicias_tren(nodo_a) and es_bus_intermodal(nodo_b)))
 
 
-def _vecinos_a_pie(nodo, nodos, rejilla, radio_m):
+def _vecinos_a_pie(nodo, nodos, rejilla, radio_m, clave_nodo=None,
+                   cacheable=False):
     """Nodos a pie: [(clave, distancia_m, duracion_s, enlace_interno)].
 
     Genericos: nodos distintos a <= radio_m en linea recta a
@@ -543,6 +570,13 @@ def _vecinos_a_pie(nodo, nodos, rejilla, radio_m):
     lat, lon = nodo.get("lat"), nodo.get("lon")
     if lat is None or lon is None:
         return []
+    # Los vecinos entre nodos base no cambian: en un dia completo se
+    # pedian decenas de miles de veces para el mismo nodo y radio.
+    clave_cache = None
+    if cacheable and clave_nodo and not clave_nodo.startswith("geo:"):
+        clave_cache = (clave_nodo, int(radio_m or 0))
+        if clave_cache in _VECINOS_A_PIE_CACHE:
+            return _VECINOS_A_PIE_CACHE[clave_cache]
     # Celdas a revisar: 0.005 grados ~ 500 m; el radio maximo es 800 m.
     # Se revisa al menos el entorno del enlace interno (116 m).
     radio_busqueda = max(int(radio_m or 0), 200)
@@ -571,6 +605,10 @@ def _vecinos_a_pie(nodo, nodos, rejilla, radio_m):
                     vecinos.append((clave, dist_m,
                                     int(dist_m / VELOCIDAD_A_PIE_M_S),
                                     False))
+    if clave_cache is not None:
+        if len(_VECINOS_A_PIE_CACHE) >= 20000:
+            _VECINOS_A_PIE_CACHE.clear()
+        _VECINOS_A_PIE_CACHE[clave_cache] = vecinos
     return vecinos
 
 
@@ -931,14 +969,16 @@ def _viajes_prometedores(destino_clave, destino_nodo, fecha,
     nodos = dict(indice_nodos["nodos"])
     if destino_clave.startswith("geo:"):
         nodos[destino_clave] = destino_nodo
-    rejilla = _construir_rejilla(nodos)
+    rejilla = _obtener_rejilla(nodos)
     indice_viajes = obtener_viajes(fecha)
     viajes = indice_viajes["viajes"]
     alcanzables = {destino_clave}
     nodo_destino = nodos.get(destino_clave)
     if nodo_destino is not None:
         for vecino, *_resto in _vecinos_a_pie(
-                nodo_destino, nodos, rejilla, radio_a_pie_m):
+                nodo_destino, nodos, rejilla, radio_a_pie_m,
+                clave_nodo=destino_clave,
+                cacheable=not destino_clave.startswith("geo:")):
             alcanzables.add(vecino)
     # S_0 = destino y sus vecinos a pie; S_{i+1} = S_i mas las paradas
     # de los viajes que sirven S_i (y sus vecinos). Tras m+1 rondas,
@@ -961,7 +1001,9 @@ def _viajes_prometedores(destino_clave, destino_nodo, fecha,
             if nodo is None:
                 continue
             for vecino, *_resto in _vecinos_a_pie(
-                    nodo, nodos, rejilla, radio_a_pie_m):
+                    nodo, nodos, rejilla, radio_a_pie_m,
+                    clave_nodo=clave_nodo,
+                    cacheable=not destino_clave.startswith("geo:")):
                 ampliados.add(vecino)
         if ampliados == alcanzables:
             break
@@ -984,7 +1026,7 @@ def _primeras_salidas(origen_clave, origen_nodo, fecha, salida_min_s,
     nodos = dict(indice_nodos["nodos"])
     if origen_clave.startswith("geo:"):
         nodos[origen_clave] = origen_nodo
-    rejilla = _construir_rejilla(nodos)
+    rejilla = _obtener_rejilla(nodos)
     indice_viajes = obtener_viajes(fecha)
     viajes = indice_viajes["viajes"]
     salidas_por_nodo = indice_viajes["salidas_por_nodo"]
@@ -994,7 +1036,10 @@ def _primeras_salidas(origen_clave, origen_nodo, fecha, salida_min_s,
     nodos_abordaje = {origen_clave: 0}
     lat_o, lon_o = origen_nodo.get("lat"), origen_nodo.get("lon")
     if lat_o is not None and lon_o is not None:
-        nivel1 = _vecinos_a_pie(origen_nodo, nodos, rejilla, radio_a_pie_m)
+        nivel1 = _vecinos_a_pie(
+            origen_nodo, nodos, rejilla, radio_a_pie_m,
+            clave_nodo=origen_clave,
+            cacheable=not origen_clave.startswith("geo:"))
         for vecino, _dist, duracion_s, _enlace in nivel1:
             nodos_abordaje[vecino] = duracion_s
         for vecino, *_resto in nivel1:
@@ -1002,7 +1047,9 @@ def _primeras_salidas(origen_clave, origen_nodo, fecha, salida_min_s,
             if nodo_v is None:
                 continue
             for vecino2, *_resto2 in _vecinos_a_pie(
-                    nodo_v, nodos, rejilla, radio_a_pie_m):
+                    nodo_v, nodos, rejilla, radio_a_pie_m,
+                    clave_nodo=vecino,
+                    cacheable=not origen_clave.startswith("geo:")):
                 if vecino2 not in nodos_abordaje:
                     otro = nodos.get(vecino2)
                     if otro is None or otro.get("lat") is None:
@@ -1640,9 +1687,10 @@ def _dijkstra(origen_clave, origen_nodo, destino_clave, destino_nodo,
     indice_viajes = obtener_viajes(fecha)
     viajes = indice_viajes["viajes"]
     salidas_por_nodo = indice_viajes["salidas_por_nodo"]
-    # Rejilla por consulta: incluye los nodos virtuales geo (origen/destino
-    # por coordenadas), que no estan en el indice cacheado.
-    rejilla = _construir_rejilla(nodos)
+    # Rejilla cacheada; los nodos virtuales geo se anaden en copia.
+    rejilla = _obtener_rejilla(nodos)
+    hay_geo = (origen_clave.startswith("geo:")
+               or destino_clave.startswith("geo:"))
 
     # mejor[nodo][n_buses] = (llegada_s, a_pie_m, padre); padre =
     # ((nodo_anterior, n_buses_anterior), arista) o None.
@@ -1681,7 +1729,8 @@ def _dijkstra(origen_clave, origen_nodo, destino_clave, destino_nodo,
             modo_previo = padre[1].get("vehiculo_previo_modo")
         # A pie hasta nodos cercanos (incluye el destino).
         for vecino, dist, duracion_s, enlace in _vecinos_a_pie(
-                nodo, nodos, rejilla, radio_a_pie_m):
+                nodo, nodos, rejilla, radio_a_pie_m,
+                clave_nodo=clave, cacheable=not hay_geo):
             if vecino == origen_clave:
                 continue
             t2 = llegada + duracion_s
@@ -2290,11 +2339,16 @@ def _en_zaragoza_ciudad(nodo):
     igual a «Zaragoza» en algún registro del grupo. Un punto geo
     hereda las localidades de su parada más cercana.
     """
+    if nodo is not None and "_en_zaragoza_ciudad" in nodo:
+        return nodo["_en_zaragoza_ciudad"]
     localidades = set((nodo or {}).get("localidades") or set())
     if (nodo or {}).get("localidad"):
         localidades.add(nodo["localidad"])
-    return any(str(loc).strip().casefold() == "zaragoza"
-               for loc in localidades)
+    resultado = any(str(loc).strip().casefold() == "zaragoza"
+                    for loc in localidades)
+    if nodo is not None:
+        nodo["_en_zaragoza_ciudad"] = resultado
+    return resultado
 
 
 def _servicio_sin_hora_publicada(clave_nodo, fecha):
