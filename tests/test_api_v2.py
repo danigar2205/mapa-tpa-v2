@@ -51,7 +51,7 @@ def _proximo_jueves():
     solo circula los jueves y su única salida desde Blesa es a las
     08:30: con fecha fija 2026-12-10 el test fallaba en cuanto pasaba
     esa hora. El servicio de los jueves es el mismo dentro de la
-    vigencia del GTFS (hasta 2027-01-03)."""
+    vigencia del GTFS (hasta 2027-06-18)."""
     hoy = datetime.now(ZoneInfo("Europe/Madrid")).date()
     d = hoy + timedelta(days=1)
     while d.weekday() != 3:
@@ -67,7 +67,7 @@ def _proximo_miercoles():
     fechas fijas 2026-12-09/10 caducan: la API ya no devuelve salidas
     de días pasados (ni de hoy una vez pasada la hora), así que los
     tests de horarios usan el próximo miércoles/jueves. El servicio
-    LMXJV es el mismo dentro de la vigencia del GTFS (2027-01-03)."""
+    LMXJV es el mismo dentro de la vigencia del GTFS (2027-06-18)."""
     hoy = datetime.now(ZoneInfo("Europe/Madrid")).date()
     d = hoy + timedelta(days=1)
     while d.weekday() != 2:
@@ -228,7 +228,7 @@ class ApiV2EstadoConcesionesTests(unittest.TestCase):
                           "T07", "T08", "T09", "T10", "T11", "T12",
                           "T13", "T14", "T15"])
         self.assertEqual(d["tiempo_real_concesiones"], ["T01", "T02", "T03", "T04", "T05", "T06", "T07", "T08", "T09", "T10", "T11", "T12", "T13", "T14", "T15"])
-        self.assertEqual(d["vigencia_gtfs_hasta"], "2027-01-03")
+        self.assertEqual(d["vigencia_gtfs_hasta"], "2027-06-18")
         self.assertIn("GMV", d["feeds_rt"])
         self.assertIn("concesiones_en_feed", d)
         self.assertIn("version_datos", d)
@@ -487,10 +487,10 @@ class ApiV2HorariosSalidasTests(unittest.TestCase):
     def test_horarios_rechazan_fecha_fuera_de_vigencia(self):
         r = self.client.get(
             f"/api/v2/paradas/{CALATAYUD_EST}/horarios"
-            "?concesion=T13&fecha=2027-06-01")
+            "?concesion=T13&fecha=2027-07-01")
         self.assertEqual(r.status_code, 400)
         self.assertEqual(
-            r.get_json()["vigencia_gtfs_hasta"], "2027-01-03")
+            r.get_json()["vigencia_gtfs_hasta"], "2027-06-18")
 
     def test_salidas_unificadas_sin_tiempo_real_en_t13(self):
         d = self.client.get(
@@ -570,10 +570,10 @@ class ApiV2HorariosSalidasTests(unittest.TestCase):
     def test_salidas_rechazan_fecha_fuera_de_vigencia(self):
         r = self.client.get(
             f"/api/v2/paradas/{DELICIAS_T13}/salidas"
-            "?concesion=T13&fecha=2027-06-01")
+            "?concesion=T13&fecha=2027-07-01")
         self.assertEqual(r.status_code, 400)
         self.assertEqual(
-            r.get_json()["vigencia_gtfs_hasta"], "2027-01-03")
+            r.get_json()["vigencia_gtfs_hasta"], "2027-06-18")
 
     def test_salidas_fusionan_tiempo_real_y_deduplican(self):
         from unittest.mock import patch
@@ -605,7 +605,7 @@ class ApiV2HorariosSalidasTests(unittest.TestCase):
         }
         payload_horarios = {
             "fecha": hoy, "horarios": [dict(programada)],
-            "vigencia_gtfs_hasta": "2027-01-03",
+            "vigencia_gtfs_hasta": "2027-06-18",
             "proxima_fecha_disponible": None,
         }
         # El mock va en app.api.paradas: get_salidas_parada usa la
@@ -1397,11 +1397,11 @@ class RecorridoServicioHoyTests(unittest.TestCase):
     def test_fecha_fuera_de_vigencia_400(self):
         with _congelar_hora(HOY_MEDIODIA):
             r = self.client.get(
-                "/api/v2/lineas/T13/T13-01/recorrido?fecha=2027-01-10")
+                "/api/v2/lineas/T13/T13-01/recorrido?fecha=2027-07-10")
             self.assertEqual(r.status_code, 400)
             d = r.get_json()
             self.assertIn("vigencia", d["error"])
-            self.assertEqual(d["vigencia_gtfs_hasta"], "2027-01-03")
+            self.assertEqual(d["vigencia_gtfs_hasta"], "2027-06-18")
             self.assertIsNone(d["proxima_fecha_disponible"])
             self.assertNotIn("sentidos", d)
 
@@ -1412,7 +1412,7 @@ class RecorridoServicioHoyTests(unittest.TestCase):
             self.assertEqual(r.status_code, 400)
             d = r.get_json()
             self.assertIn("pasó", d["error"])
-            self.assertEqual(d["vigencia_gtfs_hasta"], "2027-01-03")
+            self.assertEqual(d["vigencia_gtfs_hasta"], "2027-06-18")
             self.assertEqual(d["proxima_fecha_disponible"], "2026-12-09")
 
     def test_fecha_invalida_400(self):
@@ -1662,14 +1662,14 @@ class PlanificadorFechaTests(unittest.TestCase):
         self.assertIn("anterior a hoy", r.get_json()["error"])
 
     def test_fecha_futura_fuera_de_vigencia_despues_del_fin(self):
-        r = self._planificar("2027-01-10")
+        r = self._planificar("2027-07-10")
         self.assertEqual(r.status_code, 200)
         d = r.get_json()
         self.assertEqual(d["opciones"], [])
         self.assertIn("servicio", d["motivo"].lower())
         self.assertEqual(d["fuera_de_vigencia"], "despues_del_fin")
         self.assertEqual(d["vigencia_inicio"], "2026-12-03")
-        self.assertEqual(d["vigencia_fin"], "2027-01-03")
+        self.assertEqual(d["vigencia_fin"], "2027-06-18")
 
     def test_fecha_valida_sin_fuera_de_vigencia(self):
         # Primera fecha futura con ruta Zaragoza -> Calatayud

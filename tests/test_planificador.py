@@ -263,11 +263,11 @@ class PlanificadorSinRutaTests(unittest.TestCase):
         self.assertTrue(d.get("sugerencia"))
 
     def test_fecha_sin_servicio_fuera_de_vigencia(self):
-        # 2027-01-10: fuera de la vigencia GTFS (hasta 2027-01-03).
+        # 2027-07-10: fuera de la vigencia extendida por reglas PDF (hasta 2027-06-18).
         r = _planificar(self.client,
                         {"stop_id": DELICIAS_T13, "concesion": "T13"},
                         {"stop_id": CALATAYUD_EST, "concesion": "T13"},
-                        fecha="2027-01-10", hora="07:00")
+                        fecha="2027-07-10", hora="07:00")
         d = r.get_json()
         self.assertEqual(d["opciones"], [])
         self.assertIn("servicio", d["motivo"].lower())
@@ -689,13 +689,13 @@ class PlanificadorMotivosTests(unittest.TestCase):
         self.assertEqual(d.get("proxima_fecha_disponible"), "2026-12-03")
 
     def test_fecha_despues_de_vigencia_cita_fin(self):
-        # M13 (dominio): 2027-01-10 es posterior al fin de la
-        # vigencia (2027-01-03): el motivo cita el fin.
+        # M13 (dominio): 2027-07-10 es posterior al fin de la
+        # vigencia (2027-06-18): el motivo cita el fin.
         d = _planificar_dominio(
             {"stop_id": DELICIAS_T13}, {"stop_id": CALATAYUD_EST},
-            date(2027, 1, 10), "07:00")
+            date(2027, 7, 10), "07:00")
         self.assertEqual(d["opciones"], [])
-        self.assertIn("termina el 2027-01-03", d["motivo"])
+        self.assertIn("termina el 2027-06-18", d["motivo"])
         self.assertNotIn("empieza", d["motivo"])
         self.assertIsNone(d.get("proxima_fecha_disponible"))
 
