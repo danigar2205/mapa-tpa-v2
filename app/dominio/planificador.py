@@ -821,6 +821,67 @@ def obtener_viajes(fecha):
     return _INDICE_VIAJES_POR_FECHA[clave]
 
 
+_INDICE_CONTEO = None  # (autobus por concesion/servicio, tren por fecha)
+
+
+def _indice_conteo():
+    """Índice ligero para contar expediciones sin construir viajes.
+
+    Construir los viajes de un día entero cuesta ~0,3 s en local y
+    varios segundos en la CPU gratuita de Render; el calendario de
+    un mes lo hacía 31 veces (10 s medidos en vivo el 2026-12-28).
+    Aquí solo se cuentan trip_id distintos por servicio activo y
+    viajes de tren por fecha, con el mismo criterio de suprimidos.
+    """
+    global _INDICE_CONTEO
+    if _INDICE_CONTEO is not None:
+        return _INDICE_CONTEO
+    autobus = {}
+    for codigo in CONCESIONES:
+        dataset = state.obtener_dataset_gtfs(codigo)
+        horario = dataset.get("schedule", {})
+        por_servicio = {}
+        for registro in horario.get("stop_times", []):
+            trip_id = str(registro.get("trip_id") or "")
+            servicio = str(registro.get("service_id") or "")
+            if trip_id and servicio:
+                por_servicio.setdefault(servicio, set()).add(trip_id)
+        autobus[codigo] = (horario, {
+            servicio: len(trips)
+            for servicio, trips in por_servicio.items()})
+    datos_ld = _datos_renfe_aragon()
+    suprimidos = {str(x.get("c1_trip_id") or "")
+                  for x in (datos_ld.get("c1_suprimidos") or [])
+                  if isinstance(x, dict)}
+    tren = {}
+    for registro in _datos_cercanias().get("viajes", []):
+        if str(registro.get("trip_id") or "") in suprimidos:
+            continue
+        fecha = str(registro.get("fecha") or "")
+        if fecha:
+            tren[fecha] = tren.get(fecha, 0) + 1
+    for registro in datos_ld.get("viajes", []):
+        tipo = str(registro.get("tipo_tren") or "")
+        if tipo not in TIPOS_TREN or tipo == LINEA_CERCANIAS:
+            continue
+        fecha = str(registro.get("fecha") or "")
+        if fecha:
+            tren[fecha] = tren.get(fecha, 0) + 1
+    _INDICE_CONTEO = (autobus, tren)
+    return _INDICE_CONTEO
+
+
+def contar_expediciones(fecha):
+    """(expediciones de autobús, de tren) programadas ese día."""
+    autobus_por_concesion, tren_por_fecha = _indice_conteo()
+    autobuses = 0
+    for horario, por_servicio in autobus_por_concesion.values():
+        for servicio, cuenta in por_servicio.items():
+            if horarios.servicio_activo_gtfs(servicio, fecha, horario):
+                autobuses += cuenta
+    return autobuses, tren_por_fecha.get(fecha.isoformat(), 0)
+
+
 def _rango_vigencia():
     """(primera, ultima) fecha cubierta por los calendarios GTFS."""
     inicios, fines = [], []

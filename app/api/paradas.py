@@ -164,6 +164,12 @@ def _tokens_en_nombre(tokens, *textos):
 
 _CACHE_BUSQUEDA_PARADAS = {}
 _CACHE_SALIDAS_FUTURAS = {}
+# Salidas de hoy: construirlas (grupo Intermodal con trenes y RT)
+# cuesta ~2,5 s en vivo en la CPU gratuita; la web y la app las
+# piden repetidas. Caché corta de 15 s: las horas son absolutas y
+# la cuenta atrás se recalcula en el cliente.
+_CACHE_SALIDAS_HOY = {}
+_TTL_SALIDAS_HOY_S = 15
 
 
 def _validar_limite(valor_texto, por_defecto=20):
@@ -1266,6 +1272,17 @@ def get_salidas_parada(stop_id):
                         "salidas": []}), 404
     fecha_param = request.args.get("fecha")
     stop_ids_param = request.args.get("stop_ids", "")
+    hoy_iso = datetime.now(config.ZONA_HORARIA).date().isoformat()
+    clave_hoy = None
+    if not fecha_param or fecha_param == hoy_iso:
+        clave_hoy = (str(stop_id), concesion,
+                     request.args.get("grupo", ""), stop_ids_param,
+                     hoy_iso)
+        entrada = _CACHE_SALIDAS_HOY.get(clave_hoy)
+        if entrada and time.monotonic() - entrada[0] < _TTL_SALIDAS_HOY_S:
+            respuesta = jsonify(entrada[1])
+            respuesta.headers["Cache-Control"] = "no-store"
+            return respuesta
     clave_cache_salidas = None
     if fecha_param:
         try:
@@ -1561,6 +1578,10 @@ def get_salidas_parada(stop_id):
         if len(_CACHE_SALIDAS_FUTURAS) >= 256:
             _CACHE_SALIDAS_FUTURAS.clear()
         _CACHE_SALIDAS_FUTURAS[clave_cache_salidas] = payload_salidas
+    if clave_hoy is not None and fecha == hoy_iso:
+        if len(_CACHE_SALIDAS_HOY) >= 256:
+            _CACHE_SALIDAS_HOY.clear()
+        _CACHE_SALIDAS_HOY[clave_hoy] = (time.monotonic(), payload_salidas)
     respuesta = jsonify(payload_salidas)
     respuesta.headers["Cache-Control"] = "no-store"
     return respuesta

@@ -2252,10 +2252,9 @@ def get_calendario():
     conteos = []
     for dia in range(1, dias_mes + 1):
         fecha = _date(primer_dia.year, primer_dia.month, dia)
-        viajes = _planificador.obtener_viajes(fecha)["viajes"]
-        autobuses = sum(1 for v in viajes.values()
-                        if v.get("concesion") != "RENFE")
-        trenes = len(viajes) - autobuses
+        # Conteo ligero: construir los viajes de cada día costaba
+        # 4-10 s en vivo la primera vez que se pedía un mes.
+        autobuses, trenes = _planificador.contar_expediciones(fecha)
         conteos.append((fecha, autobuses, trenes))
     # Referencia laborable: mediana de expediciones de autobús de
     # los lunes a viernes del mes con datos. Un laborable por
