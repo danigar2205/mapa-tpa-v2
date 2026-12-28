@@ -217,6 +217,8 @@ def create_app():
     # aviso y estado del servidor tras una ruta secreta de entorno.
     from . import gestion as _gestion
     app.register_blueprint(_gestion.crear_blueprint())
+    from .legal import bp_legal
+    app.register_blueprint(bp_legal)
     _gestion.instalar_captura_errores(app)
 
     @app.before_request
@@ -227,7 +229,7 @@ def create_app():
         # recordatorios del reloj (van bajo /api/).
         ruta = request.path or "/"
         if ruta.startswith(("/api/", "/static/", "/teselas")) \
-                or ruta == "/sw.js":
+                or ruta in ("/sw.js", "/privacidad-y-condiciones"):
             return None
         secreta = _gestion.ruta_secreta()
         if secreta and (ruta == "/" + secreta
