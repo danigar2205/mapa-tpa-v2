@@ -157,15 +157,23 @@ def _fechas_por_servicio(
 # posteriores, y «ambos» si abarca los dos periodos (sábados y DF,
 # que no dependen del calendario escolar).
 FIN_LECTIVO = date(2026, 12, 22)
+# Vacaciones de Navidad 2026-2027: no lectivo del 23/12 al 06/01;
+# el 07/01/2027 vuelve a ser lectivo.
+NO_LECTIVO_DESDE = date(2026, 12, 23)
+NO_LECTIVO_HASTA = date(2027, 1, 6)
+
+
+def _es_lectivo(dia):
+    return not (NO_LECTIVO_DESDE <= dia <= NO_LECTIVO_HASTA)
 
 
 def clasificacion_lectivo_servicio(fechas: list[date]) -> str:
     """Clasifica un servicio por periodo lectivo: lectivo, no_lectivo o ambos."""
     if not fechas:
         return "ambos"
-    if all(fecha <= FIN_LECTIVO for fecha in fechas):
+    if all(_es_lectivo(fecha) for fecha in fechas):
         return "lectivo"
-    if all(fecha > FIN_LECTIVO for fecha in fechas):
+    if all(not _es_lectivo(fecha) for fecha in fechas):
         return "no_lectivo"
     return "ambos"
 
@@ -482,9 +490,9 @@ def aplicar_correcciones_gtfs(
                     break
             if encaja:
                 lectivo = viaje.get("lectivo")
-                if lectivo is True and dia > FIN_LECTIVO:
+                if lectivo is True and not _es_lectivo(dia):
                     encaja = False
-                elif lectivo is False and dia <= FIN_LECTIVO:
+                elif lectivo is False and _es_lectivo(dia):
                     encaja = False
                 # «Julio y Agosto» (T02): con un GTFS de invierno no
                 # hay fechas ideales y el viaje no se crea, en vez de
