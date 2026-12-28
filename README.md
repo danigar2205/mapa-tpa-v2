@@ -121,7 +121,6 @@ No guardes valores secretos en GitHub. Después de cualquier cambio de variables
 | `GET /api/v2/vehiculos?concesion=T05&linea=` | buses en vivo (200 `[]` sin buses, 404, 503 si cae el feed) |
 | `GET /api/v2/viaje/{concesion}/{trip_id}` | recorrido con programada/estimada/retraso por parada |
 | `GET /api/v2/buzon/estado` · `POST /api/v2/buzon` | buzón (mismas validaciones, cuotas y moderación que la v1) |
-| `POST /api/avanza/login` · `POST /api/avanza/logout` · `GET /api/avanza/urbanos` | Avanza, **sin versionar**, sin cambios |
 
 El planificador (`POST /api/v2/rutas/planificar`, Fase 4) recibe
 `{origen: {stop_id|lat,lon|favorito}, destino: {…}, fecha, hora,
