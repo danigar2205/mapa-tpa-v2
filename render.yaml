@@ -52,6 +52,11 @@ services:
       # REGISTRO_VIVO_REDIS_URL se puede quitar ese recurso.
       - key: REGISTRO_VIVO_REDIS_URL
         sync: false
+      # Ruta secreta del reloj (solo en Render, nunca en el repo).
+      - key: RELOJ_RUTA_SECRETA
+        sync: false
+      - key: CENTRO_GESTION_RUTA
+        sync: false
       # URL pública del propio servicio: el hilo registrador se
       # auto-pinga cada ~10 min en horario de servicio para que el
       # plan gratuito de Render no duerma el servicio (dormido no

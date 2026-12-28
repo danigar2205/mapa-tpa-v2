@@ -2724,7 +2724,7 @@ def get_vehiculos():
         payload.extend(trenes)
     if concesion != cercanias.CONCESION:
         try:
-            payload = list(payload) + _vehiculos_viajero(payload)
+            payload = list(payload) + _vehiculos_viajero(payload, concesion)
         except Exception:
             pass
     if linea:
@@ -2767,7 +2767,10 @@ def _viajero_leer(token):
     with _viajeros_cerrojo:
         datos = _viajeros.get(token)
     if datos is not None:
-        return datos
+        if time.time() - datos.get("epoch", 0) <= _VIAJERO_TTL_SEG:
+            return datos
+        _viajero_borrar(token)
+        return None
     cliente = registro_rt._obtener_cliente_redis()
     if cliente is not None:
         try:
@@ -2813,6 +2816,11 @@ def _viajeros_vivos():
                 datos = json.loads(crudo)
                 if ahora - datos.get("epoch", 0) <= _VIAJERO_TTL_SEG:
                     vivos[token] = datos
+                else:
+                    try:
+                        cliente.delete(clave)
+                    except Exception:
+                        pass
         except Exception:
             pass
     return list(vivos.values())
@@ -2847,12 +2855,35 @@ def _viaje_y_paradas(concesion, trip_id, fecha):
     return viaje, paradas
 
 
+_VIAJERO_MAX_SESIONES = 200
+_VIAJERO_MAX_INICIOS_IP_HORA = 20
+_viajero_inicios = {}
+_viajero_inicios_cerrojo = threading.Lock()
+
+
+def _viajero_inicio_permitido(ip):
+    ahora = time.time()
+    with _viajero_inicios_cerrojo:
+        recientes = [t for t in _viajero_inicios.get(ip, [])
+                     if ahora - t < 3600]
+        if len(recientes) >= _VIAJERO_MAX_INICIOS_IP_HORA:
+            _viajero_inicios[ip] = recientes
+            return False
+        recientes.append(ahora)
+        _viajero_inicios[ip] = recientes
+        return True
+
+
 @bp.route("/viajero/empezar", methods=["POST"])
 def viajero_empezar():
     datos = request.get_json(silent=True) or {}
     concesion = str(datos.get("concesion") or "").upper()
     trip_id = str(datos.get("trip_id") or "")
     hoy = datetime.now(config.ZONA_HORARIA).date()
+    if not _viajero_inicio_permitido(request.remote_addr or "?"):
+        return jsonify({"error": "Demasiadas sesiones. Espera un poco."}), 429
+    if len(_viajeros_vivos()) >= _VIAJERO_MAX_SESIONES:
+        return jsonify({"error": "Ahora mismo no se puede compartir."}), 429
     viaje, paradas = _viaje_y_paradas(concesion, trip_id, hoy)
     if viaje is None or len(paradas) < 2:
         return jsonify({"error": "Esa expedición no circula hoy "
@@ -2913,6 +2944,11 @@ def viajero_posicion():
     proxima = (paradas[indice_cercana + 1][0]
                if indice_cercana + 1 < len(paradas)
                else paradas[-1][0])
+    if distancias[-1] <= 300:
+        _viajero_borrar(token)
+        return jsonify({"ok": True, "llegado": True,
+                        "proxima_parada": paradas[-1][0],
+                        "distancia_destino_m": round(distancias[-1])})
     sesion.update({
         "lat": lat, "lon": lon, "epoch": ahora,
         "ultima_posicion_epoch": ahora,
@@ -2933,9 +2969,10 @@ def viajero_parar():
     return jsonify({"ok": True})
 
 
-def _vehiculos_viajero(oficiales):
+def _vehiculos_viajero(oficiales, concesion=None):
     """Entradas En vivo de viajeros, sin duplicar GPS oficial."""
-    trips_oficiales = {str(b.get("trip_id") or "")
+    trips_oficiales = {(str(b.get("concesion") or ""),
+                        str(b.get("trip_id") or ""))
                        for b in oficiales if b.get("trip_id")}
     # Dos viajeros en el mismo autobús: se enseña solo la
     # posición más reciente, nunca dos autobuses iguales.
@@ -2943,17 +2980,20 @@ def _vehiculos_viajero(oficiales):
     for sesion in _viajeros_vivos():
         if sesion.get("lat") is None:
             continue
-        anterior = por_viaje.get(sesion.get("trip_id"))
+        if concesion and sesion.get("concesion") != concesion:
+            continue
+        clave = (sesion.get("concesion"), sesion.get("trip_id"))
+        anterior = por_viaje.get(clave)
         if anterior is None or sesion.get("epoch", 0) > anterior.get("epoch", 0):
-            por_viaje[sesion.get("trip_id")] = sesion
+            por_viaje[clave] = sesion
     entradas = []
     for sesion in por_viaje.values():
         if sesion.get("lat") is None:
             continue
-        if sesion.get("trip_id") in trips_oficiales:
+        if (sesion.get("concesion"), sesion.get("trip_id")) in trips_oficiales:
             continue
         entradas.append({
-            "id": "viajero-" + sesion["trip_id"],
+            "id": "viajero-" + sesion["concesion"] + "-" + sesion["trip_id"],
             "modo": "autobus",
             "fuente": "viajero",
             "rotulo": "Posición compartida por un viajero",
@@ -3002,14 +3042,17 @@ def get_viaje(concesion, trip_id):
 # tablet los descarga cuando tiene internet, los guarda y muestra los
 # de cada día. Clave propia en el mismo Redis, sin tocar ninguna clave
 # existente. Acceso con código (solo su hash aquí).
-_RELOJ_CODIGO_HASH = "5d2acf1d4d639ada811bf51c6a6b64c1594dcc3950ee8c5a5fc159d3f9e96113"
 _RELOJ_REDIS_KEY = "reloj-abuela:recordatorios"
 
 
-def _reloj_autorizado():
-    # Sin código: la ruta lleva una parte secreta que solo conoce
-    # Daniel (enlace guardado en favoritos). No compartir el enlace.
-    return True
+def _reloj_autorizado(ruta):
+    # La credencial es el segmento secreto de la ruta, guardado
+    # solo en la variable de entorno RELOJ_RUTA_SECRETA de Render
+    # (nunca en el repositorio). Comparación en tiempo constante
+    # en todos los endpoints; sin ella, 401.
+    esperada = os.environ.get("RELOJ_RUTA_SECRETA", "")
+    return bool(esperada) and hmac.compare_digest(
+        str(ruta or ""), esperada)
 
 
 def _reloj_leer():
@@ -3050,9 +3093,9 @@ def _reloj_guardar(lista):
         return False
 
 
-@bp.route("/reloj-0f46cd1c21b04404/recordatorios", methods=["GET", "POST"])
-def reloj_recordatorios():
-    if not _reloj_autorizado():
+@bp.route("/reloj/<ruta>/recordatorios", methods=["GET", "POST"])
+def reloj_recordatorios(ruta):
+    if not _reloj_autorizado(ruta):
         return jsonify({"error": "Código incorrecto"}), 401
     lista = _reloj_leer()
     if lista is None:
@@ -3099,8 +3142,10 @@ def _reloj_ajustes():
     return ajustes
 
 
-@bp.route("/reloj-0f46cd1c21b04404/ajustes", methods=["POST"])
-def reloj_ajustes():
+@bp.route("/reloj/<ruta>/ajustes", methods=["POST"])
+def reloj_ajustes(ruta):
+    if not _reloj_autorizado(ruta):
+        return jsonify({"error": "No autorizado"}), 401
     datos = request.get_json(silent=True) or {}
     ajustes = _reloj_ajustes()
     limites = {"pitido_segundos": (0, 30), "aviso_segundos": (3, 120),
@@ -3143,8 +3188,10 @@ def _reloj_aviso():
     return aviso
 
 
-@bp.route("/reloj-0f46cd1c21b04404/aviso", methods=["POST"])
-def reloj_aviso():
+@bp.route("/reloj/<ruta>/aviso", methods=["POST"])
+def reloj_aviso(ruta):
+    if not _reloj_autorizado(ruta):
+        return jsonify({"error": "No autorizado"}), 401
     datos = request.get_json(silent=True) or {}
     texto = str(datos.get("texto", "")).strip()[:200]
     if not texto:
@@ -3164,9 +3211,9 @@ def reloj_aviso():
     return jsonify({"ok": True})
 
 
-@bp.route("/reloj-0f46cd1c21b04404/recordatorios/borrar", methods=["POST"])
-def reloj_borrar():
-    if not _reloj_autorizado():
+@bp.route("/reloj/<ruta>/recordatorios/borrar", methods=["POST"])
+def reloj_borrar(ruta):
+    if not _reloj_autorizado(ruta):
         return jsonify({"error": "Código incorrecto"}), 401
     lista = _reloj_leer()
     if lista is None:
@@ -3180,8 +3227,10 @@ def reloj_borrar():
     return jsonify({"recordatorios": lista})
 
 
-@bp.route("/reloj-0f46cd1c21b04404/", methods=["GET"])
-def reloj_pagina():
+@bp.route("/reloj/<ruta>/", methods=["GET"])
+def reloj_pagina(ruta):
+    if not _reloj_autorizado(ruta):
+        return jsonify({"error": "No autorizado"}), 401
     respuesta = Response("""<!doctype html><html lang="es"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Recordatorios del reloj</title>
@@ -3216,24 +3265,24 @@ function pintar(lista){
     const li=document.createElement('li');
     li.textContent=r.fecha+' — '+r.texto+' ';
     const b=document.createElement('button');b.textContent='Borrar';
-    b.onclick=async()=>{try{pintar(await api('/api/v2/reloj-0f46cd1c21b04404/recordatorios/borrar','POST',r));}
+    b.onclick=async()=>{try{pintar(await api('recordatorios/borrar','POST',r));}
       catch(e){$('aviso').textContent=e.message;}};
     li.appendChild(b);$('lista').appendChild(li);
   }
   if(!lista.length)$('lista').innerHTML='<li>Ninguno programado</li>';
 }
 async function cargar(){
-  try{pintar(await api('/api/v2/reloj-0f46cd1c21b04404/recordatorios','GET'));$('aviso').textContent='';}
+  try{pintar(await api('recordatorios','GET'));$('aviso').textContent='';}
   catch(e){$('aviso').textContent=e.message;}
 }
 $('guardar').onclick=async()=>{
-  try{pintar(await api('/api/v2/reloj-0f46cd1c21b04404/recordatorios','POST',
+  try{pintar(await api('recordatorios','POST',
     {fecha:$('fecha').value,texto:$('texto').value}));
     $('texto').value='';$('aviso').textContent='Guardado. Saldrá en la tablet ese día.';}
   catch(e){$('aviso').textContent=e.message;}
 };
 $('enviar-aviso').onclick=async()=>{
-  try{await api('/api/v2/reloj-0f46cd1c21b04404/aviso','POST',{texto:$('texto-aviso').value});
+  try{await api('aviso','POST',{texto:$('texto-aviso').value});
     $('texto-aviso').value='';$('aviso').textContent='Aviso enviado. Sonará en la tablet en unos segundos.';}
   catch(e){$('aviso').textContent=e.message;}
 };

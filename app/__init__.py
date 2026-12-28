@@ -15,6 +15,7 @@ funcionando sin cambios.
 from __future__ import annotations
 
 import os
+import secrets
 # Desactivar extension C de Protobuf para compatibilidad con
 # Python 3.11+ (como hacia app.py en la v1, antes de importar
 # nada que use gtfs_realtime_pb2).
@@ -126,10 +127,14 @@ def create_app():
         static_folder=str(raiz / "static"),
     )
     # Clave de sesión Flask (en Render llega por FLASK_SECRET_KEY).
-    app.secret_key = os.environ.get(
-        "FLASK_SECRET_KEY",
-        "mapa-tpa-session-key-configura-un-secreto-propio",
-    )
+    _clave = os.environ.get("FLASK_SECRET_KEY", "")
+    _produccion = (os.environ.get("RENDER", "").lower() == "true"
+                   or os.environ.get("FLASK_ENV", "").lower()
+                   in {"production", "prod"})
+    if _produccion and len(_clave) < 32:
+        raise RuntimeError(
+            "FLASK_SECRET_KEY falta o es débil en producción")
+    app.secret_key = _clave or secrets.token_hex(32)
     app.config.update({
         "SESSION_COOKIE_HTTPONLY": True,
         "SESSION_COOKIE_SAMESITE": "Lax",
