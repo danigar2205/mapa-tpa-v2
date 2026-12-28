@@ -87,6 +87,16 @@ class RedisFalso:
         self.valores.pop(clave, None)
 
 
+def test_viajero_token_malformado_no_consulta_redis(monkeypatch):
+    class RedisQueFalla:
+        def get(self, _clave):
+            raise AssertionError("No debería consultarse Redis")
+
+    monkeypatch.setattr(v2.registro_rt, "_obtener_cliente_redis",
+                        lambda: RedisQueFalla())
+    assert v2._viajero_leer("token-inventado") is None
+
+
 def test_viajero_redis_caducado_se_borra(monkeypatch):
     token = "tok-redis-caducado"
     clave = "mapa-tpa:viajero:" + token
