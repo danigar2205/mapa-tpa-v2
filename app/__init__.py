@@ -224,6 +224,25 @@ def create_app():
     app.register_blueprint(_gestion.crear_blueprint())
     from .legal import bp_legal
     app.register_blueprint(bp_legal)
+    # Asistente IA (Groq) con herramientas sobre la API real
+    # (2026-12-29). Sin GROQ_API_KEY en el servidor responde 503
+    # limpio y la app cae al asistente de reglas.
+    from .asistente_ia import crear_blueprint as _bp_asistente
+
+    def _llamar_api_interna(metodo, ruta, params=None, json_body=None):
+        with app.test_client() as cliente:
+            resp = cliente.open(ruta, method=metodo,
+                                query_string=params or {},
+                                json=json_body)
+            datos = resp.get_json(silent=True)
+            if datos is None:
+                return {"error": f"respuesta no JSON ({resp.status_code})"}
+            if resp.status_code >= 400:
+                return {"error": datos.get("error", f"HTTP {resp.status_code}"),
+                        "detalle": datos}
+            return datos
+
+    app.register_blueprint(_bp_asistente(_llamar_api_interna))
     _gestion.instalar_captura_errores(app)
 
     @app.before_request
