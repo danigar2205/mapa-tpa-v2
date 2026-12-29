@@ -758,6 +758,16 @@
     .plan-alternativas h3 { margin: 0 0 10px; }
     .plan-alternativas h4 { margin: 14px 0 6px; }
     .plan-alternativas ul { margin: 4px 0 8px; padding-left: 20px; }
+    .ruta-tarjeta { border: 1px solid var(--borde); border-radius: 16px; padding: 14px 16px; margin: 10px 0; background: var(--fondo, transparent); }
+    .ruta-tarjeta header { display: flex; align-items: center; gap: 10px; }
+    .ruta-tarjeta header .ico-svg { width: 30px; height: 30px; }
+    .ruta-tarjeta h4 { margin: 0; font-size: 19px; flex: 1; }
+    .ruta-duracion { font-size: 21px; }
+    .ruta-paso { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+    .ruta-paso .ico-svg { width: 24px; height: 24px; flex: none; }
+    .ruta-paso-nombre { flex: 1; font-weight: 600; }
+    .ruta-chapas { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+    .chapa-linea { background: var(--texto, #222); color: var(--tarjeta, #fff); border-radius: 999px; padding: 2px 10px; font-size: 13px; font-weight: 700; }
     .autocompletado h4 { margin: 14px 0 8px; font-size: 16px; }
     .autocompletado .resultado .nombre, .autocompletado .resultado .detalle { white-space: normal; overflow: visible; text-overflow: clip; }
     .aviso-transbordo {
@@ -2777,9 +2787,19 @@
     // la ruta salta las teselas anteriores guardadas en caché.
     // keepBuffer alto para que al hacer zoom no salgan grises.
     capaTeselas = L.tileLayer("/teselas/v3/{z}/{x}/{y}.png", {
-      maxZoom: 19, keepBuffer: 2, updateWhenIdle: true,
+      maxZoom: 19, keepBuffer: 4, updateWhenIdle: false,
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
     }).addTo(mapa);
+    // Tesela fallida (servidor frío): reintento a los 4 s, no
+    // mapa beige hasta moverlo.
+    capaTeselas.on("tileerror", function (e) {
+      var img = e.tile;
+      if (!img || img.dataset.reintentada) return;
+      img.dataset.reintentada = "1";
+      setTimeout(function () {
+        if (img.isConnected) img.src = e.url + "?r=1";
+      }, 4000);
+    });
     capaParadas = L.layerGroup().addTo(mapa);
     capaBuses = L.layerGroup().addTo(mapa);
     // Si el usuario arrastra el mapa, deja de seguir al autobús.
@@ -10267,45 +10287,76 @@
       return '<li>' + esc(lineaAccesoAlt(o)) + '</li>';
     }).join("") + '</ul>';
   }
+  function iconoAlt(modo) {
+    var id = modo === "tren" ? "i-train" : modo === "bizi" ? "i-route" :
+      modo === "a_pie" ? "i-route" : "i-bus";
+    return '<svg class="ico-svg" aria-hidden="true"><use href="#' + id + '"/></svg>';
+  }
+  function pasoAltHTML(o, prefijo) {
+    var chapas = (o.lineas || []).slice(0, 6).map(function (l) {
+      return '<span class="chapa-linea">' + esc(l) + '</span>';
+    }).join("");
+    return '<div class="ruta-paso">' + iconoAlt(o.modo) +
+      '<span class="ruta-paso-nombre">' + esc(prefijo + (o.nombre || "")) +
+      (chapas ? '<span class="ruta-chapas">' + chapas + '</span>' : "") +
+      '</span>' + (o.distancia_m != null
+        ? '<strong>' + esc(distanciaAltTexto(o.distancia_m)) + '</strong>' : "") +
+      '</div>';
+  }
   function alternativasPlanHTML() {
     var alt = estado.planMeta && estado.planMeta.alternativas;
     if (!alt) return "";
-    var html = '<section class="plan-alternativas"><h3>Otras formas de ir</h3>';
-    var algo = false;
-    if (alt.a_pie) {
-      algo = true;
-      html += '<h4>A pie · ' + esc(distanciaAltTexto(alt.a_pie.distancia_m)) +
-        ' · unos ' + esc(alt.a_pie.duracion_min) + ' min</h4>' +
-        '<p class="nota">' + esc(alt.a_pie.nota || "") + '</p>';
+    var vistos = {};
+    function pasos(lista, maximo, prefijo) {
+      var html = "", puestos = 0;
+      (lista || []).forEach(function (o) {
+        if (puestos >= maximo) return;
+        var clave = (o.modo || "") + "|" + (o.nombre || "").toLowerCase();
+        if (vistos[clave]) return;
+        vistos[clave] = true; puestos++;
+        html += pasoAltHTML(o, prefijo);
+      });
+      return html;
     }
+    function tarjeta(icono, titulo, duracion, pasosHtml) {
+      if (!pasosHtml) return "";
+      return '<article class="ruta-tarjeta"><header>' + iconoAlt(icono) +
+        '<h4>' + esc(titulo) + '</h4>' +
+        (duracion ? '<strong class="ruta-duracion">' + esc(duracion) +
+          '</strong>' : "") + '</header>' + pasosHtml + '</article>';
+    }
+    var html = "";
+    if (alt.a_pie) html += tarjeta("a_pie", "A pie",
+      alt.a_pie.duracion_min + " min",
+      '<div class="ruta-paso">' + iconoAlt("a_pie") +
+      '<span class="ruta-paso-nombre">' +
+      esc(distanciaAltTexto(alt.a_pie.distancia_m)) +
+      ' en línea recta</span><strong>estimado</strong></div>');
     if (alt.bizi) {
-      algo = true;
-      html += '<h4>Bizi · unos ' + esc(alt.bizi.duracion_min) + ' min</h4><ul>' +
-        (alt.bizi.recoger ? '<li>Coge en ' + esc(lineaAccesoAlt(alt.bizi.recoger)) + '</li>' : "") +
-        (alt.bizi.dejar ? '<li>Deja en ' + esc(lineaAccesoAlt(alt.bizi.dejar)) + '</li>' : "") +
-        '</ul><p class="nota">' + esc(alt.bizi.nota || "") + '</p>';
+      var pasosBizi = "";
+      if (alt.bizi.recoger) { vistos["bizi|" + (alt.bizi.recoger.nombre || "").toLowerCase()] = true;
+        pasosBizi += pasoAltHTML(alt.bizi.recoger, "Coge en "); }
+      if (alt.bizi.dejar) { vistos["bizi|" + (alt.bizi.dejar.nombre || "").toLowerCase()] = true;
+        pasosBizi += pasoAltHTML(alt.bizi.dejar, "Deja en "); }
+      html += tarjeta("bizi", "Bizi", alt.bizi.duracion_min + " min", pasosBizi);
     }
-    if (alt.urbano_tranvia) {
-      algo = true;
-      html += '<h4>Bus urbano y tranvía</h4>' +
-        '<p><strong>Cerca del origen</strong></p>' +
-        listaAccesosAlt(alt.urbano_tranvia.origen, 3) +
-        '<p><strong>Cerca del destino</strong></p>' +
-        listaAccesosAlt(alt.urbano_tranvia.destino, 3) +
-        '<p class="nota">' + esc(alt.urbano_tranvia.nota || "") + '</p>';
-    }
+    if (alt.urbano_tranvia) html += tarjeta("urbano", "Bus urbano y tranvía", "",
+      pasos(alt.urbano_tranvia.origen, 2, "Sube en ") +
+      pasos(alt.urbano_tranvia.destino, 2, "Baja en "));
     if (alt.accesos) {
-      algo = true;
-      html += '<h4>Paradas cercanas a cada extremo</h4>' +
-        '<p><strong>Origen</strong></p>' + listaAccesosAlt(alt.accesos.origen, 5) +
-        '<p><strong>Destino</strong></p>' + listaAccesosAlt(alt.accesos.destino, 5);
+      var solo = function (lista) {
+        return (lista || []).filter(function (o) {
+          return o.modo === "tpa" || o.modo === "tren"; });
+      };
+      html += tarjeta("tren", "Paradas cercanas", "",
+        pasos(solo(alt.accesos.origen), 3, "Origen · ") +
+        pasos(solo(alt.accesos.destino), 3, "Destino · "));
     }
-    if ((alt.fuentes_sin_dato || []).length) {
+    if ((alt.fuentes_sin_dato || []).length)
       html += '<p class="aviso-transbordo">Sin dato ahora de: ' +
         esc(alt.fuentes_sin_dato.map(etiquetaModoAlt).join(", ")) + '</p>';
-    }
-    if (alt.nota) html += '<p class="nota">' + esc(alt.nota) + '</p>';
-    return algo ? html + '</section>' : "";
+    return html ? '<section class="plan-alternativas"><h3>Formas de ir</h3>' +
+      html + '</section>' : "";
   }
   function pintarOpcionesRuta(opciones, motivo, desplazar) {
     var zona = $("opciones-ruta");
@@ -10314,6 +10365,7 @@
     if (!opciones || !opciones.length) {
       zona.innerHTML = (estado.planObsoleto
           ? '<p class="aviso-obsoletos">Resultados de la búsqueda anterior: pulsa buscar para actualizarlos.</p>' : "") +
+        (alternativasPlanHTML() ? "" :
         '<div class="vacio"><svg class="ico-svg" aria-hidden="true"><use href="#i-route"/></svg>' +
         '<p><strong>' + esc(textoConFechas((motivo && motivo.motivo) || "No hay ruta para ese trayecto.")) + '</strong></p>' +
         (motivo && motivo.sugerencia ? '<p>' + esc(textoConFechas(motivo.sugerencia)) + '</p>' : "") +
@@ -10321,7 +10373,7 @@
           ? '<p><button class="btn primario" type="button" data-saltar-fecha="' +
             esc(fechaSugeridaPlan(motivo)) + '">Ver rutas del ' +
             esc(fechaLarga(fechaSugeridaPlan(motivo))) + '</button></p>' : "") +
-        '</div>' + alternativasPlanHTML() +
+        '</div>') + alternativasPlanHTML() +
         (estado.planForm && estado.planForm.origen && estado.planForm.destino
           ? htmlCompartirTrayecto("aviso-enlace-resultados") : "") +
         alertasRenfeHTML(estado.planMeta || {}) +
