@@ -226,8 +226,19 @@ console.log(JSON.stringify([
         self.assertLess(len(r.data), 150_000)
 
     def test_gunicorn_con_hilos(self):
+        # El comando real de render.yaml (no un comentario histórico:
+        # antes este test pasaba por el comentario «--threads 4» con
+        # el servicio en vivo sin hilos) y gunicorn.conf.py, que es
+        # lo que Render carga aunque su comando no lleve --threads.
         yaml = (RAIZ / "render.yaml").read_text(encoding="utf-8")
-        self.assertIn("--threads 4", yaml)
+        comando = [l for l in yaml.splitlines()
+                   if l.strip().startswith("startCommand:")][0]
+        self.assertIn("--threads 8", comando)
+        self.assertIn("gthread", comando)
+        conf = (RAIZ / "gunicorn.conf.py").read_text(encoding="utf-8")
+        self.assertIn("threads = 8", conf)
+        self.assertIn('worker_class = "gthread"', conf)
+        self.assertIn("workers = 1", conf)
 
 
 if __name__ == "__main__":

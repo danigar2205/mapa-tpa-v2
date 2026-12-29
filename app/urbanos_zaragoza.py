@@ -30,6 +30,12 @@ TIMEOUT_TIEMPOS = 4
 
 _cache = {}
 _candado = threading.Lock()
+_candados_clave = {}
+# Tope de entradas: los tiempos por poste admiten ids arbitrarios
+# (tuzsa-<12 caracteres>) y sin tope la caché crecía sin límite en
+# la instancia gratuita. Al llegar, se vacía entera (como el resto
+# de cachés del servidor) y se reconstruye bajo demanda.
+_MAX_ENTRADAS_CACHE = 512
 
 
 def _ahora():
@@ -49,23 +55,48 @@ def _get(ruta, params=None, timeout=TIMEOUT, intentos=1):
     raise ultimo
 
 
-def _cacheado(clave, ttl, construir):
-    ahora = time.time()
+def _cacheado(clave, ttl, construir, max_respaldo=None):
+    """Caché con single-flight por clave.
+
+    Antes, con la caché fría o caducada, cada petición simultánea
+    descargaba lo mismo del Ayuntamiento (postes: 2 páginas; con
+    los 8 hilos de gunicorn, 8 descargas idénticas compitiendo).
+    Ahora calcula un hilo y los demás esperan ese resultado. La
+    marca de tiempo es la del fin del cálculo, no la del inicio:
+    una descarga lenta no nace ya medio caducada.
+    """
     with _candado:
         entrada = _cache.get(clave)
-        if entrada and ahora - entrada[0] < ttl:
+        if entrada and time.time() - entrada[0] < ttl:
             return entrada[1]
-    try:
-        valor = construir()
-    except Exception:
+        candado_clave = _candados_clave.setdefault(
+            clave, threading.Lock())
+    with candado_clave:
         with _candado:
             entrada = _cache.get(clave)
-        if entrada:
-            return entrada[1]  # respaldo caducado antes que error
-        raise
-    with _candado:
-        _cache[clave] = (ahora, valor)
-    return valor
+            if entrada and time.time() - entrada[0] < ttl:
+                return entrada[1]
+        try:
+            valor = construir()
+        except Exception:
+            with _candado:
+                entrada = _cache.get(clave)
+            # Respaldo caducado antes que error, pero con tope en
+            # datos de minutos (tranvía/Bizi/tiempos): servir una
+            # copia de hace horas como si fuera de ahora es
+            # inventar la espera. Pasado el tope, error honesto.
+            if entrada and (max_respaldo is None
+                            or time.time() - entrada[0]
+                            < max_respaldo):
+                return entrada[1]
+            raise
+        with _candado:
+            if len(_cache) >= _MAX_ENTRADAS_CACHE \
+                    and clave not in _cache:
+                _cache.clear()
+                _candados_clave.clear()
+            _cache[clave] = (time.time(), valor)
+        return valor
 
 
 # Líneas públicas reales de Zaragoza (Daniel, 2026-12-29: la 24
@@ -377,7 +408,8 @@ def payload_tiempos(poste_id):
                 "hora_dato": _ahora().strftime("%H:%M"),
                 "atribucion": ATRIBUCION}
     try:
-        return _cacheado(f"tiempos:{poste_id}", 30, construir)
+        return _cacheado(f"tiempos:{poste_id}", 30, construir,
+                         max_respaldo=180)
     except Exception:
         return {"disponible": False, "poste": poste_id,
                 "destinos": [], "atribucion": ATRIBUCION,
@@ -442,11 +474,13 @@ def _tiempos_tranvia(destinos):
 
 def payload_tranvia():
     try:
-        paradas = _cacheado("tranvia", 30, _cargar_tranvia)
+        paradas = _cacheado("tranvia", 30, _cargar_tranvia,
+                            max_respaldo=300)
         con_tiempos = any(p.get("tiempos") for p in paradas)
         return {"disponible": True, "linea": "L1",
                 "destino": "Avenida de la Academia – Mago de Oz",
                 "paradas": paradas, "atribucion": ATRIBUCION,
+                "hora_dato": _ahora().strftime("%H:%M"),
                 "con_tiempos": con_tiempos,
                 "nota": ("Minutos de espera del Ayuntamiento."
                          if con_tiempos else
@@ -543,7 +577,8 @@ def _registrar_bizi(estaciones):
 
 def payload_bizi():
     try:
-        estaciones = _cacheado("bizi", 60, _cargar_bizi)
+        estaciones = _cacheado("bizi", 60, _cargar_bizi,
+                               max_respaldo=600)
         return {"disponible": True, "estaciones": estaciones,
                 "hora_dato": _ahora().strftime("%H:%M"),
                 "atribucion": ATRIBUCION_BIZI}

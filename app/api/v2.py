@@ -2484,6 +2484,35 @@ def get_estado():
 
 _CACHE_AVISOS = CacheSWR(
     ttl_segundos=60, max_obsoleto_segundos=600, max_entradas=4)
+# Espera máxima en frío: GMV espera como mucho 2,5 s a su foto y
+# Renfe descarga con timeout (2,3); en paralelo, 6 s sobra en
+# local y acota el peor caso en Render. Pasado eso se responde
+# «comprobando» honesto y el cálculo sigue en segundo plano.
+_ESPERA_FRIO_AVISOS_SEGUNDOS = 6
+
+
+def _avisos_comprobando():
+    """Respaldo en frío: aún no se ha podido comprobar, sin inventar
+    «sin avisos». Misma forma que payload_avisos()."""
+    ahora = datetime.now(config.ZONA_HORARIA).isoformat()
+    fuente = lambda nombre, modo: {  # noqa: E731
+        "fuente": nombre, "modo": modo, "disponible": False,
+        "actualizado": None, "timestamp": None, "total": 0,
+        "entidades_feed": 0,
+        "mensaje": "Comprobando los avisos ahora mismo; "
+                   "vuelve a intentarlo en unos segundos.",
+        "error": "comprobando",
+    }
+    return _payload_bytes({
+        "avisos": [], "total": 0,
+        "fuentes": {"gmv": fuente("DGA/GMV", "autobus"),
+                    "renfe": fuente("Renfe", "tren")},
+        "mensaje": "Comprobando los avisos ahora mismo; "
+                   "vuelve a intentarlo en unos segundos.",
+        "generado": ahora,
+        "atribucion": cercanias.ATRIBUCION,
+        "atribucion_renfe": cercanias.ATRIBUCION,
+    })
 
 
 @bp.route("/avisos", methods=["GET"])
@@ -2500,9 +2529,17 @@ def get_avisos():
     # repetida; obsoleto se sirve al instante y se refresca detrás.
     # El estado honesto por fuente va dentro del payload cacheado,
     # con su hora de generación declarada.
-    entrada = _CACHE_AVISOS.obtener(
+    # En frío, espera acotada: antes el cálculo bloqueaba la
+    # petición sin límite y en vivo (2026-12-29) /avisos tardó
+    # >60 s encolado, el worker murió por timeout de gunicorn y el
+    # registrador renació. Ahora a los 6 s se responde
+    # «comprobando» (sin cachearlo) y la copia buena queda para la
+    # siguiente petición.
+    entrada = _CACHE_AVISOS.obtener_esperando(
         "avisos",
-        lambda: _payload_bytes(avisos_rt.payload_avisos()))
+        lambda: _payload_bytes(avisos_rt.payload_avisos()),
+        _ESPERA_FRIO_AVISOS_SEGUNDOS,
+        _avisos_comprobando())
     return _servir_bytes(entrada, cache_control="no-store")
 
 
@@ -2588,33 +2625,75 @@ def get_planos():
     return _respuesta_bytes(("planos",), construir)
 
 
+# Urbanos/tranvía/Bizi como bytes SWR: /urbanos son ~170 KB de JSON
+# (todos los postes) y cada petición lo re-serializaba con jsonify
+# y lo recomprimía en after_request, aunque el dato ya venía de la
+# caché de urbanos_zaragoza. Ahora se serializa+comprime una vez
+# por ventana y lo obsoleto se sirve al instante refrescando
+# detrás. Una respuesta «no disponible» no se cachea: el siguiente
+# intento reintenta contra la fuente. Los TTL quedan por debajo de
+# la caché interna de cada fuente (postes 6 h, tranvía 30 s, Bizi
+# 60 s, tiempos 30 s), así que nunca se enseñan minutos más viejos
+# que antes.
+_CACHE_URBANOS = CacheSWR(
+    ttl_segundos=60, max_obsoleto_segundos=3600, max_entradas=4)
+_CACHE_LINEA_URBANA = CacheSWR(
+    ttl_segundos=3600, max_obsoleto_segundos=21600, max_entradas=64)
+_CACHE_TRANVIA = CacheSWR(
+    ttl_segundos=25, max_obsoleto_segundos=300, max_entradas=4)
+_CACHE_BIZI = CacheSWR(
+    ttl_segundos=50, max_obsoleto_segundos=600, max_entradas=4)
+_CACHE_TIEMPOS_POSTE = CacheSWR(
+    ttl_segundos=25, max_obsoleto_segundos=180, max_entradas=256)
+
+
+def _bytes_urbanos(construir):
+    payload = construir()
+    crudo, comprimido = _payload_bytes(payload)
+    return crudo, comprimido, bool(payload.get("disponible"))
+
+
+def _servir_urbanos(cache, clave, construir):
+    entrada = cache.obtener(
+        clave, lambda: _bytes_urbanos(construir),
+        cachear=lambda e: e[2])
+    return _servir_bytes(entrada, cache_control="no-store")
+
+
 @bp.route("/urbanos", methods=["GET"])
 def get_urbanos():
     """Urbanos de Zaragoza (API oficial del Ayuntamiento)."""
-    return jsonify(urbanos.payload_urbanos())
+    return _servir_urbanos(
+        _CACHE_URBANOS, "urbanos", urbanos.payload_urbanos)
 
 
 @bp.route("/urbanos/linea/<linea_id>", methods=["GET"])
 def get_urbanos_linea(linea_id):
-    return jsonify(urbanos.payload_linea(linea_id))
+    return _servir_urbanos(
+        _CACHE_LINEA_URBANA, linea_id,
+        lambda: urbanos.payload_linea(linea_id))
 
 
 @bp.route("/urbanos/poste/<poste_id>/tiempos", methods=["GET"])
 def get_urbanos_tiempos(poste_id):
-    return jsonify(urbanos.payload_tiempos(poste_id))
+    return _servir_urbanos(
+        _CACHE_TIEMPOS_POSTE, poste_id,
+        lambda: urbanos.payload_tiempos(poste_id))
 
 
 @bp.route("/tranvia", methods=["GET"])
 def get_tranvia():
     """Tranvía L1: paradas del Ayuntamiento, sin minutos
     inventados si la fuente no los da."""
-    return jsonify(urbanos.payload_tranvia())
+    return _servir_urbanos(
+        _CACHE_TRANVIA, "tranvia", urbanos.payload_tranvia)
 
 
 @bp.route("/bizi", methods=["GET"])
 def get_bizi():
     """Estaciones Bizi en tiempo real (Ayuntamiento)."""
-    return jsonify(urbanos.payload_bizi())
+    return _servir_urbanos(
+        _CACHE_BIZI, "bizi", urbanos.payload_bizi)
 
 
 @bp.route("/bizi/estadisticas", methods=["GET"])
@@ -2670,16 +2749,12 @@ def get_cerca_de():
         return _error(e.mensaje, e.codigo_http)
 
 
-@bp.route("/diag-red", methods=["GET"])
-def diag_red():
-    """Diagnóstico temporal de red hacia GMV desde este proceso.
-
-    Descargas GMV colgadas 50-170 s en Render (2026-12-13) sin
-    error observable: mide DNS/TCP/TLS/primer byte y descarga con
-    urllib/requests nueva/compartida. Quitar cuando el feed
-    funcione en vivo como en la v1.
-    """
-    return jsonify(cliente.diagnostico_red_gmv())
+# /diag-red se retiró el 2026-12-29: era un diagnóstico temporal
+# (2026-12-13) y quedó como ruta pública sin autenticación que
+# lanzaba sondas DNS/TCP/TLS y tres descargas contra GMV en cada
+# petición, ocupando hilos de la instancia gratuita. La función
+# cliente.diagnostico_red_gmv sigue disponible en local/tests; el
+# estado observable del feed va en /api/v2/estado.
 
 
 @bp.route("/concesiones/<codigo>", methods=["GET"])

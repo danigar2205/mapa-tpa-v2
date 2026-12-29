@@ -18,6 +18,11 @@ def test_poste_titulo_lineas():
 
 def test_tiempos_fallo_honesto(monkeypatch):
     monkeypatch.setattr(u, "_get", lambda *a, **k: (_ for _ in ()).throw(RuntimeError()))
+    # También la primera fuente (pasobus): sin esto el test salía a
+    # la red real y pasaba/fallaba según respondiera el poste.
+    monkeypatch.setattr(
+        u, "_tiempos_pasobus",
+        lambda *a, **k: (_ for _ in ()).throw(RuntimeError()))
     u._cache.clear()
     r = u.payload_tiempos("tuzsa-688")
     assert r["disponible"] is False and "Sin dato ahora" in r["mensaje"]

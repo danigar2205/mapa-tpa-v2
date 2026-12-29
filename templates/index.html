@@ -7913,7 +7913,9 @@
           }).join("") || '<p class="nota">Ninguna parada coincide.</p>') +
             zgzRecorte(paradas.length, Math.min(60, paradas.length));
         });
-        zona.insertAdjacentHTML("beforeend", '<p class="nota">' + esc(d.nota || "") + ' ' + esc(d.atribucion || "") + '</p>');
+        zona.insertAdjacentHTML("beforeend", '<p class="nota">' + esc(d.nota || "") +
+          (d.hora_dato ? ' Dato de las ' + esc(d.hora_dato) + '.' : '') +
+          ' ' + esc(d.atribucion || "") + '</p>');
       }).catch(function () { zgzError(zona, token); });
     } else if (modo === "bizi") {
       zgzFetch("/api/v2/bizi").then(function (d) {

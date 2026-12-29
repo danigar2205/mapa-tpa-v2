@@ -389,10 +389,10 @@ class TestDiagnosticoRed(unittest.TestCase):
             {"urllib", "requests_nueva", "requests_compartida"})
         self.assertGreaterEqual(r["proceso"]["hilos_total"], 1)
 
-    def test_diag_red_ruta(self):
-        with mock.patch.object(
-                cliente, "diagnostico_red_gmv",
-                return_value={"ok": True}):
-            respuesta = app.test_client().get("/api/v2/diag-red")
-        self.assertEqual(respuesta.status_code, 200)
-        self.assertEqual(respuesta.get_json(), {"ok": True})
+    def test_diag_red_ruta_retirada(self):
+        # Diagnóstico temporal retirado el 2026-12-29: ruta pública
+        # que lanzaba sondas contra GMV en cada petición.
+        respuesta = app.test_client().get("/api/v2/diag-red")
+        self.assertEqual(respuesta.status_code, 404)
+        self.assertEqual(
+            respuesta.get_json()["codigo"], "NO_ENCONTRADO")

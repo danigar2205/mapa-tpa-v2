@@ -175,6 +175,16 @@ def create_app():
         respuesta.headers.setdefault("X-Content-Type-Options", "nosniff")
         respuesta.headers.setdefault(
             "Referrer-Policy", "strict-origin-when-cross-origin")
+        # Leaflet vendorizado en /static/leaflet no cambia sin
+        # redespliegue y pesa 148 KB: con el no-cache por defecto
+        # cada visita revalidaba (y en la cola del único hilo eso
+        # era espera). Un día de caché; el resto de estáticos
+        # (logos, router.js) sigue revalidando con ETag para que
+        # tras publicar se vea lo nuevo al momento.
+        if request.path.startswith("/static/leaflet/") \
+                and respuesta.status_code == 200:
+            respuesta.headers["Cache-Control"] = \
+                "public, max-age=86400"
         # Gzip de texto/JSON: la shell pesa ~360 KB sin comprimir y
         # las salidas agrupadas de la Intermodal ~72 KB; en el móvil
         # eso era espera pura (auditoría de carga 2026-12-13). Solo
@@ -249,6 +259,29 @@ def create_app():
 
     app.register_blueprint(_bp_asistente(_llamar_api_interna))
     _gestion.instalar_captura_errores(app)
+
+    # Errores de la API en JSON, no la página HTML de Flask: la app
+    # y la web esperan {error, codigo} y un 405/500 en HTML se
+    # leía como «sin conexión» sin decir qué pasó. Fuera de /api/
+    # se deja la respuesta de siempre.
+    def _error_api(error):
+        if not (request.path or "").startswith("/api/"):
+            return error.get_response()
+        codigo = getattr(error, "code", 500) or 500
+        mensajes = {
+            404: ("No encontrado", "NO_ENCONTRADO"),
+            405: ("Método no permitido", "METODO_NO_PERMITIDO"),
+            500: ("Error interno del servidor", "ERROR_INTERNO"),
+        }
+        mensaje, clave = mensajes.get(
+            codigo, ("Error", "ERROR"))
+        respuesta = jsonify({"error": mensaje, "codigo": clave})
+        respuesta.status_code = codigo
+        respuesta.headers["Cache-Control"] = "no-store"
+        return respuesta
+
+    for _codigo_error in (404, 405, 500):
+        app.register_error_handler(_codigo_error, _error_api)
 
     @app.before_request
     def _mantenimiento_web():
@@ -486,5 +519,21 @@ def create_app():
     return app
 
 
-# Instancia para `gunicorn app.wsgi:app`, tests y `import app as mapa`.
-app = create_app()
+# Instancia perezosa para tests y `import app as mapa`:
+# `from app import app` sigue funcionando, pero importar el paquete
+# ya no crea la app Flask. Antes app.wsgi importaba create_app y
+# eso disparaba un primer create_app() aquí y un segundo en wsgi:
+# dos registros de blueprints, dos shell y doble arranque en cada
+# reinicio del worker (y bot_worker, que solo usa funciones, pagaba
+# crear la web entera). La instancia se crea una vez, al pedirla.
+_instancia_app = None
+
+
+def __getattr__(nombre):
+    global _instancia_app
+    if nombre == "app":
+        if _instancia_app is None:
+            _instancia_app = create_app()
+        return _instancia_app
+    raise AttributeError(
+        "module %r has no attribute %r" % (__name__, nombre))

@@ -75,6 +75,44 @@ class CacheSWR:
                 self._guardar(clave, valor)
             return valor
 
+    def obtener_esperando(self, clave, construir, espera_max_segundos,
+                          respaldo, cachear=None):
+        """Como obtener(), pero en frío no bloquea sin límite.
+
+        Si hay copia (fresca u obsoleta dentro de max_obsoleto) se
+        sirve como siempre. Sin copia, el cálculo va en segundo
+        plano (single-flight) y se espera como mucho
+        ``espera_max_segundos``: si llega, se sirve; si no, se
+        devuelve ``respaldo`` SIN cachearlo (el cálculo sigue detrás
+        y la siguiente petición ya encuentra la copia buena). Es
+        para endpoints cuyo cálculo en frío puede tardar decenas de
+        segundos en la CPU gratuita (avisos: dos feeds externos) y
+        ocupaba el único hilo de gunicorn hasta que el worker moría
+        por timeout (2026-12-29). El respaldo debe declarar
+        honestamente que aún no se ha podido comprobar.
+        """
+        ahora = time.monotonic()
+        with self._bloqueo:
+            entrada = self._entradas.get(clave)
+            if entrada is not None:
+                edad = ahora - entrada[0]
+                if edad < self.ttl:
+                    return entrada[1]
+                if edad < self.max_obsoleto:
+                    self._lanzar_refresco(clave, construir, cachear)
+                    return entrada[1]
+            self._lanzar_refresco(clave, construir, cachear)
+        limite = time.monotonic() + max(0.0, float(espera_max_segundos))
+        while True:
+            with self._bloqueo:
+                entrada = self._entradas.get(clave)
+                if entrada is not None:
+                    return entrada[1]
+            restante = limite - time.monotonic()
+            if restante <= 0:
+                return respaldo
+            time.sleep(min(restante, 0.05))
+
     def _guardar(self, clave, valor):
         with self._bloqueo:
             if len(self._entradas) >= self.max_entradas \
