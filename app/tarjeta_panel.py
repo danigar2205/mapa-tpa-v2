@@ -255,6 +255,14 @@ async function accion(dispositivo, accion) {
 }
 function esc(s){const d=document.createElement("div");
   d.textContent=s==null?"":String(s);return d.innerHTML;}
+function fechaClara(v){if(!v)return "—";const f=new Date(v);
+  if(isNaN(f))return String(v);
+  const ahora=new Date(),seg=Math.max(0,Math.round((ahora-f)/1000));
+  const hace=seg<60?"ahora mismo":seg<3600?"hace "+Math.floor(seg/60)+" min":
+    seg<86400?"hace "+Math.floor(seg/3600)+" h":"hace "+Math.floor(seg/86400)+" días";
+  const dia=f.toLocaleDateString("es-ES",{timeZone:"Europe/Madrid",weekday:"long",day:"numeric",month:"long"});
+  const hora=f.toLocaleTimeString("es-ES",{timeZone:"Europe/Madrid",hour:"2-digit",minute:"2-digit"});
+  return dia+" a las "+hora+" ("+hace+")";}
 async function cargar() {
   const r = await fetch(base + "/datos");
   const d = await r.json();
@@ -262,7 +270,7 @@ async function cargar() {
   document.getElementById("moviles").innerHTML = moviles.length ?
     moviles.map(([id, c]) => `<div class="tarjeta">
       <b>${esc(c.modelo || "Móvil sin modelo")}</b> · ${esc(id)} · lector ${c.lector_activo ? "abierto" : "cerrado"}
-      · visto ${esc(c.visto || "—")}<br>
+      · última vez visto: ${esc(fechaClara(c.visto))}<br>
       <button onclick="accion('${esc(id)}','abrir_lector')">Abrir lector</button>
       <button class="neutro" onclick="accion('${esc(id)}','cerrar_lector')">Cerrar lector</button>
       <button class="cerrar" onclick="accion('${esc(id)}','cerrar_app')">Cerrar app</button>
@@ -273,7 +281,7 @@ async function cargar() {
     escaneos.map(e => `<div class="tarjeta">
       <b>${esc(e.tipo)}</b> · ${esc(e.modelo || "Móvil sin modelo")}
       (${esc(e.dispositivo)}) ·
-      recibido ${esc(e.recibido)}<div class="tabla"><table>
+      recibido el ${esc(fechaClara(e.recibido))}<div class="tabla"><table>
       <tr><th>Fecha</th><th>Línea</th><th>Código</th><th>Parada</th>
       <th>Sentido</th><th>Importe</th></tr>
       ${(e.movimientos || []).map(m => `<tr><td>${esc(m.fecha)}</td>
