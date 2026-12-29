@@ -44,3 +44,13 @@ def test_tiempos_pasobus_parsea_y_filtra(monkeypatch):
     d = u._tiempos_pasobus("14")
     assert d == [{"linea": "53", "destino": "Miralbueno",
                   "primero": 4, "segundo": 12}]
+
+
+def test_tranvia_tiempos_destinos():
+    from app.urbanos_zaragoza import _tiempos_tranvia
+    t = _tiempos_tranvia([
+        {"linea": "L1", "destino": "AVENIDA ACADEMIA", "minutos": 4},
+        {"linea": "L1", "destino": "AVENIDA ACADEMIA", "minutos": 10}])
+    assert t == [{"destino": "Avenida Academia", "primero": 4,
+                  "segundo": 10}]
+    assert _tiempos_tranvia(None) == []

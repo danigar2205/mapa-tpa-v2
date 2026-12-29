@@ -22,7 +22,7 @@ paradas cercanas que ya existe (``app.api.paradas.buscar_paradas``
 con ``cerca=lat,lon``, que ya fusiona la misma parada física de
 varias concesiones y añade las estaciones de tren); urbano y Bizi
 desde ``app.urbanos_zaragoza``; tranvía desde la API del
-Ayuntamiento (``parada-tranvia``) con caché de 6 h, porque ese
+Ayuntamiento (``parada-tranvia``) con caché de 30 s (minutos), porque ese
 módulo aún no lo trae. Tiempos de urbano solo para los 3 postes
 más cercanos, para no martillear la API municipal. Si una fuente
 falla se sigue con las demás y se anota en ``fuentes_sin_dato``;
@@ -49,7 +49,7 @@ ATRIBUCION_OSM = "© OpenStreetMap contributors"
 VIEWBOX_ARAGON = "-2.2,43.0,0.9,39.8"  # izda,arriba,dcha,abajo
 BBOX_ARAGON = (-2.2, 39.8, 0.9, 43.0)  # lon_min, lat_min, lon_max, lat_max
 TTL_NOMINATIM = 24 * 3600
-TTL_TRANVIA = 6 * 3600
+TTL_TRANVIA = 30  # lleva minutos de espera: fresco
 RADIO_POR_DEFECTO = 1500
 RADIO_MAX = 5000
 # Si dentro del radio por defecto hay menos que esto, se amplía.
@@ -498,7 +498,7 @@ def _candidatos_bizi(lat, lon, radio_m):
     return candidatos
 
 
-# Tranvía: la API del Ayuntamiento, caché 6 h en este módulo
+# Tranvía: la API del Ayuntamiento, caché 30 s (minutos)
 # (urbanos_zaragoza aún no lo trae; si lo trae, se puede cambiar
 # _descargar_tranvia por su payload sin tocar el resto).
 _cache_tranvia = {"cuando": 0.0, "paradas": None}

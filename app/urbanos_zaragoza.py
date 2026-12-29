@@ -386,9 +386,11 @@ def payload_tiempos(poste_id):
 
 
 # ---------- Tranvía L1 (Ayuntamiento) ----------
-# Catálogo de paradas rápido (~1 s). La API municipal ya no da
-# minutos de tranvía (solo mensajes, probado 2026-12-29):
-# se dice «sin dato», nunca se inventan.
+# Paradas + minutos de espera: la API municipal da «destinos»
+# con linea/destino/minutos cuando hay servicio (documentación
+# oficial, ejemplo id 2102: L1 AVENIDA ACADEMIA 4 y 10 min).
+# Probado 2026-12-29 01:39 sin servicio: destinos ausente y solo
+# mensajes. Caché 30 s para no enseñar minutos viejos.
 def _cargar_tranvia():
     datos = _get("/parada-tranvia.json",
                  {"rows": 500, "start": 0, "srsname": "wgs84"},
@@ -405,6 +407,7 @@ def _cargar_tranvia():
             "lat": coords[1] if len(coords) > 1 else None,
             "lon": coords[0] if coords else None,
             "lineas": ["L1"],
+            "tiempos": _tiempos_tranvia(item.get("destinos")),
             "mensajes": [m.lstrip(". ").strip()
                          for m in item.get("mensajes") or []
                          if _texto(m)],
@@ -414,14 +417,41 @@ def _cargar_tranvia():
     return paradas
 
 
+def _tiempos_tranvia(destinos):
+    """Agrupa destinos por sentido: primero y segundo en minutos."""
+    por_destino = {}
+    for d in destinos or []:
+        if not isinstance(d, dict):
+            continue
+        destino = _texto(d.get("destino")).title()
+        minutos = _minutos(d.get("minutos")
+                           if "minutos" in d else d.get("primero"))
+        if not destino or minutos is None:
+            continue
+        por_destino.setdefault(destino, []).append(minutos)
+        segundo = _minutos(d.get("segundo"))
+        if segundo is not None:
+            por_destino[destino].append(segundo)
+    tiempos = []
+    for destino, mins in por_destino.items():
+        mins = sorted(set(mins))
+        tiempos.append({"destino": destino, "primero": mins[0],
+                        "segundo": mins[1] if len(mins) > 1 else None})
+    return tiempos
+
+
 def payload_tranvia():
     try:
-        paradas = _cacheado("tranvia", 6 * 3600, _cargar_tranvia)
+        paradas = _cacheado("tranvia", 30, _cargar_tranvia)
+        con_tiempos = any(p.get("tiempos") for p in paradas)
         return {"disponible": True, "linea": "L1",
                 "destino": "Avenida de la Academia – Mago de Oz",
                 "paradas": paradas, "atribucion": ATRIBUCION,
-                "nota": "El Ayuntamiento no da minutos de tranvía "
-                        "ahora; sin tiempos inventados."}
+                "con_tiempos": con_tiempos,
+                "nota": ("Minutos de espera del Ayuntamiento."
+                         if con_tiempos else
+                         "Sin minutos ahora mismo: el Ayuntamiento "
+                         "no da estimación en este momento.")}
     except Exception:
         return {"disponible": False, "linea": "L1", "paradas": [],
                 "atribucion": ATRIBUCION,
