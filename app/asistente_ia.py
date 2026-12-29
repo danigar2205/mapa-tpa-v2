@@ -9,7 +9,7 @@ Activacion (cuando Daniel lo decida, fuera de la semana de recogida):
   1. Mover este modulo a app/asistente_ia.py y registrar el blueprint.
   2. En Render, crear las variables de entorno:
        GROQ_API_KEY=<clave de Groq> (o MAPA_TPA_IA_API_KEY)
-       MAPA_TPA_IA_MODELO=openai/gpt-oss-20b        (opcional)
+       MAPA_TPA_IA_MODELO=openai/gpt-oss-120b        (opcional)
        MAPA_TPA_IA_BASE_URL=https://api.groq.com/openai/v1  (opcional)
   3. Sin clave, el endpoint responde 503 y la web sigue igual.
 """
@@ -116,10 +116,39 @@ class LimiteUso:
             return True
 
 
-def _recortar(obj, limite=3500):
+def _recortar(obj, limite=1800):
     texto = json.dumps(obj, ensure_ascii=False, default=str)
     return texto if len(texto) <= limite else texto[:limite] + "…[recortado]"
 
+
+
+def _podar(nombre, datos):
+    """Recorta resultados grandes: el nivel gratuito de Groq limita
+    tokens por minuto y una busqueda de paradas sin podar lo agota."""
+    if not isinstance(datos, dict):
+        return datos
+    if nombre == "buscar_paradas" and isinstance(datos.get("paradas"), list):
+        return {"paradas": [
+            {"stop_id": parada.get("stop_id"), "name": parada.get("name"),
+             "localidad": parada.get("localidad"),
+             "concesion": parada.get("concesion"),
+             "lineas": (parada.get("lineas") or [])[:6],
+             "modo": parada.get("modo")}
+            for parada in datos["paradas"][:4]]}
+    if nombre == "salidas_parada":
+        salidas = datos.get("salidas") or datos.get("expediciones") or []
+        if isinstance(salidas, list) and salidas:
+            return {"parada": datos.get("parada") or datos.get("nombre"),
+                    "salidas": salidas[:8]}
+    if nombre == "planificar_ruta" and isinstance(datos.get("opciones"), list):
+        return {"opciones": datos["opciones"][:3],
+                "motivo": datos.get("motivo")}
+    if nombre == "vehiculos_en_vivo":
+        vehiculos = datos.get("vehiculos") or []
+        if isinstance(vehiculos, list):
+            return {"total": len(vehiculos), "vehiculos": vehiculos[:10],
+                    "estado_feed": datos.get("estado") or datos.get("feed")}
+    return datos
 
 class EjecutorHerramientas:
     """Ejecuta las herramientas contra la API propia de Mapa TPA.
@@ -135,14 +164,14 @@ class EjecutorHerramientas:
         args = args or {}
         hoy = datetime.now(ZONA).date().isoformat()
         if nombre == "buscar_paradas":
-            return self.llamar_api("GET", "/api/v2/paradas",
-                                   params={"q": str(args.get("texto", ""))[:120]})
+            return _podar(nombre, self.llamar_api("GET", "/api/v2/paradas",
+                                   params={"q": str(args.get("texto", ""))[:120]}))
         if nombre == "salidas_parada":
             params = {"fecha": args.get("fecha") or hoy, "grupo": "1"}
             if args.get("concesion"):
                 params["concesion"] = args["concesion"]
-            return self.llamar_api(
-                "GET", f"/api/v2/paradas/{args['stop_id']}/salidas", params=params)
+            return _podar(nombre, self.llamar_api(
+                "GET", f"/api/v2/paradas/{args['stop_id']}/salidas", params=params))
         if nombre == "planificar_ruta":
             cuerpo = {
                 "origen": {"stop_id": args["origen_stop_id"]},
@@ -150,16 +179,16 @@ class EjecutorHerramientas:
                 "fecha": args.get("fecha") or hoy,
                 "criterios": {"max_transbordos": int(args.get("max_transbordos", 2))},
             }
-            return self.llamar_api("POST", "/api/v2/rutas/planificar", json_body=cuerpo)
+            return _podar(nombre, self.llamar_api("POST", "/api/v2/rutas/planificar", json_body=cuerpo))
         if nombre == "avisos":
-            return self.llamar_api("GET", "/api/v2/avisos")
+            return _podar(nombre, self.llamar_api("GET", "/api/v2/avisos"))
         if nombre == "tarifas":
-            return self.llamar_api("GET", "/api/v2/tarifas")
+            return _podar(nombre, self.llamar_api("GET", "/api/v2/tarifas"))
         if nombre == "vehiculos_en_vivo":
             params = {}
             if args.get("concesion"):
                 params["concesion"] = args["concesion"]
-            return self.llamar_api("GET", "/api/v2/vehiculos", params=params)
+            return _podar(nombre, self.llamar_api("GET", "/api/v2/vehiculos", params=params))
         return {"error": f"herramienta desconocida: {nombre}"}
 
 
@@ -167,7 +196,7 @@ class AsistenteIA:
     def __init__(self, api_key=None, modelo=None, base_url=None,
                  llamar_api=None, transporte=None, limite=None):
         self.api_key = api_key if api_key is not None else os.environ.get("GROQ_API_KEY", "") or os.environ.get("MAPA_TPA_IA_API_KEY", "")
-        self.modelo = modelo or os.environ.get("MAPA_TPA_IA_MODELO", "openai/gpt-oss-20b")
+        self.modelo = modelo or os.environ.get("MAPA_TPA_IA_MODELO", "openai/gpt-oss-120b")
         self.base_url = (base_url or os.environ.get(
             "MAPA_TPA_IA_BASE_URL", "https://api.groq.com/openai/v1")).rstrip("/")
         self.ejecutor = EjecutorHerramientas(llamar_api) if llamar_api else None
@@ -211,13 +240,20 @@ class AsistenteIA:
         mensajes = [{"role": "system", "content": PROMPT_SISTEMA +
                      f"\nAhora es {ahora:%Y-%m-%d %H:%M} en Aragon."}] + historial
         for _ in range(6):  # maximo 6 rondas de herramientas
-            try:
-                datos = self.transporte({
-                "model": self.modelo, "messages": mensajes,
-                "tools": HERRAMIENTAS, "tool_choice": "auto",
-                "temperature": 0.2, "max_tokens": 500})
-            except Exception:
-                return 502, {"error": "El asistente con IA no responde ahora mismo (limite gratuito o fallo del proveedor). Prueba en un minuto."}
+            datos = None
+            for intento in range(3):
+                try:
+                    datos = self.transporte({
+                    "model": self.modelo, "messages": mensajes,
+                    "tools": HERRAMIENTAS, "tool_choice": "auto",
+                    "temperature": 0.2, "max_tokens": 500, "reasoning_effort": "low"})
+                    break
+                except Exception:
+                    # tool_use_failed del modelo y 429 del nivel
+                    # gratuito son intermitentes: reintentar.
+                    if intento == 2:
+                        return 502, {"error": "El asistente con IA no responde ahora mismo (limite gratuito o fallo del proveedor). Prueba en un minuto."}
+                    time.sleep(8 * (intento + 1))
             mensaje = datos["choices"][0]["message"]
             llamadas = mensaje.get("tool_calls") or []
             if not llamadas:
