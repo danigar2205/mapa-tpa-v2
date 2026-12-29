@@ -2529,6 +2529,13 @@ def get_urbanos_tiempos(poste_id):
     return jsonify(urbanos.payload_tiempos(poste_id))
 
 
+@bp.route("/tranvia", methods=["GET"])
+def get_tranvia():
+    """Tranvía L1: paradas del Ayuntamiento, sin minutos
+    inventados si la fuente no los da."""
+    return jsonify(urbanos.payload_tranvia())
+
+
 @bp.route("/bizi", methods=["GET"])
 def get_bizi():
     """Estaciones Bizi en tiempo real (Ayuntamiento)."""

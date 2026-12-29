@@ -339,7 +339,7 @@ def test_candidatos_tranvia_cache_6h(monkeypatch):
     b._candidatos_tranvia(LAT, LON, 1500)
     assert len(descargas) == 1  # segunda vez, de la caché
     assert tranvia[0]["nombre"] == "Plaza España"
-    assert tranvia[0]["lineas"] == ["1"]
+    assert tranvia[0]["lineas"] == ["L1"]
     assert tranvia[0]["detalle"] == "1 en 3 min"
 
 

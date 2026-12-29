@@ -1,0 +1,46 @@
+from app import urbanos_zaragoza as u
+
+
+def test_lineas_publicas_sin_24_ni_internos():
+    ids = [l["id"] for l in u._cargar_lineas()]
+    assert "24" not in ids
+    assert not any("_" in i or i in ("ES1", "TR1", "TUM") for i in ids)
+    assert ids[:3] == ["21", "22", "23"]
+    assert "Ci3" in ids and "N7" in ids
+    assert all(l["destino"] for l in u._cargar_lineas())
+
+
+def test_poste_filtra_lineas_no_publicas():
+    p = u._normalizar_poste({
+        "id": "tuzsa-651",
+        "title": "(651) P. Echegaray Líneas: 24, Ci3",
+        "geometry": {"coordinates": [-0.87, 41.65]}})
+    assert p["lineas"] == ["Ci3"]
+
+
+def test_linea_24_no_valida():
+    assert u.payload_linea("24")["disponible"] is False
+
+
+def test_tiempos_pasobus_sin_estimacion(monkeypatch):
+    class R:
+        text = "<tr><td colspan=3>Sin estimacion</td></tr>"
+        def raise_for_status(self): pass
+    monkeypatch.setattr(u.requests, "get", lambda *a, **k: R())
+    assert u._tiempos_pasobus("14") == []
+
+
+def test_tiempos_pasobus_parsea_y_filtra(monkeypatch):
+    html = """<table>
+    <tr class="titDigital"><td>Línea</td><td>Destino</td><td>Tiempo</td></tr>
+    <tr class="digital"><td>53</td><td>Miralbueno</td><td>4 min</td></tr>
+    <tr class="digital"><td>53</td><td>Miralbueno</td><td>12 min</td></tr>
+    <tr class="digital"><td>24</td><td>Inventada</td><td>2 min</td></tr>
+    </table>"""
+    class R:
+        text = html
+        def raise_for_status(self): pass
+    monkeypatch.setattr(u.requests, "get", lambda *a, **k: R())
+    d = u._tiempos_pasobus("14")
+    assert d == [{"linea": "53", "destino": "Miralbueno",
+                  "primero": 4, "segundo": 12}]

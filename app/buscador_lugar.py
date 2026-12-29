@@ -520,6 +520,7 @@ def _paradas_tranvia():
             if not isinstance(cruda, dict) or not cruda.get("id"):
                 continue
             parada = urbanos._normalizar_poste(cruda)
+            parada["lineas"] = ["L1"]  # tranvía: línea pública L1
             destinos = []
             for destino in cruda.get("destinos") or []:
                 if not isinstance(destino, dict):

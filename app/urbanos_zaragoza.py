@@ -25,7 +25,8 @@ ATRIBUCION = "Datos: Ayuntamiento de Zaragoza, datos abiertos."
 CABECERAS = {"User-Agent": "araMobi/1.0 (proyecto independiente; "
                            "datos abiertos Ayuntamiento de Zaragoza)",
              "Accept": "application/json"}
-TIMEOUT = 20
+TIMEOUT = 8
+TIMEOUT_TIEMPOS = 4
 
 _cache = {}
 _candado = threading.Lock()
@@ -35,12 +36,12 @@ def _ahora():
     return datetime.now(ZoneInfo("Europe/Madrid"))
 
 
-def _get(ruta, params=None):
+def _get(ruta, params=None, timeout=TIMEOUT, intentos=1):
     ultimo = None
-    for _ in range(2):
+    for _ in range(intentos):
         try:
             r = requests.get(BASE + ruta, params=params or {},
-                             headers=CABECERAS, timeout=TIMEOUT)
+                             headers=CABECERAS, timeout=timeout)
             r.raise_for_status()
             return r.json()
         except Exception as e:
@@ -54,10 +55,75 @@ def _cacheado(clave, ttl, construir):
         entrada = _cache.get(clave)
         if entrada and ahora - entrada[0] < ttl:
             return entrada[1]
-    valor = construir()
+    try:
+        valor = construir()
+    except Exception:
+        with _candado:
+            entrada = _cache.get(clave)
+        if entrada:
+            return entrada[1]  # respaldo caducado antes que error
+        raise
     with _candado:
         _cache[clave] = (ahora, valor)
     return valor
+
+
+# Líneas públicas reales de Zaragoza (Daniel, 2026-12-29: la 24
+# no existe). La API municipal trae códigos internos y antiguos
+# (24, 23_CORTO, 34_VH, ES1, TR1, TUM, 201, 501...): no se
+# enseñan. Destinos públicos de cada línea.
+LINEAS_PUBLICAS = [
+    ("21", "Barrio Jesús – Oliver Miralbueno", "Diurnas"),
+    ("22", "Las Fuentes – Bombarda", "Diurnas"),
+    ("23", "Parque Venecia – Siglo XXI", "Diurnas"),
+    ("25", "La Cartuja – Puerta del Carmen", "Diurnas"),
+    ("28", "Coso – Montañana/Peñaflor", "Diurnas"),
+    ("29", "Camino de las Torres – San Gregorio", "Diurnas"),
+    ("30", "Las Fuentes – Plaza Aragón", "Diurnas"),
+    ("31", "Puerto Venecia – Aljafería", "Diurnas"),
+    ("32", "Santa Isabel – Bombarda", "Diurnas"),
+    ("33", "Pinares de Venecia – Delicias", "Diurnas"),
+    ("34", "Estación Delicias – Cementerio", "Diurnas"),
+    ("35", "Parque Goya – Seminario", "Diurnas"),
+    ("36", "Picarral – Valdefierro", "Diurnas"),
+    ("38", "Bajo Aragón – Valdefierro", "Diurnas"),
+    ("39", "Pinares de Venecia – Vadorrey", "Diurnas"),
+    ("40", "San José – Plaza Aragón", "Diurnas"),
+    ("41", "Puerta del Carmen – Rosales del Canal", "Diurnas"),
+    ("42", "La Paz – Actur Rey Fernando", "Diurnas"),
+    ("43", "Juslibol – Actur Rey Fernando", "Diurnas"),
+    ("44", "Estación Miraflores – Actur Rey Fernando", "Diurnas"),
+    ("50", "Vadorrey – San Gregorio", "Diurnas"),
+    ("51", "Pabellón Príncipe Felipe – Estación Delicias", "Diurnas"),
+    ("52", "Miralbueno – Puerta del Carmen", "Diurnas"),
+    ("53", "Plaza Emperador Carlos V – Miralbueno", "Diurnas"),
+    ("54", "Rosales del Canal – Tranvía", "Diurnas"),
+    ("55", "Montecanal – Tranvía", "Diurnas"),
+    ("56", "Valdespartera – Tranvía", "Diurnas"),
+    ("57", "Casablanca – Tranvía", "Diurnas"),
+    ("58", "Fuente de la Junquera – Tranvía", "Diurnas"),
+    ("59", "Arcosur – Tranvía", "Diurnas"),
+    ("60", "Avda. Estudiantes – Actur Rey Fernando", "Diurnas"),
+    ("C1", "Plaza de las Canteras – Complejo Funerario", "Circulares"),
+    ("C4", "Plaza de las Canteras – Puerto Venecia", "Circulares"),
+    ("Ci1", "Circular 1", "Circulares"),
+    ("Ci2", "Circular 2", "Circulares"),
+    ("Ci3", "Circular 3", "Circulares"),
+    ("Ci4", "Circular 4", "Circulares"),
+    ("N1", "Plaza Aragón – La Jota, Vadorrey, Santa Isabel", "Nocturnas"),
+    ("N2", "Plaza Aragón – La Almozara, Actur, Parque Goya", "Nocturnas"),
+    ("N3", "Paseo Pamplona – Delicias, Valdefierro, Miralbueno", "Nocturnas"),
+    ("N4", "Paseo Pamplona – Romareda, Rosales, Arcosur", "Nocturnas"),
+    ("N5", "Plaza Aragón – Las Fuentes, San José, Parque Venecia", "Nocturnas"),
+    ("N6", "Paseo Pamplona – Plaza Roma, Vía Hispanidad, La Cartuja", "Nocturnas"),
+    ("N7", "Plaza Aragón – Arrabal, San Gregorio, Peñaflor", "Nocturnas"),
+]
+LINEAS_VALIDAS = {c for c, _, _ in LINEAS_PUBLICAS}
+DESTINO_LINEA = {c: d for c, d, _ in LINEAS_PUBLICAS}
+
+
+def _lineas_publicas(lineas):
+    return [l for l in lineas if l in LINEAS_VALIDAS]
 
 
 def _resultados(datos):
@@ -112,69 +178,49 @@ def _normalizar_poste(p):
         "id": pid,
         "numero": numero,
         "nombre": titulo,
-        "lineas": lineas,
+        "lineas": _lineas_publicas(lineas),
         "lat": lat, "lon": lon,
         "con_tiempos": pid.startswith("tuzsa-"),
     }
 
 
 def _cargar_postes():
-    postes = []
-    for start in (0, 500, 1000):
+    # Tres páginas en paralelo: en serie el Ayuntamiento tarda
+    # demasiado y la pantalla se quedaba cargando.
+    from concurrent.futures import ThreadPoolExecutor
+
+    def pagina(start):
         datos = _get("/poste-autobus.json",
                      {"rows": 500, "start": start,
-                      "srsname": "wgs84"})
-        lote = [_normalizar_poste(p) for p in _resultados(datos)
+                      "srsname": "wgs84"}, timeout=TIMEOUT)
+        return [_normalizar_poste(p) for p in _resultados(datos)
                 if isinstance(p, dict) and p.get("id")]
-        postes.extend(lote)
-        if len(lote) < 500:
-            break
+
+    postes = []
+    with ThreadPoolExecutor(max_workers=3) as ex:
+        for lote in ex.map(pagina, (0, 500, 1000)):
+            postes.extend(lote)
     vistos, unicos = set(), []
     for p in postes:
-        if p["id"] not in vistos:
+        if p["id"] not in vistos and p["lineas"]:
             vistos.add(p["id"])
             unicos.append(p)
+    if not unicos:
+        raise ValueError("sin postes")
     return unicos
 
-
 def _cargar_lineas():
-    datos = _get("/linea-autobus.json",
-                 {"rows": 500, "srsname": "wgs84"})
-    lineas = []
-    for lin in _resultados(datos):
-        if isinstance(lin, str):
-            nombre = lin.rstrip("/").split("/")[-1]
-            if nombre:
-                lineas.append({"id": nombre, "nombre": nombre})
-            continue
-        if not isinstance(lin, dict):
-            continue
-        nombre = _texto(lin.get("title") or lin.get("nombre")
-                        or lin.get("id"))
-        if nombre:
-            lineas.append({"id": _texto(lin.get("id")) or nombre,
-                           "nombre": nombre})
-    if not lineas:
-        # Respaldo: derivar de los postes, sin inventar recorridos.
-        nombres = sorted({l for p in _cargar_postes()
-                          for l in p["lineas"]},
-                         key=lambda x: (len(x), x))
-        lineas = [{"id": n, "nombre": n} for n in nombres]
-    return lineas
+    # Catálogo público fijo verificado; la API municipal mezcla
+    # códigos internos/antiguos y a veces ni responde.
+    return [{"id": c, "nombre": c, "destino": d, "grupo": g}
+            for c, d, g in LINEAS_PUBLICAS]
 
 
 def payload_urbanos():
     """Líneas y postes para la sección urbana de la app."""
     try:
-        try:
-            lineas = _cacheado("lineas", 6 * 3600, _cargar_lineas)
-        except Exception:
-            lineas = []
+        lineas = _cargar_lineas()
         postes = _cacheado("postes", 6 * 3600, _cargar_postes)
-        if not lineas:
-            nombres = sorted({l for p in postes for l in p["lineas"]},
-                             key=lambda x: (len(x), x))
-            lineas = [{"id": n, "nombre": n} for n in nombres]
         return {"disponible": True, "lineas": lineas,
                 "postes": postes, "atribucion": ATRIBUCION,
                 "nota": "Cuánto falta en cada poste según el "
@@ -188,36 +234,51 @@ def payload_urbanos():
 
 
 def payload_linea(linea_id):
-    """Recorrido y paradas de una línea urbana."""
+    """Recorrido y paradas de una línea urbana pública."""
     linea_id = _texto(linea_id)
-    if not re.fullmatch(r"[A-Za-z0-9_-]{1,12}", linea_id):
+    if linea_id not in LINEAS_VALIDAS:
         return {"disponible": False, "mensaje": "Línea no válida."}
 
     def construir():
         datos = _get(f"/linea-autobus/{linea_id}.json",
-                     {"srsname": "wgs84"})
+                     {"srsname": "wgs84"}, timeout=TIMEOUT)
         paradas = []
-        for p in _resultados(datos):
-            if isinstance(p, dict):
-                np = _normalizar_poste(p)
-                if np["nombre"] or np["id"]:
-                    paradas.append(np)
-        # La respuesta puede traer la línea con sus postes dentro.
-        if isinstance(datos, dict):
-            for clave in ("postes", "paradas", "stops"):
-                for p in datos.get(clave) or []:
-                    if isinstance(p, dict):
-                        paradas.append(_normalizar_poste(p))
+        for item in _resultados(datos):
+            if not isinstance(item, dict):
+                continue
+            titulo = _texto(item.get("title"))
+            if not titulo.startswith("Parada "):
+                continue  # trazado/geometría, no una parada
+            desc = _texto(item.get("description"))
+            about = _texto(item.get("about"))
+            m = re.search(r"Poste\s+(\d+)", desc)
+            numero = m.group(1) if m else ""
+            pid = about.rstrip("/").split("/")[-1] if about else ""
+            if not pid and numero:
+                pid = f"tuzsa-{numero}"
+            geom = item.get("geometry") or {}
+            coords = geom.get("coordinates") or [None, None]
+            paradas.append({
+                "id": pid, "numero": numero,
+                "nombre": titulo[len("Parada "):].strip(),
+                "lineas": [linea_id],
+                "lat": coords[1] if len(coords) > 1 else None,
+                "lon": coords[0] if coords else None,
+                "con_tiempos": pid.startswith("tuzsa-"),
+            })
+        if not paradas:
+            raise ValueError("sin paradas")
         return {"disponible": True, "linea": linea_id,
+                "destino": DESTINO_LINEA.get(linea_id, ""),
                 "paradas": paradas, "atribucion": ATRIBUCION}
     try:
         return _cacheado(f"linea:{linea_id}", 6 * 3600, construir)
     except Exception:
         return {"disponible": False, "linea": linea_id,
+                "destino": DESTINO_LINEA.get(linea_id, ""),
                 "paradas": [], "atribucion": ATRIBUCION,
                 "mensaje": "Sin dato ahora: la API del "
                            "Ayuntamiento no responde."}
-
 
 def _minutos(valor):
     """Minutos tal como los da la fuente; None si no consta."""
@@ -230,38 +291,89 @@ def _minutos(valor):
     return int(m.group()) if m else None
 
 
+def _tiempos_pasobus(numero):
+    """Tiempos del enlace que el propio Ayuntamiento pone en
+    cada poste (zaragoza-pasobus). Responde en ~1 s frente a
+    los >20 s/error del detalle municipal (probado 2026-12-29).
+    Sin claves: página pública enlazada desde datos abiertos."""
+    r = requests.get(
+        "https://zaragoza-pasobus.avanzagrupo.com/"
+        "frm_esquemaparadatime.php",
+        params={"poste": numero},
+        headers={"User-Agent": "Mozilla/5.0 (Android) araMobi/1.0"},
+        timeout=TIMEOUT_TIEMPOS)
+    r.raise_for_status()
+    html = r.text
+    if "Sin estimacion" in html or "Sin estimación" in html:
+        return []
+    destinos = {}
+    for fila in re.findall(r"<tr[^>]*>(.*?)</tr>", html,
+                           re.S | re.I):
+        celdas = [re.sub(r"<[^>]+>", "", c).strip()
+                  for c in re.findall(r"<td[^>]*>(.*?)</td>",
+                                      fila, re.S | re.I)]
+        if len(celdas) < 3 or celdas[0].lower().startswith("l"):
+            continue
+        linea, destino, tiempo = celdas[0], celdas[1], celdas[2]
+        if linea not in LINEAS_VALIDAS:
+            continue
+        minutos = 0 if "parada" in tiempo.lower() else _minutos(tiempo)
+        clave = (linea, destino)
+        if clave not in destinos:
+            destinos[clave] = {"linea": linea, "destino": destino,
+                               "primero": minutos, "segundo": None}
+        elif destinos[clave]["segundo"] is None:
+            destinos[clave]["segundo"] = minutos
+    return list(destinos.values())
+
+
 def payload_tiempos(poste_id):
-    """Cuánto falta en un poste, con hora del dato."""
+    """Cuánto falta en un poste, rápido o «sin dato».
+
+    Primero el enlace oficial del poste (pasobus, ~1 s); el
+    detalle municipal tarda >20 s y da error, así que solo se
+    intenta con timeout corto si pasobus falla."""
     poste_id = _texto(poste_id)
     if not re.fullmatch(r"(tuzsa|rural)-[A-Za-z0-9_-]{1,12}", poste_id):
         return {"disponible": False, "mensaje": "Poste no válido."}
+    numero = poste_id.split("-", 1)[1]
 
     def construir():
-        datos = _get(f"/poste-autobus/{poste_id}.json")
+        try:
+            destinos = _tiempos_pasobus(numero)
+            return {"disponible": True, "poste": poste_id,
+                    "destinos": destinos,
+                    "sin_estimacion": not destinos,
+                    "hora_dato": _ahora().strftime("%H:%M"),
+                    "atribucion": ATRIBUCION}
+        except Exception:
+            pass
+        datos = _get(f"/poste-autobus/{poste_id}.json",
+                     timeout=TIMEOUT_TIEMPOS)
         destinos = []
         crudos = []
         if isinstance(datos, dict):
             crudos = (datos.get("destinos") or datos.get("tiempos")
-                      or datos.get("result") or [])
+                      or [])
             if isinstance(crudos, dict):
                 crudos = [crudos]
         for d in crudos:
             if not isinstance(d, dict):
                 continue
+            linea = _texto(d.get("linea") or d.get("line"))
+            if linea and linea not in LINEAS_VALIDAS:
+                continue
             destinos.append({
-                "linea": _texto(d.get("linea") or d.get("line")
-                                or d.get("title")),
-                "destino": _texto(d.get("destino")
-                                  or d.get("destination")),
+                "linea": linea,
+                "destino": _texto(d.get("destino")),
                 "primero": _minutos(d.get("primero")
                                     if "primero" in d
                                     else d.get("minutos")),
                 "segundo": _minutos(d.get("segundo")),
             })
         return {"disponible": True, "poste": poste_id,
-                "nombre": _texto(datos.get("title"))
-                if isinstance(datos, dict) else "",
                 "destinos": destinos,
+                "sin_estimacion": not destinos,
                 "hora_dato": _ahora().strftime("%H:%M"),
                 "atribucion": ATRIBUCION}
     try:
@@ -269,6 +381,50 @@ def payload_tiempos(poste_id):
     except Exception:
         return {"disponible": False, "poste": poste_id,
                 "destinos": [], "atribucion": ATRIBUCION,
+                "mensaje": "Sin dato ahora: el Ayuntamiento no "
+                           "da tiempos para este poste."}
+
+
+# ---------- Tranvía L1 (Ayuntamiento) ----------
+# Catálogo de paradas rápido (~1 s). La API municipal ya no da
+# minutos de tranvía (solo mensajes, probado 2026-12-29):
+# se dice «sin dato», nunca se inventan.
+def _cargar_tranvia():
+    datos = _get("/parada-tranvia.json",
+                 {"rows": 500, "start": 0, "srsname": "wgs84"},
+                 timeout=TIMEOUT)
+    paradas = []
+    for item in _resultados(datos):
+        if not isinstance(item, dict) or not item.get("id"):
+            continue
+        geom = item.get("geometry") or {}
+        coords = geom.get("coordinates") or [None, None]
+        paradas.append({
+            "id": _texto(item.get("id")),
+            "nombre": _texto(item.get("title")).title(),
+            "lat": coords[1] if len(coords) > 1 else None,
+            "lon": coords[0] if coords else None,
+            "lineas": ["L1"],
+            "mensajes": [m.lstrip(". ").strip()
+                         for m in item.get("mensajes") or []
+                         if _texto(m)],
+        })
+    if not paradas:
+        raise ValueError("sin paradas tranvía")
+    return paradas
+
+
+def payload_tranvia():
+    try:
+        paradas = _cacheado("tranvia", 6 * 3600, _cargar_tranvia)
+        return {"disponible": True, "linea": "L1",
+                "destino": "Avenida de la Academia – Mago de Oz",
+                "paradas": paradas, "atribucion": ATRIBUCION,
+                "nota": "El Ayuntamiento no da minutos de tranvía "
+                        "ahora; sin tiempos inventados."}
+    except Exception:
+        return {"disponible": False, "linea": "L1", "paradas": [],
+                "atribucion": ATRIBUCION,
                 "mensaje": "Sin dato ahora: la API del "
                            "Ayuntamiento no responde."}
 
