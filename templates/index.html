@@ -1640,7 +1640,20 @@
        mismos datos del Ayuntamiento/servidor que araMobi, integrados
        en Inicio, Paradas, En vivo y Viajar con el mismo panel, sin
        sección aparte en la navegación. */
-    .zgz-chips { display:flex; flex-wrap:wrap; gap:8px; margin:10px 0; }
+    .zgz-chips { display:grid; grid-template-columns:repeat(auto-fit,minmax(128px,1fr)); gap:10px; margin:12px 0; }
+    .zgz-chips .btn { display:flex; flex-direction:column; align-items:flex-start; gap:10px;
+      min-height:92px; padding:16px; border:0; border-radius:22px; color:#fff; font-weight:800;
+      font-size:16px; text-align:left; box-shadow:0 12px 24px rgba(15,23,42,.18);
+      transition:transform .18s ease, box-shadow .18s ease; }
+    .zgz-chips .btn:hover { transform:translateY(-2px); }
+    .zgz-chips .btn .ico-svg { width:34px; height:34px; }
+    .zgz-chips .btn[data-zgz="avisos"] { background:linear-gradient(145deg,#f59e0b,#92400e); }
+    .zgz-chips .btn[data-zgz="urbanos"] { background:linear-gradient(145deg,#e01a3c,#8f0b21); }
+    .zgz-chips .btn[data-zgz="tranvia"] { background:linear-gradient(145deg,#c8102e,#45040f); }
+    .zgz-chips .btn[data-zgz="bizi"] { background:linear-gradient(145deg,#1d7fd1,#0a4378); }
+    .zgz-chips .btn[data-zgz="lugares"] { background:linear-gradient(145deg,#12b5a5,#065f56); }
+    .zgz-chips .btn[data-zgz="asistente"] { background:linear-gradient(145deg,#3a4046,#101214); }
+    @media (prefers-reduced-motion: reduce) { .zgz-chips .btn { transition:none; } }
     .zgz-chips .btn.activo { background:#0d1330; color:#fff; border-color:#0d1330; }
     .zgz-lista { display:flex; flex-direction:column; gap:8px; margin-top:10px; }
     .zgz-fila { display:flex; justify-content:space-between; align-items:center; gap:12px;
@@ -7846,6 +7859,8 @@
     return String(s || "").toLowerCase().normalize("NFD")
       .replace(/[\u0300-\u036f]/g, "");
   }
+  var ZGZ_ICONOS = { avisos:"i-bell", urbanos:"i-bus", tranvia:"i-train",
+    bizi:"i-route", lugares:"i-pin", asistente:"i-search" };
   var ZGZ_ETIQUETAS = {
     avisos: "Avisos de servicio", urbanos: "Autobús urbano",
     tranvia: "Tranvía L1", bizi: "Bizi",
@@ -7868,7 +7883,9 @@
       esc(titulo || "Zaragoza ciudad, avisos y ayuda") + '">' +
       modos.map(function (m) {
         return '<button class="btn" type="button" aria-pressed="false" ' +
-          'data-zgz="' + m + '">' + esc(ZGZ_ETIQUETAS[m] || m) + '</button>';
+          'data-zgz="' + m + '"><svg class="ico-svg" aria-hidden="true"><use href="#' +
+          (ZGZ_ICONOS[m] || "i-pin") + '"/></svg><span>' +
+          esc(ZGZ_ETIQUETAS[m] || m) + '</span></button>';
       }).join("") + '</div><div id="zgz-cuerpo" aria-live="polite"></div></div>';
   }
   function zgzFetch(url, ttlSeg) {
