@@ -222,6 +222,11 @@ def create_app():
     # aviso y estado del servidor tras una ruta secreta de entorno.
     from . import gestion as _gestion
     app.register_blueprint(_gestion.crear_blueprint())
+    # Panel privado de escaneos de Tarjeta prueba (2026-12-29):
+    # ruta secreta de entorno, solo escaneos que Daniel envía
+    # tocando el botón en su móvil.
+    from . import tarjeta_panel as _tarjeta_panel
+    app.register_blueprint(_tarjeta_panel.crear_blueprint())
     from .legal import bp_legal
     app.register_blueprint(bp_legal)
     # Asistente IA (Groq) con herramientas sobre la API real
@@ -258,6 +263,13 @@ def create_app():
         secreta = _gestion.ruta_secreta()
         if secreta and (ruta == "/" + secreta
                         or ruta.startswith("/" + secreta + "/")):
+            return None
+        # El panel de Tarjeta prueba tampoco se cierra por
+        # mantenimiento web, igual que gestión y reloj.
+        from . import tarjeta_panel as _tp
+        secreta_tp = _tp.ruta_secreta()
+        if secreta_tp and (ruta == "/" + secreta_tp
+                           or ruta.startswith("/" + secreta_tp + "/")):
             return None
         estado = _gestion.leer_estado()
         if estado["mantenimiento_web"]:
