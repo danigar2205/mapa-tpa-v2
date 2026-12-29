@@ -679,13 +679,13 @@ class RegistroVivoTests(unittest.TestCase):
 
     def test_sondeo_adaptativo_solo_con_vehiculos_y_feed_sano(self):
         # Sin vehículos: 60 s. Con vehículos, tick ok y rápido:
-        # 25 s. Lento o con cortocircuito: vuelta a 60 s.
+        # 15 s. Lento o con cortocircuito: vuelta a 60 s.
         registro_mod._registrar_resultado_tick(True)
         registro_mod._ultimo_tick_entidades = 0
         registro_mod._ultimo_tick_duracion_segundos = 1.0
         self.assertEqual(registro_mod._espera_tras_tick(60), 60)
         registro_mod._ultimo_tick_entidades = 2
-        self.assertEqual(registro_mod._espera_tras_tick(60), 25)
+        self.assertEqual(registro_mod._espera_tras_tick(60), 15)
         self.assertTrue(
             registro_mod.estado_registrador()["sondeo_activo"])
         registro_mod._ultimo_tick_duracion_segundos = 30.0
@@ -1153,6 +1153,23 @@ class RegistroPasosGpsTests(unittest.TestCase):
             registro_mod.hora_real_paso(TRIP_T0501, STOP_CANDASNOS),
             epoch)
 
+    def test_secuencia_confirma_paso_aunque_punto_desplazado(self):
+        # Segmento a ~220 m del punto guardado: sin cruce claro,
+        # pero la secuencia pasa de Candásnos (1) a la siguiente
+        # (2), así que el paso ocurrió entre ambas posiciones.
+        lat, lon = _coords_parada(STOP_CANDASNOS)
+        registro_mod.extraer_pasos_gps(
+            _feed_posicion_gps(lat + 0.002, lon - 0.005, AHORA - 60,
+                               secuencia_actual=1),
+            "T05", AHORA)
+        pasos = registro_mod.extraer_pasos_gps(
+            _feed_posicion_gps(lat + 0.002, lon + 0.005, AHORA,
+                               secuencia_actual=2),
+            "T05", AHORA)
+        self.assertEqual(len(pasos), 1)
+        self.assertEqual(pasos[0][1], STOP_CANDASNOS)
+        self.assertAlmostEqual(pasos[0][2], AHORA - 30, delta=5)
+
     def test_sin_cruce_claro_no_registra(self):
         lat, lon = _coords_parada(STOP_CANDASNOS)
         # Segmento paralelo a ~1,1 km de la parada: no hay cruce.
@@ -1219,7 +1236,7 @@ class RegistroPasosGpsTests(unittest.TestCase):
             "T05", AHORA)
         self.assertEqual(
             pasos, [(TRIP_T0501, stop_intermodal, AHORA,
-                     "presencia", 600)])
+                     "cruce", 600)])
 
     def test_primera_posicion_en_la_parada_registra_presencia(self):
         lat, lon = _coords_parada(STOP_CANDASNOS)

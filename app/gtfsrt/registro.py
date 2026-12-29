@@ -187,13 +187,13 @@ _fallos_consecutivos_tick: int = 0
 _backoff_tick_hasta_epoch: int | None = None
 
 # Sondeo adaptativo (Daniel, 2026-12-13: pillar más paradas sin
-# que se cuelgue ni bloquee la web). Solo se acorta a 25 s cuando
+# que se cuelgue ni bloquee la web). Solo se acorta a 15 s cuando
 # el último tick descargó bien, rápido y con vehículos en el feed;
 # sin servicio se queda en 60 s. Cortocircuito: cualquier tick
 # fallido o lento (>10 s) desactiva el modo adaptativo 30 min y
 # vuelve a 60 s+ con el backoff de siempre. Las peticiones de
 # usuario nunca esperan al registrador: leen la foto compartida.
-INTERVALO_ACTIVO_TICK_SEGUNDOS = 25
+INTERVALO_ACTIVO_TICK_SEGUNDOS = 15
 DURACION_MAXIMA_TICK_ACTIVO_SEGUNDOS = 10
 BLOQUEO_ADAPTATIVO_SEGUNDOS = 1800
 _ultimo_tick_entidades: int = 0
@@ -220,11 +220,11 @@ _bloqueo_arranque = threading.Lock()
 # posiciones consecutivas del mismo vehículo/expedición sobre la
 # ubicación de una parada de esa expedición. Umbrales conservadores:
 # sin cruce claro no se registra.
-DISTANCIA_MAX_CRUCE_GPS_METROS = 100.0
+DISTANCIA_MAX_CRUCE_GPS_METROS = 150.0
 # Presencia en origen (cruce GPS o STOPPED_AT) más de 2 min antes
 # de la salida programada no es una salida: se ignora.
 MARGEN_SALIDA_ORIGEN_SEGUNDOS = 120
-DT_MAX_CRUCE_GPS_SEGUNDOS = 240
+DT_MAX_CRUCE_GPS_SEGUNDOS = 600
 SEGMENTO_MIN_CRUCE_GPS_METROS = 30.0
 VELOCIDAD_MAX_CRUCE_GPS_MPS = 45.0
 # Última posición vista por (trip_id, vehículo): {lat, lon, epoch}.
@@ -1504,6 +1504,22 @@ def _cruce_gps(pos_a, pos_b, lat_parada, lon_parada):
     return fraccion
 
 
+def _proyeccion_segmento(pos_a, pos_b, lat_parada, lon_parada):
+    """(fracción 0-1, distancia en metros) de la parada sobre A->B."""
+    lat0 = math.radians((pos_a[0] + pos_b[0]) / 2.0)
+    metros_lon = 111320.0 * math.cos(lat0)
+    bx = (pos_b[1] - pos_a[1]) * metros_lon
+    by = (pos_b[0] - pos_a[0]) * 110540.0
+    sx = (lon_parada - pos_a[1]) * metros_lon
+    sy = (lat_parada - pos_a[0]) * 110540.0
+    longitud2 = bx * bx + by * by
+    if longitud2 <= 0:
+        return None
+    fraccion = max(0.0, min(1.0, (sx * bx + sy * by) / longitud2))
+    distancia = math.hypot(sx - fraccion * bx, sy - fraccion * by)
+    return fraccion, distancia
+
+
 def _pasos_presencia_gps(dataset, trip_id, coordenadas, lat, lon,
                          epoch, secuencia_actual, dt=None) -> list:
     """Pasos por presencia: la posición ya está en la parada.
@@ -1612,6 +1628,19 @@ def extraer_pasos_gps(contenido, concesion, ahora_epoch) -> list:
             if v.HasField("vehicle"):
                 vehiculo = str(v.vehicle.id or v.vehicle.label or "")
             clave = (trip_id, vehiculo or str(entidad.id or ""))
+            secuencia_actual = None
+            if _tiene_campo(v, "current_stop_sequence"):
+                try:
+                    secuencia_actual = int(v.current_stop_sequence)
+                except (TypeError, ValueError):
+                    secuencia_actual = None
+            if secuencia_actual is None and str(
+                    getattr(v, "stop_id", "") or ""):
+                for secuencia, stop_id in _paradas_ordenadas_viaje(
+                        dataset, trip_id):
+                    if stop_id == str(v.stop_id):
+                        secuencia_actual = secuencia
+                        break
             with _bloqueo_posiciones_gps:
                 anterior = _ultimas_posiciones_gps.get(clave)
                 # Poda de posiciones viejas (expediciones terminadas).
@@ -1626,24 +1655,8 @@ def extraer_pasos_gps(contenido, concesion, ahora_epoch) -> list:
                     # Misma posición repetida (caché) o más vieja:
                     # sin segmento nuevo no hay cruce que estimar.
                     continue
-                _ultimas_posiciones_gps[clave] = (lat, lon, epoch)
-            secuencia_actual = None
-            if _tiene_campo(v, "current_stop_sequence"):
-                try:
-                    secuencia_actual = int(v.current_stop_sequence)
-                except (TypeError, ValueError):
-                    secuencia_actual = None
-            if secuencia_actual is None and str(
-                    getattr(v, "stop_id", "") or ""):
-                # GMV no publica current_stop_sequence, solo
-                # stop_id (ver extraer_pasos_vehiclepositions):
-                # derivar la secuencia de esa parada activa la
-                # guarda que excluye paradas posteriores.
-                for secuencia, stop_id in _paradas_ordenadas_viaje(
-                        dataset, trip_id):
-                    if stop_id == str(v.stop_id):
-                        secuencia_actual = secuencia
-                        break
+                _ultimas_posiciones_gps[clave] = (
+                    lat, lon, epoch, secuencia_actual)
             if anterior is None:
                 # Primera posición vista: sin segmento, pero si ya
                 # está en una parada de la expedición, es un paso.
@@ -1690,7 +1703,27 @@ def extraer_pasos_gps(contenido, concesion, ahora_epoch) -> list:
                 fraccion = _cruce_gps(
                     anterior, (lat, lon), coords[0], coords[1])
                 if fraccion is None:
-                    continue
+                    # La secuencia del feed confirma que la parada
+                    # ya quedó atrás entre las dos posiciones
+                    # (antes era la próxima y ahora la próxima es
+                    # posterior): el paso ocurrió en ese intervalo
+                    # aunque el punto guardado de la parada quede
+                    # a más de 150 m de la recta entre posiciones
+                    # (curva, coordenada desplazada). Hora estimada
+                    # por proyección, rotulada GPS; sin esa
+                    # confirmación no se registra nada.
+                    secuencia_anterior = (
+                        anterior[3] if len(anterior) > 3 else None)
+                    if (secuencia_actual is None
+                            or secuencia_anterior is None
+                            or not (secuencia_anterior <= secuencia
+                                    < secuencia_actual)):
+                        continue
+                    proyeccion = _proyeccion_segmento(
+                        anterior, (lat, lon), coords[0], coords[1])
+                    if proyeccion is None or proyeccion[1] > 400.0:
+                        continue
+                    fraccion = proyeccion[0]
                 epoch_cruce = int(round(anterior[2] + fraccion * dt))
                 # Cruzar/estar en el origen mucho antes de la
                 # salida programada no es salir (aparcado,
@@ -1764,7 +1797,7 @@ def _modo_activo() -> bool:
 
 
 def _espera_tras_tick(intervalo_segundos: float) -> float:
-    """Espera hasta el siguiente tick: 25 s en modo activo (con
+    """Espera hasta el siguiente tick: 15 s en modo activo (con
     vehículos y feed sano), 60 s en reposo, y backoff creciente
     si el feed está fallando/colgándose."""
     if _fallos_consecutivos_tick:
@@ -1846,7 +1879,7 @@ def _procesar_tick_bloqueado(ahora=None) -> int:
             concesion, familia, extractor, url = tarea
             try:
                 res = cliente.obtener_respuesta_cacheada(
-                    url, familia, 15, _HEADERS, 8
+                    url, familia, 10, _HEADERS, 8
                 )
                 if res.status_code != 200 or not res.content:
                     return 0, False, 0
