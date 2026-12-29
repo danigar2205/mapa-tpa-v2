@@ -210,7 +210,7 @@ def test_cerca_de_ordenado_por_distancia_y_tiempos_solo_3_postes(
     assert urbano0["detalle"] == "58 en 4 min · 38 en 9 min"
     urbano4 = next(r for r in payload["resultados"]
                    if r["id"] == "tuzsa-4")
-    assert urbano4["detalle"] == ""  # sin tiempos, sin inventar
+    assert urbano4["detalle"] == "Minutos en su parada"  # sin inventar tiempos
     assert payload["fuentes_sin_dato"] == []
     assert "© OpenStreetMap contributors" not in \
         payload["atribuciones"]  # lat/lon: OSM no ha intervenido

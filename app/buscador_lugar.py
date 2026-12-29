@@ -261,6 +261,14 @@ def _nombre_y_detalle(item):
     return nombre, detalle[:160]
 
 
+def _sin_tildes(texto):
+    import unicodedata
+    texto = unicodedata.normalize(
+        "NFKD", str(texto or "").casefold())
+    return "".join(c for c in texto
+                   if not unicodedata.combining(c))
+
+
 def _coords(item):
     try:
         return float(item["lat"]), float(item["lon"])
@@ -377,6 +385,12 @@ def sugerir_lugares(q, lat=None, lon=None):
         nombre, detalle = _nombre_y_detalle(item)
         if not nombre:
             continue
+        direccion = item.get("address") or {}
+        ciudad = str(direccion.get("city")
+                     or direccion.get("town")
+                     or direccion.get("village")
+                     or direccion.get("municipality")
+                     or "").strip()
         clave = (nombre.casefold(), round(lat_lugar, 4),
                  round(lon_lugar, 4))
         if clave in vistos:
@@ -399,12 +413,47 @@ def sugerir_lugares(q, lat=None, lon=None):
         if punto is not None:
             lugar["distancia_m"] = int(round(_distancia_m(
                 punto[0], punto[1], lat_lugar, lon_lugar)))
+        lugar["_ciudad"] = ciudad
         lugares.append(lugar)
-    if punto is not None:
-        # Con ubicación manda lo cercano: «hospital» desde
-        # Zaragoza no debe dar primero uno a 56 km.
-        lugares.sort(key=lambda l: l["distancia_m"])
-    return {"lugares": lugares[:6],
+    # «Plaza España Zaragoza» daba primero la de Morata de Jalón:
+    # Nominatim casa «Zaragoza» con la provincia. Si la consulta
+    # nombra una capital, manda el lugar cuya ciudad es esa, no
+    # el de un pueblo de su provincia. Y el mismo sitio repetido
+    # como nodo menor (la parada de taxi del Hospital Miguel
+    # Servet salía como el hospital) se queda con su mejor tipo.
+    palabras = [w for w in re.split(
+        r"[^a-z0-9]+", _sin_tildes(texto)) if w]
+    capital = next((w for w in reversed(palabras)
+                    if w in ("zaragoza", "huesca", "teruel")
+                    and len(palabras) > 1), None)
+    rango_tipo = {"hospital": 0, "square": 0, "station": 0,
+                  "university": 1, "school": 1, "park": 2,
+                  "taxi": 9, "bus_stop": 9, "parking": 8}
+    def _orden(lugar):
+        ciudad_norm = _sin_tildes(lugar.get("_ciudad") or "")
+        no_es_capital = bool(capital) and ciudad_norm != capital
+        return (1 if no_es_capital else 0,
+                lugar.get("distancia_m", 0) if punto else 0)
+    lugares.sort(key=_orden)
+    vistos_nombre_ciudad = {}
+    unicos = []
+    for lugar in lugares:
+        clave = (_sin_tildes(lugar["nombre"]),
+                 _sin_tildes(lugar.get("_ciudad") or ""))
+        anterior = vistos_nombre_ciudad.get(clave)
+        if anterior is not None and clave[1]:
+            # Mismo nombre y ciudad: se queda el tipo principal
+            # (hospital/plaza) frente al nodo menor (taxi).
+            if rango_tipo.get(lugar["tipo"], 5) < \
+                    rango_tipo.get(anterior["tipo"], 5):
+                unicos[unicos.index(anterior)] = lugar
+                vistos_nombre_ciudad[clave] = lugar
+            continue
+        vistos_nombre_ciudad[clave] = lugar
+        unicos.append(lugar)
+    for lugar in unicos:
+        lugar.pop("_ciudad", None)
+    return {"lugares": unicos[:6],
             "atribuciones": [ATRIBUCION_OSM]}
 
 
@@ -542,9 +591,17 @@ def _enriquecer_tiempos_urbanos(resultados, fuentes_sin_dato):
     no llega se queda «Sin dato de tiempos ahora», sin bloquear
     la respuesta decenas de segundos.
     """
-    cercanos = [r for r in resultados if r["modo"] == "urbano"
-                and re.fullmatch(r"(tuzsa|rural)-[A-Za-z0-9_-]{1,12}",
+    urbanos_todos = [r for r in resultados
+                     if r["modo"] == "urbano"]
+    cercanos = [r for r in urbanos_todos
+                if re.fullmatch(r"(tuzsa|rural)-[A-Za-z0-9_-]{1,12}",
                                  str(r.get("id") or ""))][:3]
+    # Los demás postes no quedan con el detalle vacío (parecía
+    # que no hubiera dato): se dice que sus minutos se consultan
+    # en su parada, sin afirmar que no venga autobús.
+    for poste in urbanos_todos:
+        if poste not in cercanos and not poste.get("detalle"):
+            poste["detalle"] = "Minutos en su parada"
     if not cercanos:
         return
     ejecutor = ThreadPoolExecutor(max_workers=len(cercanos))

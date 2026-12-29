@@ -14,6 +14,7 @@ from __future__ import annotations
 import re
 import threading
 import time
+import unicodedata
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -327,16 +328,35 @@ def _tiempos_pasobus(numero):
     cada poste (zaragoza-pasobus). Responde en ~1 s frente a
     los >20 s/error del detalle municipal (probado 2026-12-29).
     Sin claves: página pública enlazada desde datos abiertos."""
-    r = requests.get(
-        "https://zaragoza-pasobus.avanzagrupo.com/"
-        "frm_esquemaparadatime.php",
-        params={"poste": numero},
-        headers={"User-Agent": "Mozilla/5.0 (Android) araMobi/1.0"},
-        timeout=TIMEOUT_TIEMPOS)
-    r.raise_for_status()
-    html = r.text
-    if "Sin estimacion" in html or "Sin estimación" in html:
-        return []
+    # Un reintento ante el 403/5xx intermitente del cortafuegos
+    # de pasobus (visto 2026-12-29 en postes centrales: el mismo
+    # poste alternaba 403 y tabla buena). No es saltarse ninguna
+    # protección: es repetir una vez la petición pública que el
+    # propio Ayuntamiento enlaza en cada poste.
+    html = None
+    ultimo_error = None
+    for intento in range(2):
+        try:
+            r = requests.get(
+                "https://zaragoza-pasobus.avanzagrupo.com/"
+                "frm_esquemaparadatime.php",
+                params={"poste": numero},
+                headers={"User-Agent":
+                         "Mozilla/5.0 (Android) araMobi/1.0"},
+                timeout=TIMEOUT_TIEMPOS)
+            codigo = getattr(r, "status_code", 200)
+            if codigo in (403, 429) or codigo >= 500:
+                raise requests.HTTPError(
+                    f"pasobus HTTP {codigo}")
+            r.raise_for_status()
+            html = r.text
+            break
+        except Exception as e:
+            ultimo_error = e
+            if intento == 0:
+                time.sleep(0.6)
+    if html is None:
+        raise ultimo_error
     destinos = {}
     for fila in re.findall(r"<tr[^>]*>(.*?)</tr>", html,
                            re.S | re.I):
@@ -355,53 +375,34 @@ def _tiempos_pasobus(numero):
                                "primero": minutos, "segundo": None}
         elif destinos[clave]["segundo"] is None:
             destinos[clave]["segundo"] = minutos
-    return list(destinos.values())
+    if destinos:
+        return list(destinos.values())
+    # Sin filas: solo es «sin estimación» si la página lo dice.
+    # Una página vacía/de error sin esa frase es «sin dato», no
+    # la afirmación de que no viene ningún autobús.
+    if "Sin estimacion" in html or "Sin estimación" in html:
+        return []
+    raise ValueError("pasobus sin tabla de tiempos")
 
 
 def payload_tiempos(poste_id):
     """Cuánto falta en un poste, rápido o «sin dato».
 
-    Primero el enlace oficial del poste (pasobus, ~1 s); el
-    detalle municipal tarda >20 s y da error, así que solo se
-    intenta con timeout corto si pasobus falla."""
+    El enlace oficial del poste (pasobus, ~1 s); si falla se
+    dice «sin dato», nunca «sin estimación»."""
     poste_id = _texto(poste_id)
     if not re.fullmatch(r"(tuzsa|rural)-[A-Za-z0-9_-]{1,12}", poste_id):
         return {"disponible": False, "mensaje": "Poste no válido."}
     numero = poste_id.split("-", 1)[1]
 
     def construir():
-        try:
-            destinos = _tiempos_pasobus(numero)
-            return {"disponible": True, "poste": poste_id,
-                    "destinos": destinos,
-                    "sin_estimacion": not destinos,
-                    "hora_dato": _ahora().strftime("%H:%M"),
-                    "atribucion": ATRIBUCION}
-        except Exception:
-            pass
-        datos = _get(f"/poste-autobus/{poste_id}.json",
-                     timeout=TIMEOUT_TIEMPOS)
-        destinos = []
-        crudos = []
-        if isinstance(datos, dict):
-            crudos = (datos.get("destinos") or datos.get("tiempos")
-                      or [])
-            if isinstance(crudos, dict):
-                crudos = [crudos]
-        for d in crudos:
-            if not isinstance(d, dict):
-                continue
-            linea = _texto(d.get("linea") or d.get("line"))
-            if linea and linea not in LINEAS_VALIDAS:
-                continue
-            destinos.append({
-                "linea": linea,
-                "destino": _texto(d.get("destino")),
-                "primero": _minutos(d.get("primero")
-                                    if "primero" in d
-                                    else d.get("minutos")),
-                "segundo": _minutos(d.get("segundo")),
-            })
+        # Solo pasobus, el enlace oficial del poste. El detalle
+        # municipal /poste-autobus/<id>.json devuelve 400 «Bad
+        # envelope tag: html» siempre (probado 2026-12-29 con
+        # tuzsa-719 y tuzsa-1071): intentarlo como respaldo solo
+        # añadía ~1,3 s de espera a cada fallo antes de decir
+        # «sin dato». Si el Ayuntamiento lo arregla, se repone.
+        destinos = _tiempos_pasobus(numero)
         return {"disponible": True, "poste": poste_id,
                 "destinos": destinos,
                 "sin_estimacion": not destinos,
@@ -629,3 +630,212 @@ def payload_bizi_estadisticas(estacion_id=""):
         "enlace_historico": "https://datosbizi.com",
         "atribucion": ATRIBUCION_BIZI,
     }
+
+
+# ---------- Buscador integrado de Zaragoza ciudad ----------
+# Daniel (2026-12-29): urbanos/tranvía/Bizi integrados, sin
+# sección aparte. El buscador principal (/api/v2/paradas?q=) no
+# los encontraba: «Coso», «Avenida Academia» o «Plaza España»
+# devolvían solo pueblos o nada. Esta búsqueda casa la consulta
+# contra postes urbanos, paradas de tranvía, estaciones Bizi y
+# líneas urbanas/L1, con el dato real de cada modo (minutos de
+# tranvía, bicis/anclajes Bizi; del urbano solo poste y líneas,
+# los minutos se piden al tocar, como en el resto de la app).
+_PALABRAS_VACIAS_ZGZ = {"de", "del", "la", "las", "el", "los",
+                        "en", "y", "a", "zaragoza"}
+_ABREVIATURAS_ZGZ = {"pza": "plaza", "av": "avenida",
+                     "avda": "avenida", "pso": "paseo",
+                     "p": "paseo", "ctra": "carretera",
+                     "gta": "glorieta", "cmno": "camino"}
+
+
+def _norm_zgz(texto):
+    texto = unicodedata.normalize(
+        "NFKD", str(texto or "").casefold())
+    texto = "".join(c for c in texto
+                    if not unicodedata.combining(c))
+    palabras = re.split(r"[^a-z0-9]+", texto)
+    return [_ABREVIATURAS_ZGZ.get(w, w) for w in palabras if w]
+
+
+def _casa_zgz(tokens, *textos):
+    utiles = [t for t in tokens
+              if t not in _PALABRAS_VACIAS_ZGZ] or list(tokens)
+    palabras = []
+    for texto in textos:
+        palabras.extend(_norm_zgz(texto))
+    return all(any(p == t if t.isdigit() else p.startswith(t)
+                   for p in palabras) for t in utiles)
+
+
+def _relevancia_zgz(tokens, nombre):
+    palabras = [w for w in _norm_zgz(nombre)
+                if w not in _PALABRAS_VACIAS_ZGZ]
+    utiles = [t for t in tokens
+              if t not in _PALABRAS_VACIAS_ZGZ]
+    if palabras == utiles:
+        return 0
+    if utiles and palabras[:len(utiles)] == utiles:
+        return 1
+    if all(t in palabras for t in utiles):
+        return 2
+    return 3
+
+
+def buscar_zaragoza(tokens, limite=10):
+    """Resultados de Zaragoza ciudad para el buscador principal.
+
+    Devuelve (resultados, fuentes_sin_dato). Cada fuente va en
+    su hilo con presupuesto corto: si el Ayuntamiento tarda, el
+    buscador TPA/tren no se queda esperando y la fuente se anota
+    en fuentes_sin_dato. Nunca inventa minutos ni bicis.
+    """
+    from concurrent.futures import ThreadPoolExecutor
+    tokens = [_ABREVIATURAS_ZGZ.get(t, t) for t in tokens]
+    # «Zaragoza» a secas es la Intermodal y las paradas TPA de la
+    # ciudad, no los 968 postes urbanos: sin palabra útil no hay
+    # resultados de ciudad que añadir.
+    if not [t for t in tokens if t not in _PALABRAS_VACIAS_ZGZ]:
+        return [], []
+    consulta = " ".join(tokens)
+    quiere_tranvia = any(t in ("tranvia", "l1") for t in tokens)
+    quiere_bizi = "bizi" in tokens
+    quiere_urbano = any(t in ("urbano", "urbanos", "bus")
+                        for t in tokens)
+
+    def de_urbanos():
+        payload = payload_urbanos()
+        if not payload.get("disponible"):
+            raise ValueError("urbanos sin dato")
+        salida = []
+        for codigo, destino, _grupo in LINEAS_PUBLICAS:
+            if consulta == codigo.casefold() or (
+                    quiere_urbano and _casa_zgz(
+                        [t for t in tokens if t not in
+                         ("urbano", "urbanos", "bus")],
+                        codigo, destino)):
+                salida.append({
+                    "modo": "urbano", "tipo": "linea",
+                    "id": codigo, "nombre": f"Línea {codigo}",
+                    "lineas": [codigo], "lat": None, "lon": None,
+                    "detalle": destino, "_rel": 0})
+        for poste in payload.get("postes") or []:
+            if _casa_zgz(tokens, poste.get("nombre"),
+                         " ".join(poste.get("lineas") or []),
+                         "urbano zaragoza"):
+                salida.append({
+                    "modo": "urbano", "tipo": "parada",
+                    "id": poste.get("id"),
+                    "nombre": poste.get("nombre") or "",
+                    "numero": poste.get("numero"),
+                    "lineas": list(poste.get("lineas") or []),
+                    "lat": poste.get("lat"),
+                    "lon": poste.get("lon"),
+                    "detalle": ("Poste " + str(poste["numero"])
+                                if poste.get("numero") else ""),
+                    "_rel": _relevancia_zgz(
+                        tokens, poste.get("nombre"))})
+        return salida
+
+    def de_tranvia():
+        payload = payload_tranvia()
+        if not payload.get("disponible"):
+            raise ValueError("tranvía sin dato")
+        salida = []
+        if quiere_tranvia and len(tokens) <= 2:
+            salida.append({
+                "modo": "tranvia", "tipo": "linea", "id": "L1",
+                "nombre": "Tranvía L1", "lineas": ["L1"],
+                "lat": None, "lon": None,
+                "detalle": payload.get("destino") or "",
+                "_rel": 0})
+        for parada in payload.get("paradas") or []:
+            if not _casa_zgz(tokens, parada.get("nombre"),
+                             "tranvia l1 zaragoza"):
+                continue
+            partes = []
+            for t in parada.get("tiempos") or []:
+                parte = f"L1 en {t['primero']} min"
+                if t.get("destino"):
+                    parte += f" hacia {t['destino']}"
+                if t.get("segundo") is not None:
+                    parte += f" · luego {t['segundo']} min"
+                partes.append(parte)
+            salida.append({
+                "modo": "tranvia", "tipo": "parada",
+                "id": parada.get("id"),
+                "nombre": parada.get("nombre") or "",
+                "lineas": ["L1"], "lat": parada.get("lat"),
+                "lon": parada.get("lon"),
+                "detalle": " · ".join(partes)
+                           or "Sin minutos ahora",
+                "_rel": _relevancia_zgz(
+                    tokens, parada.get("nombre"))})
+        return salida
+
+    def de_bizi():
+        payload = payload_bizi()
+        if not payload.get("disponible"):
+            raise ValueError("bizi sin dato")
+        salida = []
+        for estacion in payload.get("estaciones") or []:
+            if not _casa_zgz(tokens, estacion.get("nombre"),
+                             "bizi zaragoza"):
+                continue
+            partes = []
+            if estacion.get("operativa") is False:
+                partes.append("Fuera de servicio ahora")
+            if estacion.get("bicis") is not None:
+                partes.append(f"{estacion['bicis']} bicis")
+            if estacion.get("anclajes_libres") is not None:
+                partes.append(
+                    f"{estacion['anclajes_libres']} anclajes libres")
+            salida.append({
+                "modo": "bizi", "tipo": "estacion",
+                "id": estacion.get("id"),
+                "nombre": estacion.get("nombre") or "",
+                "lineas": [], "lat": estacion.get("lat"),
+                "lon": estacion.get("lon"),
+                "detalle": " · ".join(partes)
+                           or "Sin dato de bicis ahora",
+                "bicis": estacion.get("bicis"),
+                "anclajes_libres":
+                    estacion.get("anclajes_libres"),
+                "_rel": _relevancia_zgz(
+                    tokens, estacion.get("nombre"))})
+        return salida
+
+    fuentes = [("urbano", de_urbanos), ("tranvia", de_tranvia),
+               ("bizi", de_bizi)]
+    ejecutor = ThreadPoolExecutor(max_workers=3)
+    futuros = [(nombre, ejecutor.submit(funcion))
+               for nombre, funcion in fuentes]
+    ejecutor.shutdown(wait=False)
+    resultados, sin_dato = [], []
+    limite_espera = time.monotonic() + 3.0
+    for nombre, futuro in futuros:
+        try:
+            resultados.extend(futuro.result(
+                timeout=max(0.0,
+                            limite_espera - time.monotonic())))
+        except Exception:
+            sin_dato.append(nombre)
+    # Relevancia y mezcla de modos: con el mismo nombre en varios
+    # modos (Plaza España urbano/tranvía/Bizi) salen todos, no
+    # solo el primero; máximo 2 filas del mismo modo+nombre (los
+    # dos sentidos del tranvía) para no tapar el resto.
+    orden_modo = {"urbano": 0, "tranvia": 1, "bizi": 2}
+    resultados.sort(key=lambda r: (
+        r.pop("_rel", 3), orden_modo.get(r["modo"], 9),
+        r["nombre"].casefold()))
+    salida, conteo = [], {}
+    for r in resultados:
+        clave = (r["modo"], r["tipo"],
+                  " ".join(_norm_zgz(r["nombre"])))
+        if conteo.get(clave, 0) >= 2:
+            continue
+        conteo[clave] = conteo.get(clave, 0) + 1
+        salida.append(r)
+        if len(salida) >= limite:
+            break
+    return salida, sin_dato

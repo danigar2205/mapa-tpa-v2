@@ -122,7 +122,7 @@ class VistasBuscadorPlanificadorTests(unittest.TestCase):
     def test_inicio_trae_buscador_unico(self):
         html = self.client.get("/").get_data(as_text=True)
         self.assertIn('id="buscador-inicio"', html)
-        self.assertIn("Parada, línea o localidad", html)
+        self.assertIn("línea urbana, tranvía, Bizi", html)
         self.assertIn('id="resultados-busqueda"', html)
         self.assertIn('id="paradas-cercanas"', html)
         self.assertIn('id="lista-concesiones"', html)

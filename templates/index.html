@@ -1746,7 +1746,7 @@
       buscador) ya está en la shell, sin esperar a que carguen los
       datos; renderInicioContenido lo sustituye al arrancar el JS.
       En rutas con mapa la sección nace vacía, como antes. -->
-    <section id="contenido" aria-live="polite">{% if shell_vista == "inicio" %}<div class="hero-inicio"><h2>¿Dónde quieres ir?</h2><p class="sub">Horarios oficiales y en vivo de Aragón, urbanos, tranvía y Bizi de Zaragoza, avisos y ayuda para viajar.</p><div class="hero-viaje"><div class="campo-viaje"><span class="punto-viaje"></span><input type="text" id="campo-origen" placeholder="¿Desde dónde sales?" aria-label="¿Desde dónde sales?" autocomplete="off"></div><div class="autocompletado" id="autocompletado-origen"></div><div class="campo-viaje"><span class="punto-viaje destino"></span><input type="text" id="campo-destino" placeholder="¿Dónde quieres ir?" aria-label="¿Dónde quieres ir?" autocomplete="off"></div><div class="autocompletado" id="autocompletado-destino"></div></div><button class="btn primario" type="button" id="btn-ir-planificar" style="width:100%;margin-top:12px;">Buscar rutas</button><div class="hero-buscar-parada"><label for="buscador-inicio">O busca una parada, una estación, un pueblo o un lugar</label><div class="buscador"><svg class="ico-svg icono-busqueda" aria-hidden="true"><use href="#i-search"/></svg><input type="search" id="buscador-inicio" placeholder="Parada, estación o localidad" aria-label="Buscar parada, estación, línea o localidad" autocomplete="off"><div class="resultados-busqueda" id="resultados-busqueda" aria-live="polite"></div></div></div></div>{% endif %}</section>
+    <section id="contenido" aria-live="polite">{% if shell_vista == "inicio" %}<div class="hero-inicio"><h2>¿Dónde quieres ir?</h2><p class="sub">Horarios oficiales y en vivo de Aragón, urbanos, tranvía y Bizi de Zaragoza, avisos y ayuda para viajar.</p><div class="hero-viaje"><div class="campo-viaje"><span class="punto-viaje"></span><input type="text" id="campo-origen" placeholder="¿Desde dónde sales?" aria-label="¿Desde dónde sales?" autocomplete="off"></div><div class="autocompletado" id="autocompletado-origen"></div><div class="campo-viaje"><span class="punto-viaje destino"></span><input type="text" id="campo-destino" placeholder="¿Dónde quieres ir?" aria-label="¿Dónde quieres ir?" autocomplete="off"></div><div class="autocompletado" id="autocompletado-destino"></div></div><button class="btn primario" type="button" id="btn-ir-planificar" style="width:100%;margin-top:12px;">Buscar rutas</button><div class="hero-buscar-parada"><label for="buscador-inicio">O busca una parada, una estación, un pueblo o un lugar</label><div class="buscador"><svg class="ico-svg icono-busqueda" aria-hidden="true"><use href="#i-search"/></svg><input type="search" id="buscador-inicio" placeholder="Parada, estación, línea urbana, tranvía, Bizi o localidad" aria-label="Buscar parada, estación, línea o localidad" autocomplete="off"><div class="resultados-busqueda" id="resultados-busqueda" aria-live="polite"></div></div></div></div>{% endif %}</section>
   </main>
   <nav id="nav-inferior" aria-label="Secciones">
     <button type="button" data-nav="/" data-nav-vistas="inicio buzon preparacion"><svg class="ico-svg" aria-hidden="true"><use href="#i-home"/></svg>Inicio</button>
@@ -7527,7 +7527,7 @@
     var buscadorHtml =
       '<div class="buscador">' +
       '<svg class="ico-svg icono-busqueda" aria-hidden="true"><use href="#i-search"/></svg>' +
-      '<input type="search" id="buscador-inicio" placeholder="Parada, estación o localidad" ' +
+      '<input type="search" id="buscador-inicio" placeholder="Parada, estación, línea urbana, tranvía, Bizi o localidad" ' +
       'aria-label="Buscar parada, estación, línea o localidad" autocomplete="off" value="' +
       esc(estado.busquedaUltima || "") + '">' +
       '<div class="resultados-busqueda" id="resultados-busqueda" aria-live="polite"></div></div>';
@@ -8299,7 +8299,7 @@
     var buscadorHtml =
       '<div class="buscador">' +
       '<svg class="ico-svg icono-busqueda" aria-hidden="true"><use href="#i-search"/></svg>' +
-      '<input type="search" id="buscador-inicio" placeholder="Parada, estación o localidad" ' +
+      '<input type="search" id="buscador-inicio" placeholder="Parada, estación, línea urbana, tranvía, Bizi o localidad" ' +
       'aria-label="Buscar parada, estación, línea o localidad" autocomplete="off" value="' +
       esc(estado.busquedaUltima || "") + '">' +
       '<div class="resultados-busqueda" id="resultados-busqueda" aria-live="polite"></div></div>';
@@ -8550,7 +8550,8 @@
       var lineas = (res[1] && res[1].lineas) || [];
       pintarResultadosBusqueda(paradas, lineas, texto, {
         paradas: paradas.length >= 50,
-        lineas: lineas.length >= 10
+        lineas: lineas.length >= 10,
+        zaragoza: (res[0] && res[0].zaragoza) || []
       });
     }).catch(function (err) {
       if (estado.busquedaUltima !== texto) return;
@@ -8643,6 +8644,68 @@
       (detalleFila ? ' · ' + esc(detalleFila) : "") + '</span></button>';
   }
 
+
+  function filaZaragozaBusquedaHTML(r, indice) {
+    /* Urbano/tranvía/Bizi en la misma lista que las paradas TPA
+       y las estaciones: integrado, sin sección aparte. Al tocar,
+       se abre su vista en el panel de Zaragoza de esta pantalla
+       (minutos del poste, línea, tranvía o Bizi). */
+    var etiqueta = r.tipo === "linea"
+      ? (r.modo === "tranvia" ? "Tranvía" : "Línea urbana")
+      : r.modo === "tranvia" ? "Tranvía L1"
+      : r.modo === "bizi" ? "Bizi" : "Urbano";
+    var detalle = [];
+    if ((r.lineas || []).length && r.tipo !== "linea") {
+      detalle.push("líneas " + r.lineas.join(", "));
+    }
+    if (r.detalle) detalle.push(r.detalle);
+    if (r.modo === "urbano" && r.tipo === "parada") {
+      detalle.push("toca para ver cuánto falta");
+    }
+    return '<button class="resultado" type="button" ' +
+      'data-zgz-resultado="' + indice + '">' +
+      '<span class="tipo parada">' + esc(etiqueta) + '</span>' +
+      '<span class="nombre">' + esc(r.nombre || "") + '</span>' +
+      '<span class="detalle">Zaragoza' +
+      (detalle.length ? ' · ' + esc(detalle.join(" · ")) : "") +
+      '</span></button>';
+  }
+  function abrirResultadoZaragoza(r) {
+    var bloque = $("zaragoza-web");
+    var zona = $("zgz-cuerpo");
+    if (!bloque || !zona || !r) return;
+    if (r.modo === "urbano" && r.tipo === "parada") {
+      pintarZaragozaWeb("urbanos");
+      zgzTiemposPoste(zona, (r.lineas || [])[0] || "", r.id,
+                      r.nombre);
+    } else if (r.modo === "urbano" && r.tipo === "linea") {
+      pintarZaragozaWeb("urbanos");
+      zgzLineaUrbana(zona, r.id);
+    } else {
+      pintarZaragozaWeb(r.modo === "bizi" ? "bizi" : "tranvia");
+      /* El filtro del panel ya con el nombre buscado, para que
+         la parada/estación tocada salga la primera sin
+         reescribir. El panel carga en asíncrono: se espera a
+         que aparezca su buscador (máx. ~3 s). */
+      if (r.tipo !== "linea") {
+        var intentos = 0;
+        var temporizador = setInterval(function () {
+          var campo = zona.querySelector(".zgz-buscar");
+          if (campo) {
+            clearInterval(temporizador);
+            campo.value = r.nombre;
+            campo.dispatchEvent(
+              new Event("input", { bubbles: true }));
+          } else if (++intentos >= 10) {
+            clearInterval(temporizador);
+          }
+        }, 300);
+      }
+    }
+    bloque.scrollIntoView({
+      behavior: comportamientoScrollSuave(), block: "start" });
+  }
+
   function pintarResultadosBusqueda(paradas, lineas, texto, truncado) {
     var zona = $("resultados-busqueda");
     if (!zona) return;
@@ -8667,7 +8730,8 @@
       if (localidades[b] !== localidades[a]) return localidades[b] - localidades[a];
       return a.localeCompare(b);
     });
-    if (!paradas.length && !lineas.length) {
+    var zaragoza = (truncado && truncado.zaragoza) || [];
+    if (!paradas.length && !lineas.length && !zaragoza.length) {
       zona.innerHTML = '<div class="vacio"><svg class="ico-svg" aria-hidden="true"><use href="#i-search"/></svg>' +
         '<p><strong>Sin resultados para «' + esc(texto) + '».</strong></p>' +
         '<p>Revisa la ortografía o prueba solo con el nombre del pueblo ' +
@@ -8693,9 +8757,9 @@
         '<button class="btn" type="button" data-todas-localidad="' + esc(filtro) +
         '">Todas las paradas de ' + esc(filtro) + '</button></p></div>';
     }
-    if (paradasVisibles.length) {
+    if (paradasVisibles.length || zaragoza.length) {
       html += '<div class="seccion-resultados"><h3>Paradas (' +
-        paradasVisibles.length + ')</h3>';
+        (paradasVisibles.length + zaragoza.length) + ')</h3>';
       // Con varios pueblos mezclados (p. ej. «Mora»: Mora de
       // Rubielos, Rubielos de Mora, Cabra de Mora…) las paradas se
       // agrupan por localidad, en el orden en que el servidor las
@@ -8717,6 +8781,9 @@
           html += filaParadaBusquedaHTML(p);
         });
       }
+      zaragoza.forEach(function (r, i) {
+        html += filaZaragozaBusquedaHTML(r, i);
+      });
       if (truncado && truncado.paradas) {
         html += '<p class="aviso-truncado">Se muestran las 50 primeras paradas ' +
           'que coinciden; puede haber más. Escribe más letras o el nombre ' +
@@ -8793,6 +8860,12 @@
             encodeURIComponent(el.getAttribute("data-concesion") || estado.concesion) +
             "/" + encodeURIComponent(el.getAttribute("data-parada")));
         }
+      });
+    });
+    zona.querySelectorAll("[data-zgz-resultado]").forEach(function (el) {
+      el.addEventListener("click", function () {
+        abrirResultadoZaragoza(
+          zaragoza[Number(el.getAttribute("data-zgz-resultado"))]);
       });
     });
     zona.querySelectorAll("[data-linea]").forEach(function (el) {
@@ -9194,7 +9267,7 @@
         '<h2>Planificar trayecto</h2></div>' +
         '<form class="form-planificador" id="form-planificador">' +
         '<div class="campo"><label for="campo-origen">Origen</label>' +
-        '<input type="text" id="campo-origen" placeholder="Parada, estación o localidad" autocomplete="off" value="' +
+        '<input type="text" id="campo-origen" placeholder="Parada, estación, línea urbana, tranvía, Bizi o localidad" autocomplete="off" value="' +
         esc(form.origen ? form.origen.name : "") + '">' +
         '<div class="autocompletado" id="autocompletado-origen"></div>' +
         '<button class="btn" type="button" id="btn-mi-ubicacion" style="margin-top:6px;">' +
@@ -9204,7 +9277,7 @@
         '<button class="btn" type="button" id="btn-invertir" title="Invertir origen y destino">' +
         '<svg class="ico-svg" aria-hidden="true"><use href="#i-swap"/></svg>Invertir</button></div>' +
         '<div class="campo"><label for="campo-destino">Destino</label>' +
-        '<input type="text" id="campo-destino" placeholder="Parada, estación o localidad" autocomplete="off" value="' +
+        '<input type="text" id="campo-destino" placeholder="Parada, estación, línea urbana, tranvía, Bizi o localidad" autocomplete="off" value="' +
         esc(form.destino ? form.destino.name : "") + '">' +
         '<div class="autocompletado" id="autocompletado-destino"></div>' +
         botonesFavoritos("destino") + '</div>' +

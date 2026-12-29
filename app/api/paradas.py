@@ -15,6 +15,7 @@ from datetime import datetime, timedelta
 from flask import Blueprint, current_app, jsonify, request
 
 from .. import cercanias as cercanias
+from .. import urbanos_zaragoza as urbanos_zgz
 from .. import config as config
 from .. import state as state
 from ..data import datasets as datasets
@@ -400,6 +401,36 @@ def _claves_cluster_busqueda(resultados):
     return claves
 
 
+
+def _con_resultados_zaragoza(payload, tokens, concesion_param,
+                             localidad_param, punto):
+    """Añade urbano/tranvía/Bizi al buscador principal.
+
+    Integrados en la misma respuesta (clave ``zaragoza``), sin
+    sección aparte: «Coso», «Avenida Academia» o «Plaza España»
+    encuentran también la parada urbana, la del tranvía y la
+    estación Bizi, con minutos/bicis reales. No se guarda en la
+    caché de búsqueda (lleva dato en vivo) y una fuente caída
+    no tumba la búsqueda TPA/tren: se anota en
+    ``fuentes_sin_dato_zaragoza``. Con concesión, localidad o
+    cercanía no se mezcla (ahí manda ese filtro; la cercanía ya
+    tiene /cerca-de con todos los modos)."""
+    if concesion_param or localidad_param or punto is not None:
+        return payload
+    try:
+        resultados, sin_dato = urbanos_zgz.buscar_zaragoza(tokens)
+    except Exception:
+        resultados, sin_dato = [], ["urbano", "tranvia", "bizi"]
+    if not resultados and not sin_dato:
+        return payload
+    payload = dict(payload)
+    payload["zaragoza"] = resultados
+    if resultados:
+        payload["atribucion_zaragoza"] = urbanos_zgz.ATRIBUCION
+    if sin_dato:
+        payload["fuentes_sin_dato_zaragoza"] = sin_dato
+    return payload
+
 @bp_paradas.route("/paradas", methods=["GET"])
 def buscar_paradas():
     """Busqueda de paradas por texto y/o cercania (nuevo en v2).
@@ -466,7 +497,9 @@ def buscar_paradas():
                    concesion_param,
                    _normalizar_texto(localidad_param))
     if clave_cache in _CACHE_BUSQUEDA_PARADAS:
-        return jsonify(_CACHE_BUSQUEDA_PARADAS[clave_cache])
+        return jsonify(_con_resultados_zaragoza(
+            _CACHE_BUSQUEDA_PARADAS[clave_cache], tokens,
+            concesion_param, localidad_param, punto))
     variantes = _variantes_tokens(tokens)
     resultados = []
     for codigo in codigos:
@@ -779,7 +812,8 @@ def buscar_paradas():
     if len(_CACHE_BUSQUEDA_PARADAS) >= 128:
         _CACHE_BUSQUEDA_PARADAS.clear()
     _CACHE_BUSQUEDA_PARADAS[clave_cache] = payload
-    return jsonify(payload)
+    return jsonify(_con_resultados_zaragoza(
+        payload, tokens, concesion_param, localidad_param, punto))
 
 
 
