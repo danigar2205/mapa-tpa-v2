@@ -11,6 +11,7 @@ Atribución: Ayuntamiento de Zaragoza, datos abiertos.
 """
 from __future__ import annotations
 
+import math
 import re
 import threading
 import time
@@ -286,8 +287,167 @@ def payload_urbanos():
                            "Ayuntamiento no responde."}
 
 
+def _proyectar_en_trazado(lon, lat, trazado):
+    """(distancia_m, metros_desde_el_inicio) de un poste sobre el
+    trazado oficial de un sentido. La lista municipal mezcla los
+    dos sentidos y variantes (Daniel, 2026-12-30: «salen
+    totalmente desordenadas»); el orden de recorrido sale de
+    proyectar cada poste sobre la geometría de su sentido."""
+    radio = 6371000.0
+    cos_lat = math.cos(math.radians(lat))
+    px = math.radians(lon) * radio * cos_lat
+    py = math.radians(lat) * radio
+    mejor = (float("inf"), 0.0)
+    acumulado = 0.0
+    for a, b in zip(trazado, trazado[1:]):
+        ax = math.radians(a[0]) * radio * cos_lat
+        ay = math.radians(a[1]) * radio
+        bx = math.radians(b[0]) * radio * cos_lat
+        by = math.radians(b[1]) * radio
+        vx, vy = bx - ax, by - ay
+        largo2 = vx * vx + vy * vy
+        largo = math.sqrt(largo2)
+        t = 0.0 if not largo2 else max(0.0, min(1.0,
+            ((px - ax) * vx + (py - ay) * vy) / largo2))
+        distancia = math.hypot(px - (ax + t * vx),
+                               py - (ay + t * vy))
+        if distancia < mejor[0]:
+            mejor = (distancia, acumulado + t * largo)
+        acumulado += largo
+    return mejor
+
+
+def _sentidos_linea_urbana(resultados, linea_id):
+    """Paradas agrupadas por sentido y en orden de recorrido.
+
+    Cada geometría MultiLineString municipal es el trazado de un
+    sentido; cada poste único se asigna al trazado más cercano y
+    se ordena por su posición a lo largo de él. Un poste con
+    coordenadas erróneas en la fuente (Mago de Oz viene a ~3 km
+    de su sitio) se coloca entre sus vecinos de la lista
+    municipal, no donde caiga su coordenada falsa."""
+    trazados = []
+    paradas = {}
+    secuencia = []  # ids en el orden municipal, con repetidos
+    for item in resultados:
+        if not isinstance(item, dict):
+            continue
+        geom = item.get("geometry") or {}
+        if geom.get("type") == "MultiLineString":
+            lineas = geom.get("coordinates") or []
+            if lineas and len(lineas[0]) > 1:
+                trazados.append(lineas[0])
+            continue
+        titulo = _texto(item.get("title"))
+        if not titulo.startswith("Parada "):
+            continue
+        desc = _texto(item.get("description"))
+        about = _texto(item.get("about"))
+        m = re.search(r"Poste\s+(\d+)", desc)
+        numero = m.group(1) if m else ""
+        pid = about.rstrip("/").split("/")[-1] if about else ""
+        if not pid and numero:
+            pid = f"tuzsa-{numero}"
+        if not pid:
+            continue
+        secuencia.append(pid)
+        if pid in paradas:
+            continue
+        coords = geom.get("coordinates") or [None, None]
+        paradas[pid] = {
+            "id": pid, "numero": numero,
+            "nombre": titulo[len("Parada "):].strip(),
+            "lineas": [linea_id],
+            "lat": coords[1] if len(coords) > 1 else None,
+            "lon": coords[0] if coords else None,
+            "con_tiempos": pid.startswith("tuzsa-"),
+        }
+    if not paradas:
+        return []
+    if not trazados:
+        return [{"origen": "", "destino": "",
+                 "paradas": list(paradas.values())}]
+    asignadas = {}
+    for pid, parada in paradas.items():
+        if parada["lat"] is None or parada["lon"] is None:
+            continue
+        candidatas = [_proyectar_en_trazado(
+            parada["lon"], parada["lat"], trazado)
+            for trazado in trazados]
+        sentido = min(range(len(trazados)),
+                      key=lambda i: candidatas[i][0])
+        asignadas[pid] = (sentido, candidatas[sentido][1],
+                          candidatas[sentido][0])
+    # Coordenada falsa: lejos de todo trazado. Se recoloca entre
+    # los vecinos municipales; si los vecinos caen en los dos
+    # sentidos (Mago de Oz en la 53), la parada va en ambos.
+    extras = []  # (sentido, arco, pid)
+    for pid, (sentido, arco, distancia) in list(asignadas.items()):
+        if distancia <= 300:
+            continue
+        por_sentido = {}
+        for i, otro in enumerate(secuencia):
+            if otro != pid:
+                continue
+            vecinos = []
+            for j in (i - 1, i + 1):
+                if 0 <= j < len(secuencia):
+                    vecino = asignadas.get(secuencia[j])
+                    if vecino and vecino[2] <= 300:
+                        vecinos.append(vecino)
+            if vecinos and len({v[0] for v in vecinos}) == 1:
+                s_vecino = vecinos[0][0]
+                por_sentido.setdefault(s_vecino, []).append(
+                    sum(v[1] for v in vecinos) / len(vecinos))
+        if por_sentido:
+            ordenados = sorted(por_sentido.items())
+            asignadas[pid] = (ordenados[0][0],
+                              ordenados[0][1][0], distancia)
+            for s_extra, arcos in ordenados[1:]:
+                extras.append((s_extra, arcos[0], pid))
+    sentidos = []
+    for indice, trazado in enumerate(trazados):
+        propias = {pid: arco
+                   for pid, (sentido, arco, _) in asignadas.items()
+                   if sentido == indice}
+        for s_extra, arco, pid in extras:
+            if s_extra == indice:
+                propias[pid] = arco
+        # Cabecera compartida: el poste de terminal sirve a los
+        # dos sentidos aunque se asigne a uno (Carlos V en la 53,
+        # Cementerio/Delicias en la 34). Si cae justo en el
+        # principio o el final de este trazado, también va aquí.
+        total = _proyectar_en_trazado(
+            trazado[-1][0], trazado[-1][1], trazado)[1]
+        for pid, parada in paradas.items():
+            if pid in propias or parada["lat"] is None:
+                continue
+            distancia, arco = _proyectar_en_trazado(
+                parada["lon"], parada["lat"], trazado)
+            if distancia <= 50 and (arco <= 25
+                                    or arco >= total - 25):
+                propias[pid] = arco
+        lista = [paradas[pid] for pid, _ in sorted(
+            propias.items(), key=lambda x: x[1])]
+        if not lista:
+            continue
+        sentidos.append({
+            "origen": lista[0]["nombre"],
+            "destino": lista[-1]["nombre"],
+            "paradas": lista,
+        })
+    # Sin coordenadas no hay proyección posible: al final del
+    # primer sentido, nunca mezcladas en medio del recorrido.
+    sin_sitio = [paradas[pid] for pid in paradas
+                 if pid not in asignadas]
+    if sin_sitio and sentidos:
+        sentidos[0]["paradas"].extend(sin_sitio)
+    return sentidos
+
+
 def payload_linea(linea_id):
-    """Recorrido y paradas de una línea urbana pública."""
+    """Recorrido y paradas de una línea urbana pública, por
+    sentido y en orden de recorrido."""
     linea_id = _texto(linea_id)
     if linea_id not in LINEAS_VALIDAS:
         return {"disponible": False, "mensaje": "Línea no válida."}
@@ -295,37 +455,18 @@ def payload_linea(linea_id):
     def construir():
         datos = _get(f"/linea-autobus/{linea_id}.json",
                      {"srsname": "wgs84"}, timeout=TIMEOUT)
-        paradas = []
-        for item in _resultados(datos):
-            if not isinstance(item, dict):
-                continue
-            titulo = _texto(item.get("title"))
-            if not titulo.startswith("Parada "):
-                continue  # trazado/geometría, no una parada
-            desc = _texto(item.get("description"))
-            about = _texto(item.get("about"))
-            m = re.search(r"Poste\s+(\d+)", desc)
-            numero = m.group(1) if m else ""
-            pid = about.rstrip("/").split("/")[-1] if about else ""
-            if not pid and numero:
-                pid = f"tuzsa-{numero}"
-            geom = item.get("geometry") or {}
-            coords = geom.get("coordinates") or [None, None]
-            paradas.append({
-                "id": pid, "numero": numero,
-                "nombre": titulo[len("Parada "):].strip(),
-                "lineas": [linea_id],
-                "lat": coords[1] if len(coords) > 1 else None,
-                "lon": coords[0] if coords else None,
-                "con_tiempos": pid.startswith("tuzsa-"),
-            })
+        sentidos = _sentidos_linea_urbana(
+            _resultados(datos), linea_id)
+        paradas = [parada for sentido in sentidos
+                   for parada in sentido["paradas"]]
         if not paradas:
             raise ValueError("sin paradas")
         return {"disponible": True, "linea": linea_id,
                 "destino": DESTINO_LINEA.get(linea_id, ""),
+                "sentidos": sentidos,
                 "paradas": paradas, "atribucion": ATRIBUCION}
     try:
-        return _cacheado(f"linea:{linea_id}", 6 * 3600, construir)
+        return _cacheado(f"linea-sentidos:{linea_id}", 6 * 3600, construir)
     except Exception:
         return {"disponible": False, "linea": linea_id,
                 "destino": DESTINO_LINEA.get(linea_id, ""),

@@ -8424,22 +8424,39 @@
       if (!d.disponible) return zgzError(zona, token,
         function () { zgzLineaUrbana(zona, linea); }, d.mensaje);
       zgzFiltrar(zona, "Buscar parada de la línea " + linea, function (lista, q) {
-        var paradas = (d.paradas || []).filter(function (p) {
-          return !q || zgzNorm(p.nombre).indexOf(q) !== -1;
-        });
-        lista.innerHTML = (paradas.slice(0, 80).map(function (p) {
-          /* con_tiempos falso: el Ayuntamiento no da minutos en esa
-             parada; fila informativa, no un botón que lleva a un
-             «sin estimación» sin avisar antes. */
-          if (p.con_tiempos === false) {
-            return zgzFila(p.nombre,
-              "Sin minutos en esta parada" + (p.numero ? " · poste " + p.numero : ""), "", "");
+        /* Por sentido y en orden de recorrido (Daniel, 2026-12-30:
+           salían desordenadas, sin sentido). Sin sentidos del
+           servidor, una sola lista como antes. */
+        var sentidos = (d.sentidos && d.sentidos.length)
+          ? d.sentidos : [{ destino: "", paradas: d.paradas || [] }];
+        var html = "", visibles = 0;
+        sentidos.forEach(function (sentido) {
+          var paradas = (sentido.paradas || []).filter(function (p) {
+            return !q || zgzNorm(p.nombre).indexOf(q) !== -1;
+          });
+          if (!paradas.length) return;
+          visibles += paradas.length;
+          if (sentido.destino) {
+            html += '<h3 class="zgz-bizi-titulo">Hacia ' +
+              esc(sentido.destino) + '</h3><p class="nota">' +
+              paradas.length + ' paradas en este sentido, en ' +
+              'orden de recorrido.</p>';
           }
-          return zgzFila(p.nombre,
-            "Toca para ver cuánto falta" + (p.numero ? " · poste " + p.numero : ""),
-            "", 'data-zgz-poste="' + esc(p.id) + '" data-zgz-nombre="' + esc(p.nombre) + '"');
-        }).join("") || '<p class="nota">Ninguna parada coincide con ese nombre.</p>') +
-          zgzRecorte(paradas.length, Math.min(80, paradas.length));
+          html += paradas.map(function (p) {
+            /* con_tiempos falso: el Ayuntamiento no da minutos en
+               esa parada; fila informativa, no un botón que lleva
+               a un «sin estimación» sin avisar antes. */
+            if (p.con_tiempos === false) {
+              return zgzFila(p.nombre,
+                "Sin minutos en esta parada" + (p.numero ? " · poste " + p.numero : ""), "", "");
+            }
+            return zgzFila(p.nombre,
+              "Toca para ver cuánto falta" + (p.numero ? " · poste " + p.numero : ""),
+              "", 'data-zgz-poste="' + esc(p.id) + '" data-zgz-nombre="' + esc(p.nombre) + '"');
+          }).join("");
+        });
+        lista.innerHTML = html ||
+          '<p class="nota">Ninguna parada coincide con ese nombre.</p>';
         lista.querySelectorAll("[data-zgz-poste]").forEach(function (b) {
           b.addEventListener("click", function () {
             zgzTiemposPoste(zona, linea, b.getAttribute("data-zgz-poste"), b.getAttribute("data-zgz-nombre"));

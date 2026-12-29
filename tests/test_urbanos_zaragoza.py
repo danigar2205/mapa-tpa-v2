@@ -105,3 +105,40 @@ def test_tranvia_sin_fuente_error_honesto(monkeypatch):
     assert d["disponible"] is False
     assert d["paradas"] == []
     assert "Sin dato ahora" in d["mensaje"]
+
+
+def _item_parada(pid, nombre, lon, lat):
+    return {"title": f"Parada {nombre}",
+            "description": f"Poste {pid}",
+            "about": f"http://www.zaragoza.es/api/recurso/"
+                     f"urbanismo-infraestructuras/"
+                     f"transporte-urbano/poste/tuzsa-{pid}",
+            "geometry": {"type": "Point",
+                         "coordinates": [lon, lat]}}
+
+
+def test_linea_urbana_sentidos_en_orden_de_recorrido():
+    # Daniel, 2026-12-30: las paradas de cada línea urbana
+    # salían desordenadas, sin sentido. La lista municipal
+    # mezcla ida y vuelta; el orden sale del trazado oficial.
+    ida = [[-0.90, 41.65], [-0.88, 41.65], [-0.86, 41.65]]
+    vuelta = [[-0.86, 41.651], [-0.88, 41.651], [-0.90, 41.651]]
+    resultados = [
+        {"geometry": {"type": "MultiLineString",
+                      "coordinates": [ida]}},
+        _item_parada(3, "Final ida", -0.86, 41.65),
+        _item_parada(1, "Inicio ida", -0.90, 41.65),
+        _item_parada(2, "Mitad ida", -0.88, 41.65),
+        {"geometry": {"type": "MultiLineString",
+                      "coordinates": [vuelta]}},
+        _item_parada(4, "Mitad vuelta", -0.88, 41.651),
+        _item_parada(5, "Final vuelta", -0.90, 41.651),
+        _item_parada(6, "Inicio vuelta", -0.86, 41.651),
+    ]
+    sentidos = u._sentidos_linea_urbana(resultados, "21")
+    assert [[p["nombre"] for p in s["paradas"]]
+            for s in sentidos] == [
+        ["Inicio ida", "Mitad ida", "Final ida"],
+        ["Inicio vuelta", "Mitad vuelta", "Final vuelta"]]
+    assert sentidos[0]["destino"] == "Final ida"
+    assert sentidos[1]["destino"] == "Final vuelta"
