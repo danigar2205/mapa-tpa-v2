@@ -63,9 +63,12 @@ TOPES_POR_MODO = {"tpa": 15, "tren": 6, "urbano": 15,
 # Las fuentes van en paralelo y con presupuesto de espera: la que
 # no llega se anota en fuentes_sin_dato y su hilo sigue en segundo
 # plano calentando la caché para la siguiente búsqueda.
-ESPERA_FUENTE = {"tpa_tren": 25, "urbano": 12, "tranvia": 12,
-                 "bizi": 12}
-ESPERA_TIEMPOS_URBANOS = 8
+ESPERA_FUENTE = {"tpa_tren": 18, "urbano": 10, "tranvia": 10,
+                 "bizi": 10}
+ESPERA_TIEMPOS_URBANOS = 5
+# Presupuesto global: los timeouts por fuente no se suman, o la
+# petición supera el límite del worker en Render y da 502.
+ESPERA_GLOBAL = 20
 
 
 class ErrorBuscador(Exception):
@@ -602,10 +605,12 @@ def buscar_cerca_de(lat, lon, nombre_lugar="Tu ubicación",
                 ejecutor.submit(_con_contexto, funcion))
                for clave, nombres, funcion in fuentes]
     ejecutor.shutdown(wait=False)
+    limite_global = _monotonico() + ESPERA_GLOBAL
     for clave, nombres, futuro in futuros:
         try:
-            candidatos.extend(
-                futuro.result(timeout=ESPERA_FUENTE.get(clave, 12)))
+            espera = min(ESPERA_FUENTE.get(clave, 10),
+                         max(0.0, limite_global - _monotonico()))
+            candidatos.extend(futuro.result(timeout=espera))
         except Exception:
             # Incluye el timeout de espera: la fuente sigue en
             # segundo plano calentando su caché.
