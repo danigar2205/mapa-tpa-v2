@@ -90,15 +90,14 @@ TTL_FALLO_NOMINATIM = 30
 # fuente: sin urbano/tranvía/Bizi ni tiempos municipales.
 RADIO_PLANIFICADOR = 20000
 CAPITALES = {
-    "zaragoza": (41.6488, -0.8891, "-1.07,41.76,-0.71,41.54"),
-    "huesca": (42.1401, -0.4087, "-0.59,42.25,-0.23,42.03"),
-    "teruel": (40.3456, -1.1065, "-1.29,40.46,-0.93,40.24"),
+    "zaragoza": (41.6488, -0.8891, "-0.97,41.70,-0.81,41.60"),
+    "huesca": (42.1401, -0.4087, "-0.49,42.19,-0.33,42.09"),
+    "teruel": (40.3456, -1.1065, "-1.19,40.40,-1.02,40.30"),
 }
 TIPOS_OSM_ES = {
     "square": "plaza", "hospital": "hospital", "station": "estación",
     "school": "centro educativo", "university": "universidad",
-    "park": "parque", "bus_stop": "parada de autobús",
-    "taxi": "parada de taxi", "parking": "aparcamiento",
+    "park": "parque",
     "residential": "calle", "house": "dirección",
     "suburb": "barrio", "neighbourhood": "barrio",
 }
@@ -530,16 +529,23 @@ def sugerir_lugares(q, lat=None, lon=None):
     for lugar in lugares:
         clave = (_sin_tildes(lugar["nombre"]),
                  _sin_tildes(lugar.get("_ciudad") or ""))
-        anterior = vistos_nombre_ciudad.get(clave)
+        anteriores = vistos_nombre_ciudad.get(clave, [])
+        # Solo es el mismo sitio si además está al lado: Plaza
+        # España centro y Plaza España de San Juan constan ambas
+        # como ciudad Zaragoza, pero son sitios distintos.
+        anterior = next((a for a in anteriores
+                         if _distancia_m(a["lat"], a["lon"],
+                                         lugar["lat"], lugar["lon"])
+                         <= 500), None)
         if anterior is not None and clave[1]:
-            # Mismo nombre y ciudad: se queda el tipo principal
+            # Mismo sitio: se queda el tipo principal
             # (hospital/plaza) frente al nodo menor (taxi).
             if rango_tipo.get(lugar["tipo"], 5) < \
                     rango_tipo.get(anterior["tipo"], 5):
                 unicos[unicos.index(anterior)] = lugar
-                vistos_nombre_ciudad[clave] = lugar
+                anteriores[anteriores.index(anterior)] = lugar
             continue
-        vistos_nombre_ciudad[clave] = lugar
+        vistos_nombre_ciudad.setdefault(clave, []).append(lugar)
         unicos.append(lugar)
     for lugar in unicos:
         lugar.pop("_ciudad", None)
