@@ -4,14 +4,13 @@ Daniel quiere ver en el navegador los escaneos que él mismo hace
 con la app Tarjeta prueba y poder abrir/cerrar el lector (o cerrar
 la app) a distancia. Solo para él: el panel vive tras una ruta
 secreta de entorno (TARJETA_PANEL_RUTA, nunca en el repo) y la app
-solo envía un escaneo cuando Daniel toca «Enviar al panel» en su
-móvil; nada se envía solo ni en segundo plano. Lo enviado es lo
-mínimo para identificar líneas: tipo de tarjeta y movimientos
+envía cada escaneo directamente a su panel privado. Lo enviado es
+lo mínimo para identificar líneas y móvil: modelo/nombre del
+dispositivo, código anónimo, tipo de tarjeta y movimientos
 (fecha, línea, código interno, parada, sentido e importe). Nunca
 el identificador de la tarjeta ni el saldo.
 
-El control remoto solo funciona con la app abierta y el
-interruptor de control activado en el móvil: Android no permite
+El control remoto solo funciona con la app abierta: Android no permite
 abrir a distancia una app cerrada, así que «abrir» rearma el
 lector en la app abierta y «cerrar app» la cierra.
 """
@@ -102,6 +101,7 @@ def _limpiar_escaneo(datos):
         })
     return {
         "dispositivo": dispositivo,
+        "modelo": _texto(datos.get("modelo"), 80),
         "tipo": _texto(datos.get("tipo"), 80),
         "movimientos": movimientos,
         "recibido": datetime.now(timezone.utc).isoformat(),
@@ -176,7 +176,8 @@ def _guardar_control(control):
 
 def _dispositivo_control(control, dispositivo):
     return control.setdefault(dispositivo, {
-        "lector_activo": True, "cerrar_id": 0, "visto": None})
+        "lector_activo": True, "cerrar_id": 0, "visto": None,
+        "modelo": ""})
 
 
 _PAGINA = """<!doctype html><html lang="es"><head><meta charset="utf-8">
@@ -194,9 +195,9 @@ text-align:left;border-bottom:1px solid #33404c;font-size:15px}
 .codigo{color:#ffcd6e;font-weight:bold}.suave{color:#aeb9c4}
 </style></head><body>
 <h1>Tarjeta prueba · Panel</h1>
-<p class="suave">Escaneos enviados desde tu móvil con «Enviar al panel».
-El control solo actúa con la app abierta y su interruptor activado;
-una app cerrada no se puede abrir a distancia.</p>
+<p class="suave">Escaneos enviados directamente desde tu móvil.
+El control solo actúa con la app abierta; una app cerrada no se
+puede abrir a distancia.</p>
 <h2>Móviles</h2><div id="moviles">Cargando…</div>
 <h2>Escaneos</h2>
 <button class="neutro" onclick="accion(null,'borrar_escaneos')">
@@ -218,7 +219,7 @@ async function cargar() {
   const moviles = Object.entries(d.control || {});
   document.getElementById("moviles").innerHTML = moviles.length ?
     moviles.map(([id, c]) => `<div class="tarjeta">
-      <b>Móvil ${esc(id)}</b> · lector ${c.lector_activo ? "abierto" : "cerrado"}
+      <b>${esc(c.modelo || "Móvil sin modelo")}</b> · ${esc(id)} · lector ${c.lector_activo ? "abierto" : "cerrado"}
       · visto ${esc(c.visto || "—")}<br>
       <button onclick="accion('${esc(id)}','abrir_lector')">Abrir lector</button>
       <button class="neutro" onclick="accion('${esc(id)}','cerrar_lector')">Cerrar lector</button>
@@ -228,7 +229,8 @@ async function cargar() {
   const escaneos = d.escaneos || [];
   document.getElementById("escaneos").innerHTML = escaneos.length ?
     escaneos.map(e => `<div class="tarjeta">
-      <b>${esc(e.tipo)}</b> · móvil ${esc(e.dispositivo)} ·
+      <b>${esc(e.tipo)}</b> · ${esc(e.modelo || "Móvil sin modelo")}
+      (${esc(e.dispositivo)}) ·
       recibido ${esc(e.recibido)}<table>
       <tr><th>Fecha</th><th>Línea</th><th>Código</th><th>Parada</th>
       <th>Sentido</th><th>Importe</th></tr>
@@ -271,6 +273,9 @@ def crear_blueprint():
             return jsonify({"error": "dispositivo no válido"}), 400
         control = _leer_control()
         estado = _dispositivo_control(control, dispositivo)
+        modelo = _texto(request.args.get("modelo"), 80)
+        if modelo:
+            estado["modelo"] = modelo
         estado["visto"] = datetime.now(timezone.utc).isoformat()
         _guardar_control(control)
         respuesta = jsonify({
