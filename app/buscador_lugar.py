@@ -78,8 +78,8 @@ ESPERA_GLOBAL = 20
 # al momento para que la app reintente con el texto ya completo
 # en vez de quedarse esperando a consultas ya superadas.
 TIMEOUT_NOMINATIM = 6
-TIMEOUT_NOMINATIM_SUGERENCIAS = 4
-ESPERA_COLA_SUGERENCIAS = 3.0
+TIMEOUT_NOMINATIM_SUGERENCIAS = 3
+ESPERA_COLA_SUGERENCIAS = 1.2
 # Un fallo de Nominatim se recuerda un momento: repetir la misma
 # consulta al instante solo alarga la cola para los demás.
 TTL_FALLO_NOMINATIM = 30
@@ -421,6 +421,37 @@ def _orden_capital(item, capital, consulta=""):
             int(distancia))
 
 
+# Sitios de transporte que la gente busca como lugar y que
+# Nominatim ordena mal («Zaragoza intermodal» devolvía una
+# peluquería llamada Intermodal 42 antes que la estación) o
+# tarda en resolver. Coordenadas de las propias paradas del
+# servidor; respuesta inmediata sin tocar la cola de Nominatim.
+LUGARES_CONOCIDOS = [
+    (("intermodal",), "Zaragoza. Estación Intermodal",
+     "Estación de autobuses y trenes Delicias, Zaragoza",
+     41.659593, -0.910664),
+    (("delicias",), "Zaragoza Delicias",
+     "Estación de tren y autobuses, Zaragoza",
+     41.6586576, -0.9112693),
+]
+
+
+def _lugares_conocidos(texto, punto=None):
+    palabras = [w for w in re.split(r"[^a-z0-9]+", _sin_tildes(texto)) if w]
+    salida = []
+    for claves, nombre, detalle, lat, lon in LUGARES_CONOCIDOS:
+        if not all(c in palabras for c in claves):
+            continue
+        if claves == ("delicias",) and "zaragoza" not in palabras and len(palabras) > 1:
+            continue
+        lugar = {"nombre": nombre, "detalle": detalle, "lat": lat,
+                 "lon": lon, "tipo": "station", "clase": "railway",
+                 "id": None, "tipo_es": "estación"}
+        if punto is not None:
+            lugar["distancia_m"] = int(round(_distancia_m(punto[0], punto[1], lat, lon)))
+        salida.append(lugar)
+    return salida
+
 def geocodificar(direccion):
     """Dirección o lugar con nombre -> {nombre, detalle, lat, lon}.
 
@@ -432,6 +463,9 @@ def geocodificar(direccion):
         raise ErrorBuscador(
             "Escribe una dirección o un lugar (hospital, instituto, "
             "plaza…) de al menos 3 caracteres.", 400)
+    conocidos = _lugares_conocidos(texto)
+    if conocidos:
+        return {k: conocidos[0][k] for k in ("nombre", "detalle", "lat", "lon")}
     capital, sin_capital = _capital_en_consulta(texto)
     consultas = []
     if capital and sin_capital.casefold() != texto.casefold():
@@ -513,6 +547,9 @@ def sugerir_lugares(q, lat=None, lon=None):
         viewbox = (f"{punto[1] - 0.6:.2f},{punto[0] + 0.4:.2f},"
                    f"{punto[1] + 0.6:.2f},{punto[0] - 0.4:.2f}")
         bounded = 0
+    conocidos = _lugares_conocidos(texto, punto)
+    if conocidos:
+        return {"lugares": conocidos, "atribuciones": [ATRIBUCION_OSM]}
     capital_consulta, sin_capital = _capital_en_consulta(texto)
     consultas = []
     if capital_consulta and punto is None and \

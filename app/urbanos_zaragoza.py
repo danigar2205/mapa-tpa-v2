@@ -37,6 +37,9 @@ _candados_clave = {}
 # la instancia gratuita. Al llegar, se vacía entera (como el resto
 # de cachés del servidor) y se reconstruye bajo demanda.
 _MAX_ENTRADAS_CACHE = 512
+# Una sola búsqueda municipal a la vez: teclear no debe crear
+# decenas de hilos esperando al Ayuntamiento y saturar Render.
+_candado_busqueda_zgz = threading.Lock()
 
 
 def _ahora():
@@ -742,6 +745,19 @@ def buscar_zaragoza(tokens, limite=10):
     """
     from concurrent.futures import ThreadPoolExecutor
     tokens = [_ABREVIATURAS_ZGZ.get(t, t) for t in tokens]
+    clave_busqueda = (tuple(tokens), limite)
+    if not _candado_busqueda_zgz.acquire(blocking=False):
+        # Otra búsqueda municipal en curso: el buscador TPA/tren
+        # responde ya y la ciudad se anota sin dato, sin encolar.
+        return [], ["urbano", "tranvia", "bizi"]
+    try:
+        return _buscar_zaragoza_sin_candado(tokens, limite, clave_busqueda)
+    finally:
+        _candado_busqueda_zgz.release()
+
+
+def _buscar_zaragoza_sin_candado(tokens, limite, clave_busqueda):
+    from concurrent.futures import ThreadPoolExecutor
     # «Zaragoza» a secas es la Intermodal y las paradas TPA de la
     # ciudad, no los 968 postes urbanos: sin palabra útil no hay
     # resultados de ciudad que añadir.

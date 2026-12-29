@@ -417,6 +417,20 @@ def _con_resultados_zaragoza(payload, tokens, concesion_param,
     tiene /cerca-de con todos los modos)."""
     if concesion_param or localidad_param or punto is not None:
         return payload
+    # Consultas de estación/localidad ya resueltas por TPA/tren:
+    # no despertar las tres fuentes municipales. Al teclear,
+    # cada búsqueda lanzaba urbano+tranvía+Bizi y en la CPU
+    # gratuita eso encolaba hasta colgar también raíz/registro
+    # (2026-12-29 23:42, «Zaragoza intermodal» sin respuesta).
+    if set(tokens) & {"intermodal", "delicias", "estacion",
+                      "tren", "renfe", "c1", "regional"}:
+        return payload
+    paradas_payload = payload.get("paradas") or []
+    if paradas_payload and "zaragoza" not in tokens:
+        localidades = {_normalizar_texto(i.get("localidad") or "")
+                       for i in paradas_payload}
+        if localidades and "zaragoza" not in localidades:
+            return payload
     try:
         resultados, sin_dato = urbanos_zgz.buscar_zaragoza(tokens)
     except Exception:
