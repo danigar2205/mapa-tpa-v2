@@ -2625,22 +2625,22 @@ def get_planos():
     return _respuesta_bytes(("planos",), construir)
 
 
-# Urbanos/tranvía/Bizi como bytes SWR: /urbanos son ~170 KB de JSON
+# Urbanos/Bizi como bytes SWR: /urbanos son ~170 KB de JSON
 # (todos los postes) y cada petición lo re-serializaba con jsonify
 # y lo recomprimía en after_request, aunque el dato ya venía de la
 # caché de urbanos_zaragoza. Ahora se serializa+comprime una vez
 # por ventana y lo obsoleto se sirve al instante refrescando
 # detrás. Una respuesta «no disponible» no se cachea: el siguiente
-# intento reintenta contra la fuente. Los TTL quedan por debajo de
-# la caché interna de cada fuente (postes 6 h, tranvía 30 s, Bizi
-# 60 s, tiempos 30 s), así que nunca se enseñan minutos más viejos
-# que antes.
+# intento reintenta contra la fuente.
+# El tranvía NO va por SWR (2026-12-29): son ~22 KB y la doble
+# caché (SWR 25 s sobre interna 30 s) hacía que la app, que
+# refresca cada 30 s, enseñara siempre la foto del ciclo
+# anterior (minutos de hace 30-75 s como si fueran de ahora).
+# Su única caché es la interna de 20 s de urbanos_zaragoza.
 _CACHE_URBANOS = CacheSWR(
     ttl_segundos=60, max_obsoleto_segundos=3600, max_entradas=4)
 _CACHE_LINEA_URBANA = CacheSWR(
     ttl_segundos=3600, max_obsoleto_segundos=21600, max_entradas=64)
-_CACHE_TRANVIA = CacheSWR(
-    ttl_segundos=25, max_obsoleto_segundos=300, max_entradas=4)
 _CACHE_BIZI = CacheSWR(
     ttl_segundos=50, max_obsoleto_segundos=600, max_entradas=4)
 _CACHE_TIEMPOS_POSTE = CacheSWR(
@@ -2684,9 +2684,10 @@ def get_urbanos_tiempos(poste_id):
 @bp.route("/tranvia", methods=["GET"])
 def get_tranvia():
     """Tranvía L1: paradas del Ayuntamiento, sin minutos
-    inventados si la fuente no los da."""
-    return _servir_urbanos(
-        _CACHE_TRANVIA, "tranvia", urbanos.payload_tranvia)
+    inventados si la fuente no los da. Sin SWR: ver arriba."""
+    respuesta = jsonify(urbanos.payload_tranvia())
+    respuesta.headers["Cache-Control"] = "no-store"
+    return respuesta
 
 
 @bp.route("/bizi", methods=["GET"])

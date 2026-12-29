@@ -76,3 +76,32 @@ def test_tranvia_payload_minutos_con_todos_los_nombres(monkeypatch):
     assert parada["tiempos"] == esperado
     assert parada["destinos"] == esperado
     assert d["con_tiempos"] is True
+
+
+def test_tranvia_hora_dato_es_la_de_la_fuente(monkeypatch):
+    # 2026-12-29: hora_dato se regeneraba al responder, así que
+    # la copia de respaldo (hasta 300 s si la API cae) enseñaba
+    # minutos viejos con hora de ahora. Debe ser lastUpdated.
+    monkeypatch.setattr(u, "_get", lambda *a, **k: {"result": [{
+        "id": "1301", "title": "PLAZA ESPANA",
+        "geometry": {"coordinates": [-0.88, 41.65]},
+        "lastUpdated": "2020-01-01T08:15:01",
+        "destinos": [
+            {"linea": "L1", "destino": "MAGO DE OZ", "minutos": 2}],
+        "mensajes": []}]})
+    u._cache.clear()
+    d = u.payload_tranvia()
+    assert d["hora_dato"] == "08:15"
+    assert d["actualizado"].startswith("2020-01-01T08:15:01")
+    assert "último dato" in d["nota"]
+
+
+def test_tranvia_sin_fuente_error_honesto(monkeypatch):
+    def caer(*a, **k):
+        raise RuntimeError("api caída")
+    monkeypatch.setattr(u, "_get", caer)
+    u._cache.clear()
+    d = u.payload_tranvia()
+    assert d["disponible"] is False
+    assert d["paradas"] == []
+    assert "Sin dato ahora" in d["mensaje"]

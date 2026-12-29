@@ -423,18 +423,36 @@ def payload_tiempos(poste_id):
 # con linea/destino/minutos cuando hay servicio (documentación
 # oficial, ejemplo id 2102: L1 AVENIDA ACADEMIA 4 y 10 min).
 # Probado 2026-12-29 01:39 sin servicio: destinos ausente y solo
-# mensajes. Caché 30 s para no enseñar minutos viejos.
+# mensajes. Caché 20 s para no enseñar minutos viejos: la fuente
+# actualiza cada minuto (lastUpdated a en punto +1 s, probado en
+# vivo 2026-12-29 21:08-21:11, servidor idéntico a la fuente en
+# 10/10 muestras) y la app refresca cada 30 s.
 def _cargar_tranvia():
     datos = _get("/parada-tranvia.json",
                  {"rows": 500, "start": 0, "srsname": "wgs84"},
                  timeout=TIMEOUT)
     paradas = []
+    actualizado = None
     for item in _resultados(datos):
         if not isinstance(item, dict) or not item.get("id"):
             continue
         geom = item.get("geometry") or {}
         coords = geom.get("coordinates") or [None, None]
         tiempos = _tiempos_tranvia(item.get("destinos"))
+        # Hora real del dato según la fuente, no la de servirlo:
+        # con la copia de respaldo (hasta 300 s si la API cae)
+        # regenerar la hora al responder disfrazaba minutos
+        # viejos de actuales.
+        try:
+            marca = datetime.fromisoformat(
+                _texto(item.get("lastUpdated")))
+            if marca.tzinfo is None:
+                marca = marca.replace(
+                    tzinfo=ZoneInfo("Europe/Madrid"))
+            if actualizado is None or marca > actualizado:
+                actualizado = marca
+        except ValueError:
+            pass
         paradas.append({
             "id": _texto(item.get("id")),
             "nombre": _texto(item.get("title")).title(),
@@ -458,7 +476,7 @@ def _cargar_tranvia():
         })
     if not paradas:
         raise ValueError("sin paradas tranvía")
-    return paradas
+    return paradas, actualizado or _ahora()
 
 
 def _tiempos_tranvia(destinos):
@@ -488,18 +506,26 @@ def _tiempos_tranvia(destinos):
 
 def payload_tranvia():
     try:
-        paradas = _cacheado("tranvia", 30, _cargar_tranvia,
-                            max_respaldo=300)
+        paradas, actualizado = _cacheado(
+            "tranvia", 20, _cargar_tranvia, max_respaldo=300)
         con_tiempos = any(p.get("tiempos") for p in paradas)
+        edad = (_ahora() - actualizado).total_seconds()
+        if edad > 120:
+            nota = ("Sin dato nuevo del Ayuntamiento: se enseña "
+                    "el último dato, de las "
+                    + actualizado.strftime("%H:%M") + ".")
+        elif con_tiempos:
+            nota = "Minutos de espera del Ayuntamiento."
+        else:
+            nota = ("Sin minutos ahora mismo: el Ayuntamiento "
+                    "no da estimación en este momento.")
         return {"disponible": True, "linea": "L1",
                 "destino": "Avenida de la Academia – Mago de Oz",
                 "paradas": paradas, "atribucion": ATRIBUCION,
-                "hora_dato": _ahora().strftime("%H:%M"),
+                "hora_dato": actualizado.strftime("%H:%M"),
+                "actualizado": actualizado.isoformat(),
                 "con_tiempos": con_tiempos,
-                "nota": ("Minutos de espera del Ayuntamiento."
-                         if con_tiempos else
-                         "Sin minutos ahora mismo: el Ayuntamiento "
-                         "no da estimación en este momento.")}
+                "nota": nota}
     except Exception:
         return {"disponible": False, "linea": "L1", "paradas": [],
                 "atribucion": ATRIBUCION,
