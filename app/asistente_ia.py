@@ -224,10 +224,19 @@ def _normalizar(texto):
     return re.sub(r"\s+", " ", re.sub(r"[¿?¡!.,;:]", " ", texto)).strip()
 
 
+_CACHE_RAPIDA = {}
+
+
 def _principal(ejecutor, texto):
+    clave = ("parada", _normalizar(texto))
+    guardada = _CACHE_RAPIDA.get(clave)
+    if guardada and time.time() - guardada[0] < 3600:
+        return guardada[1]
     datos = ejecutor.ejecutar("buscar_paradas", {"texto": texto})
     paradas = datos.get("paradas") or []
-    return paradas[0] if paradas else None
+    resultado = paradas[0] if paradas else None
+    _CACHE_RAPIDA[clave] = (time.time(), resultado)
+    return resultado
 
 
 def _respuesta_rapida(ejecutor, pregunta):
@@ -257,10 +266,16 @@ def _respuesta_rapida(ejecutor, pregunta):
     # Directo desde salidas del origen: mucho mas ligero que planificar
     # (el planificador en frio tardaba ~55 s en Render gratuito).
     try:
-        salidas = ejecutor.llamar_api(
-            "GET", f"/api/v2/paradas/{parada_o['stop_id']}/salidas",
-            params={"fecha": datetime.now(ZONA).date().isoformat(),
-                    "grupo": "1"})
+        clave_sal = ("salidas", parada_o["stop_id"],
+                     datetime.now(ZONA).date().isoformat())
+        guardada = _CACHE_RAPIDA.get(clave_sal)
+        if guardada and time.time() - guardada[0] < 300:
+            salidas = guardada[1]
+        else:
+            salidas = ejecutor.llamar_api(
+                "GET", f"/api/v2/paradas/{parada_o['stop_id']}/salidas",
+                params={"fecha": clave_sal[2], "grupo": "1"})
+            _CACHE_RAPIDA[clave_sal] = (time.time(), salidas)
         ahora = datetime.now(ZONA).strftime("%H:%M")
         directas = [x for x in (salidas.get("salidas") or [])
                     if _normalizar(x.get("destino") or "") == _normalizar(destino)
@@ -416,6 +431,17 @@ def crear_blueprint(llamar_api):
     from flask import Blueprint, jsonify, request
     bp = Blueprint("asistente_ia", __name__, url_prefix="/api/v2")
     asistente = AsistenteIA(llamar_api=llamar_api)
+
+    def _precalentar():
+        # En frio, buscar paradas + salidas de la Intermodal tardaba
+        # decenas de segundos en Render gratuito; se calienta al
+        # arrancar para que la primera pregunta ya vaya rapida.
+        try:
+            _respuesta_rapida(asistente.ejecutor,
+                              "¿A qué hora sale el próximo a Fraga?")
+        except Exception:
+            pass
+    threading.Thread(target=_precalentar, daemon=True).start()
 
     @bp.route("/asistente", methods=["POST"])
     def preguntar():
