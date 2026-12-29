@@ -754,18 +754,28 @@
     }
     .motivo-mejor { display: block; font-size: 12.5px; font-weight: 700; color: #0b7a3e; margin-top: 3px; }
     .alternativas-linea { display: block; font-size: 12.5px; color: var(--texto-sec); margin-top: 4px; }
-    .plan-alternativas { border: 1px solid var(--borde); border-radius: 18px; padding: 16px; margin: 14px 0; background: var(--tarjeta); }
-    .plan-alternativas h3 { margin: 0 0 10px; }
+    .plan-alternativas { border: 1px solid var(--borde); border-radius: 18px; padding: 16px; margin: 14px 0; background: var(--tarjeta); display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 10px; }
+    .plan-alternativas h3 { margin: 0; grid-column: 1 / -1; }
     .plan-alternativas h4 { margin: 14px 0 6px; }
     .plan-alternativas ul { margin: 4px 0 8px; padding-left: 20px; }
-    .ruta-tarjeta { border: 1px solid var(--borde); border-radius: 16px; padding: 14px 16px; margin: 10px 0; background: var(--fondo, transparent); }
+    .plan-alternativas .aviso-transbordo { grid-column: 1 / -1; }
+    .ruta-tarjeta { border: 1px solid var(--borde); border-radius: 16px; padding: 14px 16px; background: var(--fondo, transparent); min-width: 0; }
+    .ruta-tarjeta.ancho-completo { grid-column: 1 / -1; width: 100%; box-sizing: border-box; }
     .ruta-tarjeta header { display: flex; align-items: center; gap: 10px; }
     .ruta-tarjeta header .ico-svg { width: 30px; height: 30px; }
     .ruta-tarjeta h4 { margin: 0; font-size: 19px; flex: 1; }
-    .ruta-duracion { font-size: 21px; }
+    .ruta-duracion { font-size: 21px; white-space: nowrap; }
     .ruta-paso { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
     .ruta-paso .ico-svg { width: 24px; height: 24px; flex: none; }
-    .ruta-paso-nombre { flex: 1; font-weight: 600; }
+    .ruta-paso-nombre { flex: 1; font-weight: 600; min-width: 0; }
+    .ruta-paso-detalle { display: block; font-weight: 500; color: var(--texto-sec); font-size: 13.5px; margin-top: 2px; }
+    /* Timeline de la ruta directa: camina, sube, baja, camina. */
+    .ruta-timeline { position: relative; margin: 14px 0 2px 11px; padding-left: 26px; }
+    .ruta-timeline::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 3px; background: var(--borde); }
+    .ruta-timeline .ruta-paso { position: relative; margin-top: 0; padding: 7px 0; align-items: flex-start; }
+    .ruta-timeline .ruta-paso::before { content: ""; position: absolute; left: -31px; top: 12px; width: 13px; height: 13px; border-radius: 50%; background: var(--tarjeta); border: 3px solid var(--texto-sec); box-sizing: border-box; }
+    .ruta-timeline .ruta-paso.es-vehiculo::before { border-color: var(--vivo, #0b7a3e); background: var(--vivo, #0b7a3e); }
+    .ruta-timeline .ruta-paso strong { white-space: nowrap; }
     .ruta-chapas { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
     .chapa-linea { background: var(--texto, #222); color: var(--tarjeta, #fff); border-radius: 999px; padding: 2px 10px; font-size: 13px; font-weight: 700; }
     .autocompletado h4 { margin: 14px 0 8px; font-size: 16px; }
@@ -2776,29 +2786,34 @@
     }).setView([41.65, -0.88], 11);
     capaRecorridos = L.layerGroup().addTo(mapa);
     // Teselas servidas por nuestro propio servidor
-    // (/teselas/v3/...): en el móvil de Daniel los servidores
+    // (/teselas/v4/...): en el móvil de Daniel los servidores
     // externos de teselas no cargaron y el mapa salía beige sin
     // calles (2026-12-19). El servidor pide la tesela a
     // tile.openstreetmap.org, el mapa OSM de siempre con
     // rótulos en español; el móvil solo habla con
     // mapa-tpa-v2.onrender.com. CARTO se retiró (marca de agua
     // sin clave) y OpenStreetMap France también (rótulos en
-    // francés y grises al hacer zoom). La v3 en
-    // la ruta salta las teselas anteriores guardadas en caché.
+    // francés y grises al hacer zoom). La v4 en
+    // la ruta salta las teselas blancas guardadas en caché.
     // keepBuffer alto para que al hacer zoom no salgan grises.
-    capaTeselas = L.tileLayer("/teselas/v3/{z}/{x}/{y}.png", {
+    capaTeselas = L.tileLayer("/teselas/v4/{z}/{x}/{y}.png", {
       maxZoom: 19, keepBuffer: 4, updateWhenIdle: false,
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
     }).addTo(mapa);
-    // Tesela fallida (servidor frío): reintento a los 4 s, no
-    // mapa beige hasta moverlo.
+    // Tesela fallida o en blanco (servidor frío: el servidor ya
+    // no sirve ni cachea PNG blancos, devuelve error): hasta 2
+    // reintentos con la caché saltada, no mapa blanco/beige
+    // hasta moverlo.
     capaTeselas.on("tileerror", function (e) {
       var img = e.tile;
-      if (!img || img.dataset.reintentada) return;
-      img.dataset.reintentada = "1";
+      if (!img) return;
+      var intentos = Number(img.dataset.reintentada || 0);
+      if (intentos >= 2) return;
+      img.dataset.reintentada = String(intentos + 1);
       setTimeout(function () {
-        if (img.isConnected) img.src = e.url + "?r=1";
-      }, 4000);
+        if (img.isConnected)
+          img.src = e.url.split("?")[0] + "?r=" + (intentos + 1);
+      }, 2500 * (intentos + 1));
     });
     capaParadas = L.layerGroup().addTo(mapa);
     capaBuses = L.layerGroup().addTo(mapa);
@@ -4091,6 +4106,10 @@
     if (mapa._tamanoConocido === tam) return;
     mapa._tamanoConocido = tam;
     try { mapa.invalidateSize(); } catch (e) { /* mapa aún no listo */ }
+    // Al reaparecer/cambiar de tamaño, Leaflet puede dejar
+    // teselas en blanco de cuando el mapa estaba oculto:
+    // redibujar la capa las vuelve a pedir.
+    try { if (capaTeselas) capaTeselas.redraw(); } catch (e) { /* idem */ }
   }
 
   /* ---------- Vista Lista en móvil: encoger el mapa al bajar ---------- */
@@ -8063,11 +8082,11 @@
           esc(titulo) + '</small>' : '') + esc(e.nombre) +
         '<small>' + (dd != null ? esc(zgzDistancia(dd)) + ' · ' : '') +
         (operativa(e) ? 'Operativa' : 'No operativa ahora') +
-        ' · ' + esc(e.bicis) + ' bicis · ' +
-        esc(e.anclajes_libres) + ' anclajes libres</small></span>' +
+        ' · ' + esc(e.bicis) + (e.bicis === 1 ? ' bici' : ' bicis') + ' · ' +
+        esc(e.anclajes_libres) + (e.anclajes_libres === 1 ? ' anclaje libre' : ' anclajes libres') + '</small></span>' +
         '<span class="zgz-dato bizi-dato ' + clase(e) + '">' +
         (v == null ? '?' : esc(v)) + '<small>' +
-        (st.modo === "coger" ? 'bicis' : 'anclajes') +
+        (st.modo === "coger" ? (v === 1 ? 'bici' : 'bicis') : (v === 1 ? 'anclaje' : 'anclajes')) +
         '</small></span></button>';
     }
     function pintar() {
@@ -8210,9 +8229,18 @@
           scrollWheelZoom: true }).setView(
           [centro.lat, centro.lng], st.loc || st.centro ? st.zoom : 13);
         zona._biziMapa = mapa;
-        L.tileLayer('/teselas/v3/{z}/{x}/{y}.png', { maxZoom: 19,
+        var capaBizi = L.tileLayer('/teselas/v4/{z}/{x}/{y}.png',
+          { maxZoom: 19,
           attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
         }).addTo(mapa);
+        capaBizi.on('tileerror', function (e) {
+          var img = e.tile;
+          if (!img || img.dataset.reintentada) return;
+          img.dataset.reintentada = '1';
+          setTimeout(function () {
+            if (img.isConnected) img.src = e.url.split('?')[0] + '?r=1';
+          }, 2500);
+        });
         est.forEach(function (e) {
           var v = valor(e);
           var icono = L.divIcon({ className: 'bizi-pin-wrap',
@@ -10187,7 +10215,8 @@
         alertas_cercanias: datos.alertas_cercanias || [],
         mensaje_tiempo_real_cercanias:
           datos.mensaje_tiempo_real_cercanias || null,
-        alternativas: datos.alternativas || null
+        alternativas: datos.alternativas || null,
+        es_trayecto_urbano_zgz: !!datos.es_trayecto_urbano_zgz
       };
       estado.planFirma = firmaEnviada;
       estado.planObsoleto = parametrosTrayecto(estado.planForm) !== firmaEnviada;
@@ -10298,9 +10327,20 @@
     }).join("");
     return '<div class="ruta-paso">' + iconoAlt(o.modo) +
       '<span class="ruta-paso-nombre">' + esc(prefijo + (o.nombre || "")) +
+      (o.detalle ? '<span class="ruta-paso-detalle">' +
+        esc(o.detalle) + '</span>' : "") +
       (chapas ? '<span class="ruta-chapas">' + chapas + '</span>' : "") +
       '</span>' + (o.distancia_m != null
         ? '<strong>' + esc(distanciaAltTexto(o.distancia_m)) + '</strong>' : "") +
+      '</div>';
+  }
+  function pasoTimelineHTML(icono, titulo, detalle, derecha, esVehiculo) {
+    return '<div class="ruta-paso' + (esVehiculo ? " es-vehiculo" : "") +
+      '">' + iconoAlt(icono) +
+      '<span class="ruta-paso-nombre">' + esc(titulo) +
+      (detalle ? '<span class="ruta-paso-detalle">' + esc(detalle) +
+        '</span>' : "") + '</span>' +
+      (derecha ? '<strong>' + esc(derecha) + '</strong>' : "") +
       '</div>';
   }
   function alternativasPlanHTML() {
@@ -10318,14 +10358,52 @@
       });
       return html;
     }
-    function tarjeta(icono, titulo, duracion, pasosHtml) {
+    function tarjeta(icono, titulo, duracion, pasosHtml, claseExtra) {
       if (!pasosHtml) return "";
-      return '<article class="ruta-tarjeta"><header>' + iconoAlt(icono) +
+      return '<article class="ruta-tarjeta' +
+        (claseExtra ? " " + claseExtra : "") + '"><header>' +
+        iconoAlt(icono) +
         '<h4>' + esc(titulo) + '</h4>' +
         (duracion ? '<strong class="ruta-duracion">' + esc(duracion) +
           '</strong>' : "") + '</header>' + pasosHtml + '</article>';
     }
     var html = "";
+    // Rutas directas urbano/tranvía (línea común a 800 m o menos
+    // de cada extremo) en timeline: camina, sube con sus minutos
+    // reales, baja y camina. Sin duración en el vehículo
+    // inventada: solo la espera real de la parada de subida.
+    var rutasDirectas = alt.rutas_directas ||
+      (alt.urbano_tranvia && alt.urbano_tranvia.rutas_directas) || [];
+    rutasDirectas.slice(0, 3).forEach(function (ruta) {
+      if (!ruta || !ruta.subida || !ruta.bajada) return;
+      vistos[(ruta.subida.modo || "") + "|" +
+        (ruta.subida.nombre || "").toLowerCase()] = true;
+      vistos[(ruta.bajada.modo || "") + "|" +
+        (ruta.bajada.nombre || "").toLowerCase()] = true;
+      var titulo = (ruta.modo === "tranvia" ? "Tranvía " : "Bus urbano ") +
+        (ruta.linea || "");
+      var timeline = '<div class="ruta-timeline">' +
+        pasoTimelineHTML("a_pie", "Camina hasta " +
+          (ruta.subida.nombre || ""),
+          "", distanciaAltTexto(ruta.caminar_origen_m != null
+            ? ruta.caminar_origen_m : ruta.subida.distancia_m), false) +
+        pasoTimelineHTML(ruta.modo, "Sube en " +
+          (ruta.subida.nombre || ""),
+          ruta.detalle || ruta.subida.detalle || "",
+          ruta.minutos != null ? "en " + ruta.minutos + " min" : "",
+          true) +
+        pasoTimelineHTML(ruta.modo, "Baja en " +
+          (ruta.bajada.nombre || ""), "", "", true) +
+        pasoTimelineHTML("a_pie", "Camina hasta tu destino", "",
+          distanciaAltTexto(ruta.caminar_destino_m != null
+            ? ruta.caminar_destino_m : ruta.bajada.distancia_m),
+          false) +
+        '</div>' +
+        (ruta.nota ? '<p class="nota">' + esc(ruta.nota) + '</p>' : "");
+      html += tarjeta(ruta.modo, titulo,
+        ruta.minutos != null ? "en " + ruta.minutos + " min" : "",
+        timeline);
+    });
     if (alt.a_pie) html += tarjeta("a_pie", "A pie",
       alt.a_pie.duracion_min + " min",
       '<div class="ruta-paso">' + iconoAlt("a_pie") +
@@ -10338,25 +10416,37 @@
         pasosBizi += pasoAltHTML(alt.bizi.recoger, "Coge en "); }
       if (alt.bizi.dejar) { vistos["bizi|" + (alt.bizi.dejar.nombre || "").toLowerCase()] = true;
         pasosBizi += pasoAltHTML(alt.bizi.dejar, "Deja en "); }
-      html += tarjeta("bizi", "Bizi", alt.bizi.duracion_min + " min", pasosBizi);
+      // Bizi a ancho completo: recoger/dejar no se parten en
+      // columnas estrechas.
+      html += tarjeta("bizi", "Bizi", alt.bizi.duracion_min + " min",
+        pasosBizi, "ancho-completo");
     }
-    if (alt.urbano_tranvia) html += tarjeta("urbano", "Bus urbano y tranvía", "",
-      pasos(alt.urbano_tranvia.origen, 2, "Sube en ") +
-      pasos(alt.urbano_tranvia.destino, 2, "Baja en "));
-    if (alt.accesos) {
+    // Sin ruta directa, las paradas urbano/tranvía cercanas de
+    // cada extremo; con ruta directa serían el mismo muro.
+    if (alt.urbano_tranvia && !rutasDirectas.length)
+      html += tarjeta("urbano", "Bus urbano y tranvía", "",
+        pasos(alt.urbano_tranvia.origen, 2, "Sube en ") +
+        pasos(alt.urbano_tranvia.destino, 2, "Baja en "));
+    // Trayecto dentro de Zaragoza sin opciones interurbanas/de
+    // tren: se oculta lo interurbano (paradas TPA cercanas),
+    // que no sirve para moverse por la ciudad.
+    var ocultarInterurbano = !!(alt.es_trayecto_urbano_zgz ||
+      (estado.planMeta && estado.planMeta.es_trayecto_urbano_zgz)) &&
+      !(estado.planOpciones || []).length;
+    if (alt.accesos && !ocultarInterurbano) {
       var solo = function (lista) {
         return (lista || []).filter(function (o) {
           return o.modo === "tpa" || o.modo === "tren"; });
       };
-      html += tarjeta("tren", "Paradas cercanas", "",
+      html += tarjeta("tren", "Paradas cercanas a cada extremo", "",
         pasos(solo(alt.accesos.origen), 3, "Origen · ") +
         pasos(solo(alt.accesos.destino), 3, "Destino · "));
     }
     if ((alt.fuentes_sin_dato || []).length)
       html += '<p class="aviso-transbordo">Sin dato ahora de: ' +
         esc(alt.fuentes_sin_dato.map(etiquetaModoAlt).join(", ")) + '</p>';
-    return html ? '<section class="plan-alternativas"><h3>Formas de ir</h3>' +
-      html + '</section>' : "";
+    return html ? '<section class="plan-alternativas">' +
+      '<h3>Otras formas de ir</h3>' + html + '</section>' : "";
   }
   function pintarOpcionesRuta(opciones, motivo, desplazar) {
     var zona = $("opciones-ruta");
@@ -10602,7 +10692,8 @@
           alertas_cercanias: (res.data || {}).alertas_cercanias || [],
           mensaje_tiempo_real_cercanias:
             (res.data || {}).mensaje_tiempo_real_cercanias || null,
-          alternativas: (res.data || {}).alternativas || null
+          alternativas: (res.data || {}).alternativas || null,
+          es_trayecto_urbano_zgz: !!(res.data || {}).es_trayecto_urbano_zgz
         };
         estado.planObsoleto = false;
         estado.planFirma = parametrosTrayecto(estado.planForm);

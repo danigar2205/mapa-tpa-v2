@@ -101,6 +101,28 @@ TIPOS_OSM_ES = {
     "residential": "calle", "house": "dirección",
     "suburb": "barrio", "neighbourhood": "barrio",
 }
+# Nodos menores del mismo sitio (el parking bajo la Plaza España,
+# la parada de taxi del hospital, el poste...): no son el lugar
+# buscado y van detrás del sitio principal aunque estén más
+# cerca del centro o de la ubicación. Si la consulta pide eso
+# («parking Plaza España»), deja de ser auxiliar.
+TIPOS_AUXILIARES = {
+    "parking", "bicycle_parking", "motorcycle_parking", "taxi",
+    "bus_stop", "tram_stop", "platform", "stop_position",
+    "entrance", "board", "information", "atm", "fuel",
+    "charging_station", "toilets", "bench", "waste_basket",
+    "post_box", "telephone", "vending_machine", "recycling",
+}
+_PALABRAS_AUXILIAR_EN_CONSULTA = {
+    "parking": ("parking", "aparcamiento", "garaje"),
+    "bicycle_parking": ("aparcabicis", "aparcamiento"),
+    "taxi": ("taxi",),
+    "bus_stop": ("parada", "poste", "bus"),
+    "tram_stop": ("parada", "tranvia"),
+    "fuel": ("gasolinera",),
+    "atm": ("cajero",),
+    "charging_station": ("cargador", "carga"),
+}
 
 
 class ErrorBuscador(Exception):
@@ -301,12 +323,84 @@ def _capital_en_consulta(texto):
     return capital, sin_capital or texto
 
 
-def _orden_capital(item, capital):
+def _es_auxiliar(tipo, consulta=""):
+    """True si el tipo OSM es un nodo menor del sitio buscado.
+
+    «Plaza España Zaragoza» devolvía primero el parking
+    subterráneo (amenity/parking) por estar unos metros más
+    cerca del centro que la plaza: el auxiliar va detrás del
+    sitio principal, antes de mirar la distancia. Si la
+    consulta nombra el auxiliar, no se demota.
+    """
+    tipo = str(tipo or "")
+    if tipo not in TIPOS_AUXILIARES:
+        return False
+    palabras = set(re.split(r"[^a-z0-9]+", _sin_tildes(consulta)))
+    pedidas = _PALABRAS_AUXILIAR_EN_CONSULTA.get(tipo, ())
+    return not any(p in palabras for p in pedidas)
+
+
+def _variantes_consulta(texto):
+    """Variantes con/sin «de» tras plaza/calle/avenida...
+
+    Nominatim casa «Plaza España» en Zaragoza solo con el
+    parking; la plaza central consta como «Plaza de España»
+    (highway/pedestrian). Sin la variante, el sitio principal
+    ni siquiera entra en los resultados.
+    """
+    palabras = str(texto or "").split()
+    if len(palabras) < 2:
+        return [texto]
+    primera = _sin_tildes(palabras[0]).strip(".,;")
+    segunda = _sin_tildes(palabras[1]).strip(".,;")
+    genericas = {"plaza", "calle", "avenida", "paseo", "glorieta",
+                 "camino", "parque", "ronda", "travesia"}
+    if primera not in genericas:
+        return [texto]
+    if segunda in ("de", "del"):
+        return [texto, " ".join([palabras[0]] + palabras[2:])]
+    if segunda in ("la", "el", "los", "las"):
+        return [texto]
+    return [texto, " ".join([palabras[0], "de"] + palabras[1:])]
+
+
+def _consultas_capital(sin_capital, capital, limite):
+    """Consultas acotadas a la capital, con variantes de nombre."""
+    return [{
+        "q": variante, "format": "jsonv2", "limit": limite,
+        "countrycodes": "es",
+        "viewbox": CAPITALES[capital][2], "bounded": 1,
+        "addressdetails": 1, "accept-language": "es"}
+        for variante in _variantes_consulta(sin_capital)]
+
+
+def _hay_principal_en_capital(datos, capital, consulta=""):
+    """¿Ya hay un sitio principal de la capital en los datos?
+
+    Si lo hay, no hace falta la consulta general sin acotar
+    (otra vuelta a la cola serie de Nominatim): con ella solo
+    entrarían homónimos de pueblos de la provincia.
+    """
+    for item in datos or []:
+        if not isinstance(item, dict):
+            continue
+        direccion = item.get("address") or {}
+        ciudad = _sin_tildes(direccion.get("city")
+                             or direccion.get("town")
+                             or direccion.get("village")
+                             or direccion.get("municipality") or "")
+        if ciudad == capital and not _es_auxiliar(
+                item.get("type"), consulta):
+            return True
+    return False
+
+
+def _orden_capital(item, capital, consulta=""):
     if not capital:
-        return (0, 0, 0)
+        return (0, 0, 0, 0)
     coords = _coords(item) if isinstance(item, dict) else None
     if coords is None:
-        return (9, 9, 10 ** 9)
+        return (9, 9, 9, 10 ** 9)
     direccion = item.get("address") or {}
     ciudad = _sin_tildes(direccion.get("city")
                          or direccion.get("town")
@@ -320,7 +414,11 @@ def _orden_capital(item, capital):
     # San Juan de Mozarrifar consta como ciudad Zaragoza en OSM:
     # es distrito rural, no el centro que pide «... Zaragoza».
     rural = 1 if suburbio and distancia > 6000 else 0
-    return (0 if ciudad == capital else 1, rural, int(distancia))
+    # El auxiliar (parking, taxi, poste) detrás del sitio
+    # principal, antes de comparar distancias.
+    auxiliar = 1 if _es_auxiliar(item.get("type"), consulta) else 0
+    return (0 if ciudad == capital else 1, rural, auxiliar,
+            int(distancia))
 
 
 def geocodificar(direccion):
@@ -337,31 +435,42 @@ def geocodificar(direccion):
     capital, sin_capital = _capital_en_consulta(texto)
     consultas = []
     if capital and sin_capital.casefold() != texto.casefold():
-        consultas.append({
-            "q": sin_capital, "format": "jsonv2", "limit": 8,
-            "countrycodes": "es",
-            "viewbox": CAPITALES[capital][2], "bounded": 1,
-            "addressdetails": 1, "accept-language": "es"})
-    consultas.append({
+        consultas.extend(_consultas_capital(sin_capital, capital, 8))
+    general = {
         "q": texto, "format": "jsonv2",
         "limit": 8 if capital else 1,
         "countrycodes": "es", "viewbox": VIEWBOX_ARAGON,
         "bounded": 0, "addressdetails": 1,
-        "accept-language": "es"})
+        "accept-language": "es"}
     datos = []
     try:
         for params in consultas:
             try:
                 datos.extend(_nominatim(params, espera_cola=2.0))
             except ErrorBuscador:
-                if not datos and params is consultas[-1]:
+                pass
+        # Con el sitio principal de la capital ya en mano, la
+        # consulta general solo traería homónimos de la
+        # provincia: se ahorra la vuelta a Nominatim.
+        if not (capital and _hay_principal_en_capital(
+                datos, capital, texto)):
+            try:
+                datos.extend(_nominatim(general, espera_cola=2.0))
+            except ErrorBuscador:
+                if not datos:
                     raise
     except _ColaNominatimOcupada:
         raise ErrorBuscador(
             "El buscador de lugares está ocupado un momento; "
             "prueba otra vez.", 502)
     if capital:
-        datos = sorted(datos, key=lambda i: _orden_capital(i, capital))
+        datos = sorted(
+            datos, key=lambda i: _orden_capital(i, capital, texto))
+    else:
+        # Sin capital: el auxiliar tampoco manda sobre el sitio.
+        datos = sorted(
+            datos, key=lambda i: 1 if isinstance(i, dict) and
+            _es_auxiliar(i.get("type"), texto) else 0)
     for item in datos:
         coords = _coords(item) if isinstance(item, dict) else None
         if coords is None:
@@ -408,16 +517,13 @@ def sugerir_lugares(q, lat=None, lon=None):
     consultas = []
     if capital_consulta and punto is None and \
             sin_capital.casefold() != texto.casefold():
-        consultas.append({
-            "q": sin_capital, "format": "jsonv2", "limit": 12,
-            "countrycodes": "es",
-            "viewbox": CAPITALES[capital_consulta][2], "bounded": 1,
-            "addressdetails": 1, "accept-language": "es"})
-    consultas.append({
+        consultas.extend(_consultas_capital(
+            sin_capital, capital_consulta, 12))
+    general = {
         "q": texto, "format": "jsonv2", "limit": 12,
         "countrycodes": "es", "viewbox": viewbox,
         "bounded": bounded, "addressdetails": 1,
-        "accept-language": "es"})
+        "accept-language": "es"}
     try:
         datos = []
         for params in consultas:
@@ -427,7 +533,20 @@ def sugerir_lugares(q, lat=None, lon=None):
                     timeout_http=TIMEOUT_NOMINATIM_SUGERENCIAS,
                     espera_cola=ESPERA_COLA_SUGERENCIAS))
             except ErrorBuscador:
-                if not datos and params is consultas[-1]:
+                pass
+        # Con el sitio principal de la capital ya en mano, la
+        # consulta general solo traería homónimos de la
+        # provincia (y otra vuelta a la cola de Nominatim).
+        if not (capital_consulta and punto is None
+                and _hay_principal_en_capital(
+                    datos, capital_consulta, texto)):
+            try:
+                datos.extend(_nominatim(
+                    general,
+                    timeout_http=TIMEOUT_NOMINATIM_SUGERENCIAS,
+                    espera_cola=ESPERA_COLA_SUGERENCIAS))
+            except ErrorBuscador:
+                if not datos:
                     raise
     except _ColaNominatimOcupada:
         # Parcial vacío y rápido: la app reintenta con el texto
@@ -493,6 +612,11 @@ def sugerir_lugares(q, lat=None, lon=None):
             or direccion.get("borough") or "").strip()
         if lugar["tipo"] in TIPOS_OSM_ES:
             lugar["tipo_es"] = TIPOS_OSM_ES[lugar["tipo"]]
+        elif lugar["tipo"] in ("pedestrian", "living_street") and \
+                _sin_tildes(nombre).startswith("plaza"):
+            # La Plaza de España central consta en OSM como
+            # highway/pedestrian, no place/square: es la plaza.
+            lugar["tipo_es"] = "plaza"
         lugares.append(lugar)
     # «Plaza España Zaragoza» daba primero la de Morata de Jalón:
     # Nominatim casa «Zaragoza» con la provincia. Si la consulta
@@ -507,7 +631,10 @@ def sugerir_lugares(q, lat=None, lon=None):
                     and len(palabras) > 1), None)
     rango_tipo = {"hospital": 0, "square": 0, "station": 0,
                   "university": 1, "school": 1, "park": 2,
-                  "taxi": 9, "bus_stop": 9, "parking": 8}
+                  "pedestrian": 2, "living_street": 3,
+                  "residential": 4, "tertiary": 4,
+                  "taxi": 9, "bus_stop": 9, "parking": 8,
+                  "tram_stop": 9, "platform": 9, "board": 9}
     def _orden(lugar):
         ciudad_norm = _sin_tildes(lugar.get("_ciudad") or "")
         no_es_capital = bool(capital) and ciudad_norm != capital
@@ -519,7 +646,11 @@ def sugerir_lugares(q, lat=None, lon=None):
                 centro[0], centro[1], lugar["lat"], lugar["lon"]))
             rural = 1 if lugar.get("_suburbio") and \
                 distancia_capital > 6000 else 0
-        return (1 if no_es_capital else 0, rural,
+        # El auxiliar (parking bajo la plaza, taxi del hospital)
+        # detrás del sitio principal, antes que la distancia:
+        # estar unos metros más cerca no lo convierte en el lugar.
+        auxiliar = 1 if _es_auxiliar(lugar["tipo"], texto) else 0
+        return (1 if no_es_capital else 0, rural, auxiliar,
                 lugar.get("distancia_m", 0) if punto
                 else distancia_capital,
                 rango_tipo.get(lugar["tipo"], 5))
@@ -527,7 +658,14 @@ def sugerir_lugares(q, lat=None, lon=None):
     vistos_nombre_ciudad = {}
     unicos = []
     for lugar in lugares:
-        clave = (_sin_tildes(lugar["nombre"]),
+        # «Plaza España» (parking) y «Plaza de España» (la plaza)
+        # son el mismo sitio: la clave ignora de/del/la/el.
+        nombre_clave = " ".join(
+            w for w in re.split(r"[^a-z0-9]+",
+                                _sin_tildes(lugar["nombre"]))
+            if w and w not in ("de", "del", "la", "el", "los",
+                               "las"))
+        clave = (nombre_clave,
                  _sin_tildes(lugar.get("_ciudad") or ""))
         anteriores = vistos_nombre_ciudad.get(clave, [])
         # Solo es el mismo sitio si además está al lado: Plaza
@@ -739,9 +877,9 @@ def _candidatos_bizi(lat, lon, radio_m):
         if estacion.get("operativa") is False:
             partes.append("Fuera de servicio")
         if bicis is not None:
-            partes.append(f"{bicis} bicis")
+            partes.append(urbanos.texto_bicis(bicis))
         if anclajes is not None:
-            partes.append(f"{anclajes} anclajes libres")
+            partes.append(urbanos.texto_anclajes(anclajes))
         detalle = " · ".join(partes) or "Sin dato de bicis ahora"
         candidatos.append(_candidato(
             "bizi", estacion.get("nombre") or "", lat_e, lon_e,
@@ -823,7 +961,8 @@ def candidatos_todos_modos(lat, lon, radio_m=1500):
     """Accesos de todos los modos cerca de un punto, para alternativas.
 
     Paralelo y con presupuesto corto; minutos urbanos solo en los
-    dos postes más cercanos. Una fuente caída se anota, no tumba
+    tres postes más cercanos (las paradas de subida candidatas
+    del planificador). Una fuente caída se anota, no tumba
     el resto ni se inventa su dato.
     """
     try:
@@ -864,10 +1003,11 @@ def candidatos_todos_modos(lat, lon, radio_m=1500):
             continue
         por_modo[modo] = por_modo.get(modo, 0) + 1
         salida.append(candidato)
-    # Minutos reales solo en los dos postes urbanos más cercanos.
+    # Minutos reales solo en los tres postes urbanos más
+    # cercanos, en paralelo.
     postes = [c for c in salida if c["modo"] == "urbano"
               and re.fullmatch(r"(tuzsa|rural)-[A-Za-z0-9_-]{1,12}",
-                               str(c.get("id") or ""))][:2]
+                               str(c.get("id") or ""))][:3]
     if postes:
         ejecutor = ThreadPoolExecutor(max_workers=len(postes))
         futuros = {ejecutor.submit(urbanos.payload_tiempos, p["id"]): p

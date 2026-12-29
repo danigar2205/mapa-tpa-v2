@@ -43,6 +43,17 @@ def _ahora():
     return datetime.now(ZoneInfo("Europe/Madrid"))
 
 
+def texto_bicis(n):
+    """«1 bici» / «3 bicis»: el plural correcto en cada detalle."""
+    return f"{n} bici" if n == 1 else f"{n} bicis"
+
+
+def texto_anclajes(n):
+    """«1 anclaje libre» / «3 anclajes libres»."""
+    return (f"{n} anclaje libre" if n == 1
+            else f"{n} anclajes libres")
+
+
 def _get(ruta, params=None, timeout=TIMEOUT, intentos=1):
     ultimo = None
     for _ in range(intentos):
@@ -825,10 +836,10 @@ def buscar_zaragoza(tokens, limite=10):
             if estacion.get("operativa") is False:
                 partes.append("Fuera de servicio ahora")
             if estacion.get("bicis") is not None:
-                partes.append(f"{estacion['bicis']} bicis")
+                partes.append(texto_bicis(estacion["bicis"]))
             if estacion.get("anclajes_libres") is not None:
                 partes.append(
-                    f"{estacion['anclajes_libres']} anclajes libres")
+                    texto_anclajes(estacion["anclajes_libres"]))
             salida.append({
                 "modo": "bizi", "tipo": "estacion",
                 "id": estacion.get("id"),

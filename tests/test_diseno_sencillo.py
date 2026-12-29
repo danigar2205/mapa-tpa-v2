@@ -192,12 +192,12 @@ class MapaEnVivoCapturaTests(unittest.TestCase):
         self.assertNotIn("basemaps.cartocdn.com", app_py)
         self.assertNotIn("tile.openstreetmap.fr", app_py)
         self.assertNotIn("Saragosse", HTML)
-        self.assertIn("/teselas/v3/<int:z>/<int:x>/<int:y>.png", app_py)
+        self.assertIn("/teselas/v4/<int:z>/<int:x>/<int:y>.png", app_py)
 
     def test_teselas_desde_nuestro_servidor(self):
         # En el móvil de Daniel los servidores externos no cargaron:
         # las teselas salen de /teselas/ y el CSS externo no bloquea.
-        self.assertIn('"/teselas/v3/{z}/{x}/{y}.png"', HTML)
+        self.assertIn('"/teselas/v4/{z}/{x}/{y}.png"', HTML)
         self.assertNotIn("tile.openstreetmap.org/{z}", HTML)
         self.assertIn('rel="preload" as="style"', HTML)
         app_py = (RAIZ / "app" / "__init__.py").read_text(encoding="utf-8")

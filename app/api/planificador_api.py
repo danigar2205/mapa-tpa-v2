@@ -183,12 +183,220 @@ def _en_zaragoza(lat, lon):
     return 41.58 <= lat <= 41.72 and -0.98 <= lon <= -0.78
 
 
+def _minutos_en_detalle(detalle, linea):
+    """Minutos reales de una línea en el detalle de un acceso.
+
+    El detalle ya viene de la fuente municipal («21 en 4 min»):
+    se lee, no se inventa. None si no consta esa línea.
+    """
+    import re
+    m = re.search(r"(?:^|·\s*)" + re.escape(str(linea))
+                  + r"\s+en\s+(\d+)\s+min", str(detalle or ""))
+    return int(m.group(1)) if m else None
+
+
+def _completar_minutos_subida(rutas, es_hoy):
+    """Completa minutos reales y sentido de hasta 3 subidas.
+
+    Los accesos solo traen minutos en los postes más cercanos y
+    su detalle recorta a 3 líneas: la línea directa puede no
+    estar. Se piden en paralelo los tiempos de las paradas de
+    subida (y de bajada, para el sentido) con presupuesto
+    corto; si la fuente no da la línea, queda «sin dato»,
+    nunca un minuto inventado.
+
+    Sentido: una línea común no basta, el poste de enfrente
+    va al revés. Si la subida anuncia destino terminal X y en
+    la bajada esa línea solo anuncia otro terminal, ese bus
+    no pasa por la bajada en ese sentido y la ruta se retira.
+    Sin dato de destino en algún extremo no se filtra: queda
+    el aviso de comprobar el sentido en el poste.
+    """
+    if not es_hoy or not rutas:
+        return rutas
+    postes = []
+    for ruta in rutas[:3]:
+        if ruta.get("modo") != "urbano":
+            continue
+        for extremo in ("subida", "bajada"):
+            poste = str((ruta.get(extremo) or {}).get("id") or "")
+            if poste.startswith(("tuzsa-", "rural-")) and \
+                    poste not in postes:
+                postes.append(poste)
+    if not postes:
+        return rutas
+    from .. import urbanos_zaragoza as urbanos
+    from concurrent.futures import ThreadPoolExecutor
+    ejecutor = ThreadPoolExecutor(max_workers=len(postes))
+    futuros = {ejecutor.submit(urbanos.payload_tiempos, poste): poste
+               for poste in postes}
+    ejecutor.shutdown(wait=False)
+    limite = time.monotonic() + 3.5
+    tiempos_por_poste = {}
+    for futuro, poste in futuros.items():
+        try:
+            payload = futuro.result(
+                timeout=max(0.0, limite - time.monotonic()))
+        except Exception:
+            payload = {"disponible": False}
+        if payload.get("disponible"):
+            tiempos_por_poste[poste] = payload.get("destinos") or []
+
+    def entradas(ruta, extremo):
+        poste = str((ruta.get(extremo) or {}).get("id") or "")
+        return [d for d in tiempos_por_poste.get(poste, [])
+                if str(d.get("linea") or "") == ruta["linea"]]
+
+    salida = []
+    for ruta in rutas:
+        if ruta.get("modo") != "urbano":
+            salida.append(ruta)
+            continue
+        de_subida = entradas(ruta, "subida")
+        destinos_bajada = {
+            str(d.get("destino") or "").strip().casefold()
+            for d in entradas(ruta, "bajada")
+            if str(d.get("destino") or "").strip()}
+        elegida = None
+        for destino in de_subida:
+            hacia = str(destino.get("destino") or "").strip()
+            if destinos_bajada and hacia and \
+                    hacia.casefold() not in destinos_bajada:
+                continue
+            elegida = destino
+            break
+        if de_subida and destinos_bajada and elegida is None:
+            # Sentido contrario constatado: ese bus no sirve.
+            continue
+        if elegida is not None:
+            minutos = elegida.get("primero")
+            if minutos is None:
+                minutos = elegida.get("segundo")
+            if minutos is not None:
+                ruta["minutos"] = int(minutos)
+                detalle = f"{ruta['linea']} en {int(minutos)} min"
+                hacia = str(elegida.get("destino") or "").strip()
+                if hacia:
+                    detalle += f" hacia {hacia.title()}"
+                    ruta["destino"] = hacia.title()
+                if elegida.get("segundo") is not None and \
+                        elegida.get("primero") is not None:
+                    detalle += \
+                        f" · luego {int(elegida['segundo'])} min"
+                ruta["detalle"] = detalle
+                ruta["subida"]["detalle"] = detalle
+        salida.append(ruta)
+    return salida
+
+
+def _rutas_directas(accesos_o, accesos_d, es_hoy):
+    """Rutas directas urbano/tranvía por línea común a ≤800 m.
+
+    Cruce honesto: una línea que pasa por una parada cercana al
+    origen y por otra cercana al destino. No se inventa el
+    recorrido ni la duración en el vehículo; los minutos son
+    los reales de la parada de subida cuando constan hoy, y se
+    avisa de comprobar el sentido en el poste.
+    """
+    def cercanos(lista):
+        return [c for c in lista
+                if c.get("modo") in ("urbano", "tranvia")
+                and (c.get("distancia_m") or 99999) <= 800
+                and c.get("lineas")]
+    pares = {}
+    for subida in cercanos(accesos_o):
+        for bajada in cercanos(accesos_d):
+            if subida.get("modo") != bajada.get("modo"):
+                continue
+            if subida.get("id") and \
+                    subida.get("id") == bajada.get("id"):
+                continue
+            comunes = [str(l) for l in subida.get("lineas") or []
+                       if str(l) in [str(x) for x in
+                                      bajada.get("lineas") or []]]
+            for linea in comunes:
+                clave = (subida["modo"], linea,
+                         subida.get("id") or subida.get("nombre"))
+                caminar = (subida.get("distancia_m") or 0) + \
+                    (bajada.get("distancia_m") or 0)
+                anterior = pares.get(clave)
+                if anterior and anterior[0] <= caminar:
+                    continue
+                pares[clave] = (caminar, subida, bajada, linea)
+    ordenados = sorted(
+        pares.values(),
+        key=lambda p: (p[0], p[1].get("distancia_m") or 0,
+                       p[3]))
+    # Hasta 3 paradas de subida: primero una por línea/modo
+    # (diversidad real) y luego se completa con las siguientes.
+    elegidos, lineas_vistas, subidas_vistas = [], set(), set()
+    for pasada in (0, 1):
+        for caminar, subida, bajada, linea in ordenados:
+            if len(elegidos) >= 3:
+                break
+            clave_linea = (subida["modo"], linea)
+            clave_subida = (subida["modo"],
+                            subida.get("id") or subida.get("nombre"))
+            if pasada == 0 and clave_linea in lineas_vistas:
+                continue
+            if clave_subida in subidas_vistas and \
+                    clave_linea in lineas_vistas:
+                continue
+            lineas_vistas.add(clave_linea)
+            subidas_vistas.add(clave_subida)
+            elegidos.append((caminar, subida, bajada, linea))
+    rutas = []
+    for caminar, subida, bajada, linea in elegidos:
+        minutos = (_minutos_en_detalle(subida.get("detalle"), linea)
+                   if es_hoy else None)
+        if not es_hoy:
+            detalle = "Minutos solo el día del viaje"
+        elif minutos is not None:
+            detalle = f"{linea} en {minutos} min"
+        else:
+            detalle = "Sin dato de minutos ahora"
+        subida_ruta = dict(subida)
+        subida_ruta["detalle"] = detalle
+        rutas.append({
+            "modo": subida["modo"],
+            "linea": linea,
+            "lineas": [linea],
+            "subida": subida_ruta,
+            "bajada": dict(bajada),
+            "distancia_a_pie_m": int(caminar),
+            "caminar_origen_m": subida.get("distancia_m"),
+            "caminar_destino_m": bajada.get("distancia_m"),
+            "minutos": minutos,
+            "detalle": detalle,
+            "nota": ("Línea común a ambas paradas; comprueba "
+                     "el sentido en el poste."),
+        })
+    rutas = _completar_minutos_subida(rutas, es_hoy)
+    # Una subida por línea/modo, la de menos caminar: repetir
+    # la misma línea desde el poste de enfrente enseñaba el
+    # sentido contrario como si sirviera (Pedro Porter hacia
+    # Miralbueno para ir al Coso). Si la mejor se retiró por
+    # sentido constatado, queda la siguiente de esa línea.
+    salida, vistas = [], set()
+    for ruta in rutas:
+        clave = (ruta["modo"], ruta["linea"])
+        if clave in vistas:
+            continue
+        vistas.add(clave)
+        salida.append(ruta)
+        if len(salida) >= 3:
+            break
+    return salida
+
+
 def _alternativas_viaje(resultado, fecha, ahora):
     """Alternativas honestas además de TPA/tren.
 
-    No se inventa un recorrido urbano completo: se enseñan a pie,
-    Bizi con estaciones reales y urbano/tranvía cercanos a cada
-    extremo con líneas y minutos reales cuando constan hoy.
+    A pie, Bizi con estaciones reales, rutas directas
+    urbano/tranvía por línea común a ≤800 m de cada extremo
+    (hasta 3 paradas de subida, minutos reales completados en
+    paralelo) y accesos cercanos. No se inventa un recorrido
+    urbano completo ni la duración en el vehículo.
     """
     origen = resultado.get("origen") or {}
     destino = resultado.get("destino") or {}
@@ -246,15 +454,24 @@ def _alternativas_viaje(resultado, fecha, ahora):
             salida.append(item)
         return salida
     accesos_o, accesos_d = limpios(accesos_o), limpios(accesos_d)
+    # Trayecto dentro de Zaragoza ciudad: manda lo urbano
+    # (rutas directas, Bizi, a pie); el interurbano TPA no
+    # sirve para moverse por la ciudad y el cliente lo oculta
+    # si no hay opciones interurbanas/de tren.
+    es_trayecto_urbano_zgz = bool(
+        _en_zaragoza(lat_o, lon_o) and _en_zaragoza(lat_d, lon_d))
+    rutas_directas = _rutas_directas(accesos_o, accesos_d, es_hoy)
     alternativas = {
         "es_hoy": es_hoy,
+        "es_trayecto_urbano_zgz": es_trayecto_urbano_zgz,
+        "rutas_directas": rutas_directas,
         "distancia_directa_m": round(distancia),
         "accesos": {"origen": accesos_o, "destino": accesos_d},
         "fuentes_sin_dato": list(dict.fromkeys(sin_o + sin_d)),
         "nota": ("Distancias y tiempos a pie/Bizi estimados en "
-                 "línea recta; urbano y tranvía enseñan paradas "
-                 "cercanas a cada extremo, no un recorrido urbano "
-                 "inventado."),
+                 "línea recta; las rutas directas cruzan líneas "
+                 "comunes urbano/tranvía a 800 m o menos de cada "
+                 "extremo, sin inventar el recorrido."),
     }
     if distancia <= 5000:
         alternativas["a_pie"] = {
@@ -291,6 +508,7 @@ def _alternativas_viaje(resultado, fecha, ahora):
     if urbano_o or urbano_d:
         alternativas["urbano_tranvia"] = {
             "origen": urbano_o, "destino": urbano_d,
+            "rutas_directas": rutas_directas,
             "nota": ("Paradas cercanas a cada extremo con sus "
                      "líneas" + (" y minutos reales de ahora."
                                   if es_hoy else ".")),
@@ -514,7 +732,10 @@ def _responder_planificacion(resultado, fecha, hora, todo_el_dia, ahora):
     except Exception:
         alternativas = None
     if alternativas:
-        resultado = {**resultado, "alternativas": alternativas}
+        resultado = {**resultado, "alternativas": alternativas,
+                     "es_trayecto_urbano_zgz": bool(
+                         alternativas.get(
+                             "es_trayecto_urbano_zgz"))}
     respuesta = jsonify(resultado)
     respuesta.headers["Cache-Control"] = "no-store"
     return respuesta

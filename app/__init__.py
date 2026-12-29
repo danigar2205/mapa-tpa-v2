@@ -428,7 +428,12 @@ def create_app():
     # francés («Saragosse») y al hacer zoom se quedaba en gris
     # (Daniel, 16:46). CARTO también fuera: sin clave devuelve
     # teselas blancas con marca de agua «API KEY REQUIRED».
-    # Solo se cachea PNG válido.
+    # Solo se cachea PNG válido y no blanco: un PNG en blanco
+    # (paleta toda blanca, típico de un error disfrazado de 200)
+    # no se sirve ni se cachea, o el blanco quedaba 7 días en
+    # el navegador. La ruta v4 salta las blancas ya cacheadas
+    # en los móviles; v3 y la sin versión siguen vivas para
+    # clientes antiguos.
     _cache_teselas = {}
     _orden_teselas = []
     # Sesión compartida con pool: antes cada tesela sin caché abría
@@ -447,6 +452,34 @@ def create_app():
     _bloqueo_teselas = _threading.Lock()
     _candados_teselas = {}
 
+    def _tesela_en_blanco(datos):
+        """PNG con la paleta toda blanca (o casi): tesela vacía.
+
+        Las teselas OSM son PNG con paleta (color type 3): si
+        todos los colores de la paleta son blancos, la imagen
+        es un rectángulo blanco aunque sea un PNG válido.
+        """
+        try:
+            i = 8
+            while i + 8 <= len(datos):
+                longitud = int.from_bytes(datos[i:i + 4], "big")
+                tipo = datos[i + 4:i + 8]
+                if tipo == b"PLTE":
+                    paleta = datos[i + 8:i + 8 + longitud]
+                    if not paleta:
+                        return True
+                    return all(
+                        paleta[j] >= 248 and paleta[j + 1] >= 248
+                        and paleta[j + 2] >= 248
+                        for j in range(0, len(paleta) - 2, 3))
+                if tipo in (b"IDAT", b"IEND"):
+                    return False
+                i += 12 + longitud
+        except Exception:
+            return False
+        return False
+
+    @app.route("/teselas/v4/<int:z>/<int:x>/<int:y>.png")
     @app.route("/teselas/v3/<int:z>/<int:x>/<int:y>.png")
     @app.route("/teselas/<int:z>/<int:x>/<int:y>.png")
     def tesela_mapa(z, x, y):
@@ -482,7 +515,9 @@ def create_app():
                                 })
                             if (r.status_code == 200 and r.content
                                     and r.content[:8]
-                                    == b"\x89PNG\r\n\x1a\n"):
+                                    == b"\x89PNG\r\n\x1a\n"
+                                    and not _tesela_en_blanco(
+                                        r.content)):
                                 datos = r.content
                                 break
                         except Exception:
