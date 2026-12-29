@@ -434,13 +434,24 @@ def _cargar_tranvia():
             continue
         geom = item.get("geometry") or {}
         coords = geom.get("coordinates") or [None, None]
+        tiempos = _tiempos_tranvia(item.get("destinos"))
         paradas.append({
             "id": _texto(item.get("id")),
             "nombre": _texto(item.get("title")).title(),
             "lat": coords[1] if len(coords) > 1 else None,
             "lon": coords[0] if coords else None,
             "lineas": ["L1"],
-            "tiempos": _tiempos_tranvia(item.get("destinos")),
+            # Misma lista con los dos nombres: «tiempos» (web) y
+            # «destinos» (la forma de la fuente municipal y del
+            # poste urbano). Daniel, captura 2026-12-29 18:49: la
+            # app enseñaba «sin minutos» con dato de las 18:48 y
+            # 48 de 50 paradas con tiempos en el servidor; el
+            # minuto va ahora también como «minutos» y con su
+            # «linea», para que ningún cliente se quede sin él
+            # por el nombre del campo. Mismo dato real, sin
+            # inventar nada.
+            "tiempos": tiempos,
+            "destinos": tiempos,
             "mensajes": [m.lstrip(". ").strip()
                          for m in item.get("mensajes") or []
                          if _texto(m)],
@@ -468,8 +479,10 @@ def _tiempos_tranvia(destinos):
     tiempos = []
     for destino, mins in por_destino.items():
         mins = sorted(set(mins))
-        tiempos.append({"destino": destino, "primero": mins[0],
-                        "segundo": mins[1] if len(mins) > 1 else None})
+        tiempos.append({
+            "linea": "L1", "destino": destino,
+            "primero": mins[0], "minutos": mins[0],
+            "segundo": mins[1] if len(mins) > 1 else None})
     return tiempos
 
 

@@ -51,6 +51,28 @@ def test_tranvia_tiempos_destinos():
     t = _tiempos_tranvia([
         {"linea": "L1", "destino": "AVENIDA ACADEMIA", "minutos": 4},
         {"linea": "L1", "destino": "AVENIDA ACADEMIA", "minutos": 10}])
-    assert t == [{"destino": "Avenida Academia", "primero": 4,
-                  "segundo": 10}]
+    assert t == [{"linea": "L1", "destino": "Avenida Academia",
+                  "primero": 4, "minutos": 4, "segundo": 10}]
     assert _tiempos_tranvia(None) == []
+
+
+def test_tranvia_payload_minutos_con_todos_los_nombres(monkeypatch):
+    # Captura de Daniel 2026-12-29 18:49: «sin minutos» en la app
+    # con dato de las 18:48. El servidor sí traía minutos (48/50
+    # paradas), pero solo como tiempos[].primero/segundo, sin
+    # linea ni minutos ni alias destinos.
+    monkeypatch.setattr(u, "_get", lambda *a, **k: {"result": [{
+        "id": "1301", "title": "PLAZA ESPANA",
+        "geometry": {"coordinates": [-0.88, 41.65]},
+        "destinos": [
+            {"linea": "L1", "destino": "MAGO DE OZ", "minutos": 2},
+            {"linea": "L1", "destino": "MAGO DE OZ", "minutos": 7}],
+        "mensajes": []}]})
+    u._cache.clear()
+    d = u.payload_tranvia()
+    parada = d["paradas"][0]
+    esperado = [{"linea": "L1", "destino": "Mago De Oz",
+                 "primero": 2, "minutos": 2, "segundo": 7}]
+    assert parada["tiempos"] == esperado
+    assert parada["destinos"] == esperado
+    assert d["con_tiempos"] is True
