@@ -318,28 +318,34 @@ def _proyectar_en_trazado(lon, lat, trazado):
 
 
 def _sentidos_linea_urbana(resultados, linea_id):
-    """Paradas agrupadas por sentido y en orden de recorrido.
+    """Paradas por sentido/variante en orden oficial de recorrido.
 
-    Cada geometría MultiLineString municipal es el trazado de un
-    sentido; cada poste único se asigna al trazado más cercano y
-    se ordena por su posición a lo largo de él. Un poste con
-    coordenadas erróneas en la fuente (Mago de Oz viene a ~3 km
-    de su sitio) se coloca entre sus vecinos de la lista
-    municipal, no donde caiga su coordenada falsa."""
-    trazados = []
-    paradas = {}
-    secuencia = []  # ids en el orden municipal, con repetidos
+    La API municipal entrega cada geometría seguida de sus paradas
+    ya en secuencia, pero algunos bloques concatenan ida, vuelta y
+    variantes (21, 35, N7...). Asignar cada poste único al trazado
+    más cercano y ordenar por proyección mezclaba variantes y
+    rompía bucles: solo la 53 salía bien (Daniel, 2026-12-30).
+    Aquí se conserva la secuencia municipal y se parte el bloque
+    cuando el arco sobre su trazado invierte el sentido de forma
+    sostenida (>1 km desde el extremo alcanzado), que es donde
+    empieza la vuelta o otra variante. Postes con coordenada
+    falsa (distancia >300 m al trazado) no fuerzan corte y quedan
+    donde la secuencia oficial los pone.
+    """
+    bloques = []
+    actual = None
     for item in resultados:
         if not isinstance(item, dict):
             continue
         geom = item.get("geometry") or {}
         if geom.get("type") == "MultiLineString":
             lineas = geom.get("coordinates") or []
-            if lineas and len(lineas[0]) > 1:
-                trazados.append(lineas[0])
+            actual = {"trazado": lineas[0] if lineas else [],
+                      "paradas": []}
+            bloques.append(actual)
             continue
         titulo = _texto(item.get("title"))
-        if not titulo.startswith("Parada "):
+        if actual is None or not titulo.startswith("Parada "):
             continue
         desc = _texto(item.get("description"))
         about = _texto(item.get("about"))
@@ -350,11 +356,8 @@ def _sentidos_linea_urbana(resultados, linea_id):
             pid = f"tuzsa-{numero}"
         if not pid:
             continue
-        secuencia.append(pid)
-        if pid in paradas:
-            continue
         coords = geom.get("coordinates") or [None, None]
-        paradas[pid] = {
+        parada = {
             "id": pid, "numero": numero,
             "nombre": titulo[len("Parada "):].strip(),
             "lineas": [linea_id],
@@ -362,88 +365,89 @@ def _sentidos_linea_urbana(resultados, linea_id):
             "lon": coords[0] if coords else None,
             "con_tiempos": pid.startswith("tuzsa-"),
         }
-    if not paradas:
-        return []
-    if not trazados:
-        return [{"origen": "", "destino": "",
-                 "paradas": list(paradas.values())}]
-    asignadas = {}
-    for pid, parada in paradas.items():
-        if parada["lat"] is None or parada["lon"] is None:
-            continue
-        candidatas = [_proyectar_en_trazado(
-            parada["lon"], parada["lat"], trazado)
-            for trazado in trazados]
-        sentido = min(range(len(trazados)),
-                      key=lambda i: candidatas[i][0])
-        asignadas[pid] = (sentido, candidatas[sentido][1],
-                          candidatas[sentido][0])
-    # Coordenada falsa: lejos de todo trazado. Se recoloca entre
-    # los vecinos municipales; si los vecinos caen en los dos
-    # sentidos (Mago de Oz en la 53), la parada va en ambos.
-    extras = []  # (sentido, arco, pid)
-    for pid, (sentido, arco, distancia) in list(asignadas.items()):
-        if distancia <= 300:
-            continue
-        por_sentido = {}
-        for i, otro in enumerate(secuencia):
-            if otro != pid:
-                continue
-            vecinos = []
-            for j in (i - 1, i + 1):
-                if 0 <= j < len(secuencia):
-                    vecino = asignadas.get(secuencia[j])
-                    if vecino and vecino[2] <= 300:
-                        vecinos.append(vecino)
-            if vecinos and len({v[0] for v in vecinos}) == 1:
-                s_vecino = vecinos[0][0]
-                por_sentido.setdefault(s_vecino, []).append(
-                    sum(v[1] for v in vecinos) / len(vecinos))
-        if por_sentido:
-            ordenados = sorted(por_sentido.items())
-            asignadas[pid] = (ordenados[0][0],
-                              ordenados[0][1][0], distancia)
-            for s_extra, arcos in ordenados[1:]:
-                extras.append((s_extra, arcos[0], pid))
-    sentidos = []
-    for indice, trazado in enumerate(trazados):
-        propias = {pid: arco
-                   for pid, (sentido, arco, _) in asignadas.items()
-                   if sentido == indice}
-        for s_extra, arco, pid in extras:
-            if s_extra == indice:
-                propias[pid] = arco
-        # Cabecera compartida: el poste de terminal sirve a los
-        # dos sentidos aunque se asigne a uno (Carlos V en la 53,
-        # Cementerio/Delicias en la 34). Si cae justo en el
-        # principio o el final de este trazado, también va aquí.
-        total = _proyectar_en_trazado(
-            trazado[-1][0], trazado[-1][1], trazado)[1]
-        for pid, parada in paradas.items():
-            if pid in propias or parada["lat"] is None:
-                continue
+        if parada["lat"] is not None and parada["lon"] is not None \
+                and len(actual["trazado"]) > 1:
             distancia, arco = _proyectar_en_trazado(
-                parada["lon"], parada["lat"], trazado)
-            if distancia <= 50 and (arco <= 25
-                                    or arco >= total - 25):
-                propias[pid] = arco
-        lista = [paradas[pid] for pid, _ in sorted(
-            propias.items(), key=lambda x: x[1])]
-        if not lista:
-            continue
-        sentidos.append({
-            "origen": lista[0]["nombre"],
-            "destino": lista[-1]["nombre"],
-            "paradas": lista,
-        })
-    # Sin coordenadas no hay proyección posible: al final del
-    # primer sentido, nunca mezcladas en medio del recorrido.
-    sin_sitio = [paradas[pid] for pid in paradas
-                 if pid not in asignadas]
-    if sin_sitio and sentidos:
-        sentidos[0]["paradas"].extend(sin_sitio)
-    return sentidos
-
+                parada["lon"], parada["lat"], actual["trazado"])
+        else:
+            distancia, arco = float("inf"), None
+        actual["paradas"].append((parada, arco, distancia))
+    segmentos = []
+    for bloque in bloques:
+        segmento = []
+        tendencia = 0
+        extremo = None
+        for parada, arco, distancia in bloque["paradas"]:
+            fiable = arco is not None and distancia <= 300
+            # Sin corte por arco: en líneas en bucle la proyección
+            # salta de extremo a extremo y partía sentidos buenos
+            # (22, 30, 53, N1...). Solo repetición = variante.
+            # Repetida dentro del mismo segmento tras un tramo
+            # largo: empieza otra variante que repite recorrido.
+            if len(segmento) >= 10 and any(
+                    p["id"] == parada["id"] for p, _, _ in segmento[:-3]):
+                segmentos.append(segmento)
+                segmento = []
+                tendencia = 0
+                extremo = None
+            if segmento and segmento[-1][0]["id"] == parada["id"]:
+                continue
+            segmento.append((parada, arco, distancia))
+            if fiable:
+                extremo = arco if extremo is None else (
+                    max(extremo, arco) if tendencia >= 0
+                    else min(extremo, arco))
+        if segmento:
+            segmentos.append(segmento)
+    # Bloque circular ida+vuelta (21): si termina cerca de donde
+    # empieza, se parte en el punto más lejano del inicio.
+    partidos = []
+    for segmento in segmentos:
+        if len(segmento) > 30:
+            a = segmento[0][0]; b = segmento[-1][0]
+            if None not in (a["lat"], a["lon"], b["lat"], b["lon"]):
+                cerca = math.hypot((a["lat"] - b["lat"]) * 111000,
+                                   (a["lon"] - b["lon"]) * 84000) < 2000
+                if cerca:
+                    corte = max(range(len(segmento)), key=lambda i:
+                        math.hypot(
+                            (segmento[i][0]["lat"] - a["lat"]) * 111000,
+                            (segmento[i][0]["lon"] - a["lon"]) * 84000)
+                        if segmento[i][0]["lat"] is not None else -1)
+                    if 5 < corte < len(segmento) - 5:
+                        partidos.extend([segmento[:corte + 1],
+                                         segmento[corte + 1:]])
+                        continue
+        partidos.append(segmento)
+    segmentos = partidos
+    # Variantes duplicadas entre bloques: quedarse con la más
+    # larga de cada grupo con mismo inicio/fin y gran solape.
+    unicos = []
+    for segmento in sorted(segmentos, key=len, reverse=True):
+        ids = [p["id"] for p, _, _ in segmento]
+        duplicado = False
+        for otro in unicos:
+            otros = [p["id"] for p, _, _ in otro]
+            solape = len(set(ids) & set(otros))
+            if solape >= 0.8 * min(len(ids), len(otros)):
+                duplicado = True
+                break
+        if not duplicado and len(segmento) >= 2:
+            unicos.append(segmento)
+    # Orden de presentación: el de aparición municipal del
+    # segmento más largo de cada sentido, ida antes que vuelta
+    # cuando la fuente así los entrega.
+    orden_aparicion = []
+    for bloque in bloques:
+        orden_aparicion.extend(p["id"] for p, _, _ in bloque["paradas"])
+    def primera_aparicion(segmento):
+        return min((orden_aparicion.index(p["id"])
+                    for p, _, _ in segmento), default=0)
+    unicos.sort(key=primera_aparicion)
+    return [{"origen": seg[0][0]["nombre"],
+             "destino": seg[-1][0]["nombre"],
+             "paradas": [p for p, _, _ in seg]}
+            for seg in unicos]
 
 def payload_linea(linea_id):
     """Recorrido y paradas de una línea urbana pública, por

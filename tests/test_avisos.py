@@ -305,14 +305,15 @@ class AvisosEndpointTests(unittest.TestCase):
             respuesta = self.client.get("/api/v2/avisos")
         self.assertEqual(respuesta.status_code, 200)
         datos = respuesta.get_json()
-        self.assertEqual(datos["total"], 3)
+        self.assertEqual(datos["total"], 3 + datos["fuentes"]["desvios"]["total"])
         self.assertEqual(
             [(a["fuente"], a["id"], a["vigente"])
-             for a in datos["avisos"]],
+             for a in datos["avisos"]
+             if not a["id"].startswith("desvio-")],
             [("DGA/GMV", "gmv-1", True),
              ("DGA/GMV", "gmv-2", False),
              ("Renfe", "renfe-1", False)])
-        tren = datos["avisos"][2]
+        tren = [a for a in datos["avisos"] if a["id"] == "renfe-1"][0]
         self.assertEqual(tren["modo"], "tren")
         self.assertEqual(tren["concesion"], "RENFE")
         self.assertEqual(tren["paradas"][0]["stop_id"], "renfe:70800")
@@ -332,7 +333,7 @@ class AvisosEndpointTests(unittest.TestCase):
         with _mock_descarga_gmv(b"", status_code=0), \
                 _mock_feed_renfe(_feed()):
             datos = self.client.get("/api/v2/avisos").get_json()
-        self.assertEqual(datos["total"], 0)
+        self.assertEqual(datos["total"], datos["fuentes"]["desvios"]["total"])
         self.assertFalse(datos["fuentes"]["gmv"]["disponible"])
         self.assertTrue(datos["fuentes"]["renfe"]["disponible"])
         self.assertIn("Sin avisos de trenes",

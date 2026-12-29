@@ -23,6 +23,7 @@ import time
 from datetime import datetime
 
 from .. import cercanias as cercanias
+from .. import desvios_oficiales
 from .. import config as config
 from . import cliente as cliente
 from . import identidad as identidad
@@ -528,7 +529,8 @@ def payload_avisos(ahora=None):
             obtener_avisos_renfe, ahora=ahora_ts)
         avisos_gmv, estado_gmv = futuro_gmv.result()
         avisos_renfe, estado_renfe = futuro_renfe.result()
-    avisos = _ordenar(avisos_gmv + avisos_renfe)
+    desvios = desvios_oficiales.avisos_desvios(ahora_ts)
+    avisos = _ordenar(desvios + avisos_gmv + avisos_renfe)
     caidas = [estado["fuente"] for estado in (estado_gmv, estado_renfe)
               if not estado["disponible"]]
     if caidas:
@@ -536,8 +538,7 @@ def payload_avisos(ahora=None):
             "No se pudo comprobar %s; puede haber avisos que no "
             "se ven aquí." % " ni ".join(caidas))
     elif not avisos:
-        mensaje = ("Sin avisos ahora mismo en autobús ni en tren "
-                   "en Aragón.")
+        mensaje = ("Sin avisos ahora mismo en Aragón.")
     else:
         mensaje = None
     return {
@@ -546,6 +547,7 @@ def payload_avisos(ahora=None):
         "fuentes": {
             "gmv": estado_gmv,
             "renfe": estado_renfe,
+            "desvios": desvios_oficiales.estado_desvios(len(desvios)),
         },
         "mensaje": mensaje,
         "generado": _iso(ahora_ts),

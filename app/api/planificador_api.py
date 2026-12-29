@@ -21,6 +21,7 @@ from flask import Blueprint, jsonify, request
 
 from .. import cercanias as cercanias
 from .. import config as config
+from .. import desvios_oficiales
 from .. import state as state
 from ..data import datasets as datasets
 from ..dominio import horarios as horarios
@@ -736,6 +737,24 @@ def _responder_planificacion(resultado, fecha, hora, todo_el_dia, ahora):
                      "es_trayecto_urbano_zgz": bool(
                          alternativas.get(
                              "es_trayecto_urbano_zgz"))}
+    # Desvíos oficiales que afectan a líneas de las opciones o
+    # alternativas directas: el planificador no debe presentar
+    # una ruta desviada como si fuera el recorrido habitual.
+    lineas_usadas = set()
+    for opcion in resultado.get("opciones") or []:
+        for tramo in opcion.get("tramos", []):
+            if tramo.get("linea"):
+                lineas_usadas.add(str(tramo["linea"]))
+    alt = resultado.get("alternativas") or {}
+    for ruta in alt.get("rutas_directas") or []:
+        if ruta.get("linea"):
+            lineas_usadas.add(str(ruta["linea"]))
+    if alt.get("es_trayecto_urbano_zgz"):
+        lineas_usadas.update({"21", "22", "28", "29", "30", "32",
+                              "35", "38", "39", "40"})
+    resultado = {**resultado, "avisos_desvios": [
+        a for a in desvios_oficiales.avisos_desvios()
+        if not a["lineas"] or lineas_usadas.intersection(a["lineas"])]}
     respuesta = jsonify(resultado)
     respuesta.headers["Cache-Control"] = "no-store"
     return respuesta
