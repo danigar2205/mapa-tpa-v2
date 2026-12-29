@@ -35,6 +35,13 @@ _bloqueo = threading.Lock()
 _memoria_escaneos = deque(maxlen=_MAX_ESCANEOS)
 _memoria_control = {}
 _limites = {}  # (ip, accion) -> deque de epochs
+# La app real genera movil-<8 hex>; cualquier otro id es de verificación
+# y no debe quedar en el panel de Daniel.
+_RE_DISPOSITIVO_REAL = re.compile(r"movil-[0-9a-f]{8}")
+
+
+def _es_dispositivo_real(dispositivo):
+    return bool(_RE_DISPOSITIVO_REAL.fullmatch(str(dispositivo or "")))
 
 
 def ruta_secreta():
@@ -84,7 +91,7 @@ def _limpiar_escaneo(datos):
     if not isinstance(datos, dict):
         return None
     dispositivo = _texto(datos.get("dispositivo"), 24)
-    if not re.fullmatch(r"[A-Za-z0-9-]{4,24}", dispositivo):
+    if not _es_dispositivo_real(dispositivo):
         return None
     movimientos = []
     for m in (datos.get("movimientos") or [])[:6]:
@@ -128,10 +135,23 @@ def _leer_escaneos():
         try:
             crudos = cliente.lrange(_CLAVE_ESCANEOS, 0, _MAX_ESCANEOS - 1)
             if crudos:
-                return [json.loads(c) for c in crudos]
+                escaneos = [json.loads(c) for c in crudos]
+                limpios = [e for e in escaneos
+                           if _es_dispositivo_real(e.get("dispositivo"))]
+                if len(limpios) != len(escaneos):
+                    cliente.delete(_CLAVE_ESCANEOS)
+                    for e in reversed(limpios):
+                        cliente.lpush(_CLAVE_ESCANEOS, json.dumps(e))
+                    if limpios:
+                        cliente.expire(_CLAVE_ESCANEOS, _TTL_ESCANEOS)
+                return limpios
         except Exception:
             pass
     with _bloqueo:
+        limpios = [e for e in _memoria_escaneos
+                   if _es_dispositivo_real(e.get("dispositivo"))]
+        _memoria_escaneos.clear()
+        _memoria_escaneos.extend(limpios)
         return list(_memoria_escaneos)
 
 
@@ -154,10 +174,18 @@ def _leer_control():
             if crudo:
                 datos = json.loads(crudo)
                 if isinstance(datos, dict):
-                    return datos
+                    limpios = {k: v for k, v in datos.items()
+                               if _es_dispositivo_real(k)}
+                    if len(limpios) != len(datos):
+                        cliente.set(_CLAVE_CONTROL, json.dumps(limpios),
+                                    ex=_TTL_ESCANEOS)
+                    return limpios
         except Exception:
             pass
     with _bloqueo:
+        for k in [k for k in _memoria_control
+                  if not _es_dispositivo_real(k)]:
+            del _memoria_control[k]
         return json.loads(json.dumps(_memoria_control))
 
 
@@ -269,7 +297,7 @@ def crear_blueprint():
         if _limitado("control", 600, 3600):
             return jsonify({"error": "demasiadas consultas"}), 429
         dispositivo = _texto(request.args.get("dispositivo"), 24)
-        if not re.fullmatch(r"[A-Za-z0-9-]{4,24}", dispositivo):
+        if not _es_dispositivo_real(dispositivo):
             return jsonify({"error": "dispositivo no válido"}), 400
         control = _leer_control()
         estado = _dispositivo_control(control, dispositivo)
@@ -311,7 +339,7 @@ def crear_blueprint():
                 _borrar_escaneos()
                 return jsonify({"ok": True})
             dispositivo = _texto(datos.get("dispositivo"), 24)
-            if not re.fullmatch(r"[A-Za-z0-9-]{4,24}", dispositivo):
+            if not _es_dispositivo_real(dispositivo):
                 return jsonify({"error": "dispositivo no válido"}), 400
             control = _leer_control()
             estado = _dispositivo_control(control, dispositivo)
