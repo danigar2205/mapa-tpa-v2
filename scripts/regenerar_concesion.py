@@ -44,12 +44,19 @@ def _festivos_desde_datasets(data_dir: Path) -> set:
 
     dias = ("monday", "tuesday", "wednesday", "thursday",
             "friday", "saturday", "sunday")
-    festivos = set()
+    # Festivos autonómicos 2027 (Decreto 163/2026), los mismos que
+    # scripts/extender_calendario_pdf.py: sin ellos, regenerar tras la
+    # extensión de calendario pondría laborables en festivo (p. ej.
+    # 06/01/2027 en la T05).
+    festivos = {
+        date(2027, 1, 1), date(2027, 1, 6), date(2027, 3, 25),
+        date(2027, 3, 26), date(2027, 4, 23), date(2027, 5, 1),
+    }
     for ruta in sorted(data_dir.glob("gtfs_t*_timetable.json.gz.b64")):
         tt = _leer(ruta)
         fechas: dict[str, set] = {}
         for sid, valores in tt["services"].items():
-            if sid.startswith("corr-"):
+            if sid.startswith(("corr-", "pdf-")):
                 continue
             ini = date(int(valores["start_date"][:4]),
                        int(valores["start_date"][4:6]),
@@ -65,7 +72,7 @@ def _festivos_desde_datasets(data_dir: Path) -> set:
                 dia += timedelta(days=1)
             fechas[sid] = ds
         for exc in tt["exceptions"]:
-            if exc["service_id"].startswith("corr-"):
+            if exc["service_id"].startswith(("corr-", "pdf-")):
                 continue
             fecha = date(int(exc["date"][:4]), int(exc["date"][4:6]),
                          int(exc["date"][6:]))

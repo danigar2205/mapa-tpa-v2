@@ -76,10 +76,11 @@ T05_20_IDA_NOMBRES = [
     "Zaragoza. Plaza Europa",
     "Zaragoza. Estación Intermodal",
 ]
+# Horas del PDF oficial T05 (14/10/2025), no las del GTFS.
 T05_20_IDA_HORAS = [
-    "08:00", "08:09", "08:19", "08:40", "08:58", "09:13", "09:22",
-    "09:26", "09:28", "09:32", "09:37", "09:42", "09:50", "09:53",
-    "09:56", "09:59",
+    "08:00", "08:10", "08:20", "08:35", "08:50", "09:05", "09:15",
+    "09:20", "09:22", "09:27", "09:35", "09:40", "09:50", "09:53",
+    "09:55", "10:00",
 ]
 T05_20_VUELTA_NOMBRES = [
     "Zaragoza. Estación Intermodal",
@@ -100,9 +101,9 @@ T05_20_VUELTA_NOMBRES = [
     "Castejón de Monegros",
 ]
 T05_20_VUELTA_HORAS = [
-    "15:00", "15:01", "15:05", "15:08", "15:16", "15:21", "15:26",
-    "15:30", "15:32", "15:36", "15:45", "16:00", "16:18", "16:39",
-    "16:49", "16:59",
+    "15:00", "15:05", "15:10", "15:15", "15:35", "15:40", "15:48",
+    "16:00", "16:02", "16:10", "16:25", "16:30", "16:35", "16:40",
+    "16:50", "17:00",
 ]
 
 
@@ -145,7 +146,7 @@ class RecorridoOrdenTests(unittest.TestCase):
         self.assertEqual(nombres[-1], "Zaragoza. Estación Intermodal")
         horas = [p["hora_proxima"] for p in ida["paradas"]]
         self.assertEqual(horas, sorted(horas))
-        self.assertEqual((horas[0], horas[-1]), ("07:30", "09:29"))
+        self.assertEqual((horas[0], horas[-1]), ("07:30", "09:30"))
         vuelta = sentidos[1]
         self.assertEqual(vuelta["destino"], "Fraga. Estación")
         nombres = [p["name"] for p in vuelta["paradas"]]
@@ -153,7 +154,7 @@ class RecorridoOrdenTests(unittest.TestCase):
         self.assertEqual(nombres[-1], "Fraga. Estación")
         horas = [p["hora_proxima"] for p in vuelta["paradas"]]
         self.assertEqual(horas, sorted(horas))
-        self.assertEqual((horas[0], horas[-1]), ("10:00", "11:59"))
+        self.assertEqual((horas[0], horas[-1]), ("10:00", "12:00"))
 
     def test_t12_20_plenas_sin_hora_en_la_expedicion_de_las_10(self):
         # La captura del usuario era de la T12-20 (no de la T12-51):
@@ -189,7 +190,7 @@ class RecorridoOrdenTests(unittest.TestCase):
             por_nombre_v["Muniesa. Marquesina C/Los Muros 35"], "06:45")
 
     def test_viaje_t05_20_en_orden(self):
-        # Detalle de la expedicion Castejon 08:00 -> Zaragoza 09:59.
+        # Detalle de la expedicion Castejon 08:00 -> Zaragoza 10:00 (PDF).
         with patch("app.gtfsrt.cliente.obtener_respuesta_cacheada",
                    return_value=SimpleNamespace(status_code=0,
                                                 content=b"")):

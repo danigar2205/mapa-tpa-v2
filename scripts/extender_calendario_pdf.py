@@ -13,8 +13,8 @@ data/correcciones_gtfs.json, un servicio sintético «pdf-<concesión>-
 svc-<patrón>» con excepciones de tipo 1 en las fechas futuras que
 cumplen su regla, y clona el viaje sobre ese servicio. Los servicios
 cargados no se tocan, así que las fechas ya cubiertas no cambian ni se
-duplican expediciones. La T05 no está en correcciones: sus cuatro
-servicios (J, LMXV, S, DF) se extienden con la misma regla.
+duplican expediciones. La T05 también está en correcciones desde el
+PDF oficial de 14/10/2025 aportado por Daniel el 29/12/2026.
 
 Horizonte: 2027-06-18, fin del curso 2026-2027 en Aragón. Más allá
 empieza el verano (la T02 tiene columnas «Julio y Agosto» propias y
@@ -254,78 +254,12 @@ def extender_concesion(codigo, correcciones):
     return vigencia, viajes_nuevos
 
 
-def extender_t05():
-    """La T05 no está en correcciones: se extienden sus 4 servicios."""
-    codigo = "T05"
-    nombre_horario = "gtfs_t05_timetable.json.gz.b64"
-    nombre_lookup = "gtfs_t05_lookup.json.gz.b64"
-    horario = _leer(nombre_horario)
-    lookup = _leer(nombre_lookup)
-    _retirar_extension(horario, lookup)
-    vigencia = _vigencia(horario)
-    desde = vigencia + timedelta(days=1)
-    # Regla de cada servicio cargado, leída de sus fechas en ventana:
-    # jueves, LMXV, sábado y DF, todos sin variante lectiva.
-    reglas = {}
-    for st in horario["stop_times"]:
-        reglas.setdefault(st["service_id"], set()).add(st["trip_id"])
-    activos = {}
-    for sid, servicio in horario["services"].items():
-        fechas = set()
-        inicio = servicio["start_date"]
-        fin = servicio["end_date"]
-        dia = date(int(inicio[:4]), int(inicio[4:6]), int(inicio[6:]))
-        ultimo = date(int(fin[:4]), int(fin[4:6]), int(fin[6:]))
-        while dia <= ultimo:
-            fechas.add(dia)
-            dia += timedelta(days=1)
-        activos[sid] = fechas
-    for excepcion in horario["exceptions"]:
-        texto = excepcion["date"]
-        fecha = date(int(texto[:4]), int(texto[4:6]), int(texto[6:]))
-        if excepcion["exception_type"] == "1":
-            activos.setdefault(excepcion["service_id"], set()).add(fecha)
-    viajes_nuevos = 0
-    for sid, fechas in activos.items():
-        if any(f in FESTIVOS and f.weekday() < 5 for f in fechas):
-            dias = ["DF"]
-        else:
-            dias = [d for d, i in INDICE_DIA.items()
-                    if any(f.weekday() == i for f in fechas)]
-        futuras = fechas_ideales(codigo, dias, None, False, desde)
-        if not futuras:
-            continue
-        servicio = _servicio_sintetico(
-            horario, codigo, dias, None, False, futuras)
-        # Clonar cada viaje del servicio sobre el servicio futuro.
-        por_viaje = {}
-        for st in horario["stop_times"]:
-            if st["service_id"] == sid:
-                por_viaje.setdefault(st["trip_id"], []).append(st)
-        for trip_id, pasos in por_viaje.items():
-            nuevo_id = trip_id + "-pdfext"
-            for st in pasos:
-                clon = dict(st)
-                clon["service_id"] = servicio
-                clon["trip_id"] = nuevo_id
-                horario["stop_times"].append(clon)
-            lookup.setdefault("trips", {})[nuevo_id] = dict(
-                lookup.get("trips", {}).get(trip_id, {}))
-            viajes_nuevos += 1
-    _escribir(nombre_horario, horario)
-    _escribir(nombre_lookup, lookup)
-    return vigencia, viajes_nuevos
-
-
 def main():
     correcciones = json.loads(
         (DATA / "correcciones_gtfs.json").read_text(encoding="utf-8"))
     for numero in range(1, 16):
         codigo = f"T{numero:02d}"
-        if codigo == "T05":
-            vigencia, viajes = extender_t05()
-        else:
-            vigencia, viajes = extender_concesion(codigo, correcciones)
+        vigencia, viajes = extender_concesion(codigo, correcciones)
         print(f"{codigo}: vigencia cargada {vigencia} -> "
               f"{HORIZONTE} ({viajes} viajes futuros)")
 

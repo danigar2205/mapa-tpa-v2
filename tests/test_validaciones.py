@@ -1294,7 +1294,7 @@ class SentidoLlegadasGTFSTests(unittest.TestCase):
     Pueblos): la parada Candasnos. C/Zaragoza Nº83
     (61221702-ba35-4bc0-8ce7-d482343987be) la sirven los dos sentidos.
     - Sentido Fraga -> Zaragoza (direction_id 0): viaje
-      eacf132d-b4b5-451e-aaef-b9c0b7e5444e, paso por Candasnos a las 07:52.
+      eacf132d-b4b5-451e-aaef-b9c0b7e5444e, paso por Candasnos a las 07:53 (PDF oficial T05).
     - Sentido Zaragoza -> Fraga (direction_id 1): viaje
       c2d98e5f-cdd3-4928-b290-e1dc95be5507, paso por Candasnos a las 11:36.
     Ambos viajes usan el servicio _2325dac3-…, activo el miércoles
@@ -1308,7 +1308,7 @@ class SentidoLlegadasGTFSTests(unittest.TestCase):
     FECHA_SERVICIO = date(2026, 12, 9)
     VIAJES = (
         # (trip_id, direction_id, hora programada en Candasnos, destino)
-        ("eacf132d-b4b5-451e-aaef-b9c0b7e5444e", 0, (7, 52), "Zaragoza"),
+        ("eacf132d-b4b5-451e-aaef-b9c0b7e5444e", 0, (7, 53), "Zaragoza"),
         ("c2d98e5f-cdd3-4928-b290-e1dc95be5507", 1, (11, 36), "Fraga"),
     )
 

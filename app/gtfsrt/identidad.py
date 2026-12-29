@@ -9,7 +9,8 @@ descargar nada más (es el mismo feed, una sola vez).
 Cómo se identifica una entidad (vehículo o trip_update):
 
 1. Por trip_id, si ese viaje existe en algún dataset (la T05
-   conserva los trip_id originales del GTFS).
+   conserva los trip_id originales del GTFS en los datasets
+   publicados, aunque sus horas ya son las del PDF oficial).
 2. Por route_id (único entre las 15 concesiones) + dirección +
    hora de salida de la expedición (TripDescriptor.start_time) +
    fecha de servicio: las demás concesiones se reconstruyeron
