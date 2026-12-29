@@ -20,6 +20,19 @@ class WebZaragozaCiudadTests(unittest.TestCase):
                      "/api/v2/asistente"):
             self.assertIn(ruta, HTML)
 
+    def test_minutos_no_quedan_viejos_en_cache(self):
+        # TTL en zgzFetch y guarda de pestaña: una respuesta lenta de
+        # Tranvía no puede pisar Bizi ni dejar esperas caducadas.
+        self.assertIn("function zgzFetch(url, ttlSeg)", HTML)
+        self.assertIn("Date.now() - guardado.t < ttl", HTML)
+        self.assertIn("token !== zgzToken", HTML)
+
+    def test_filtro_sin_acentos_y_filas_informativas(self):
+        self.assertIn("function zgzNorm", HTML)
+        self.assertIn("zgzNorm(p.nombre)", HTML)
+        self.assertIn('var etiqueta = attrs ? "button" : "div";', HTML)
+        self.assertIn("function zgzRecorte", HTML)
+
     def test_sin_tarifas_ni_posicion_compartida_en_el_bloque(self):
         bloque = HTML[HTML.index("function htmlZaragozaWeb"):
                       HTML.index("function renderInicioContenido")]

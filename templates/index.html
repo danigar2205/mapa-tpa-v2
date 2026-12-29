@@ -1649,6 +1649,7 @@
       background:var(--superficie,#fff); color:inherit; border:1px solid var(--borde);
       border-radius:14px; padding:12px 14px; }
     .zgz-fila small { display:block; color:var(--texto-sec); font-size:13px; margin-top:2px; }
+    div.zgz-fila { cursor:default; box-sizing:border-box; }
     .zgz-dato { font-weight:800; white-space:nowrap; text-align:right; }
     .zgz-dato small { font-weight:400; }
     .zgz-buscar { width:100%; box-sizing:border-box; font-family:inherit; font-size:15px;
@@ -7773,6 +7774,11 @@
      asistente, aunque el servidor ya los sirve a araMobi. Bloque
      integrado en Inicio, sin tocar la navegación ni el diseño. */
   var zgzCache = {};
+  var zgzToken = 0; /* descarta respuestas que llegan tras cambiar de pestaña */
+  function zgzNorm(s) {
+    return String(s || "").toLowerCase().normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "");
+  }
   function htmlZaragozaWeb() {
     var modos = [["avisos","Avisos"],["urbanos","Urbanos"],["tranvia","Tranvía"],
       ["bizi","Bizi"],["lugares","Lugares"],["asistente","Asistente"]];
@@ -7785,13 +7791,17 @@
         return '<button class="btn" type="button" data-zgz="' + m[0] + '">' + m[1] + '</button>';
       }).join("") + '</div><div id="zgz-cuerpo"></div></div>';
   }
-  function zgzFetch(url) {
-    if (zgzCache[url]) return Promise.resolve(zgzCache[url]);
+  function zgzFetch(url, ttlSeg) {
+    /* Los minutos reales caducan: sin TTL la pestaña enseñaba esperas
+       viejas como si fueran de ahora al volver a ella. */
+    var ttl = (ttlSeg || 45) * 1000, guardado = zgzCache[url];
+    if (guardado && Date.now() - guardado.t < ttl) return Promise.resolve(guardado.d);
     return fetchConTimeout(url, {}, 25000).then(function (r) {
       if (!r.ok) throw new Error("HTTP " + r.status); return r.json();
-    }).then(function (d) { zgzCache[url] = d; return d; });
+    }).then(function (d) { zgzCache[url] = { t: Date.now(), d: d }; return d; });
   }
-  function zgzError(zona) {
+  function zgzError(zona, token) {
+    if (token !== undefined && token !== zgzToken) return;
     zona.innerHTML = '<p class="nota">No se pudo cargar ahora mismo. ' +
       'No afirmamos que no haya servicio: inténtalo de nuevo en un momento.</p>';
   }
@@ -7800,13 +7810,22 @@
       esc(placeholder) + '" aria-label="' + esc(placeholder) + '">' +
       '<div class="zgz-lista"></div>';
     var input = zona.querySelector("input"), lista = zona.querySelector(".zgz-lista");
-    input.addEventListener("input", function () { pintar(lista, input.value.trim().toLowerCase()); });
+    input.addEventListener("input", function () { pintar(lista, zgzNorm(input.value.trim())); });
     pintar(lista, "");
   }
   function zgzFila(titulo, sub, dato, attrs) {
-    return '<button class="zgz-fila" type="button" ' + (attrs || "") + '><span>' +
+    /* Sin attrs no hay acción: fila informativa, no un botón muerto
+       que se pueda enfocar y pulsar sin que pase nada. */
+    var etiqueta = attrs ? "button" : "div";
+    return '<' + etiqueta + ' class="zgz-fila"' +
+      (attrs ? ' type="button" ' + attrs : '') + '><span>' +
       esc(titulo) + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</span>' +
-      (dato ? '<span class="zgz-dato">' + dato + '</span>' : '') + '</button>';
+      (dato ? '<span class="zgz-dato">' + dato + '</span>' : '') + '</' + etiqueta + '>';
+  }
+  function zgzRecorte(total, mostrados) {
+    return total > mostrados
+      ? '<p class="nota">Mostrando ' + mostrados + ' de ' + total +
+        '; busca para ver el resto.</p>' : "";
   }
   function iniciarZaragozaWeb() {
     var bloque = $("zaragoza-web"); if (!bloque) return;
@@ -7817,6 +7836,7 @@
   }
   function pintarZaragozaWeb(modo) {
     var zona = $("zgz-cuerpo"); if (!zona) return;
+    var token = ++zgzToken;
     document.querySelectorAll("[data-zgz]").forEach(function (b) {
       b.classList.toggle("activo", b.getAttribute("data-zgz") === modo);
     });
@@ -7824,6 +7844,7 @@
     zona.innerHTML = htmlCargando("Cargando…");
     if (modo === "avisos") {
       zgzFetch("/api/v2/avisos").then(function (d) {
+        if (token !== zgzToken) return;
         var html = "";
         Object.keys(d.fuentes || {}).forEach(function (k) {
           var f = d.fuentes[k];
@@ -7838,69 +7859,80 @@
         }).join("") + '</div>';
         if (!(d.avisos || []).length) html += '<p class="nota">Sin avisos vigentes en las fuentes comprobadas.</p>';
         zona.innerHTML = html;
-      }).catch(function () { zgzError(zona); });
+      }).catch(function () { zgzError(zona, token); });
     } else if (modo === "urbanos") {
       zgzFetch("/api/v2/urbanos").then(function (d) {
+        if (token !== zgzToken) return;
         if (!d.disponible) return zgzError(zona);
         zgzFiltrar(zona, "Buscar línea urbana (21, 33, N1…)", function (lista, q) {
           var lineas = (d.lineas || []).filter(function (l) {
-            return !q || (l.nombre + " " + l.destino).toLowerCase().indexOf(q) !== -1;
+            return !q || zgzNorm(l.nombre + " " + l.destino).indexOf(q) !== -1;
           });
-          lista.innerHTML = lineas.slice(0, 60).map(function (l) {
+          lista.innerHTML = (lineas.slice(0, 60).map(function (l) {
             return zgzFila("Línea " + l.nombre, l.destino, "", 'data-zgz-linea="' + esc(l.id) + '"');
-          }).join("") || '<p class="nota">Ninguna línea coincide.</p>';
+          }).join("") || '<p class="nota">Ninguna línea coincide.</p>') +
+            zgzRecorte(lineas.length, Math.min(60, lineas.length));
           lista.querySelectorAll("[data-zgz-linea]").forEach(function (b) {
             b.addEventListener("click", function () { zgzLineaUrbana(zona, b.getAttribute("data-zgz-linea")); });
           });
         });
         zona.insertAdjacentHTML("beforeend", '<p class="nota">' + esc(d.nota || "") + ' ' + esc(d.atribucion || "") + '</p>');
-      }).catch(function () { zgzError(zona); });
+      }).catch(function () { zgzError(zona, token); });
     } else if (modo === "tranvia") {
       zgzFetch("/api/v2/tranvia").then(function (d) {
+        if (token !== zgzToken) return;
         if (!d.disponible) return zgzError(zona);
         zgzFiltrar(zona, "Buscar parada del tranvía L1", function (lista, q) {
           var paradas = (d.paradas || []).filter(function (p) {
-            return !q || p.nombre.toLowerCase().indexOf(q) !== -1;
+            return !q || zgzNorm(p.nombre).indexOf(q) !== -1;
           });
-          lista.innerHTML = paradas.slice(0, 60).map(function (p) {
-            var t = (p.tiempos || [])[0];
-            var dato = t ? esc(t.primero) + " min<small>hacia " + esc(t.destino) +
-              (t.segundo != null ? " · luego " + esc(t.segundo) + " min" : "") + "</small>"
+          lista.innerHTML = (paradas.slice(0, 60).map(function (p) {
+            var dato = (p.tiempos || []).length
+              ? p.tiempos.map(function (t) {
+                  return esc(t.primero) + " min<small>hacia " + esc(t.destino) +
+                    (t.segundo != null ? " · luego " + esc(t.segundo) + " min" : "") + "</small>";
+                }).join("")
               : "<small>sin minutos ahora</small>";
             return zgzFila(p.nombre, "Tranvía L1", dato, "");
-          }).join("") || '<p class="nota">Ninguna parada coincide.</p>';
+          }).join("") || '<p class="nota">Ninguna parada coincide.</p>') +
+            zgzRecorte(paradas.length, Math.min(60, paradas.length));
         });
         zona.insertAdjacentHTML("beforeend", '<p class="nota">' + esc(d.nota || "") + ' ' + esc(d.atribucion || "") + '</p>');
-      }).catch(function () { zgzError(zona); });
+      }).catch(function () { zgzError(zona, token); });
     } else if (modo === "bizi") {
       zgzFetch("/api/v2/bizi").then(function (d) {
+        if (token !== zgzToken) return;
         if (!d.disponible) return zgzError(zona);
         zgzFiltrar(zona, "Buscar estación Bizi", function (lista, q) {
           var est = (d.estaciones || []).filter(function (e) {
-            return !q || e.nombre.toLowerCase().indexOf(q) !== -1;
+            return !q || zgzNorm(e.nombre).indexOf(q) !== -1;
           });
-          lista.innerHTML = est.slice(0, 60).map(function (e) {
+          lista.innerHTML = (est.slice(0, 60).map(function (e) {
             return zgzFila(e.nombre, e.operativa ? "Operativa" : "No operativa",
               esc(e.bicis) + " bicis<small>" + esc(e.anclajes_libres) + " anclajes libres</small>", "");
-          }).join("") || '<p class="nota">Ninguna estación coincide.</p>';
+          }).join("") || '<p class="nota">Ninguna estación coincide.</p>') +
+            zgzRecorte(est.length, Math.min(60, est.length));
         });
         zona.insertAdjacentHTML("beforeend", '<p class="nota">Dato de las ' +
           esc(d.hora_dato || "") + '. ' + esc(d.atribucion || "") + '</p>');
-      }).catch(function () { zgzError(zona); });
+      }).catch(function () { zgzError(zona, token); });
     }
   }
   function zgzLineaUrbana(zona, linea) {
+    var token = ++zgzToken;
     zona.innerHTML = htmlCargando("Cargando paradas de la línea " + linea + "…");
-    zgzFetch("/api/v2/urbanos/linea/" + encodeURIComponent(linea)).then(function (d) {
-      if (!d.disponible) return zgzError(zona);
+    zgzFetch("/api/v2/urbanos/linea/" + encodeURIComponent(linea), 300).then(function (d) {
+      if (token !== zgzToken) return;
+      if (!d.disponible) return zgzError(zona, token);
       zgzFiltrar(zona, "Buscar poste de la línea " + linea, function (lista, q) {
         var paradas = (d.paradas || []).filter(function (p) {
-          return !q || p.nombre.toLowerCase().indexOf(q) !== -1;
+          return !q || zgzNorm(p.nombre).indexOf(q) !== -1;
         });
-        lista.innerHTML = paradas.slice(0, 80).map(function (p) {
+        lista.innerHTML = (paradas.slice(0, 80).map(function (p) {
           return zgzFila(p.nombre, "Poste " + (p.numero || "") + " · toca para ver cuánto falta",
             "", 'data-zgz-poste="' + esc(p.id) + '" data-zgz-nombre="' + esc(p.nombre) + '"');
-        }).join("") || '<p class="nota">Ningún poste coincide.</p>';
+        }).join("") || '<p class="nota">Ningún poste coincide.</p>') +
+          zgzRecorte(paradas.length, Math.min(80, paradas.length));
         lista.querySelectorAll("[data-zgz-poste]").forEach(function (b) {
           b.addEventListener("click", function () {
             zgzTiemposPoste(zona, linea, b.getAttribute("data-zgz-poste"), b.getAttribute("data-zgz-nombre"));
@@ -7910,12 +7942,14 @@
       zona.insertAdjacentHTML("afterbegin", '<button class="btn" type="button" data-zgz-volver>← Líneas urbanas</button>' +
         '<p class="nota" style="margin-top:8px"><b>Línea ' + esc(d.linea) + '</b> · ' + esc(d.destino || "") + '</p>');
       zona.querySelector("[data-zgz-volver]").addEventListener("click", function () { pintarZaragozaWeb("urbanos"); });
-    }).catch(function () { zgzError(zona); });
+    }).catch(function () { zgzError(zona, token); });
   }
   function zgzTiemposPoste(zona, linea, poste, nombre) {
+    var token = ++zgzToken;
     zona.innerHTML = htmlCargando("Consultando cuánto falta en " + nombre + "…");
     delete zgzCache["/api/v2/urbanos/poste/" + poste + "/tiempos"];
     zgzFetch("/api/v2/urbanos/poste/" + encodeURIComponent(poste) + "/tiempos").then(function (d) {
+      if (token !== zgzToken) return;
       var html = '<button class="btn" type="button" data-zgz-volver>← Línea ' + esc(linea) + '</button>' +
         '<p class="nota" style="margin-top:8px"><b>' + esc(nombre) + '</b>' +
         (d.hora_dato ? ' · dato de las ' + esc(d.hora_dato) : '') + '</p><div class="zgz-lista">';
@@ -7929,7 +7963,7 @@
       }
       zona.innerHTML = html + '</div><p class="nota">' + esc(d.atribucion || "") + '</p>';
       zona.querySelector("[data-zgz-volver]").addEventListener("click", function () { zgzLineaUrbana(zona, linea); });
-    }).catch(function () { zgzError(zona); });
+    }).catch(function () { zgzError(zona, token); });
   }
   function zgzFormulario(zona, modo) {
     var esLugar = modo === "lugares";
@@ -7944,7 +7978,7 @@
       if (texto.length < 3) { salida.innerHTML = '<p class="nota">Escribe un poco más.</p>'; return; }
       salida.innerHTML = htmlCargando(esLugar ? "Buscando…" : "Pensando con los datos reales…");
       if (esLugar) {
-        zgzFetch("/api/v2/lugares?q=" + encodeURIComponent(texto)).then(function (d) {
+        zgzFetch("/api/v2/lugares?q=" + encodeURIComponent(texto), 300).then(function (d) {
           salida.innerHTML = '<div class="zgz-lista">' + (d.lugares || []).map(function (l, i) {
             return zgzFila(l.nombre, l.detalle || "", "", 'data-zgz-lugar="' + i + '"');
           }).join("") + '</div>' + ((d.lugares || []).length ? "" :
@@ -7954,7 +7988,7 @@
               var l = d.lugares[Number(b.getAttribute("data-zgz-lugar"))];
               salida.innerHTML = htmlCargando("Buscando transporte cerca de " + l.nombre + "…");
               zgzFetch("/api/v2/cerca-de?lat=" + l.lat + "&lon=" + l.lon +
-                "&nombre=" + encodeURIComponent(l.nombre)).then(function (c) {
+                "&nombre=" + encodeURIComponent(l.nombre), 300).then(function (c) {
                 salida.innerHTML = '<p class="nota"><b>Cerca de ' + esc(l.nombre) + '</b></p><div class="zgz-lista">' +
                   (c.resultados || []).slice(0, 20).map(function (r) {
                     return zgzFila(r.nombre, (r.modo || "") + " · " + (r.detalle || ""),
