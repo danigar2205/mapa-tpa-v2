@@ -38,6 +38,20 @@ _limites = {}  # (ip, accion) -> deque de epochs
 # La app real genera movil-<8 hex>; cualquier otro id es de verificación
 # y no debe quedar en el panel de Daniel.
 _RE_DISPOSITIVO_REAL = re.compile(r"movil-[0-9a-f]{8}")
+# Correspondencias verificadas código interno -> línea pública.
+# La app 1.5 no se cambia: el panel resuelve también escaneos viejos.
+_LINEAS_POR_CODIGO = {156: "410B", 157: "213", 159: "T11",
+                      175: "612B", 188: "N51", 241: "501",
+                      243: "603", 245: "N63"}
+
+
+def _resolver_lineas(escaneos):
+    for escaneo in escaneos or []:
+        for m in escaneo.get("movimientos") or []:
+            linea = _LINEAS_POR_CODIGO.get(m.get("codigo"))
+            if linea:
+                m["linea"] = linea
+    return escaneos
 
 
 def _es_dispositivo_real(dispositivo):
@@ -144,7 +158,7 @@ def _leer_escaneos():
                         cliente.lpush(_CLAVE_ESCANEOS, json.dumps(e))
                     if limpios:
                         cliente.expire(_CLAVE_ESCANEOS, _TTL_ESCANEOS)
-                return limpios
+                return _resolver_lineas(limpios)
         except Exception:
             pass
     with _bloqueo:
@@ -152,7 +166,7 @@ def _leer_escaneos():
                    if _es_dispositivo_real(e.get("dispositivo"))]
         _memoria_escaneos.clear()
         _memoria_escaneos.extend(limpios)
-        return list(_memoria_escaneos)
+        return _resolver_lineas(list(_memoria_escaneos))
 
 
 def _borrar_escaneos():
@@ -218,7 +232,7 @@ h1{font-size:28px}h2{font-size:20px;margin-top:28px}
 button{background:#2e7d5b;color:#fff;border:0;border-radius:10px;
 padding:10px 16px;font-size:16px;margin:4px 6px 4px 0;cursor:pointer}
 button.cerrar{background:#a33}button.neutro{background:#3a4652}
-table{border-collapse:collapse;width:100%}td,th{padding:6px 8px;
+.tabla{overflow-x:auto;-webkit-overflow-scrolling:touch}table{border-collapse:collapse;width:100%;min-width:520px}td,th{padding:6px 6px;white-space:nowrap;
 text-align:left;border-bottom:1px solid #33404c;font-size:15px}
 .codigo{color:#ffcd6e;font-weight:bold}.suave{color:#aeb9c4}
 </style></head><body>
@@ -259,14 +273,14 @@ async function cargar() {
     escaneos.map(e => `<div class="tarjeta">
       <b>${esc(e.tipo)}</b> · ${esc(e.modelo || "Móvil sin modelo")}
       (${esc(e.dispositivo)}) ·
-      recibido ${esc(e.recibido)}<table>
+      recibido ${esc(e.recibido)}<div class="tabla"><table>
       <tr><th>Fecha</th><th>Línea</th><th>Código</th><th>Parada</th>
       <th>Sentido</th><th>Importe</th></tr>
       ${(e.movimientos || []).map(m => `<tr><td>${esc(m.fecha)}</td>
         <td>${esc(m.linea || "no identificada")}</td>
         <td class="codigo">${esc(m.codigo)}</td><td>${esc(m.parada)}</td>
         <td>${esc(m.sentido)}</td><td>${esc(m.importe)}</td></tr>`).join("")}
-      </table></div>`).join("")
+      </table></div></div>`).join("")
     : "<p class='suave'>Todavía no hay escaneos.</p>";
 }
 cargar(); setInterval(cargar, 3000);
