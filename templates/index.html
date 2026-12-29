@@ -21,7 +21,6 @@
   <title>Mapa TPA · Transporte público de Aragón</title>
   <link rel="preload" as="style" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" onload="this.onload=null;this.rel='stylesheet'">
   <noscript><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"></noscript>
-  <link rel="stylesheet" href="/static/leaflet/leaflet.css">
   <style>
     /* ══════════════════════════════════════════════════════════════
        Mapa TPA — identidad visual «Ruta viva»
@@ -1652,7 +1651,7 @@
     div.zgz-fila { cursor:default; box-sizing:border-box; }
     .zgz-dato { font-weight:800; white-space:nowrap; text-align:right; }
     .zgz-dato small { font-weight:400; }
-    .zgz-buscar { width:100%; box-sizing:border-box; font-family:inherit; font-size:15px;
+     .zgz-buscar { font-size:16px; width:100%; box-sizing:border-box; font-family:inherit; font-size:15px;
       padding:12px 14px; border:1px solid var(--borde); border-radius:14px; margin-top:4px; }
     .zgz-respuesta { white-space:pre-wrap; line-height:1.5; margin-top:10px; }
     /* Texto de respaldo para botones solo-icono: oculto visualmente,
@@ -1754,7 +1753,6 @@
   </nav>
   <noscript><div class="vacio" style="margin:14px;"><p><strong>Esta app necesita JavaScript activado.</strong></p><p>Sin JavaScript no se pueden mostrar el mapa, los horarios ni el planificador.</p></div></noscript>
 
-  <script src="/static/leaflet/leaflet.js"></script>
   <script src="/static/js/router.js"></script>
   <script>
   "use strict";
@@ -2666,15 +2664,35 @@
   var capaRecorridos = null; // trazados si el payload del mapa los trae
   var capaTeselas = null;
   var marcadoresParadas = new Map(); // stop_id -> marker
-  if (typeof L === "undefined") {
-    estado.mapaSinLeaflet = true;
-    var zonaMapa = $("mapa");
-    if (zonaMapa) {
-      zonaMapa.innerHTML = '<div class="vacio"><svg class="ico-svg" aria-hidden="true"><use href="#i-alert"/></svg>' +
-        '<p><strong>No se pudo cargar el mapa.</strong></p>' +
-        '<p>Comprueba la conexión e inténtalo de nuevo. Puedes seguir buscando paradas, horarios y rutas.</p></div>';
-    }
-  } else {
+  var promesaLeaflet = null;
+  function asegurarMapa() {
+    if (mapa) return Promise.resolve(true);
+    if (promesaLeaflet) return promesaLeaflet;
+    promesaLeaflet = new Promise(function (resolve) {
+      function listo() {
+        try { iniciarMapa(); } catch (e) { estado.mapaSinLeaflet = true; }
+        if (mapa) { dibujarParadas(); dibujarRecorridosMapa(); refrescarBuses(); centrarEnBuses(); refrescarTamanoMapa(); }
+        resolve(!!mapa);
+      }
+      if (typeof L !== "undefined") { listo(); return; }
+      var css = document.createElement("link");
+      css.rel = "stylesheet"; css.href = "/static/leaflet/leaflet.css";
+      document.head.appendChild(css);
+      var js = document.createElement("script");
+      js.src = "/static/leaflet/leaflet.js";
+      js.onload = listo;
+      js.onerror = function () {
+        estado.mapaSinLeaflet = true;
+        var zonaMapa = $("mapa");
+        if (zonaMapa) zonaMapa.innerHTML = '<div class="vacio"><p><strong>No se pudo cargar el mapa.</strong></p><p>Comprueba la conexión e inténtalo de nuevo. Puedes seguir buscando paradas, horarios y rutas.</p></div>';
+        resolve(false);
+      };
+      document.head.appendChild(js);
+    });
+    return promesaLeaflet;
+  }
+  function iniciarMapa() {
+    if (mapa || typeof L === "undefined") return;
     // Vista inicial: Zaragoza de cerca, no todo
     // Aragón: antes arrancaba con zoom 9 sobre [41.60, -0.30] y al
     // abrir la app se veía media Cataluña y Aragón con el «Cargando…»
@@ -2710,7 +2728,7 @@
     // la ruta salta las teselas anteriores guardadas en caché.
     // keepBuffer alto para que al hacer zoom no salgan grises.
     capaTeselas = L.tileLayer("/teselas/v3/{z}/{x}/{y}.png", {
-      maxZoom: 19, keepBuffer: 4, updateWhenIdle: false,
+      maxZoom: 19, keepBuffer: 2, updateWhenIdle: true,
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
     }).addTo(mapa);
     capaParadas = L.layerGroup().addTo(mapa);
@@ -3041,6 +3059,7 @@
   }
 
   function cargarMapaConcesion(renderizar) {
+    asegurarMapa();
     var concesionCarga = estado.concesion;
     var seqCarga = ++estado.cargaMapaSeq;
     // Solo se pinta «Cargando…» si la vista actual es la del mapa:
@@ -3524,8 +3543,10 @@
   // el mapa centrado en su posición real. Ya no interpola entre
   // refrescos: el marcador solo está donde dice el feed, nunca en
   // una posición inventada (petición de Daniel, 2026-12-10).
-  function bucleAnimacion() {
-    if (estado.busSeguido && mapa) {
+  var ultimoSeguimiento = 0;
+  function bucleAnimacion(ahora) {
+    if (estado.busSeguido && mapa && !document.hidden && ahora - ultimoSeguimiento > 250) {
+      ultimoSeguimiento = ahora;
       var seguido = estado.buses.get(estado.busSeguido);
       if (seguido) {
         var zoomSeguido = mapa.getZoom();
@@ -3892,6 +3913,7 @@
                    estado.vista === "en-vivo" || estado.vista === "datos" ||
                    estado.vista === "preparacion" || estado.vista === "linea");
     document.querySelector("main").classList.toggle("sin-mapa", sinMapa);
+    if (!sinMapa) asegurarMapa();
     document.body.classList.toggle("sin-mapa", sinMapa);
     document.body.setAttribute("data-vista", estado.vista || "");
     var subMarca = $("marca-sub");
@@ -3932,14 +3954,7 @@
     if (estado.vista !== "lista") estado.mapaEncogido = false;
     document.querySelector("main").classList.toggle("mapa-encogido",
       estado.vista === "lista" && !!estado.mapaEncogido);
-    if (!sinMapa && mapa) {
-      refrescarTamanoMapa();
-      // Tras el cambio de layout (p. ej. En vivo -> mapa), Leaflet
-      // necesita otro invalidate ya pintado para pedir las teselas
-      // del nuevo tamaño y recolocar paradas y autobús.
-      requestAnimationFrame(refrescarTamanoMapa);
-      setTimeout(refrescarTamanoMapa, 120);
-    }
+    if (!sinMapa && mapa) requestAnimationFrame(refrescarTamanoMapa);
   }
 
   // Mapa integrado en la ficha (Daniel, 2026-12-19 16:37): en
@@ -3968,10 +3983,10 @@
     if (!mapa) return;
     var zonaMapa = $("mapa");
     if (!zonaMapa || zonaMapa.clientWidth < 50 || zonaMapa.clientHeight < 50) return;
+    var tam = zonaMapa.clientWidth + "x" + zonaMapa.clientHeight;
+    if (mapa._tamanoConocido === tam) return;
+    mapa._tamanoConocido = tam;
     try { mapa.invalidateSize(); } catch (e) { /* mapa aún no listo */ }
-    if (capaTeselas && capaTeselas.redraw) {
-      try { capaTeselas.redraw(); } catch (e) { /* teselas aún no listas */ }
-    }
   }
 
   /* ---------- Vista Lista en móvil: encoger el mapa al bajar ---------- */
@@ -7832,7 +7847,8 @@
     bloque.querySelectorAll("[data-zgz]").forEach(function (b) {
       b.addEventListener("click", function () { pintarZaragozaWeb(b.getAttribute("data-zgz")); });
     });
-    pintarZaragozaWeb("avisos");
+    var zona = $("zgz-cuerpo");
+    if (zona) zona.innerHTML = '<p class="nota">Toca Avisos, Urbanos, Tranvía o Bizi para cargar solo eso.</p>';
   }
   function pintarZaragozaWeb(modo) {
     var zona = $("zgz-cuerpo"); if (!zona) return;
@@ -8258,7 +8274,7 @@
     // hacía nada visible).
     if (texto !== estado.busquedaUltima) estado.localidadFiltro = null;
     estado.busquedaUltima = texto;
-    if (texto.length < 2) { zona.innerHTML = ""; return; }
+    if (texto.length < 2) { zona.classList.remove("actualizando"); zona.removeAttribute("aria-busy"); zona.innerHTML = ""; return; }
     if (zona.querySelector(".resultado")) {
       zona.classList.add("actualizando");
       zona.setAttribute("aria-busy", "true");
@@ -8300,6 +8316,7 @@
       if (estado.busquedaUltima !== texto) return;
       var z = $("resultados-busqueda");
       if (!z) return;
+      z.classList.remove("actualizando"); z.removeAttribute("aria-busy");
       z.innerHTML = vacioErrorHTML(
         "No se pudo buscar. " + mensajeErrorAmable(err));
       conectarReintento(z, function () { buscarInicio(texto); });
@@ -10198,11 +10215,11 @@
   // Reloj de estado: revisa cada segundo si los datos se han quedado
   // obsoletos (sin refresco correcto durante más de 30 s).
   estado.timerReloj = setInterval(function () {
-    if (estado.tieneTiempoReal) {
+    if (estado.tieneTiempoReal && !document.hidden) {
       actualizarBarraEstado();
       marcarAtenuados();
     }
-  }, 1000);
+  }, 5000);
 
   // Navegación SPA: el router (static/js/router.js) resuelve la ruta y
   // dispara mapatpa:navegar; aquí se renderiza la vista que toca. El
@@ -10325,8 +10342,8 @@
       })
       .catch(function () { /* sin conexión: no se cierra nada */ });
   }
-  comprobarGestion();
-  setInterval(comprobarGestion, 30000);
+  setTimeout(comprobarGestion, 5000);
+  setInterval(comprobarGestion, 60000);
   document.addEventListener("visibilitychange", function () {
     if (document.hidden) {
       detenerSondeoAlertasFavoritos();
