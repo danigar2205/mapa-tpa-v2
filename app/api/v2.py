@@ -38,6 +38,7 @@ except ImportError:  # pragma: no cover - Redis es opcional en local
     redis = None
 
 from .. import cercanias as cercanias
+from .. import urbanos_zaragoza as urbanos
 from .. import config as config
 from .. import state as state
 from ..data import catalogo as catalogo
@@ -2509,6 +2510,34 @@ def get_planos():
             },
         }
     return _respuesta_bytes(("planos",), construir)
+
+
+@bp.route("/urbanos", methods=["GET"])
+def get_urbanos():
+    """Urbanos de Zaragoza (API oficial del Ayuntamiento)."""
+    return jsonify(urbanos.payload_urbanos())
+
+
+@bp.route("/urbanos/linea/<linea_id>", methods=["GET"])
+def get_urbanos_linea(linea_id):
+    return jsonify(urbanos.payload_linea(linea_id))
+
+
+@bp.route("/urbanos/poste/<poste_id>/tiempos", methods=["GET"])
+def get_urbanos_tiempos(poste_id):
+    return jsonify(urbanos.payload_tiempos(poste_id))
+
+
+@bp.route("/bizi", methods=["GET"])
+def get_bizi():
+    """Estaciones Bizi en tiempo real (Ayuntamiento)."""
+    return jsonify(urbanos.payload_bizi())
+
+
+@bp.route("/bizi/estadisticas", methods=["GET"])
+def get_bizi_estadisticas():
+    return jsonify(urbanos.payload_bizi_estadisticas(
+        request.args.get("estacion", "")))
 
 
 @bp.route("/diag-red", methods=["GET"])
