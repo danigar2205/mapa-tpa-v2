@@ -254,6 +254,29 @@ def _respuesta_rapida(ejecutor, pregunta):
     parada_d = _principal(ejecutor, destino)
     if not parada_o or not parada_d:
         return None
+    # Directo desde salidas del origen: mucho mas ligero que planificar
+    # (el planificador en frio tardaba ~55 s en Render gratuito).
+    try:
+        salidas = ejecutor.llamar_api(
+            "GET", f"/api/v2/paradas/{parada_o['stop_id']}/salidas",
+            params={"fecha": datetime.now(ZONA).date().isoformat(),
+                    "grupo": "1"})
+        ahora = datetime.now(ZONA).strftime("%H:%M")
+        directas = [x for x in (salidas.get("salidas") or [])
+                    if _normalizar(x.get("destino") or "") == _normalizar(destino)
+                    and (x.get("hora") or "") >= ahora]
+        if directas:
+            primera = directas[0]
+            texto = (f"El próximo directo de {parada_o.get('name')} a "
+                     f"{parada_d.get('name')} sale a las {primera.get('hora')}")
+            if primera.get("linea"):
+                texto += f" ({primera['linea']})"
+            texto += "."
+            if len(directas) > 1:
+                texto += f" El siguiente sale a las {directas[1].get('hora')}."
+            return texto
+    except Exception:
+        pass
     datos = ejecutor.ejecutar("planificar_ruta", {
         "origen_stop_id": parada_o["stop_id"],
         "destino_stop_id": parada_d["stop_id"], "max_transbordos": 2})
@@ -323,14 +346,23 @@ class AsistenteIA:
             m["content"] = m["content"][:2000]
         # Vía rápida determinista (saludos y próximo/cómo llego):
         # datos reales sin esperar al LLM ni gastar cuota.
-        if len(historial) == 1:
+        # Contexto: respuesta corta de seguimiento («desde Zaragoza»)
+        # se combina con la pregunta anterior, nunca cae a reglas.
+        pregunta_efectiva = historial[-1]["content"]
+        n_ultima = _normalizar(pregunta_efectiva)
+        if re.match(r"^(desde|de)\s+", n_ultima) and len(historial) > 1:
+            anteriores = [m["content"] for m in historial[:-1]
+                          if m["role"] == "user"]
+            if anteriores:
+                pregunta_efectiva = anteriores[-1].rstrip("?") + " " + pregunta_efectiva
+        if True:
             try:
-                rapida = _respuesta_rapida(self.ejecutor, historial[-1]["content"])
+                rapida = _respuesta_rapida(self.ejecutor, pregunta_efectiva)
             except Exception:
                 rapida = None
             if rapida:
                 return 200, {"respuesta": rapida, "via": "rapida"}
-            clave_cache = _normalizar(historial[-1]["content"])
+            clave_cache = _normalizar(pregunta_efectiva)
             guardada = self._cache.get(clave_cache)
             if guardada and time.time() - guardada[0] < 60:
                 return 200, {"respuesta": guardada[1], "via": "cache"}

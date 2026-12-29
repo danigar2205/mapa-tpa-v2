@@ -122,3 +122,24 @@ class TestViaRapida(unittest.TestCase):
             [{"role": "user", "content": "hola"}], ip="7.7.7.8")
         self.assertEqual(200, estado)
         self.assertIn("Hola", cuerpo["respuesta"])
+
+
+class TestContexto(unittest.TestCase):
+    def test_desde_zaragoza_tras_pregunta_de_fraga(self):
+        def api(metodo, ruta, params=None, json_body=None):
+            if ruta == "/api/v2/paradas":
+                q = (params or {}).get("q", "")
+                if "zaragoza" in q.lower():
+                    return {"paradas": [{"stop_id": "zgz", "name": "Zaragoza. Estación Intermodal"}]}
+                return {"paradas": [{"stop_id": "fraga", "name": "Fraga. Estación"}]}
+            if ruta.endswith("/salidas"):
+                return {"salidas": [{"hora": "23:59", "destino": "Fraga", "linea": "T05-01"}]}
+            return {"opciones": []}
+        a = AsistenteIA(api_key="x", llamar_api=api,
+                        transporte=lambda p: (_ for _ in ()).throw(AssertionError()))
+        estado, cuerpo = a.responder([
+            {"role": "user", "content": "¿A qué hora sale el próximo a Fraga?"},
+            {"role": "assistant", "content": "¿Desde dónde?"},
+            {"role": "user", "content": "desde Zaragoza"}], ip="7.7.7.9")
+        self.assertEqual(200, estado)
+        self.assertIn("23:59", cuerpo["respuesta"])
