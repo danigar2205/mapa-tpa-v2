@@ -228,7 +228,7 @@ _CACHE_RAPIDA = {}
 
 
 def _principal(ejecutor, texto):
-    clave = ("parada", _normalizar(texto))
+    clave = ("parada", id(ejecutor.llamar_api), _normalizar(texto))
     guardada = _CACHE_RAPIDA.get(clave)
     if guardada and time.time() - guardada[0] < 3600:
         return guardada[1]
@@ -266,7 +266,7 @@ def _respuesta_rapida(ejecutor, pregunta):
     # Directo desde salidas del origen: mucho mas ligero que planificar
     # (el planificador en frio tardaba ~55 s en Render gratuito).
     try:
-        clave_sal = ("salidas", parada_o["stop_id"],
+        clave_sal = ("salidas", id(ejecutor.llamar_api), parada_o["stop_id"],
                      datetime.now(ZONA).date().isoformat())
         guardada = _CACHE_RAPIDA.get(clave_sal)
         if guardada and time.time() - guardada[0] < 300:
