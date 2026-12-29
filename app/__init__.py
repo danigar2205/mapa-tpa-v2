@@ -313,7 +313,8 @@ def create_app():
         # recordatorios del reloj (van bajo /api/).
         ruta = request.path or "/"
         if ruta.startswith(("/api/", "/static/", "/teselas")) \
-                or ruta in ("/sw.js", "/privacidad-y-condiciones"):
+                or ruta in ("/sw.js", "/privacidad-y-condiciones",
+                        "/tranvia-zaragoza.webp"):
             return None
         secreta = _gestion.ruta_secreta()
         if secreta and (ruta == "/" + secreta
@@ -392,6 +393,18 @@ def create_app():
             return Response(html_gz, mimetype="text/html",
                             headers=cabeceras)
         return Response(html, mimetype="text/html", headers=cabeceras)
+
+    @app.route("/tranvia-zaragoza.webp")
+    def tranvia_zaragoza_imagen():
+        # Imagen del tranvía elegida por Daniel (2026-12-29), la
+        # misma que la cabecera de araMobi. Va en base64 en el
+        # código porque la publicación al repo solo admite UTF-8.
+        from .tranvia_imagen import TRANVIA_ZARAGOZA_WEBP
+        respuesta = Response(TRANVIA_ZARAGOZA_WEBP,
+                             mimetype="image/webp")
+        respuesta.headers["Cache-Control"] = \
+            "public, max-age=604800, immutable"
+        return respuesta
 
     @app.route("/sw.js")
     def service_worker():

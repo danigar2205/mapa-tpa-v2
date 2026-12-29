@@ -120,6 +120,18 @@ class AuditoriaFrontendTests(unittest.TestCase):
         # Puntos de parada neutros e iguales (decisión de Daniel).
         self.assertIn("border: 3px solid #475569", self.html)
 
+    def test_marcador_parada_gana_la_mas_cercana_al_toque(self):
+        # Mapa de trenes a zoom bajo: las zonas táctiles de 44 px de
+        # las estaciones de Zaragoza se solapan y Leaflet entrega el
+        # toque al marcador de encima, no al punto pulsado (Daniel,
+        # 2026-12-29). Debe abrirse la estación más cercana al toque.
+        self.assertIn("function paradaTocada(evento, paradaPulsada)",
+                      self.html)
+        self.assertIn("seleccionarParada(paradaTocada(evento, p))",
+                      self.html)
+        self.assertIn("mapa.latLngToContainerPoint(evento.latlng)",
+                      self.html)
+
     # D11: ficha de parada.
     def test_d11_parada_zoom_localidad_chips_favorito(self):
         self.assertIn("Math.max(mapa.getZoom(), 16)", self.html)

@@ -3268,6 +3268,37 @@
     actualizarBarraEstado();
   }
 
+  // Qué parada se ha tocado de verdad. La zona táctil de cada
+  // marcador mide 44 px pero el punto visible solo 14: en el mapa
+  // de trenes (83 estaciones de todo Aragón, zoom bajo) las zonas
+  // de las estaciones de Zaragoza se solapan —Delicias, Portillo,
+  // Goya y Miraflores quedan a pocos píxeles— y Leaflet entrega el
+  // toque al marcador que tenga encima (el de más al sur), no al
+  // punto que se ha pulsado: se abría otra estación. Gana la
+  // parada visible más cercana al punto exacto del toque.
+  function paradaTocada(evento, paradaPulsada) {
+    if (!mapa || !evento || !evento.latlng || !capaParadas) {
+      return paradaPulsada;
+    }
+    var puntoToque;
+    try { puntoToque = mapa.latLngToContainerPoint(evento.latlng); }
+    catch (e) { return paradaPulsada; }
+    var mejor = null, mejorDistancia = Infinity;
+    marcadoresParadas.forEach(function (m) {
+      if (!capaParadas.hasLayer(m) || !m._paradaRef) return;
+      var punto = mapa.latLngToContainerPoint(m.getLatLng());
+      var distancia = Math.hypot(punto.x - puntoToque.x,
+                                 punto.y - puntoToque.y);
+      if (distancia < mejorDistancia) {
+        mejorDistancia = distancia;
+        mejor = m._paradaRef;
+      }
+    });
+    // Solo dentro de la zona táctil (con margen): un toque lejos
+    // de todo punto no debe saltar a una parada lejana.
+    return (mejor && mejorDistancia <= 32) ? mejor : paradaPulsada;
+  }
+
   function dibujarParadas() {
     if (typeof L === "undefined" || !capaParadas) return;
     capaParadas.clearLayers();
@@ -3290,7 +3321,9 @@
       var m = L.marker([p.lat, p.lon], { icon: icono,
         title: (p.name || "") + (paradaTren ? " · " + etiquetaTren(p) : "") });
       m._paradaRef = p;
-      m.on("click", function () { seleccionarParada(p); });
+      m.on("click", function (evento) {
+        seleccionarParada(paradaTocada(evento, p));
+      });
       marcadoresParadas.set(String(p.id), m);
       capaParadas.addLayer(m);
     });
@@ -8019,7 +8052,7 @@
             if (b) zgzParadaTranvia(zona, b.getAttribute("data-zgz-tranvia"));
           });
         }
-        zona.insertAdjacentHTML("afterbegin", '<svg viewBox="0 0 640 170" role="img" aria-label="Tranvía de Zaragoza, línea 1" style="width:100%;height:auto;display:block;border-radius:18px;background:linear-gradient(135deg,#262b30,#171b1f);margin:0 0 12px"><rect y="146" width="640" height="24" fill="#333a41"/><rect y="146" width="640" height="4" fill="#f6b500"/><g><rect x="110" y="28" width="110" height="14" rx="6" fill="#3b4249"/><rect x="280" y="28" width="110" height="14" rx="6" fill="#3b4249"/><rect x="450" y="28" width="110" height="14" rx="6" fill="#3b4249"/><path d="M42 144 L30 82 Q30 46 78 42 L562 42 Q610 46 612 88 Q612 132 594 144 Z" fill="#b9c1c8"/><path d="M30 42h105l-30 24H42zM235 42h90l-30 24h-75zM405 42h90l-30 24h-75zM545 42h67l-8 24h-75z" fill="#d5001c"/><rect x="30" y="66" width="582" height="42" fill="#101417"/><g fill="#334653"><rect x="70" y="72" width="48" height="30" rx="4"/><rect x="165" y="72" width="52" height="30" rx="4"/><rect x="260" y="72" width="52" height="30" rx="4"/><rect x="355" y="72" width="52" height="30" rx="4"/><rect x="450" y="72" width="52" height="30" rx="4"/><path d="M545 72h42q18 4 18 30h-60z"/><path d="M68 72H48q-14 4-14 30h34z"/></g><g fill="#15191d"><rect x="140" y="42" width="9" height="102"/><rect x="235" y="42" width="9" height="102"/><rect x="330" y="42" width="9" height="102"/><rect x="425" y="42" width="9" height="102"/><rect x="520" y="42" width="9" height="102"/></g><g fill="#aeb7be" stroke="#1e242a"><rect x="118" y="68" width="38" height="72" rx="4"/><rect x="213" y="68" width="38" height="72" rx="4"/><rect x="308" y="68" width="38" height="72" rx="4"/><rect x="403" y="68" width="38" height="72" rx="4"/><rect x="472" y="68" width="38" height="72" rx="4"/></g><path d="M540 144h48l24-42h-30zM30 144h38l-22-38H30z" fill="#d5001c"/><rect x="30" y="132" width="582" height="12" fill="#2a3036"/><rect x="538" y="46" width="66" height="17" rx="4" fill="#0d1013"/><text x="571" y="58" text-anchor="middle" font-size="10" font-weight="700" fill="#ffb300">L1 MAGO DE OZ</text><circle cx="603" cy="116" r="4" fill="#fff3c4"/><circle cx="603" cy="128" r="4" fill="#fff3c4"/></g></svg>' + '<p class="nota">' + esc(d.nota || "") +
+        zona.insertAdjacentHTML("afterbegin", '<img src="/tranvia-zaragoza.webp" alt="Tranvía de Zaragoza, línea 1" style="width:100%;height:auto;display:block;border-radius:18px;margin:0 0 12px" loading="lazy">' + '<p class="nota">' + esc(d.nota || "") +
           (d.hora_dato ? ' Dato de las ' + esc(d.hora_dato) + '.' : '') +
           ' ' + esc(d.atribucion || "") + '</p>' + zgzHtmlActualizar());
         zgzConectarActualizar(zona, "/api/v2/tranvia", function () {
@@ -8144,6 +8177,7 @@
         (p.tiempos || []).forEach(function (t) { sentidos.push(t); });
       });
       var html = '<button class="btn" type="button" data-zgz-volver>← Paradas del tranvía L1</button>' +
+        '<img src="/tranvia-zaragoza.webp" alt="Tranvía de Zaragoza, línea 1" style="width:100%;height:auto;display:block;border-radius:18px;margin:12px 0 4px" loading="lazy">' +
         '<p class="nota" style="margin-top:8px"><b>' + esc(nombre) + '</b> · Tranvía L1' +
         (d.hora_dato ? ' · dato de las ' + esc(d.hora_dato) : '') + '</p><div class="zgz-lista">';
       if (!d.disponible) {
