@@ -41,7 +41,7 @@ _RE_DISPOSITIVO_REAL = re.compile(r"movil-[0-9a-f]{8}")
 # Correspondencias verificadas código interno -> línea pública.
 # La app 1.5 no se cambia: el panel resuelve también escaneos viejos.
 _LINEAS_POR_CODIGO = {156: "410B", 157: "213", 159: "T11",
-                      175: "612B", 188: "N51", 241: "501",
+                      175: "612B", 176: "613", 188: "N51", 241: "501",
                       243: "603", 245: "N63"}
 
 

@@ -10423,7 +10423,7 @@
     }
     // Sin ruta directa, las paradas urbano/tranvía cercanas de
     // cada extremo; con ruta directa serían el mismo muro.
-    if (alt.urbano_tranvia && !rutasDirectas.length)
+    if (alt.urbano_tranvia && !rutasDirectas.length && alt.es_trayecto_urbano_zgz)
       html += tarjeta("urbano", "Bus urbano y tranvía", "",
         pasos(alt.urbano_tranvia.origen, 2, "Sube en ") +
         pasos(alt.urbano_tranvia.destino, 2, "Baja en "));
@@ -10455,7 +10455,6 @@
     if (!opciones || !opciones.length) {
       zona.innerHTML = (estado.planObsoleto
           ? '<p class="aviso-obsoletos">Resultados de la búsqueda anterior: pulsa buscar para actualizarlos.</p>' : "") +
-        (alternativasPlanHTML() ? "" :
         '<div class="vacio"><svg class="ico-svg" aria-hidden="true"><use href="#i-route"/></svg>' +
         '<p><strong>' + esc(textoConFechas((motivo && motivo.motivo) || "No hay ruta para ese trayecto.")) + '</strong></p>' +
         (motivo && motivo.sugerencia ? '<p>' + esc(textoConFechas(motivo.sugerencia)) + '</p>' : "") +
@@ -10463,7 +10462,7 @@
           ? '<p><button class="btn primario" type="button" data-saltar-fecha="' +
             esc(fechaSugeridaPlan(motivo)) + '">Ver rutas del ' +
             esc(fechaLarga(fechaSugeridaPlan(motivo))) + '</button></p>' : "") +
-        '</div>') + alternativasPlanHTML() +
+        '</div>' + alternativasPlanHTML() +
         (estado.planForm && estado.planForm.origen && estado.planForm.destino
           ? htmlCompartirTrayecto("aviso-enlace-resultados") : "") +
         alertasRenfeHTML(estado.planMeta || {}) +
@@ -10490,8 +10489,7 @@
       ? "Salidas desde ahora" : "Salidas de todo el día";
     var html = (estado.planObsoleto
         ? '<p class="aviso-obsoletos">Resultados de la búsqueda anterior: pulsa buscar para actualizarlos.</p>' : "") +
-      alternativasPlanHTML() +
-      '<div class="seccion-vista"><h3>Interurbano y tren · ' + esc(tituloOpciones) +
+      '<div class="seccion-vista"><h3>Salidas · ' + esc(tituloOpciones) +
       (estado.planForm && estado.planForm.fecha
         ? ' · ' + esc(fechaLarga(estado.planForm.fecha)) : "") + '</h3>';
     if (estado.planMeta && estado.planMeta.criterio_mejor_opcion) {
@@ -10587,7 +10585,7 @@
     html += atribucionRenfeHTML(estado.planMeta || {},
       opciones.some(hayTrenOpcionPlan) ||
       !!(estado.planMeta && estado.planMeta.atribucion_renfe));
-    html += '</div>';
+    html += '</div>' + alternativasPlanHTML();
     zona.innerHTML = html;
     conectarCompartirTrayecto(
       zona.querySelector('[data-accion="compartir-trayecto"]'),
