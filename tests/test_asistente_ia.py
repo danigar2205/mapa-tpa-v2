@@ -89,3 +89,36 @@ class TestAsistente(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+
+class TestViaRapida(unittest.TestCase):
+    def test_proximo_a_fraga_asume_intermodal_sin_llm(self):
+        def api(metodo, ruta, params=None, json_body=None):
+            if ruta == "/api/v2/paradas":
+                q = (params or {}).get("q", "")
+                if "Intermodal" in q:
+                    return {"paradas": [{"stop_id": "zgz", "name": "Zaragoza. Estación Intermodal"}]}
+                return {"paradas": [{"stop_id": "fraga", "name": "Fraga. Estación"}]}
+            if ruta == "/api/v2/rutas/planificar":
+                assert json_body["origen"]["stop_id"] == "zgz"
+                return {"opciones": [{"salida": "10:00", "llegada": "11:59",
+                        "tramos": [{"linea": "T05-01"}]},
+                       {"salida": "15:45", "llegada": "17:44", "tramos": []}]}
+            return {"error": "ruta no esperada"}
+        def transporte(payload):
+            raise AssertionError("la vía rápida no debe llamar al LLM")
+        a = AsistenteIA(api_key="x", llamar_api=api, transporte=transporte)
+        estado, cuerpo = a.responder(
+            [{"role": "user", "content": "¿A qué hora sale el próximo a Fraga?"}],
+            ip="7.7.7.7")
+        self.assertEqual(200, estado)
+        self.assertIn("10:00", cuerpo["respuesta"])
+        self.assertIn("Intermodal", cuerpo["respuesta"])
+
+    def test_saludo_sin_llm(self):
+        a = AsistenteIA(api_key="x", llamar_api=api_falsa,
+                        transporte=lambda p: (_ for _ in ()).throw(AssertionError()))
+        estado, cuerpo = a.responder(
+            [{"role": "user", "content": "hola"}], ip="7.7.7.8")
+        self.assertEqual(200, estado)
+        self.assertIn("Hola", cuerpo["respuesta"])

@@ -17,8 +17,10 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import threading
 import time
+import unicodedata
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -116,7 +118,7 @@ class LimiteUso:
             return True
 
 
-def _recortar(obj, limite=1800):
+def _recortar(obj, limite=1200):
     texto = json.dumps(obj, ensure_ascii=False, default=str)
     return texto if len(texto) <= limite else texto[:limite] + "…[recortado]"
 
@@ -141,8 +143,31 @@ def _podar(nombre, datos):
             return {"parada": datos.get("parada") or datos.get("nombre"),
                     "salidas": salidas[:8]}
     if nombre == "planificar_ruta" and isinstance(datos.get("opciones"), list):
-        return {"opciones": datos["opciones"][:3],
-                "motivo": datos.get("motivo")}
+        opciones = []
+        for op in datos["opciones"][:3]:
+            opciones.append({
+                "salida": op.get("salida"), "llegada": op.get("llegada"),
+                "duracion_min": op.get("duracion_min"),
+                "tramos": [{"linea": t.get("linea"), "modo": t.get("modo"),
+                            "desde": (t.get("desde") or {}).get("name"),
+                            "hasta": (t.get("hasta") or {}).get("name"),
+                            "hora_salida": (t.get("desde") or {}).get("hora"),
+                            "hora_llegada": (t.get("hasta") or {}).get("hora"),
+                            "a_demanda": t.get("a_demanda")}
+                           for t in (op.get("tramos") or [])[:3]]})
+        return {"opciones": opciones, "motivo": datos.get("motivo")}
+    if nombre == "avisos":
+        avisos = datos.get("avisos") or []
+        return {"total": len(avisos) if isinstance(avisos, list) else 0,
+                "avisos": [{"texto": (a.get("texto") or a.get("descripcion") or "")[:240],
+                            "linea": a.get("linea"), "modo": a.get("modo")}
+                           for a in (avisos[:5] if isinstance(avisos, list) else [])],
+                "fuentes": datos.get("fuentes")}
+    if nombre == "tarifas":
+        return {"bloques": datos.get("bloques"), "operadores": [
+            {"nombre": o.get("nombre"), "nota": o.get("nota"),
+             "url": o.get("url")} for o in (datos.get("operadores") or [])[:10]],
+            "trayectos": (datos.get("trayectos") or [])[:10]}
     if nombre == "vehiculos_en_vivo":
         vehiculos = datos.get("vehiculos") or []
         if isinstance(vehiculos, list):
@@ -192,6 +217,63 @@ class EjecutorHerramientas:
         return {"error": f"herramienta desconocida: {nombre}"}
 
 
+
+def _normalizar(texto):
+    texto = unicodedata.normalize("NFD", (texto or "").lower())
+    texto = "".join(c for c in texto if unicodedata.category(c) != "Mn")
+    return re.sub(r"\s+", " ", re.sub(r"[¿?¡!.,;:]", " ", texto)).strip()
+
+
+def _principal(ejecutor, texto):
+    datos = ejecutor.ejecutar("buscar_paradas", {"texto": texto})
+    paradas = datos.get("paradas") or []
+    return paradas[0] if paradas else None
+
+
+def _respuesta_rapida(ejecutor, pregunta):
+    """Vía determinista para preguntas frecuentes: segundos, sin LLM,
+    con datos reales de la API interna. Devuelve texto o None."""
+    n = _normalizar(pregunta)
+    if n in ("hola", "buenas", "buenos dias", "buenas tardes", "buenas noches"):
+        return ("¡Hola! Soy el asistente de araMobi. Pregúntame por "
+                "salidas, rutas, avisos o paradas de Aragón.")
+    destino = None
+    origen = None
+    m = re.search(r"(?:proximo|proxima|siguiente|a que hora sale|cuando sale|como llego|como voy|quiero ir|ir|viajar)"
+                  r".*?\b(?:a|hasta)\s+(.+?)(?:\s+desde\s+(.+))?$", n)
+    if m and ("proxim" in n or "siguiente" in n or "a que hora" in n
+              or "cuando sale" in n or "como llego" in n or "como voy" in n):
+        destino = m.group(1).strip()
+        origen = (m.group(2) or "Zaragoza Estación Intermodal").strip()
+        # quitar muletillas del destino
+        destino = re.sub(r"^(el|la|los|las)\s+", "", destino)
+        destino = re.sub(r"\s+(hoy|manana|ahora)$", "", destino)
+    if not destino:
+        return None
+    parada_o = _principal(ejecutor, origen)
+    parada_d = _principal(ejecutor, destino)
+    if not parada_o or not parada_d:
+        return None
+    datos = ejecutor.ejecutar("planificar_ruta", {
+        "origen_stop_id": parada_o["stop_id"],
+        "destino_stop_id": parada_d["stop_id"], "max_transbordos": 2})
+    opciones = datos.get("opciones") or []
+    if not opciones:
+        return (f"Hoy no constan trayectos de {parada_o.get('name')} a "
+                f"{parada_d.get('name')} en los horarios oficiales.")
+    op = opciones[0]
+    tramos = op.get("tramos") or []
+    linea = tramos[0].get("linea") if tramos else None
+    texto = (f"El próximo de {parada_o.get('name')} a {parada_d.get('name')} "
+             f"sale a las {op.get('salida')} y llega a las {op.get('llegada')}")
+    if linea:
+        texto += f" ({linea})"
+    texto += "."
+    if len(opciones) > 1 and opciones[1].get("salida"):
+        texto += f" El siguiente sale a las {opciones[1]['salida']}."
+    return texto
+
+
 class AsistenteIA:
     def __init__(self, api_key=None, modelo=None, base_url=None,
                  llamar_api=None, transporte=None, limite=None):
@@ -201,6 +283,9 @@ class AsistenteIA:
             "MAPA_TPA_IA_BASE_URL", "https://api.groq.com/openai/v1")).rstrip("/")
         self.ejecutor = EjecutorHerramientas(llamar_api) if llamar_api else None
         self.transporte = transporte or self._transporte_http
+        self.modelo_rapido = os.environ.get(
+            "MAPA_TPA_IA_MODELO_RAPIDO", "openai/gpt-oss-20b")
+        self._cache = {}
         self.limite = limite or LimiteUso(
             por_ip_hora=int(os.environ.get("MAPA_TPA_IA_MAX_IP_HORA", "20")),
             global_dia=int(os.environ.get("MAPA_TPA_IA_MAX_DIA", "400")))
@@ -216,7 +301,7 @@ class AsistenteIA:
             headers={"Authorization": f"Bearer {self.api_key}",
                      "Content-Type": "application/json",
                      "User-Agent": "Mozilla/5.0", "Accept": "application/json"},
-            json=payload, timeout=30)
+            json=payload, timeout=12)
         resp.raise_for_status()
         return resp.json()
 
@@ -236,28 +321,47 @@ class AsistenteIA:
             return 400, {"error": "Falta tu pregunta."}
         for m in historial:
             m["content"] = m["content"][:2000]
+        # Vía rápida determinista (saludos y próximo/cómo llego):
+        # datos reales sin esperar al LLM ni gastar cuota.
+        if len(historial) == 1:
+            try:
+                rapida = _respuesta_rapida(self.ejecutor, historial[-1]["content"])
+            except Exception:
+                rapida = None
+            if rapida:
+                return 200, {"respuesta": rapida, "via": "rapida"}
+            clave_cache = _normalizar(historial[-1]["content"])
+            guardada = self._cache.get(clave_cache)
+            if guardada and time.time() - guardada[0] < 60:
+                return 200, {"respuesta": guardada[1], "via": "cache"}
         ahora = datetime.now(ZONA)
         mensajes = [{"role": "system", "content": PROMPT_SISTEMA +
                      f"\nAhora es {ahora:%Y-%m-%d %H:%M} en Aragon."}] + historial
-        for _ in range(6):  # maximo 6 rondas de herramientas
+        for _ in range(3):  # maximo 3 rondas: latencia acotada
             datos = None
-            for intento in range(3):
+            for intento in range(2):
                 try:
-                    datos = self.transporte({
+                    payload = {
                     "model": self.modelo, "messages": mensajes,
                     "tools": HERRAMIENTAS, "tool_choice": "auto",
-                    "temperature": 0.2, "max_tokens": 500, "reasoning_effort": "low"})
+                    "temperature": 0.2, "max_tokens": 300,
+                    "reasoning_effort": "low"}
+                    datos = self.transporte(payload)
                     break
                 except Exception:
                     # tool_use_failed del modelo y 429 del nivel
                     # gratuito son intermitentes: reintentar.
-                    if intento == 2:
+                    if intento == 1:
                         return 502, {"error": "El asistente con IA no responde ahora mismo (limite gratuito o fallo del proveedor). Prueba en un minuto."}
-                    time.sleep(8 * (intento + 1))
+                    time.sleep(1)
             mensaje = datos["choices"][0]["message"]
             llamadas = mensaje.get("tool_calls") or []
             if not llamadas:
-                return 200, {"respuesta": (mensaje.get("content") or "").strip()}
+                respuesta = (mensaje.get("content") or "").strip()
+                if len(historial) == 1 and respuesta:
+                    self._cache[_normalizar(historial[-1]["content"])] = (
+                        time.time(), respuesta)
+                return 200, {"respuesta": respuesta}
             mensajes.append(mensaje)
             for llamada in llamadas[:4]:
                 funcion = llamada.get("function") or {}
