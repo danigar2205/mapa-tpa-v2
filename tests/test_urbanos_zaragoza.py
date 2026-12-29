@@ -107,38 +107,51 @@ def test_tranvia_sin_fuente_error_honesto(monkeypatch):
     assert "Sin dato ahora" in d["mensaje"]
 
 
-def _item_parada(pid, nombre, lon, lat):
-    return {"title": f"Parada {nombre}",
-            "description": f"Poste {pid}",
-            "about": f"http://www.zaragoza.es/api/recurso/"
-                     f"urbanismo-infraestructuras/"
-                     f"transporte-urbano/poste/tuzsa-{pid}",
-            "geometry": {"type": "Point",
-                         "coordinates": [lon, lat]}}
+def test_todas_las_lineas_urbanas_con_sentidos_en_orden():
+    # Daniel, 2026-12-30: solo la 53 salía bien; el resto
+    # desordenado. La API municipal de línea es de 2013 y
+    # mezcla sentidos y líneas (la 35 traía la 36). El orden
+    # sale del GTFS oficial de Avanza (urbanos_orden.py).
+    for linea in u._cargar_lineas():
+        d = u.payload_linea(linea["id"])
+        assert d["disponible"], linea["id"]
+        assert d["sentidos"], linea["id"]
+        for sentido in d["sentidos"]:
+            assert len(sentido["paradas"]) >= 4, linea["id"]
+            assert sentido["destino"], linea["id"]
+            numeros = [p["numero"] for p in sentido["paradas"]]
+            # Sin repetidas salvo terminal de vuelta completa.
+            assert len(set(numeros)) >= len(numeros) - 1, linea["id"]
 
 
-def test_linea_urbana_sentidos_en_orden_de_recorrido():
-    # Daniel, 2026-12-30: las paradas de cada línea urbana
-    # salían desordenadas, sin sentido. La lista municipal
-    # mezcla ida y vuelta; el orden sale del trazado oficial.
-    ida = [[-0.90, 41.65], [-0.88, 41.65], [-0.86, 41.65]]
-    vuelta = [[-0.86, 41.651], [-0.88, 41.651], [-0.90, 41.651]]
-    resultados = [
-        {"geometry": {"type": "MultiLineString",
-                      "coordinates": [ida]}},
-        _item_parada(1, "Inicio ida", -0.90, 41.65),
-        _item_parada(2, "Mitad ida", -0.88, 41.65),
-        _item_parada(3, "Final ida", -0.86, 41.65),
-        {"geometry": {"type": "MultiLineString",
-                      "coordinates": [vuelta]}},
-        _item_parada(6, "Inicio vuelta", -0.86, 41.651),
-        _item_parada(4, "Mitad vuelta", -0.88, 41.651),
-        _item_parada(5, "Final vuelta", -0.90, 41.651),
-    ]
-    sentidos = u._sentidos_linea_urbana(resultados, "21")
-    assert [[p["nombre"] for p in s["paradas"]]
-            for s in sentidos] == [
-        ["Inicio ida", "Mitad ida", "Final ida"],
-        ["Inicio vuelta", "Mitad vuelta", "Final vuelta"]]
-    assert sentidos[0]["destino"] == "Final ida"
-    assert sentidos[1]["destino"] == "Final vuelta"
+def test_orden_conocido_lineas_que_estaban_mal():
+    def nombres(linea, destino):
+        d = u.payload_linea(linea)
+        s = next(x for x in d["sentidos"]
+                 if x["destino"] == destino)
+        return [p["nombre"] for p in s["paradas"]]
+    # 22: Vicente Blanco es terminal, no mitad de recorrido.
+    assert nombres("22", "Las Fuentes")[0].startswith(
+        "Vicente Blanco")
+    assert nombres("22", "Las Fuentes")[-1].startswith(
+        "Rodrigo Rebolledo")
+    assert nombres("22", "Bombarda")[0].startswith(
+        "Rodrigo Rebolledo")
+    # 35 hacia Seminario: La Fragua -> Sainz de Varanda,
+    # sin paradas de la 36 (Rodríguez Ayuso, Tulipán).
+    seminario = nombres("35", "Seminario")
+    assert seminario[0].startswith("La Fragua")
+    assert "Sainz De Varanda" in seminario[-1]
+    assert not any("Rodriguez Ayuso" in n or "Tulipán" in n
+                   for n in seminario)
+    # 53 hacia Miralbueno empieza en Carlos V, no en Pilón.
+    assert nombres("53", "Miralbueno")[0].startswith(
+        "Plaza Emperador")
+    # Ci3/Ci4 tienen recorrido aunque la API municipal falle.
+    assert len(nombres("Ci3", "Circular 3 · vuelta completa")) == 44
+    assert len(nombres("Ci4", "Circular 4 · vuelta completa")) == 43
+    # N5/N7 vuelta completa desde Plaza Aragón.
+    assert nombres("N5", "Plaza Aragón · vuelta completa")[0] \
+        .startswith("Plaza Aragón")
+    assert nombres("N7", "Plaza Aragón · vuelta completa")[-1] \
+        .startswith("Plaza Aragón")

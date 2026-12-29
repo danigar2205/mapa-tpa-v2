@@ -1,13 +1,14 @@
-"""Autobuses urbanos de Zaragoza desde la API oficial de datos
-abiertos del Ayuntamiento de Zaragoza (2026-12-29, orden de Daniel).
+"""Autobuses urbanos de Zaragoza (2026-12-29, orden de Daniel).
 
-Solo esa fuente: líneas, postes, recorridos y tiempos de espera
-por poste. Nada de conexiones privadas anteriores. Sin GPS de
-autobuses ni horarios programados: la fuente no los da. Si la API
-municipal no responde, se dice «sin dato ahora», nunca se inventan
-minutos. Caché prudente para no martillear la API municipal:
-líneas/postes 6 h, recorrido 6 h, tiempos 30 s por poste.
-Atribución: Ayuntamiento de Zaragoza, datos abiertos.
+Postes y tiempos de espera: API oficial de datos abiertos del
+Ayuntamiento de Zaragoza y enlace público de tiempos que el
+propio Ayuntamiento pone en cada poste. Nada de conexiones
+privadas anteriores. El orden de paradas por sentido sale del
+GTFS oficial de Avanza en el NAP (ver urbanos_orden.py): la
+API municipal de línea es de 2013 y mezcla sentidos y líneas.
+Sin GPS de autobuses ni horarios programados. Si una fuente
+no responde, se dice «sin dato ahora», nunca se inventan
+minutos. Caché prudente: postes 6 h, tiempos 30 s por poste.
 """
 from __future__ import annotations
 
@@ -287,196 +288,55 @@ def payload_urbanos():
                            "Ayuntamiento no responde."}
 
 
-def _proyectar_en_trazado(lon, lat, trazado):
-    """(distancia_m, metros_desde_el_inicio) de un poste sobre el
-    trazado oficial de un sentido. La lista municipal mezcla los
-    dos sentidos y variantes (Daniel, 2026-12-30: «salen
-    totalmente desordenadas»); el orden de recorrido sale de
-    proyectar cada poste sobre la geometría de su sentido."""
-    radio = 6371000.0
-    cos_lat = math.cos(math.radians(lat))
-    px = math.radians(lon) * radio * cos_lat
-    py = math.radians(lat) * radio
-    mejor = (float("inf"), 0.0)
-    acumulado = 0.0
-    for a, b in zip(trazado, trazado[1:]):
-        ax = math.radians(a[0]) * radio * cos_lat
-        ay = math.radians(a[1]) * radio
-        bx = math.radians(b[0]) * radio * cos_lat
-        by = math.radians(b[1]) * radio
-        vx, vy = bx - ax, by - ay
-        largo2 = vx * vx + vy * vy
-        largo = math.sqrt(largo2)
-        t = 0.0 if not largo2 else max(0.0, min(1.0,
-            ((px - ax) * vx + (py - ay) * vy) / largo2))
-        distancia = math.hypot(px - (ax + t * vx),
-                               py - (ay + t * vy))
-        if distancia < mejor[0]:
-            mejor = (distancia, acumulado + t * largo)
-        acumulado += largo
-    return mejor
+ATRIBUCION_ORDEN = ("Datos: Ayuntamiento de Zaragoza, datos "
+                    "abiertos. Orden de paradas: Avanza "
+                    "Zaragoza, GTFS del NAP (Powered by "
+                    "MITRAMS).")
 
-
-def _sentidos_linea_urbana(resultados, linea_id):
-    """Paradas por sentido/variante en orden oficial de recorrido.
-
-    La API municipal entrega cada geometría seguida de sus paradas
-    ya en secuencia, pero algunos bloques concatenan ida, vuelta y
-    variantes (21, 35, N7...). Asignar cada poste único al trazado
-    más cercano y ordenar por proyección mezclaba variantes y
-    rompía bucles: solo la 53 salía bien (Daniel, 2026-12-30).
-    Aquí se conserva la secuencia municipal y se parte el bloque
-    cuando el arco sobre su trazado invierte el sentido de forma
-    sostenida (>1 km desde el extremo alcanzado), que es donde
-    empieza la vuelta o otra variante. Postes con coordenada
-    falsa (distancia >300 m al trazado) no fuerzan corte y quedan
-    donde la secuencia oficial los pone.
-    """
-    bloques = []
-    actual = None
-    for item in resultados:
-        if not isinstance(item, dict):
-            continue
-        geom = item.get("geometry") or {}
-        if geom.get("type") == "MultiLineString":
-            lineas = geom.get("coordinates") or []
-            actual = {"trazado": lineas[0] if lineas else [],
-                      "paradas": []}
-            bloques.append(actual)
-            continue
-        titulo = _texto(item.get("title"))
-        if actual is None or not titulo.startswith("Parada "):
-            continue
-        desc = _texto(item.get("description"))
-        about = _texto(item.get("about"))
-        m = re.search(r"Poste\s+(\d+)", desc)
-        numero = m.group(1) if m else ""
-        pid = about.rstrip("/").split("/")[-1] if about else ""
-        if not pid and numero:
-            pid = f"tuzsa-{numero}"
-        if not pid:
-            continue
-        coords = geom.get("coordinates") or [None, None]
-        parada = {
-            "id": pid, "numero": numero,
-            "nombre": titulo[len("Parada "):].strip(),
-            "lineas": [linea_id],
-            "lat": coords[1] if len(coords) > 1 else None,
-            "lon": coords[0] if coords else None,
-            "con_tiempos": pid.startswith("tuzsa-"),
-        }
-        if parada["lat"] is not None and parada["lon"] is not None \
-                and len(actual["trazado"]) > 1:
-            distancia, arco = _proyectar_en_trazado(
-                parada["lon"], parada["lat"], actual["trazado"])
-        else:
-            distancia, arco = float("inf"), None
-        actual["paradas"].append((parada, arco, distancia))
-    segmentos = []
-    for bloque in bloques:
-        segmento = []
-        tendencia = 0
-        extremo = None
-        for parada, arco, distancia in bloque["paradas"]:
-            fiable = arco is not None and distancia <= 300
-            # Sin corte por arco: en líneas en bucle la proyección
-            # salta de extremo a extremo y partía sentidos buenos
-            # (22, 30, 53, N1...). Solo repetición = variante.
-            # Repetida dentro del mismo segmento tras un tramo
-            # largo: empieza otra variante que repite recorrido.
-            if len(segmento) >= 10 and any(
-                    p["id"] == parada["id"] for p, _, _ in segmento[:-3]):
-                segmentos.append(segmento)
-                segmento = []
-                tendencia = 0
-                extremo = None
-            if segmento and segmento[-1][0]["id"] == parada["id"]:
-                continue
-            segmento.append((parada, arco, distancia))
-            if fiable:
-                extremo = arco if extremo is None else (
-                    max(extremo, arco) if tendencia >= 0
-                    else min(extremo, arco))
-        if segmento:
-            segmentos.append(segmento)
-    # Bloque circular ida+vuelta (21): si termina cerca de donde
-    # empieza, se parte en el punto más lejano del inicio.
-    partidos = []
-    for segmento in segmentos:
-        if len(segmento) > 30:
-            a = segmento[0][0]; b = segmento[-1][0]
-            if None not in (a["lat"], a["lon"], b["lat"], b["lon"]):
-                cerca = math.hypot((a["lat"] - b["lat"]) * 111000,
-                                   (a["lon"] - b["lon"]) * 84000) < 2000
-                if cerca:
-                    corte = max(range(len(segmento)), key=lambda i:
-                        math.hypot(
-                            (segmento[i][0]["lat"] - a["lat"]) * 111000,
-                            (segmento[i][0]["lon"] - a["lon"]) * 84000)
-                        if segmento[i][0]["lat"] is not None else -1)
-                    if 5 < corte < len(segmento) - 5:
-                        partidos.extend([segmento[:corte + 1],
-                                         segmento[corte + 1:]])
-                        continue
-        partidos.append(segmento)
-    segmentos = partidos
-    # Variantes duplicadas entre bloques: quedarse con la más
-    # larga de cada grupo con mismo inicio/fin y gran solape.
-    unicos = []
-    for segmento in sorted(segmentos, key=len, reverse=True):
-        ids = [p["id"] for p, _, _ in segmento]
-        duplicado = False
-        for otro in unicos:
-            otros = [p["id"] for p, _, _ in otro]
-            solape = len(set(ids) & set(otros))
-            if solape >= 0.8 * min(len(ids), len(otros)):
-                duplicado = True
-                break
-        if not duplicado and len(segmento) >= 2:
-            unicos.append(segmento)
-    # Orden de presentación: el de aparición municipal del
-    # segmento más largo de cada sentido, ida antes que vuelta
-    # cuando la fuente así los entrega.
-    orden_aparicion = []
-    for bloque in bloques:
-        orden_aparicion.extend(p["id"] for p, _, _ in bloque["paradas"])
-    def primera_aparicion(segmento):
-        return min((orden_aparicion.index(p["id"])
-                    for p, _, _ in segmento), default=0)
-    unicos.sort(key=primera_aparicion)
-    return [{"origen": seg[0][0]["nombre"],
-             "destino": seg[-1][0]["nombre"],
-             "paradas": [p for p, _, _ in seg]}
-            for seg in unicos]
 
 def payload_linea(linea_id):
     """Recorrido y paradas de una línea urbana pública, por
-    sentido y en orden de recorrido."""
-    linea_id = _texto(linea_id)
-    if linea_id not in LINEAS_VALIDAS:
-        return {"disponible": False, "mensaje": "Línea no válida."}
+    sentido y en orden de recorrido.
 
-    def construir():
-        datos = _get(f"/linea-autobus/{linea_id}.json",
-                     {"srsname": "wgs84"}, timeout=TIMEOUT)
-        sentidos = _sentidos_linea_urbana(
-            _resultados(datos), linea_id)
-        paradas = [parada for sentido in sentidos
-                   for parada in sentido["paradas"]]
-        if not paradas:
-            raise ValueError("sin paradas")
-        return {"disponible": True, "linea": linea_id,
-                "destino": DESTINO_LINEA.get(linea_id, ""),
-                "sentidos": sentidos,
-                "paradas": paradas, "atribucion": ATRIBUCION}
-    try:
-        return _cacheado(f"linea-sentidos:{linea_id}", 6 * 3600, construir)
-    except Exception:
-        return {"disponible": False, "linea": linea_id,
-                "destino": DESTINO_LINEA.get(linea_id, ""),
-                "paradas": [], "atribucion": ATRIBUCION,
-                "mensaje": "Sin dato ahora: la API del "
-                           "Ayuntamiento no responde."}
+    El orden NO sale de la API municipal de línea: su
+    lastUpdated es 2013 y mezcla sentidos, variantes y
+    paradas de otra línea (la 35 traía el recorrido de la
+    36; Daniel, 2026-12-30: solo la 53 salía bien). Sale
+    del patrón principal de cada sentido del GTFS oficial
+    de Avanza (ver urbanos_orden.py), con variantes de
+    terminal en 23 y 44. Así Ci3/Ci4 también tienen
+    recorrido aunque la API municipal devuelva error.
+    Los minutos por poste y los desvíos vigentes siguen
+    en vivo (Ayuntamiento/Avanza)."""
+    from .urbanos_orden import ORDEN, PARADAS
+    linea_id = _texto(linea_id)
+    if linea_id not in LINEAS_VALIDAS or linea_id not in ORDEN:
+        return {"disponible": False, "mensaje": "Línea no válida."}
+    sentidos = []
+    for sentido in ORDEN[linea_id]:
+        paradas = []
+        for numero in sentido["postes"]:
+            nombre, lat, lon = PARADAS[numero]
+            paradas.append({
+                "id": f"tuzsa-{numero}", "numero": numero,
+                "nombre": nombre, "lineas": [linea_id],
+                "lat": lat, "lon": lon, "con_tiempos": True})
+        sentidos.append({
+            "origen": paradas[0]["nombre"],
+            "destino": sentido["destino"],
+            "destino_parada": paradas[-1]["nombre"],
+            "direccion": sentido["direccion"],
+            "paradas": paradas})
+    paradas = [parada for sentido in sentidos
+               for parada in sentido["paradas"]]
+    return {"disponible": True, "linea": linea_id,
+            "destino": DESTINO_LINEA.get(linea_id, ""),
+            "sentidos": sentidos, "paradas": paradas,
+            "atribucion": ATRIBUCION_ORDEN,
+            "nota": "Paradas en orden de recorrido. Si hay "
+                    "desvíos por obras, el aviso de la línea "
+                    "manda sobre este recorrido."}
+
 
 def _minutos(valor):
     """Minutos tal como los da la fuente; None si no consta."""
