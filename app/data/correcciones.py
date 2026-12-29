@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from pathlib import Path
 from typing import Any
 
@@ -66,3 +67,24 @@ def resumen_correcciones(correcciones: dict[str, Any]) -> dict[str, Any]:
             for codigo, notas in (correcciones.get("notas_reserva") or {}).items()
         },
     }
+
+
+def version_correcciones(data_dir: str | Path | None = None):
+    """Solo la ``version`` del fichero, sin parsear los 2,5 MB.
+
+    /api/v2/estado solo necesita la versión y leer+parsear el JSON
+    entero costaba ~200 ms en local (segundos en la CPU gratuita)
+    en la primera petición tras cada arranque. La versión va al
+    principio del fichero; si no se encuentra ahí se cae a la
+    lectura completa, así un cambio de formato no rompe nada.
+    """
+    ruta = ruta_correcciones(data_dir)
+    try:
+        with ruta.open("rb") as fichero:
+            cabeza = fichero.read(4096).decode("utf-8", "ignore")
+    except OSError:
+        return None
+    coincidencia = re.search(r'"version"\s*:\s*(\d+)', cabeza)
+    if coincidencia:
+        return int(coincidencia.group(1))
+    return cargar_correcciones(data_dir).get("version")

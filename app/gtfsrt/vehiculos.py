@@ -96,9 +96,14 @@ def obtener_vehiculos(linea=None):
 
     for url in cliente.urls_sin_duplicadas(fuentes.get("vehiclepositions", [])):
         try:
+            # Espera en frío corta (antes 9 s): la descarga típica
+            # de GMV es ~1,6 s; si tarda más, se responde con lo
+            # que haya (trenes) y el refresco en segundo plano deja
+            # la foto para la siguiente poll de la app, en vez de
+            # tener la pantalla y un hilo de gunicorn esperando.
             res = cliente.obtener_respuesta_cacheada(
                 url, "vehiclepositions", 15, headers, 8,
-                permitir_obsoleta=True, espera_frio=9
+                permitir_obsoleta=True, espera_frio=4
             )
             if res.status_code != 200 or not res.content:
                 continue
@@ -1127,7 +1132,7 @@ def obtener_detalle_viaje(concesion, trip_id, fecha_texto=None):
                         fuente="prevision"):
                     _cambios = True
             if _cambios:
-                registro.guardar_registro()
+                registro.guardar_registro_pronto()
         except Exception:
             pass
 

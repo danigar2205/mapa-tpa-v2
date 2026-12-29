@@ -351,6 +351,21 @@ def create_app():
     # Solo se cachea PNG válido.
     _cache_teselas = {}
     _orden_teselas = []
+    # Sesión compartida con pool: antes cada tesela sin caché abría
+    # conexión+TLS nuevos contra OSM (requests.get suelto), y un
+    # mapa pide 9-16 teselas de golpe sobre 4 hilos de gunicorn.
+    _sesion_teselas = requests.Session()
+    try:
+        from requests.adapters import HTTPAdapter as _HTTPAdapter
+        _sesion_teselas.mount(
+            "https://",
+            _HTTPAdapter(pool_connections=2, pool_maxsize=8,
+                         max_retries=0))
+    except Exception:
+        pass
+    import threading as _threading
+    _bloqueo_teselas = _threading.Lock()
+    _candados_teselas = {}
 
     @app.route("/teselas/v3/<int:z>/<int:x>/<int:y>.png")
     @app.route("/teselas/<int:z>/<int:x>/<int:y>.png")
@@ -365,29 +380,44 @@ def create_app():
         clave = (z, x, y)
         datos = _cache_teselas.get(clave)
         if datos is None:
-            url = "https://tile.openstreetmap.org/%d/%d/%d.png" % clave
-            for _intento in range(2):
-                try:
-                    r = requests.get(
-                        url, timeout=8,
-                        headers={
-                            "User-Agent": "MapaTPA/2.0 "
-                            "(+https://mapa-tpa-v2.onrender.com)",
-                            "Referer": "https://mapa-tpa-v2.onrender.com/",
-                        })
-                    if (r.status_code == 200 and r.content
-                            and r.content[:8] == b"\x89PNG\r\n\x1a\n"):
-                        datos = r.content
-                        break
-                except Exception:
-                    continue
+            # Single-flight por tesela: la misma tesela pedida por
+            # varios mapas a la vez se descarga una sola vez.
+            with _bloqueo_teselas:
+                candado = _candados_teselas.setdefault(
+                    clave, _threading.Lock())
+            with candado:
+                datos = _cache_teselas.get(clave)
+                if datos is None:
+                    url = ("https://tile.openstreetmap.org/"
+                           "%d/%d/%d.png" % clave)
+                    for _intento in range(2):
+                        try:
+                            r = _sesion_teselas.get(
+                                url, timeout=(2, 4),
+                                headers={
+                                    "User-Agent": "MapaTPA/2.0 "
+                                    "(+https://mapa-tpa-v2.onrender.com)",
+                                    "Referer":
+                                        "https://mapa-tpa-v2.onrender.com/",
+                                })
+                            if (r.status_code == 200 and r.content
+                                    and r.content[:8]
+                                    == b"\x89PNG\r\n\x1a\n"):
+                                datos = r.content
+                                break
+                        except Exception:
+                            continue
+                    if datos is not None:
+                        with _bloqueo_teselas:
+                            _cache_teselas[clave] = datos
+                            _orden_teselas.append(clave)
+                            while len(_orden_teselas) > 1500:
+                                _cache_teselas.pop(
+                                    _orden_teselas.pop(0), None)
+                            _candados_teselas.pop(clave, None)
             if datos is None:
                 return jsonify({"error": "Tesela no disponible",
                                 "codigo": "TESELA_NO_DISPONIBLE"}), 502
-            _cache_teselas[clave] = datos
-            _orden_teselas.append(clave)
-            while len(_orden_teselas) > 1500:
-                _cache_teselas.pop(_orden_teselas.pop(0), None)
         respuesta = Response(datos, mimetype="image/png")
         respuesta.headers["Cache-Control"] = "public, max-age=604800"
         return respuesta

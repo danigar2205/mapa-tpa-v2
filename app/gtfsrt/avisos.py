@@ -29,8 +29,8 @@ from . import identidad as identidad
 
 FAMILIA = "servicealerts"
 TTL_SEGUNDOS = 90
-_ESPERA_FRIO_SEGUNDOS = 5
-_TIMEOUT_SEGUNDOS = 8
+_ESPERA_FRIO_SEGUNDOS = 2.5
+_TIMEOUT_SEGUNDOS = 5
 _HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
     "Accept": "*/*",
@@ -517,8 +517,17 @@ def payload_avisos(ahora=None):
     """Payload completo de GET /api/v2/avisos: GMV + Renfe,
     vigentes primero y estado honesto por fuente."""
     ahora_ts = int(ahora if ahora is not None else time.time())
-    avisos_gmv, estado_gmv = obtener_avisos_gmv(ahora=ahora_ts)
-    avisos_renfe, estado_renfe = obtener_avisos_renfe(ahora=ahora_ts)
+    # Las dos fuentes en paralelo: en serie, la primera carga tras
+    # un reinicio sumaba la espera en frío de GMV y la descarga de
+    # Renfe (2,7 s en local, mucho más en Render) ocupando un hilo.
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(
+            max_workers=2, thread_name_prefix="avisos") as pool:
+        futuro_gmv = pool.submit(obtener_avisos_gmv, ahora=ahora_ts)
+        futuro_renfe = pool.submit(
+            obtener_avisos_renfe, ahora=ahora_ts)
+        avisos_gmv, estado_gmv = futuro_gmv.result()
+        avisos_renfe, estado_renfe = futuro_renfe.result()
     avisos = _ordenar(avisos_gmv + avisos_renfe)
     caidas = [estado["fuente"] for estado in (estado_gmv, estado_renfe)
               if not estado["disponible"]]

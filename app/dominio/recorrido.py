@@ -43,16 +43,23 @@ from . import demanda as demanda
 from . import horarios as horarios
 
 
-def sentidos_recorrido_linea(dataset, route_id, info_ruta):
-    """Recorrido ordenado de una línea, por sentido, con su demanda.
+# Índice por dataset (nombres + viajes agrupados por ruta),
+# construido una sola vez: sentidos_recorrido_linea escaneaba TODOS
+# los stop_times de la concesión y reconstruía el diccionario de
+# nombres en cada llamada, y /api/v2/planos lo llama para las 352
+# líneas (1,6 s en local la primera vez, mucho más en Render).
+# La referencia viva al dataset evita que un id reutilizado devuelva
+# el índice de otro dataset (patrón de horarios._datos_horario).
+_CACHE_INDICE_RECORRIDO = {}
+_BLOQUEO_INDICE_RECORRIDO = threading.Lock()
 
-    Devuelve [{"direccion", "destino", "paradas": [{"id", "name",
-    "a_demanda"}], "tramos_a_demanda": [...]}]. El orden se obtiene de
-    los viajes del horario: se parte del viaje más largo de cada sentido
-    y se insertan las paradas que solo aparecen en otros viajes (desvíos
-    por variante, p. ej. Moneva/Plenas en la T12-20) entre sus vecinas de
-    ese viaje.
-    """
+
+def _indice_recorrido(dataset):
+    clave = id(dataset)
+    with _BLOQUEO_INDICE_RECORRIDO:
+        entrada = _CACHE_INDICE_RECORRIDO.get(clave)
+        if entrada is not None and entrada[0] is dataset:
+            return entrada[1], entrada[2]
     mapa = dataset.get("map") or {}
     horario = dataset.get("schedule") or {}
     nombres = dict((dataset.get("lookup") or {}).get("stops", {}) or {})
@@ -61,15 +68,8 @@ def sentidos_recorrido_linea(dataset, route_id, info_ruta):
             sid = str(parada.get("id") or parada.get("stop_id") or "")
             if sid and sid not in nombres:
                 nombres[sid] = parada.get("name", sid)
-
-    # Viajes agrupados por trip_id, con sus pasos en orden de recorrido.
-    # La secuencia real esta en el lookup; los stop_times no siempre la
-    # traen (la T05 no: todos valen 0). Se guarda tambien el indice de
-    # fichero para conservar ese orden cuando no hay lookup.
-    viajes = {}
+    viajes_por_ruta = {}
     for indice, registro in enumerate(horario.get("stop_times", [])):
-        if registro.get("route_id") != route_id:
-            continue
         try:
             direccion = int(registro.get("direction_id"))
             secuencia = int(registro.get("stop_sequence") or 0)
@@ -81,8 +81,35 @@ def sentidos_recorrido_linea(dataset, route_id, info_ruta):
         stop_id = str(registro.get("stop_id") or "")
         if not trip_id or not stop_id:
             continue
+        viajes = viajes_por_ruta.setdefault(
+            str(registro.get("route_id") or ""), {})
         viajes.setdefault(trip_id, (direccion, []))[1].append(
             (indice, secuencia, stop_id))
+    with _BLOQUEO_INDICE_RECORRIDO:
+        if len(_CACHE_INDICE_RECORRIDO) >= 32:
+            _CACHE_INDICE_RECORRIDO.clear()
+        _CACHE_INDICE_RECORRIDO[clave] = (
+            dataset, nombres, viajes_por_ruta)
+    return nombres, viajes_por_ruta
+
+
+def sentidos_recorrido_linea(dataset, route_id, info_ruta):
+    """Recorrido ordenado de una línea, por sentido, con su demanda.
+
+    Devuelve [{"direccion", "destino", "paradas": [{"id", "name",
+    "a_demanda"}], "tramos_a_demanda": [...]}]. El orden se obtiene de
+    los viajes del horario: se parte del viaje más largo de cada sentido
+    y se insertan las paradas que solo aparecen en otros viajes (desvíos
+    por variante, p. ej. Moneva/Plenas en la T12-20) entre sus vecinas de
+    ese viaje.
+    """
+    # Viajes agrupados por trip_id, con sus pasos en orden de recorrido.
+    # La secuencia real esta en el lookup; los stop_times no siempre la
+    # traen (la T05 no: todos valen 0). Se guarda tambien el indice de
+    # fichero para conservar ese orden cuando no hay lookup. El índice
+    # por ruta se construye una vez por dataset (ver arriba).
+    nombres, viajes_por_ruta = _indice_recorrido(dataset)
+    viajes = viajes_por_ruta.get(str(route_id), {})
 
     def _posicion_ocurrencia(orden, sid, ocurrencia):
         """Índice de la n-ésima aparición de sid en orden, o None."""
@@ -119,11 +146,31 @@ def sentidos_recorrido_linea(dataset, route_id, info_ruta):
         if not listas:
             continue
         listas.sort(key=len, reverse=True)
-        orden = list(listas[0])
-        for lista in listas[1:]:
+        # Listas idénticas (la mayoría de expediciones comparten
+        # recorrido) no aportan nada tras la primera: fuera, y los
+        # conteos de ocurrencias se llevan con contadores en vez de
+        # count() sobre rebanadas (cuadrático; /planos llama a esto
+        # para las 352 líneas). Misma semántica de inserción.
+        vistas_listas = set()
+        listas_unicas = []
+        for lista in listas:
+            clave_lista = tuple(lista)
+            if clave_lista not in vistas_listas:
+                vistas_listas.add(clave_lista)
+                listas_unicas.append(lista)
+        orden = list(listas_unicas[0])
+        conteo_orden = {}
+        for sid in orden:
+            conteo_orden[sid] = conteo_orden.get(sid, 0) + 1
+        for lista in listas_unicas[1:]:
+            # ocurrencias[i] = apariciones de lista[i] hasta i.
+            ocurrencias = []
+            conteo_lista = {}
+            for sid in lista:
+                conteo_lista[sid] = conteo_lista.get(sid, 0) + 1
+                ocurrencias.append(conteo_lista[sid])
             for indice, sid in enumerate(lista):
-                ocurrencia = lista[:indice + 1].count(sid)
-                if orden.count(sid) >= ocurrencia:
+                if conteo_orden.get(sid, 0) >= ocurrencias[indice]:
                     continue
                 # Insertar esta ocurrencia entre sus vecinas de este
                 # viaje (anclando en la ocurrencia vecina, no en la
@@ -131,26 +178,32 @@ def sentidos_recorrido_linea(dataset, route_id, info_ruta):
                 insertado = False
                 for siguiente_indice in range(indice + 1, len(lista)):
                     siguiente = lista[siguiente_indice]
+                    if conteo_orden.get(siguiente, 0) \
+                            < ocurrencias[siguiente_indice]:
+                        continue
                     posicion = _posicion_ocurrencia(
                         orden, siguiente,
-                        lista[:siguiente_indice + 1].count(siguiente))
+                        ocurrencias[siguiente_indice])
                     if posicion is not None:
                         orden.insert(posicion, sid)
                         insertado = True
                         break
-                if insertado:
-                    continue
-                for anterior_indice in range(indice - 1, -1, -1):
-                    anterior = lista[anterior_indice]
-                    posicion = _posicion_ocurrencia(
-                        orden, anterior,
-                        lista[:anterior_indice + 1].count(anterior))
-                    if posicion is not None:
-                        orden.insert(posicion + 1, sid)
-                        insertado = True
-                        break
+                if not insertado:
+                    for anterior_indice in range(indice - 1, -1, -1):
+                        anterior = lista[anterior_indice]
+                        if conteo_orden.get(anterior, 0) \
+                                < ocurrencias[anterior_indice]:
+                            continue
+                        posicion = _posicion_ocurrencia(
+                            orden, anterior,
+                            ocurrencias[anterior_indice])
+                        if posicion is not None:
+                            orden.insert(posicion + 1, sid)
+                            insertado = True
+                            break
                 if not insertado:
                     orden.append(sid)
+                conteo_orden[sid] = conteo_orden.get(sid, 0) + 1
         paradas = [
             {
                 "id": sid,

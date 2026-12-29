@@ -46,6 +46,7 @@ import requests
 from flask import Blueprint, jsonify, request
 
 from . import config as config
+from .cache_swr import CacheSWR
 
 ATRIBUCION = "Datos: Renfe Operadora, CC BY 4.0"
 CONCESION = "RENFE"
@@ -1271,14 +1272,28 @@ _HISTORICO_PUNTUALIDAD_CARGADO = False
 _ULTIMO_GUARDADO_PUNTUALIDAD = 0
 
 
+_CLIENTE_REDIS_PASOS = None
+_CLIENTE_REDIS_PASOS_URL = None
+
+
 def _cliente_redis_pasos():
+    """Cliente Redis cacheado (antes se creaba uno por llamada) con
+    timeout corto: Redis está en la misma región y responde en ms;
+    si cae, ninguna petición debe esperar 2+2 s por él."""
+    global _CLIENTE_REDIS_PASOS, _CLIENTE_REDIS_PASOS_URL
     url = getattr(config, "REGISTRO_VIVO_REDIS_URL", "") or ""
     if not url:
         return None
+    if _CLIENTE_REDIS_PASOS is not None \
+            and _CLIENTE_REDIS_PASOS_URL == url:
+        return _CLIENTE_REDIS_PASOS
     try:
         import redis as _redis
-        return _redis.Redis.from_url(
-            url, socket_connect_timeout=2, socket_timeout=2)
+        _CLIENTE_REDIS_PASOS = _redis.Redis.from_url(
+            url, socket_connect_timeout=1, socket_timeout=1,
+            health_check_interval=30)
+        _CLIENTE_REDIS_PASOS_URL = url
+        return _CLIENTE_REDIS_PASOS
     except Exception:
         return None
 
@@ -1318,7 +1333,50 @@ def _cargar_pasos_persistidos():
         pass
 
 
+_ULTIMO_GUARDADO_PASOS = 0.0
+_TEMPORIZADOR_GUARDADO_PASOS = None
+_INTERVALO_GUARDADO_PASOS_SEGUNDOS = 30.0
+
+
+def _programar_guardado_pasos():
+    """Guarda los pasos en Redis como mucho cada 30 s, en segundo
+    plano y coalesciendo cambios.
+
+    Antes cada prevista/vista que cambiaba hacía en la propia
+    petición (o en el hilo de vehículos) un SET completo en Redis
+    más la acumulación de puntualidad entera: con decenas de
+    trenes eso eran decenas de escrituras y escaneos por ciclo,
+    compitiendo por la CPU gratuita con las peticiones de la app.
+    Los pasos ya están en memoria al instante; persistirlos con
+    hasta 30 s de retraso no pierde nada salvo si el proceso muere
+    justo en esa ventana (el hilo de pasos vuelve a ver el tren)."""
+    global _TEMPORIZADOR_GUARDADO_PASOS
+    ahora = time.monotonic()
+    espera = _INTERVALO_GUARDADO_PASOS_SEGUNDOS - (
+        ahora - _ULTIMO_GUARDADO_PASOS)
+    with _LOCK_PASOS:
+        if _TEMPORIZADOR_GUARDADO_PASOS is not None:
+            return  # ya hay un guardado programado: verá lo último
+        temporizador = threading.Timer(
+            max(0.0, espera), _guardar_pasos_programado)
+        temporizador.daemon = True
+        _TEMPORIZADOR_GUARDADO_PASOS = temporizador
+    temporizador.start()
+
+
+def _guardar_pasos_programado():
+    global _TEMPORIZADOR_GUARDADO_PASOS
+    with _LOCK_PASOS:
+        _TEMPORIZADOR_GUARDADO_PASOS = None
+    try:
+        _guardar_pasos_persistidos()
+    except Exception:
+        pass
+
+
 def _guardar_pasos_persistidos():
+    global _ULTIMO_GUARDADO_PASOS
+    _ULTIMO_GUARDADO_PASOS = time.monotonic()
     cliente = _cliente_redis_pasos()
     if cliente is None:
         return
@@ -1451,7 +1509,7 @@ def _registrar_vista_tren(viaje, estacion_actual, estado, marca,
                 del _PASOS_TREN[clave_vieja]
                 _ULTIMA_VISTA_TREN.pop(clave_vieja, None)
     if cambio:
-        _guardar_pasos_persistidos()
+        _programar_guardado_pasos()
 
 def _pasos_tren(viaje):
     """Pasos registrados y, si falta alguno, la última hora
@@ -1482,7 +1540,7 @@ def _registrar_prevista_tren(viaje, estacion_id, timestamp):
         if previas.get(estacion_id) == int(timestamp):
             return
         previas[estacion_id] = int(timestamp)
-    _guardar_pasos_persistidos()
+    _programar_guardado_pasos()
 
 
 
@@ -1679,10 +1737,40 @@ def _estadistica_puntualidad(observaciones):
     }
 
 
+_CACHE_PUNTUALIDAD_TRENES = CacheSWR(
+    ttl_segundos=60, max_obsoleto_segundos=600, max_entradas=8)
+
+
 def puntualidad_trenes(ahora=None):
-    """Puntualidad C1 y Regional para Datos, con muestra real."""
-    if ahora is None:
-        ahora = datetime.now(config.ZONA_HORARIA)
+    """Puntualidad C1 y Regional para Datos, con muestra real.
+
+    Cacheada (TTL 60 s, stale-while-revalidate hasta 10 min) con
+    clave por huella de los datos: si entran pasos nuevos la huella
+    cambia y se recalcula; si no, no se repite la acumulación ni la
+    estadística en cada petición (la primera tras un reinicio
+    además lee el histórico de Redis: eso era la espera de
+    segundos medida en /api/v2/trenes/puntualidad). Con ``ahora``
+    explícito se calcula siempre, sin caché."""
+    if ahora is not None:
+        return _puntualidad_trenes_sin_cache(ahora)
+    ahora = datetime.now(config.ZONA_HORARIA)
+    with _LOCK_PASOS:
+        huella = (
+            ahora.date().isoformat(),
+            len(_HISTORICO_PUNTUALIDAD),
+            sum(len(v) for v in _PASOS_TREN.values()),
+            sum(len(v) for v in _PREVISTAS_TREN.values()),
+            sum(int(p.get("timestamp", 0))
+                for v in _PASOS_TREN.values() for p in v.values()),
+            sum(int(t) for v in _PREVISTAS_TREN.values()
+                for t in v.values()),
+        )
+    return _CACHE_PUNTUALIDAD_TRENES.obtener(
+        huella, lambda: _puntualidad_trenes_sin_cache(
+            datetime.now(config.ZONA_HORARIA)))
+
+
+def _puntualidad_trenes_sin_cache(ahora):
     historico = _acumular_puntualidad()
     hoy_iso = ahora.date().isoformat()
     hace_30 = int(ahora.timestamp()) - 30 * 24 * 3600
@@ -2165,7 +2253,13 @@ def vehiculos(forzar=False):
                 json.loads(json.dumps(copia[2])), copia[3])
     if not _LOCK_VEHICULOS.acquire(blocking=False):
         if copia is not None \
-                and time.monotonic() - copia[0] < 180:
+                and time.monotonic() - copia[0] < 600:
+            # Hay un cálculo en curso (hilo de pasos o otra
+            # petición): se sirve la última copia con su hora de
+            # feed declarada en vez de encolar esta petición tras
+            # descargas+parseos de Renfe ocupando un hilo de
+            # gunicorn. La antigüedad la filtra el propio cálculo
+            # al refrescar; aquí solo se evita la cola.
             return (json.loads(json.dumps(copia[1])),
                     json.loads(json.dumps(copia[2])), copia[3])
         _LOCK_VEHICULOS.acquire()

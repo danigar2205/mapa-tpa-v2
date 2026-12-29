@@ -26,7 +26,7 @@ def _item_osm(nombre, display, lat, lon, tipo="hospital",
 def _simular_nominatim(monkeypatch, respuesta):
     llamadas = []
 
-    def falso(url, params, cabeceras):
+    def falso(url, params, cabeceras, **_kw):
         llamadas.append((url, dict(params), dict(cabeceras)))
         if isinstance(respuesta, Exception):
             raise respuesta
@@ -83,7 +83,7 @@ def test_nominatim_maximo_una_peticion_por_segundo(monkeypatch):
         lambda s: (esperas.append(s), reloj.__setitem__(0, reloj[0] + s)))
     b._ultima_peticion_nominatim = 0.0
 
-    def falso(url, params, cabeceras):
+    def falso(url, params, cabeceras, **_kw):
         reloj[0] += 0.1  # la petición tarda 0,1 s
         return [_item_osm("X", "X, Zaragoza, España", 41.65, -0.88)]
 
@@ -430,3 +430,77 @@ def test_rutas_lugares_y_cerca_de(monkeypatch):
 
     r = cliente.get("/api/v2/cerca-de")
     assert r.status_code == 400 and "error" in r.get_json()
+
+
+# ---------- planificador por lugar (2026-12-29) ----------
+
+def test_sugerir_lugares_cola_ocupada_devuelve_parcial(monkeypatch):
+    import time as _time
+
+    _simular_nominatim(monkeypatch, [_item_osm(
+        "Puerto Venecia", "Puerto Venecia, Zaragoza, España",
+        41.608, -0.887)])
+    monkeypatch.setattr(b, "ESPERA_COLA_SUGERENCIAS", 0.05)
+    # Otra consulta ocupa la cola serie: la sugerencia no espera
+    # detrás, devuelve parcial vacío al momento para reintentar.
+    assert b._candado_nominatim.acquire(timeout=1)
+    try:
+        inicio = _time.monotonic()
+        payload = b.sugerir_lugares("puerto venecia")
+        assert _time.monotonic() - inicio < 1
+    finally:
+        b._candado_nominatim.release()
+    assert payload["lugares"] == [] and payload["parcial"] is True
+    # Liberada la cola, la misma consulta ya resuelve.
+    payload = b.sugerir_lugares("puerto venecia")
+    assert payload["lugares"][0]["nombre"] == "Puerto Venecia"
+
+
+def test_nominatim_cache_normalizada_y_sin_esperar_cola(monkeypatch):
+    llamadas = _simular_nominatim(monkeypatch, [_item_osm(
+        "Puerto Venecia", "Puerto Venecia, Zaragoza, España",
+        41.608, -0.887)])
+    b.sugerir_lugares("Puerto Venecia")
+    # Misma consulta con otra caja/espacios: caché, sin red y
+    # sin esperar aunque la cola serie esté ocupada.
+    assert b._candado_nominatim.acquire(timeout=1)
+    try:
+        payload = b.sugerir_lugares("  puerto   venecia ")
+    finally:
+        b._candado_nominatim.release()
+    assert payload["lugares"][0]["nombre"] == "Puerto Venecia"
+    assert len(llamadas) == 1
+
+
+def test_cerca_de_planificador_solo_tpa_tren_radio_amplio(monkeypatch):
+    radios = []
+
+    def tpa_tren(lat, lon, radio_m, limite=50):
+        radios.append((radio_m, limite))
+        return [_candidato("tpa", "Zaragoza. Vía Ibérica", 2894,
+                           id_="tpa-lejos"),
+                _candidato("tren", "Zaragoza. Miraflores", 3166,
+                           id_="renfe:71100")]
+
+    monkeypatch.setattr(b, "_candidatos_tpa_tren", tpa_tren)
+    # Urbano/tranvía/Bizi ni se preguntan en modo planificador.
+    for nombre in ("_candidatos_urbanos", "_candidatos_tranvia",
+                   "_candidatos_bizi"):
+        monkeypatch.setattr(
+            b, nombre,
+            lambda *a: (_ for _ in ()).throw(
+                AssertionError("fuente no planificable llamada")))
+    payload = b.payload_cerca_de(
+        lat=str(LAT), lon=str(LON), nombre="Puerto Venecia",
+        modos="planificador", limite="6")
+    assert radios == [(b.RADIO_PLANIFICADOR, 12)]
+    assert payload["radio_m"] == b.RADIO_PLANIFICADOR
+    assert [r["modo"] for r in payload["resultados"]] == \
+        ["tpa", "tren"]
+    assert payload["resultados"][0]["distancia_m"] == 2894
+    assert payload["fuentes_sin_dato"] == []
+    # modos no válido: 400 claro, no todos los modos en silencio.
+    with pytest.raises(b.ErrorBuscador) as e:
+        b.payload_cerca_de(lat=str(LAT), lon=str(LON),
+                           modos="urbano")
+    assert e.value.codigo_http == 400

@@ -69,6 +69,26 @@ ESPERA_TIEMPOS_URBANOS = 5
 # Presupuesto global: los timeouts por fuente no se suman, o la
 # petición supera el límite del worker en Render y da 502.
 ESPERA_GLOBAL = 20
+# Nominatim va en serie (1 petición/segundo con candado): teclear
+# genera varias consultas y las últimas esperaban en cola detrás
+# de las anteriores (medido 2026-12-29: «Puerto Venecia» 20 s y
+# vacío, «Hospital Miguel Servet» 14,6 s; la app corta a los 8 s).
+# Las sugerencias tienen presupuesto propio: cola corta, timeout
+# HTTP corto y, si la cola está ocupada, respuesta parcial vacía
+# al momento para que la app reintente con el texto ya completo
+# en vez de quedarse esperando a consultas ya superadas.
+TIMEOUT_NOMINATIM = 6
+TIMEOUT_NOMINATIM_SUGERENCIAS = 4
+ESPERA_COLA_SUGERENCIAS = 3.0
+# Un fallo de Nominatim se recuerda un momento: repetir la misma
+# consulta al instante solo alarga la cola para los demás.
+TTL_FALLO_NOMINATIM = 30
+# Planificador (origen/destino por lugar): solo valen paradas
+# TPA y estaciones de tren, y la más cercana puede estar lejos
+# (Puerto Venecia: la primera planificable está a 2,9 km, fuera
+# del radio de 1500/5000 de /cerca-de). Radio amplio y solo esa
+# fuente: sin urbano/tranvía/Bizi ni tiempos municipales.
+RADIO_PLANIFICADOR = 20000
 
 
 class ErrorBuscador(Exception):
@@ -82,6 +102,15 @@ class ErrorBuscador(Exception):
 
 class _FuenteSinDato(Exception):
     """Una fuente de transporte no responde: se sigue sin ella."""
+
+
+class _ColaNominatimOcupada(Exception):
+    """La cola serie de Nominatim no se ha liberado a tiempo.
+
+    Solo para sugerencias: se devuelve una respuesta parcial
+    vacía y la app reintenta, en vez de encolar otra consulta
+    detrás de las que el tecleo ya ha superado.
+    """
 
 
 # ------------------------------------------------------------------
@@ -100,26 +129,75 @@ def _dormir(segundos):
     time.sleep(segundos)
 
 
-def _peticion_http(url, params, cabeceras):
+def _peticion_http(url, params, cabeceras, timeout=TIMEOUT_NOMINATIM):
     """GET JSON (costura para los tests, que no tocan la red)."""
     respuesta = requests.get(url, params=params, headers=cabeceras,
-                             timeout=10)
+                             timeout=timeout)
     respuesta.raise_for_status()
     return respuesta.json()
 
 
-def _nominatim(params):
+def _clave_nominatim(params):
+    """Clave de caché con el texto normalizado.
+
+    «Puerto Venecia», «puerto  venecia» y « puerto venecia » son
+    la misma consulta: una sola entrada y una sola petición.
+    """
+    normalizados = dict(params)
+    if "q" in normalizados:
+        normalizados["q"] = " ".join(
+            str(normalizados["q"]).casefold().split())
+    return tuple(sorted(normalizados.items()))
+
+
+def _de_cache_nominatim(clave):
+    """(hay, datos) de la caché sin tocar el candado serie.
+
+    Antes la caché se miraba dentro del candado: hasta una
+    respuesta ya guardada esperaba detrás de la petición en
+    curso. Datos None = fallo reciente recordado (TTL corto).
+    """
+    entrada = _cache_nominatim.get(clave)
+    if not entrada:
+        return False, None
+    edad = _monotonico() - entrada[0]
+    if entrada[1] is None:
+        return (edad < TTL_FALLO_NOMINATIM), None
+    return (edad < TTL_NOMINATIM), entrada[1]
+
+
+def _nominatim(params, timeout_http=TIMEOUT_NOMINATIM,
+               espera_cola=None):
     """Consulta a Nominatim cacheada 24 h y a 1 petición/segundo.
 
     El candado se mantiene durante la espera y la petición: dos
     hilos nunca preguntan a la vez ni más rápido de 1/segundo.
+    Con ``espera_cola`` (sugerencias al teclear) no se encola sin
+    límite: si el candado no se libera en ese tiempo se levanta
+    _ColaNominatimOcupada y quien llama devuelve parcial vacío.
     """
     global _ultima_peticion_nominatim
-    clave = tuple(sorted(params.items()))
-    with _candado_nominatim:
-        entrada = _cache_nominatim.get(clave)
-        if entrada and _monotonico() - entrada[0] < TTL_NOMINATIM:
-            return entrada[1]
+    clave = _clave_nominatim(params)
+    hay, datos = _de_cache_nominatim(clave)
+    if hay:
+        if datos is None:
+            raise ErrorBuscador(
+                "El buscador de lugares no responde ahora; "
+                "prueba otra vez en un momento.", 502)
+        return datos
+    if espera_cola is None:
+        _candado_nominatim.acquire()
+    elif not _candado_nominatim.acquire(timeout=espera_cola):
+        raise _ColaNominatimOcupada()
+    try:
+        # Otro hilo pudo resolverla mientras esperábamos cola.
+        hay, datos = _de_cache_nominatim(clave)
+        if hay:
+            if datos is None:
+                raise ErrorBuscador(
+                    "El buscador de lugares no responde ahora; "
+                    "prueba otra vez en un momento.", 502)
+            return datos
         espera = _ultima_peticion_nominatim + 1.0 - _monotonico()
         if espera > 0:
             _dormir(espera)
@@ -129,12 +207,17 @@ def _nominatim(params):
             datos = _peticion_http(
                 NOMINATIM_URL, params,
                 {"User-Agent": USER_AGENT,
-                 "Accept": "application/json"})
+                 "Accept": "application/json"},
+                timeout=timeout_http)
         except Exception:
+            if len(_cache_nominatim) >= 512:
+                _cache_nominatim.clear()
+            _cache_nominatim[clave] = (_monotonico(), None)
             raise ErrorBuscador(
                 "El buscador de lugares no responde ahora; "
                 "prueba otra vez en un momento.", 502)
         if not isinstance(datos, list):
+            _cache_nominatim[clave] = (_monotonico(), None)
             raise ErrorBuscador(
                 "El buscador de lugares no responde ahora; "
                 "prueba otra vez en un momento.", 502)
@@ -142,6 +225,8 @@ def _nominatim(params):
             _cache_nominatim.clear()
         _cache_nominatim[clave] = (_monotonico(), datos)
         return datos
+    finally:
+        _candado_nominatim.release()
 
 
 def _nombre_y_detalle(item):
@@ -194,16 +279,21 @@ def geocodificar(direccion):
         raise ErrorBuscador(
             "Escribe una dirección o un lugar (hospital, instituto, "
             "plaza…) de al menos 3 caracteres.", 400)
-    datos = _nominatim({
-        "q": texto,
-        "format": "jsonv2",
-        "limit": 1,
-        "countrycodes": "es",
-        "viewbox": VIEWBOX_ARAGON,
-        "bounded": 0,
-        "addressdetails": 1,
-        "accept-language": "es",
-    })
+    try:
+        datos = _nominatim({
+            "q": texto,
+            "format": "jsonv2",
+            "limit": 1,
+            "countrycodes": "es",
+            "viewbox": VIEWBOX_ARAGON,
+            "bounded": 0,
+            "addressdetails": 1,
+            "accept-language": "es",
+        }, espera_cola=2.0)
+    except _ColaNominatimOcupada:
+        raise ErrorBuscador(
+            "El buscador de lugares está ocupado un momento; "
+            "prueba otra vez.", 502)
     for item in datos:
         coords = _coords(item) if isinstance(item, dict) else None
         if coords is None:
@@ -246,16 +336,25 @@ def sugerir_lugares(q, lat=None, lon=None):
         viewbox = (f"{punto[1] - 0.6:.2f},{punto[0] + 0.4:.2f},"
                    f"{punto[1] + 0.6:.2f},{punto[0] - 0.4:.2f}")
         bounded = 0
-    datos = _nominatim({
-        "q": texto,
-        "format": "jsonv2",
-        "limit": 12,
-        "countrycodes": "es",
-        "viewbox": viewbox,
-        "bounded": bounded,
-        "addressdetails": 1,
-        "accept-language": "es",
-    })
+    try:
+        datos = _nominatim({
+            "q": texto,
+            "format": "jsonv2",
+            "limit": 12,
+            "countrycodes": "es",
+            "viewbox": viewbox,
+            "bounded": bounded,
+            "addressdetails": 1,
+            "accept-language": "es",
+        }, timeout_http=TIMEOUT_NOMINATIM_SUGERENCIAS,
+            espera_cola=ESPERA_COLA_SUGERENCIAS)
+    except _ColaNominatimOcupada:
+        # Parcial vacío y rápido: la app reintenta con el texto
+        # ya completo en vez de esperar en la cola serie.
+        return {"lugares": [], "parcial": True,
+                "motivo": "El buscador de lugares está ocupado "
+                          "un momento.",
+                "atribuciones": [ATRIBUCION_OSM]}
     lon_min, lat_min, lon_max, lat_max = BBOX_ARAGON
     lugares = []
     vistos = set()
@@ -350,7 +449,7 @@ def _dentro(lat, lon, lat_item, lon_item, radio_m):
     return distancia, lat_item, lon_item
 
 
-def _candidatos_tpa_tren(lat, lon, radio_m):
+def _candidatos_tpa_tren(lat, lon, radio_m, limite=50):
     """Paradas TPA y estaciones de tren reutilizando /paradas?cerca=.
 
     Se llama internamente a la vista existente con un contexto de
@@ -365,7 +464,7 @@ def _candidatos_tpa_tren(lat, lon, radio_m):
             "/api/v2/paradas",
             query_string={"cerca": f"{lat},{lon}",
                           "radio_m": str(radio_m),
-                          "limite": "50"}):
+                          "limite": str(limite)}):
         respuesta = buscar_paradas()
     if isinstance(respuesta, tuple):
         raise _FuenteSinDato("paradas TPA/tren sin dato")
@@ -568,13 +667,23 @@ def _candidatos_tranvia(lat, lon, radio_m):
 # ------------------------------------------------------------------
 def buscar_cerca_de(lat, lon, nombre_lugar="Tu ubicación",
                     detalle_lugar="", radio_m=None, limite=30,
-                    atribuciones_extra=()):
+                    atribuciones_extra=(), solo_planificador=False):
     """Transporte cerca de (lat, lon).
 
     Sin ``radio_m`` se empieza en 1500 m y se amplía a 3000/5000
     si hay menos de 5 resultados. Con ``radio_m`` se respeta.
+    Con ``solo_planificador`` solo se pregunta a la fuente
+    TPA/tren (lo único que el planificador acepta como origen o
+    destino) y el radio por defecto es RADIO_PLANIFICADOR, sin
+    recortar a 1500/3000/5000: la parada planificable más
+    cercana a un lugar de Zaragoza puede estar a varios km y
+    hay que devolverla con su distancia, no esconderla.
     """
-    radio_busqueda = radio_m if radio_m is not None else RADIO_MAX
+    if solo_planificador:
+        radio_busqueda = (radio_m if radio_m is not None
+                          else RADIO_PLANIFICADOR)
+    else:
+        radio_busqueda = radio_m if radio_m is not None else RADIO_MAX
     # Se resuelven aquí dentro para que los tests puedan simular
     # cada fuente con monkeypatch sobre el módulo.
     fuentes = [
@@ -583,6 +692,8 @@ def buscar_cerca_de(lat, lon, nombre_lugar="Tu ubicación",
         ("tranvia", ("tranvia",), _candidatos_tranvia),
         ("bizi", ("bizi",), _candidatos_bizi),
     ]
+    if solo_planificador:
+        fuentes = fuentes[:1]
     # La fuente TPA/tren necesita el contexto de la app Flask
     # (llama a la vista de paradas); se captura y se empuja en
     # su hilo. Sin contexto (tests de módulo) va tal cual.
@@ -593,6 +704,18 @@ def buscar_cerca_de(lat, lon, nombre_lugar="Tu ubicación",
         app_flask = None
 
     def _con_contexto(funcion):
+        # En modo planificador solo hacen falta las más cercanas:
+        # pedir 50 a /paradas?cerca= con radio de 20 km en frío
+        # tardó 18 s medidos; con el doble del límite basta y
+        # sobra (la búsqueda ya ordena por distancia).
+        if solo_planificador and funcion is _candidatos_tpa_tren:
+            limite_fuente = max(12, min(50, limite * 2))
+            if app_flask is None:
+                return funcion(lat, lon, radio_busqueda,
+                               limite_fuente)
+            with app_flask.app_context():
+                return funcion(lat, lon, radio_busqueda,
+                               limite_fuente)
         if app_flask is None:
             return funcion(lat, lon, radio_busqueda)
         with app_flask.app_context():
@@ -608,7 +731,12 @@ def buscar_cerca_de(lat, lon, nombre_lugar="Tu ubicación",
     limite_global = _monotonico() + ESPERA_GLOBAL
     for clave, nombres, futuro in futuros:
         try:
-            espera = min(ESPERA_FUENTE.get(clave, 10),
+            # Planificador: la app corta a los 8 s; responder
+            # antes con fuentes_sin_dato deja que caiga a su
+            # respaldo en vez de quedarse esperando en silencio.
+            tope = (7.5 if solo_planificador
+                    else ESPERA_FUENTE.get(clave, 10))
+            espera = min(tope,
                          max(0.0, limite_global - _monotonico()))
             candidatos.extend(futuro.result(timeout=espera))
         except Exception:
@@ -617,8 +745,8 @@ def buscar_cerca_de(lat, lon, nombre_lugar="Tu ubicación",
             fuentes_sin_dato.extend(nombres)
     candidatos.sort(key=lambda c: c["distancia_m"])
 
-    if radio_m is not None:
-        radio_usado = radio_m
+    if radio_m is not None or solo_planificador:
+        radio_usado = radio_busqueda
     else:
         radio_usado = RADIO_MAX
         for radio in (RADIO_POR_DEFECTO, 3000, RADIO_MAX):
@@ -665,13 +793,26 @@ def buscar_cerca_de(lat, lon, nombre_lugar="Tu ubicación",
 
 
 def payload_cerca_de(direccion=None, lat=None, lon=None, nombre=None,
-                     radio_m=None, limite=None):
+                     radio_m=None, limite=None, modos=None):
     """Valida los parámetros de la query y busca cerca del lugar.
 
     Todo llega como texto de la query (o None). ``nombre`` es el
     nombre del lugar elegido en las sugerencias, para enseñarlo
-    tal cual junto a su lat/lon.
+    tal cual junto a su lat/lon. ``modos=planificador`` (o
+    ``tpa,tren``) limita a paradas TPA y estaciones de tren con
+    radio amplio: es la resolución de un lugar a la parada
+    planificable más cercana para origen/destino de Viajar.
     """
+    modos_norm = str(modos or "").strip().casefold().replace(" ", "")
+    if modos_norm in ("", "todos"):
+        solo_planificador = False
+    elif modos_norm in ("planificador", "tpa,tren", "tren,tpa",
+                        "tpa", "tren"):
+        solo_planificador = True
+    else:
+        raise ErrorBuscador(
+            "modos no válido: usa modos=planificador o déjalo "
+            "sin poner para todos los modos.", 400)
     radio = None
     if radio_m not in (None, ""):
         try:
@@ -680,7 +821,9 @@ def payload_cerca_de(direccion=None, lat=None, lon=None, nombre=None,
             raise ErrorBuscador("radio_m no válido", 400)
         if radio <= 0:
             raise ErrorBuscador("radio_m debe ser positivo", 400)
-        radio = int(max(100, min(RADIO_MAX, radio)))
+        tope_radio = (RADIO_PLANIFICADOR if solo_planificador
+                      else RADIO_MAX)
+        radio = int(max(100, min(tope_radio, radio)))
     limite_int = 30
     if limite not in (None, ""):
         try:
@@ -706,14 +849,16 @@ def payload_cerca_de(direccion=None, lat=None, lon=None, nombre=None,
         nombre_lugar = (str(nombre or "").strip()
                         or "Tu ubicación")[:120]
         return buscar_cerca_de(lat_f, lon_f, nombre_lugar,
-                               radio_m=radio, limite=limite_int)
+                               radio_m=radio, limite=limite_int,
+                               solo_planificador=solo_planificador)
     if direccion and str(direccion).strip():
         lugar = geocodificar(direccion)
         return buscar_cerca_de(
             lugar["lat"], lugar["lon"], lugar["nombre"],
             detalle_lugar=lugar.get("detalle", ""),
             radio_m=radio, limite=limite_int,
-            atribuciones_extra=(ATRIBUCION_OSM,))
+            atribuciones_extra=(ATRIBUCION_OSM,),
+            solo_planificador=solo_planificador)
     raise ErrorBuscador(
         "Indica direccion= (dirección o lugar con nombre) "
         "o lat= y lon= (ubicación actual o sugerencia elegida).",

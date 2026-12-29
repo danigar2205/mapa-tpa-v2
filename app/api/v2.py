@@ -38,6 +38,7 @@ except ImportError:  # pragma: no cover - Redis es opcional en local
     redis = None
 
 from .. import buscador_lugar as buscador_lugar
+from ..cache_swr import CacheSWR
 from .. import cercanias as cercanias
 from .. import urbanos_zaragoza as urbanos
 from .. import config as config
@@ -78,39 +79,78 @@ _CACHE_COORDENADAS = {}
 _CACHE_MAPA_CONSTRUIDO = {}
 
 
+_BLOQUEO_BYTES_ESTATICOS = threading.Lock()
+_CANDADOS_BYTES_ESTATICOS = {}
+
+
 def _respuesta_bytes(clave, construir):
     """JSON estático cacheado como bytes (crudo y gzip nivel 6 una
-    sola vez); servirlo no cuesta CPU de serialización ni gzip."""
+    sola vez); servirlo no cuesta CPU de serialización ni gzip.
+
+    Single-flight por clave: la primera ráfaga tras un despliegue
+    no construye el mismo payload N veces en paralelo (planos son
+    las 352 líneas). ETag + Cache-Control corto con
+    stale-while-revalidate: el navegador revalida con un 304 sin
+    cuerpo en vez de bajar otra vez decenas de KB, y tras un
+    despliegue el dato nuevo llega en como mucho un minuto."""
     entrada = _CACHE_BYTES_ESTATICOS.get(clave)
     if entrada is None:
-        payload = construir()
-        crudo = json.dumps(payload, ensure_ascii=False,
-                           separators=(",", ":")).encode("utf-8")
-        entrada = (crudo, gzip.compress(crudo, compresslevel=6))
-        if len(_CACHE_BYTES_ESTATICOS) >= 512:
-            _CACHE_BYTES_ESTATICOS.clear()
-        _CACHE_BYTES_ESTATICOS[clave] = entrada
-    crudo, comprimido = entrada
+        with _BLOQUEO_BYTES_ESTATICOS:
+            candado = _CANDADOS_BYTES_ESTATICOS.setdefault(
+                clave, threading.Lock())
+        with candado:
+            entrada = _CACHE_BYTES_ESTATICOS.get(clave)
+            if entrada is None:
+                payload = construir()
+                crudo = json.dumps(
+                    payload, ensure_ascii=False,
+                    separators=(",", ":")).encode("utf-8")
+                etag = '"' + hashlib.sha256(
+                    crudo).hexdigest()[:32] + '"'
+                entrada = (crudo,
+                           gzip.compress(crudo, compresslevel=6),
+                           etag)
+                if len(_CACHE_BYTES_ESTATICOS) >= 512:
+                    _CACHE_BYTES_ESTATICOS.clear()
+                _CACHE_BYTES_ESTATICOS[clave] = entrada
+    crudo, comprimido, etag = entrada
+    cabeceras = {
+        "Cache-Control": "public, max-age=60, "
+                         "stale-while-revalidate=3600",
+        "ETag": etag,
+        "Vary": "Accept-Encoding",
+    }
+    if (request.headers.get("If-None-Match") or "").strip() \
+            .removeprefix("W/") == etag:
+        return Response(status=304, headers=cabeceras)
     if "gzip" in (request.headers.get("Accept-Encoding") or ""):
+        cabeceras["Content-Encoding"] = "gzip"
         return Response(comprimido, mimetype="application/json",
-                        headers={"Content-Encoding": "gzip",
-                                 "Vary": "Accept-Encoding"})
-    return Response(crudo, mimetype="application/json")
+                        headers=cabeceras)
+    return Response(crudo, mimetype="application/json",
+                    headers=cabeceras)
 
 
 def _payload_bytes(payload):
+    # Nivel 1: este gzip se hace en caliente (recorrido de hoy por
+    # minuto); a nivel 6 costaba mucha CPU gratuita por casi el
+    # mismo tamaño.
     crudo = json.dumps(payload, ensure_ascii=False,
                        separators=(",", ":")).encode("utf-8")
-    return crudo, gzip.compress(crudo, compresslevel=6)
+    return crudo, gzip.compress(crudo, compresslevel=1)
 
 
-def _servir_bytes(entrada):
-    crudo, comprimido = entrada
+def _servir_bytes(entrada, cache_control=None):
+    crudo, comprimido = entrada[0], entrada[1]
+    cabeceras = {"Vary": "Accept-Encoding"}
+    if cache_control:
+        cabeceras["Cache-Control"] = cache_control
     if "gzip" in (request.headers.get("Accept-Encoding") or ""):
+        cabeceras["Content-Encoding"] = "gzip"
         return Response(comprimido, mimetype="application/json",
-                        headers={"Content-Encoding": "gzip",
-                                 "Vary": "Accept-Encoding"})
-    return Response(crudo, mimetype="application/json")
+                        headers=cabeceras)
+    return Response(crudo, mimetype="application/json",
+                    headers=cabeceras)
 
 def _con_presupuesto(funcion, segundos, defecto):
     """Ejecuta funcion() con presupuesto duro de tiempo.
@@ -717,7 +757,7 @@ def get_recorrido_linea(concesion, linea):
                                         mostrada["trip_id"], sid,
                                         int(epoch_previsto),
                                         fuente="prevision"):
-                                    registro_rt.guardar_registro()
+                                    registro_rt.guardar_registro_pronto()
                             except Exception:
                                 pass
                     elif (epoch_previsto is not None
@@ -2185,6 +2225,10 @@ def get_pasos_registro():
     return respuesta
 
 
+_CACHE_PUNTUALIDAD_AUTOBUS = CacheSWR(
+    ttl_segundos=60, max_obsoleto_segundos=600, max_entradas=8)
+
+
 @bp.route("/datos/puntualidad-autobus", methods=["GET"])
 @bp.route("/datos/puntualidad-t0501", methods=["GET"])
 def get_puntualidad_autobus():
@@ -2196,7 +2240,22 @@ def get_puntualidad_autobus():
     guardado del registro (rollup diario silencioso antes de
     la poda de medianoche); la app ya no lleva cifras fijas.
     """
-    try:
+    # SWR con clave por huella del registro: antes cada petición
+    # fusionaba+guardaba el registro entero (Redis+fichero+fsync)
+    # y recalculaba la estadística; si no han entrado pasos nuevos
+    # se sirve lo último y el refresco va en segundo plano.
+    with registro_rt._BLOQUEO:
+        huella = (
+            registro_rt._store.get("fecha"),
+            sum(len(v) for v in
+                (registro_rt._store.get("pasos") or {}).values()
+                if isinstance(v, dict)),
+            sum(len(v) for v in
+                (registro_rt._store.get("ocupaciones") or {}).values()
+                if isinstance(v, list)),
+        )
+
+    def construir():
         from ..gtfsrt import puntualidad_t0501 as puntualidad_mod
         # Fusionar antes lo que otro escritor hubiera guardado
         # en Redis/fichero, igual que la copia diaria: hoy no
@@ -2209,7 +2268,11 @@ def get_puntualidad_autobus():
                 registro_rt.cargar_registro()
         except Exception:
             pass
-        respuesta = jsonify(puntualidad_mod.puntualidad_t0501())
+        return _payload_bytes(puntualidad_mod.puntualidad_t0501())
+
+    try:
+        entrada = _CACHE_PUNTUALIDAD_AUTOBUS.obtener(
+            huella, construir)
     except Exception:
         respuesta = jsonify({
             "modo": "autobus",
@@ -2217,11 +2280,9 @@ def get_puntualidad_autobus():
             "error": "sin datos de puntualidad ahora",
             "muestra_pasos": 0,
         })
-    respuesta.headers["Cache-Control"] = "no-store"
-    return respuesta
-
-
-_CACHE_CALENDARIO = {}
+        respuesta.headers["Cache-Control"] = "no-store"
+        return respuesta
+    return _servir_bytes(entrada, cache_control="no-store")
 
 
 @bp.route("/calendario", methods=["GET"])
@@ -2246,60 +2307,59 @@ def get_calendario():
         hoy = datetime.now(config.ZONA_HORARIA).date()
         primer_dia = _date(hoy.year, hoy.month, 1)
     clave = primer_dia.strftime("%Y-%m")
-    if clave in _CACHE_CALENDARIO:
-        return jsonify(_CACHE_CALENDARIO[clave])
-    from ..dominio import planificador as _planificador
+    # Bytes estáticos por mes (single-flight + ETag): antes se
+    # serializaba y comprimía en cada petición.
+    def construir():
+        from ..dominio import planificador as _planificador
 
-    dias_mes = _calendar.monthrange(primer_dia.year, primer_dia.month)[1]
-    conteos = []
-    for dia in range(1, dias_mes + 1):
-        fecha = _date(primer_dia.year, primer_dia.month, dia)
-        # Conteo ligero: construir los viajes de cada día costaba
-        # 4-10 s en vivo la primera vez que se pedía un mes.
-        autobuses, trenes = _planificador.contar_expediciones(fecha)
-        conteos.append((fecha, autobuses, trenes))
-    # Referencia laborable: mediana de expediciones de autobús de
-    # los lunes a viernes del mes con datos. Un laborable por
-    # debajo del 55 % de esa referencia lleva servicio de festivo.
-    laborables = sorted(c[1] for c in conteos
-                        if c[0].weekday() < 5 and c[1] > 0)
-    referencia = laborables[len(laborables) // 2] if laborables else 0
-    domingos = sorted(c[1] for c in conteos
-                      if c[0].weekday() == 6 and c[1] > 0)
-    referencia_domingo = domingos[len(domingos) // 2] if domingos else 0
-    dias = []
-    for fecha, autobuses, trenes in conteos:
-        if autobuses == 0:
-            tipo = "sin_datos"
-        elif fecha.weekday() == 5:
-            tipo = "sabado"
-        elif fecha.weekday() == 6:
-            tipo = "domingo"
-        elif (referencia and autobuses < referencia * 0.55) or (
-                referencia_domingo
-                and autobuses <= referencia_domingo * 1.25):
-            tipo = "festivo"
-        else:
-            tipo = "laborable"
-        dias.append({
-            "fecha": fecha.isoformat(),
-            "dia": fecha.day,
-            "dia_semana": fecha.weekday(),
-            "tipo": tipo,
-            "expediciones_autobus": autobuses,
-            "expediciones_tren": trenes,
-        })
-    respuesta = {
-        "mes": clave,
-        "dias": dias,
-        "nota": ("Tipo de día según las expediciones reales de los "
-                 "horarios oficiales cargados; sin_datos cuando ya "
-                 "no cubren esa fecha."),
-    }
-    if len(_CACHE_CALENDARIO) >= 6:
-        _CACHE_CALENDARIO.clear()
-    _CACHE_CALENDARIO[clave] = respuesta
-    return jsonify(respuesta)
+        dias_mes = _calendar.monthrange(primer_dia.year, primer_dia.month)[1]
+        conteos = []
+        for dia in range(1, dias_mes + 1):
+            fecha = _date(primer_dia.year, primer_dia.month, dia)
+            # Conteo ligero: construir los viajes de cada día costaba
+            # 4-10 s en vivo la primera vez que se pedía un mes.
+            autobuses, trenes = _planificador.contar_expediciones(fecha)
+            conteos.append((fecha, autobuses, trenes))
+        # Referencia laborable: mediana de expediciones de autobús de
+        # los lunes a viernes del mes con datos. Un laborable por
+        # debajo del 55 % de esa referencia lleva servicio de festivo.
+        laborables = sorted(c[1] for c in conteos
+                            if c[0].weekday() < 5 and c[1] > 0)
+        referencia = laborables[len(laborables) // 2] if laborables else 0
+        domingos = sorted(c[1] for c in conteos
+                          if c[0].weekday() == 6 and c[1] > 0)
+        referencia_domingo = domingos[len(domingos) // 2] if domingos else 0
+        dias = []
+        for fecha, autobuses, trenes in conteos:
+            if autobuses == 0:
+                tipo = "sin_datos"
+            elif fecha.weekday() == 5:
+                tipo = "sabado"
+            elif fecha.weekday() == 6:
+                tipo = "domingo"
+            elif (referencia and autobuses < referencia * 0.55) or (
+                    referencia_domingo
+                    and autobuses <= referencia_domingo * 1.25):
+                tipo = "festivo"
+            else:
+                tipo = "laborable"
+            dias.append({
+                "fecha": fecha.isoformat(),
+                "dia": fecha.day,
+                "dia_semana": fecha.weekday(),
+                "tipo": tipo,
+                "expediciones_autobus": autobuses,
+                "expediciones_tren": trenes,
+            })
+        respuesta = {
+            "mes": clave,
+            "dias": dias,
+            "nota": ("Tipo de día según las expediciones reales de los "
+                     "horarios oficiales cargados; sin_datos cuando ya "
+                     "no cubren esa fecha."),
+        }
+        return respuesta
+    return _respuesta_bytes(("calendario", clave), construir)
 
 @bp.route("/estado", methods=["GET"])
 def get_estado():
@@ -2318,10 +2378,14 @@ def get_estado():
     global _CACHE_ESTADO_DATOS
     if _CACHE_ESTADO_DATOS is None:
         try:
-            correc = correcciones.cargar_correcciones(state.DATA_DIR)
-            resumen = correcciones.resumen_correcciones(correc)
+            # Solo la versión: parsear los 2,5 MB de correcciones
+            # en la primera petición de /estado era parte de los
+            # segundos medidos en frío.
+            version = correcciones.version_correcciones(
+                state.DATA_DIR)
         except Exception:
-            resumen = {}
+            version = None
+        resumen = {"version": version}
         vigencias = []
         for codigo in datasets.CONCESIONES_REVISADAS:
             try:
@@ -2402,7 +2466,7 @@ def get_estado():
         "concesiones_en_feed"]
     estado_feed["presencia"] = presencia["por_familia"]
     feeds_rt = {"GMV": estado_feed, "T05": estado_feed}
-    return jsonify({
+    respuesta = jsonify({
         "app": "mapa-tpa-v2",
         "vigencia_gtfs_hasta": vigencia_hasta,
         "concesiones_revisadas": sorted(datasets.CONCESIONES_REVISADAS),
@@ -2414,6 +2478,12 @@ def get_estado():
             f"{version_datos_num}"
         ),
     })
+    respuesta.headers["Cache-Control"] = "no-store"
+    return respuesta
+
+
+_CACHE_AVISOS = CacheSWR(
+    ttl_segundos=60, max_obsoleto_segundos=600, max_entradas=4)
 
 
 @bp.route("/avisos", methods=["GET"])
@@ -2425,7 +2495,15 @@ def get_avisos():
     feed no respondió, ``disponible`` es False y el mensaje dice
     que no se pudo comprobar, nunca «sin avisos». Atribución Renfe
     CC BY 4.0 en la respuesta. Ver app/gtfsrt/avisos.py."""
-    return jsonify(avisos_rt.payload_avisos())
+    # SWR 60 s: las fuentes ya cachean sus feeds (GMV 90 s, Renfe
+    # 30 s), pero parsear+normalizar en cada petición era CPU
+    # repetida; obsoleto se sirve al instante y se refresca detrás.
+    # El estado honesto por fuente va dentro del payload cacheado,
+    # con su hora de generación declarada.
+    entrada = _CACHE_AVISOS.obtener(
+        "avisos",
+        lambda: _payload_bytes(avisos_rt.payload_avisos()))
+    return _servir_bytes(entrada, cache_control="no-store")
 
 
 @bp.route("/tarifas", methods=["GET"])
@@ -2451,9 +2529,8 @@ def get_planos():
     """Planos de la red (sección tipo OK Transporte, 2026-12-29).
 
     Esquema propio generado desde los datos reales cargados:
-    cada línea TPA con su recorrido de paradas en orden (nombre y
-    coordenadas) y los trenes de Aragón (C1 en orden de línea y
-    estaciones Regional). Sin geometría inventada: las paradas
+    cada línea TPA con su recorrido de paradas en orden (solo
+    nombre y a_demanda, lo que la app pinta) y la C1 en orden. Sin geometría inventada: las paradas
     son las de los PDF oficiales reconstruidos.
     """
     def construir():
@@ -2461,27 +2538,22 @@ def get_planos():
         for codigo in sorted(datasets.CONCESIONES_REVISADAS):
             dataset = state.obtener_dataset_gtfs(codigo)
             mapa = dataset["map"]
-            coords = {}
-            for paradas_linea in mapa.get("stops", {}).values():
-                for p in paradas_linea:
-                    sid = str(p.get("id") or p.get("stop_id") or "")
-                    if sid and sid not in coords:
-                        coords[sid] = (p.get("lat"), p.get("lon"))
             lineas = []
             for route_id, info in mapa.get("routes", {}).items():
                 nombre = info.get("short_name", codigo)
                 sentidos = []
                 for sentido in recorrido.sentidos_recorrido_linea(
                         dataset, route_id, info):
+                    # Solo lo que la app pinta (nombre y a_demanda):
+                    # lat/lon por parada eran ~40 B x miles de
+                    # paradas duplicadas por sentido y línea, y
+                    # nadie los leía (680 KB de payload).
                     paradas = []
                     for p in sentido.get("paradas", []):
-                        lat, lon = coords.get(str(p.get("id") or ""),
-                                              (None, None))
-                        paradas.append({
-                            "nombre": p.get("name", ""),
-                            "lat": lat, "lon": lon,
-                            "a_demanda": bool(p.get("a_demanda")),
-                        })
+                        parada = {"nombre": p.get("name", "")}
+                        if p.get("a_demanda"):
+                            parada["a_demanda"] = True
+                        paradas.append(parada)
                     if paradas:
                         sentidos.append({
                             "destino": sentido.get("destino", ""),
@@ -2505,8 +2577,11 @@ def get_planos():
         return {
             "concesiones": concesiones,
             "trenes": {
-                "c1": cercanias.estaciones_c1_payload(),
-                "estaciones": cercanias.estaciones_payload(),
+                # La app solo pinta el nombre de cada estación C1;
+                # las 83 estaciones con todos sus campos ya van en
+                # /api/v2/trenes/estaciones.
+                "c1": [{"nombre": e.get("nombre", "")}
+                       for e in cercanias.estaciones_c1_payload()],
                 "atribucion": cercanias.ATRIBUCION,
             },
         }
@@ -2555,7 +2630,10 @@ def get_lugares():
     ?q= texto (hospital, instituto, calle…): hasta 6 lugares con
     nombre corto, detalle y lat/lon para elegir en la app.
     ?lat=&lon= opcionales (ubicación del usuario) sesgan el
-    orden hacia lo cercano y añaden distancia_m.
+    orden hacia lo cercano y añaden distancia_m. Si la cola
+    serie de Nominatim está ocupada devuelve al momento
+    {"lugares": [], "parcial": true} para que la app reintente
+    en vez de esperar detrás de consultas ya superadas.
     """
     try:
         return jsonify(buscador_lugar.sugerir_lugares(
@@ -2574,7 +2652,10 @@ def get_cerca_de():
     (ubicación actual o sugerencia de /lugares, con ?nombre=
     opcional). ?radio_m= opcional (por defecto 1500, ampliable
     hasta 5000 si hay poco). Resultados TPA/tren/urbano/tranvía/
-    Bizi ordenados por distancia.
+    Bizi ordenados por distancia. ?modos=planificador limita a
+    paradas TPA y estaciones de tren con radio de 20 km: la
+    resolución de un lugar a la parada planificable más cercana
+    para origen/destino del planificador de araMobi.
     """
     try:
         return jsonify(buscador_lugar.payload_cerca_de(
@@ -2583,7 +2664,8 @@ def get_cerca_de():
             lon=request.args.get("lon"),
             nombre=request.args.get("nombre"),
             radio_m=request.args.get("radio_m"),
-            limite=request.args.get("limite")))
+            limite=request.args.get("limite"),
+            modos=request.args.get("modos")))
     except buscador_lugar.ErrorBuscador as e:
         return _error(e.mensaje, e.codigo_http)
 
@@ -2854,9 +2936,13 @@ def get_vehiculos():
 
     estado_bus, payload_bus = (200, [])
     if quiere_autobuses:
+        # Presupuesto corto: con la foto del feed esto responde en
+        # ms; en frío la espera ya va acotada en obtener_vehiculos
+        # (4 s). 12 s solo servía para tener un hilo de gunicorn
+        # ocupado y encolar /estado y el resto detrás.
         estado_bus, payload_bus = _con_presupuesto(
             lambda: vehiculos.obtener_vehiculos(concesion),
-            12.0, (503, {"error": "Tiempo real no disponible"}))
+            6.0, (503, {"error": "Tiempo real no disponible"}))
 
     trenes = []
     estado_trenes = None
@@ -2864,7 +2950,7 @@ def get_vehiculos():
     if futuro_trenes is not None:
         try:
             trenes, estado_trenes, mensaje_trenes = \
-                futuro_trenes.result(timeout=12.0)
+                futuro_trenes.result(timeout=6.0)
         except Exception:
             trenes = []
             estado_trenes = {"disponible": False}

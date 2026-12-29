@@ -12,7 +12,7 @@ import time
 import unicodedata
 from datetime import datetime, timedelta
 
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, current_app, jsonify, request
 
 from .. import cercanias as cercanias
 from .. import config as config
@@ -23,7 +23,9 @@ from ..dominio import horarios as horarios
 from ..dominio import recorrido as recorrido
 from ..gtfsrt import llegadas as llegadas
 from ..gtfsrt import registro as registro_rt
-from .v2 import _construir_mapa, _error, obtener_horarios_parada
+from ..cache_swr import CacheSWR
+from .v2 import (_construir_mapa, _error, _payload_bytes,
+                 _servir_bytes, obtener_horarios_parada)
 
 bp_paradas = Blueprint("api_v2_paradas", __name__, url_prefix="/api/v2")
 
@@ -168,7 +170,8 @@ _CACHE_SALIDAS_FUTURAS = {}
 # cuesta ~2,5 s en vivo en la CPU gratuita; la web y la app las
 # piden repetidas. Caché corta de 15 s: las horas son absolutas y
 # la cuenta atrás se recalcula en el cliente.
-_CACHE_SALIDAS_HOY = {}
+_CACHE_SALIDAS_HOY = CacheSWR(
+    ttl_segundos=15, max_obsoleto_segundos=180, max_entradas=256)
 _TTL_SALIDAS_HOY_S = 15
 
 
@@ -1235,6 +1238,48 @@ def _mezclar_tiempo_real(salidas, concesion, stop_id, stop_ids_texto):
 
 @bp_paradas.route("/paradas/<stop_id>/salidas", methods=["GET"])
 def get_salidas_parada(stop_id):
+    """Salidas de hoy con caché SWR (15 s fresco, obsoleto hasta
+    3 min sirviendo al instante mientras se refresca detrás).
+
+    Antes la caché de hoy era un dict con TTL: al caducar, la
+    siguiente petición pagaba la reconstrucción entera (~2,5 s en
+    vivo la Intermodal con trenes+RT) y las que llegaran durante
+    la reconstrucción también, en paralelo, saturando los hilos.
+    Las horas son absolutas y la cuenta atrás se recalcula en el
+    cliente, así que servir 15-180 s obsoleto mientras refresca
+    no enseña ninguna hora inventada. Otros días van directos
+    (futuros ya cacheados dentro; pasados no se cachean)."""
+    concesion_raw = (request.args.get("concesion") or "").upper()
+    fecha_param = request.args.get("fecha")
+    stop_ids_param = request.args.get("stop_ids", "")
+    grupo_param = request.args.get("grupo", "")
+    hoy_iso = datetime.now(config.ZONA_HORARIA).date().isoformat()
+    if fecha_param and fecha_param != hoy_iso:
+        return _salidas_parada_sin_cache(
+            stop_id, concesion_raw, fecha_param, stop_ids_param,
+            grupo_param)
+    clave = (str(stop_id), concesion_raw, grupo_param,
+             stop_ids_param, hoy_iso)
+    aplicacion = current_app._get_current_object()
+
+    def construir():
+        with aplicacion.app_context():
+            resultado = _salidas_parada_sin_cache(
+                stop_id, concesion_raw, fecha_param,
+                stop_ids_param, grupo_param)
+            if isinstance(resultado, tuple):
+                respuesta, codigo = resultado
+            else:
+                respuesta, codigo = resultado, 200
+            return codigo, _payload_bytes(respuesta.get_json())
+
+    codigo, entrada = _CACHE_SALIDAS_HOY.obtener(
+        clave, construir, cachear=lambda v: v[0] == 200)
+    return _servir_bytes(entrada, cache_control="no-store"), codigo
+
+
+def _salidas_parada_sin_cache(stop_id, concesion_raw, fecha_param,
+                              stop_ids_param, grupo_param):
     """Salidas unificadas: fusiona RT + programado en el backend (nuevo).
 
     Deduplica por trip_id y manda el tiempo real en hora/minutos/retraso.
@@ -1250,7 +1295,6 @@ def get_salidas_parada(stop_id):
     alertas_cercanias y atribucion_renfe cuando hay trenes/alertas.
     """
     estacion_renfe = cercanias.normalizar_id_estacion(stop_id)
-    concesion_raw = (request.args.get("concesion") or "").upper()
     if estacion_renfe is not None \
             or concesion_raw == cercanias.CONCESION:
         if estacion_renfe is None or concesion_raw not in (
@@ -1258,11 +1302,11 @@ def get_salidas_parada(stop_id):
             return jsonify({"error": "Parada no encontrada",
                             "salidas": []}), 404
         codigo_tren, payload_tren = cercanias.salidas_estacion(
-            estacion_renfe, request.args.get("fecha"))
+            estacion_renfe, fecha_param)
         respuesta = jsonify(payload_tren)
         respuesta.headers["Cache-Control"] = "no-store"
         return respuesta, codigo_tren
-    concesion = (request.args.get("concesion") or "T05").upper()
+    concesion = concesion_raw or "T05"
     if concesion not in datasets.CATALOGO_CONCESIONES:
         return jsonify({"error": "Concesión no reconocida",
                         "salidas": []}), 404
@@ -1270,19 +1314,7 @@ def get_salidas_parada(stop_id):
         # I1: concesión no revisada -> 404 por enlace profundo.
         return jsonify({"error": "Concesión no revisada (en preparación)",
                         "salidas": []}), 404
-    fecha_param = request.args.get("fecha")
-    stop_ids_param = request.args.get("stop_ids", "")
     hoy_iso = datetime.now(config.ZONA_HORARIA).date().isoformat()
-    clave_hoy = None
-    if not fecha_param or fecha_param == hoy_iso:
-        clave_hoy = (str(stop_id), concesion,
-                     request.args.get("grupo", ""), stop_ids_param,
-                     hoy_iso)
-        entrada = _CACHE_SALIDAS_HOY.get(clave_hoy)
-        if entrada and time.monotonic() - entrada[0] < _TTL_SALIDAS_HOY_S:
-            respuesta = jsonify(entrada[1])
-            respuesta.headers["Cache-Control"] = "no-store"
-            return respuesta
     clave_cache_salidas = None
     if fecha_param:
         try:
@@ -1295,13 +1327,13 @@ def get_salidas_parada(stop_id):
                     config.ZONA_HORARIA).date()):
             clave_cache_salidas = (
                 str(stop_id), concesion, fecha_param,
-                request.args.get("grupo", ""), stop_ids_param)
+                grupo_param, stop_ids_param)
             if clave_cache_salidas in _CACHE_SALIDAS_FUTURAS:
                 respuesta = jsonify(
                     _CACHE_SALIDAS_FUTURAS[clave_cache_salidas])
                 respuesta.headers["Cache-Control"] = "no-store"
                 return respuesta
-    grupo = (request.args.get("grupo") or "").strip() in (
+    grupo = (grupo_param or "").strip() in (
         "1", "true", "si", "sí")
     miembros = [{"concesion": concesion, "stop_id": stop_id,
                  "stop_ids": stop_ids_param}]
@@ -1578,10 +1610,6 @@ def get_salidas_parada(stop_id):
         if len(_CACHE_SALIDAS_FUTURAS) >= 256:
             _CACHE_SALIDAS_FUTURAS.clear()
         _CACHE_SALIDAS_FUTURAS[clave_cache_salidas] = payload_salidas
-    if clave_hoy is not None and fecha == hoy_iso:
-        if len(_CACHE_SALIDAS_HOY) >= 256:
-            _CACHE_SALIDAS_HOY.clear()
-        _CACHE_SALIDAS_HOY[clave_hoy] = (time.monotonic(), payload_salidas)
     respuesta = jsonify(payload_salidas)
     respuesta.headers["Cache-Control"] = "no-store"
     return respuesta

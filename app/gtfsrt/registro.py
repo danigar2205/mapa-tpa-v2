@@ -617,8 +617,8 @@ def _obtener_cliente_redis():
         _cliente_redis_cache = redis.Redis.from_url(
             url,
             decode_responses=True,
-            socket_connect_timeout=2,
-            socket_timeout=2,
+            socket_connect_timeout=1,
+            socket_timeout=1,
             health_check_interval=30,
         )
     except Exception:
@@ -802,6 +802,46 @@ def guardar_registro() -> bool:
         resultado = _guardar_registro_bloqueado()
     _acumular_puntualidad_t0501()
     return resultado
+
+
+_temporizador_guardado = None
+_bloqueo_temporizador_guardado = threading.Lock()
+
+
+def guardar_registro_pronto(retraso_segundos=2.0) -> None:
+    """Programa un ``guardar_registro`` en segundo plano coalescido.
+
+    Para rutas de usuario (recorrido, detalle de viaje) que anotan
+    una previsión en memoria: guardar en la propia petición era
+    leer Redis + escribir Redis + fsync del fichero + acumular
+    puntualidad, todo serializado por _BLOQUEO_PERSISTENCIA; con
+    Redis lento la petición esperaba segundos y encolaba a las
+    demás. El paso ya está en memoria (se sirve al instante) y el
+    guardado llega en ~2 s; el tick del registrador sigue
+    guardando síncrono en su hilo y la copia diaria
+    (exportar_pasos_registrados) también, así que el estudio
+    T05-01 no pierde pasos por esto salvo muerte del proceso en
+    esa ventana de 2 s de una previsión re-derivable del feed."""
+    global _temporizador_guardado
+    with _bloqueo_temporizador_guardado:
+        if _temporizador_guardado is not None:
+            return
+        temporizador = threading.Timer(
+            max(0.0, float(retraso_segundos)),
+            _guardar_registro_programado)
+        temporizador.daemon = True
+        _temporizador_guardado = temporizador
+    temporizador.start()
+
+
+def _guardar_registro_programado() -> None:
+    global _temporizador_guardado
+    with _bloqueo_temporizador_guardado:
+        _temporizador_guardado = None
+    try:
+        guardar_registro()
+    except Exception as exc:
+        _registrar_error_hilo(exc)
 
 
 def _acumular_puntualidad_t0501() -> None:

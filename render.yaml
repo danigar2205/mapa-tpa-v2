@@ -37,7 +37,12 @@ services:
     # recorrido…» muchísimo tiempo (visto el 2026-12-13 en la
     # T01-01; en local el endpoint responde en ~0,05 s). Cuatro
     # hilos en el mismo worker no cambian datos ni horarios.
-    startCommand: gunicorn app.wsgi:app --timeout 60 --workers 1 --threads 4
+    # --threads 8 (antes 4): casi todo el tiempo de petición es
+    # espera de red (feeds, teselas, Redis), no CPU; con 4 hilos
+    # una ráfaga de teselas/vehículos encolaba hasta /estado
+    # (medido 2026-12-29: /estado 10,85 s y timeout de 30 s).
+    # Sigue 1 worker: las cachés y el registro viven en el proceso.
+    startCommand: gunicorn app.wsgi:app --timeout 60 --workers 1 --threads 8 --worker-class gthread --keep-alive 5
     envVars:
       # Sesiones Flask (obligatorio en producción).
       - key: FLASK_SECRET_KEY

@@ -45,6 +45,15 @@ from . import identidad as identidad
 from ..data import indice as indice
 
 
+# Estimaciones cacheadas por (concesión, hash del feed, minuto):
+# escanear todas las entidades TripUpdates en cada petición de
+# vehículos/recorrido/planificador era CPU repetida sobre el mismo
+# feed (foto de 15 s). El minuto entra en la clave porque la
+# próxima parada lleva «(X min)».
+_CACHE_ESTIMACIONES = {}
+_BLOQUEO_ESTIMACIONES = threading.Lock()
+
+
 def obtener_estimaciones_tripupdates(linea_objetivo):
     headers = {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
@@ -72,10 +81,18 @@ def obtener_estimaciones_tripupdates(linea_objetivo):
                 except Exception:
                     pass
 
+            ahora = time.time()
+            clave_cache = (
+                codigo,
+                hashlib.sha1(content or b"").hexdigest(),
+                int(ahora // 60))
+            with _BLOQUEO_ESTIMACIONES:
+                cacheadas = _CACHE_ESTIMACIONES.get(clave_cache)
+            if cacheadas is not None:
+                return dict(cacheadas)
+
             from google.transit import gtfs_realtime_pb2
             feed = cliente.parsear_feed(content)
-
-            ahora = time.time()
             identidades = []
             ejemplos_sin = []
             for entity in feed.entity:
@@ -252,6 +269,10 @@ def obtener_estimaciones_tripupdates(linea_objetivo):
                 "tripupdates", identidades)
             identidad.registrar_sin_identificar(
                 "tripupdates", ejemplos_sin)
+            with _BLOQUEO_ESTIMACIONES:
+                if len(_CACHE_ESTIMACIONES) >= 32:
+                    _CACHE_ESTIMACIONES.clear()
+                _CACHE_ESTIMACIONES[clave_cache] = dict(estimaciones)
         except Exception as exc:
             print(f"[TRIPUPDATES ERROR {url}]: {exc}")
 

@@ -102,13 +102,10 @@ def _limpiar(datos):
     return estado
 
 
-def leer_estado():
-    """Estado de gestión, con caché corta para no golpear Redis."""
-    global _cache
-    ahora = time.time()
-    with _bloqueo:
-        if _cache and ahora - _cache[0] < 3:
-            return dict(_cache[1])
+_refrescando_estado = False
+
+
+def _leer_estado_de_fuente():
     estado = None
     cliente = _cliente_redis()
     if cliente is not None:
@@ -124,9 +121,48 @@ def leer_estado():
                 estado = _limpiar(json.load(f))
         except Exception:
             estado = dict(_DEFECTO)
+    return estado
+
+
+def leer_estado():
+    """Estado de gestión, stale-while-revalidate.
+
+    Fresco 3 s; obsoleto hasta 120 s se sirve al instante y se
+    refresca en segundo plano (single-flight). Antes, cada ventana
+    de 3 s una petición pagaba el GET a Redis (y si Redis tardaba,
+    todas las que llegaran en esa ventana lo pagaban a la vez,
+    porque el bloqueo solo protegía la comprobación). El
+    interruptor no se retrasa: guardar_estado actualiza esta misma
+    caché en el acto, en este proceso."""
+    global _cache, _refrescando_estado
+    ahora = time.time()
     with _bloqueo:
-        _cache = (ahora, estado)
+        if _cache and ahora - _cache[0] < 3:
+            return dict(_cache[1])
+        if _cache and ahora - _cache[0] < 120:
+            if not _refrescando_estado:
+                _refrescando_estado = True
+                threading.Thread(
+                    target=_refrescar_estado, daemon=True,
+                    name="gestion-estado").start()
+            return dict(_cache[1])
+    estado = _leer_estado_de_fuente()
+    with _bloqueo:
+        _cache = (time.time(), estado)
     return dict(estado)
+
+
+def _refrescar_estado():
+    global _cache, _refrescando_estado
+    try:
+        estado = _leer_estado_de_fuente()
+        with _bloqueo:
+            _cache = (time.time(), estado)
+    except Exception:
+        pass
+    finally:
+        with _bloqueo:
+            _refrescando_estado = False
 
 
 def guardar_estado(cambios):

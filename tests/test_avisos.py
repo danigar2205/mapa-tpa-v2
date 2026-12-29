@@ -20,6 +20,7 @@ from app import config as config_mod
 from app import create_app
 from app.gtfsrt import avisos as avisos_mod
 from app.gtfsrt import cliente as cliente_mod
+from app.api import v2 as api_v2_mod
 from app.gtfsrt import identidad as identidad_mod
 
 AHORA = int(time.time())
@@ -278,6 +279,9 @@ class AvisosRenfeOtroNucleoTests(unittest.TestCase):
 
 class AvisosEndpointTests(unittest.TestCase):
     def setUp(self):
+        # El endpoint cachea SWR 60 s: cada caso mockea feeds
+        # distintos y debe partir de caché vacía.
+        api_v2_mod._CACHE_AVISOS.invalidar()
         self.client = create_app().test_client()
 
     def test_endpoint_combina_fuentes_vigentes_primero(self):

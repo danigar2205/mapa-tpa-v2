@@ -274,7 +274,7 @@ def _respuesta_rapida(ejecutor, pregunta):
         else:
             salidas = ejecutor.llamar_api(
                 "GET", f"/api/v2/paradas/{parada_o['stop_id']}/salidas",
-                params={"fecha": clave_sal[2], "grupo": "1"})
+                params={"fecha": clave_sal[3], "grupo": "1"})
             _CACHE_RAPIDA[clave_sal] = (time.time(), salidas)
         ahora = datetime.now(ZONA).strftime("%H:%M")
         directas = [x for x in (salidas.get("salidas") or [])
@@ -441,7 +441,13 @@ def crear_blueprint(llamar_api):
                               "¿A qué hora sale el próximo a Fraga?")
         except Exception:
             pass
-    threading.Thread(target=_precalentar, daemon=True).start()
+    # Retrasado: crear_blueprint se llama dentro de create_app, antes
+    # de registrar el resto de rutas; usar test_client en ese momento
+    # rompe el arranque. A los 20 s la app ya esta sirviendo y el
+    # precalentado deja la IA rapida lista sin bloquear el inicio.
+    _temporizador = threading.Timer(20.0, _precalentar)
+    _temporizador.daemon = True
+    _temporizador.start()
 
     @bp.route("/asistente", methods=["POST"])
     def preguntar():
