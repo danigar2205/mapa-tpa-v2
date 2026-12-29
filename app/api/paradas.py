@@ -424,6 +424,22 @@ def _con_resultados_zaragoza(payload, tokens, concesion_param,
     if not resultados and not sin_dato:
         return payload
     payload = dict(payload)
+    # «Plaza España Zaragoza» con resultados reales de ciudad:
+    # las homónimas de pueblos no deben salir como paradas TPA
+    # antes que Zaragoza; quedan lugares/ciudad y, si las hay,
+    # paradas TPA de la propia capital.
+    if (resultados and len(tokens) >= 3
+            and tokens[-1] in ("zaragoza", "huesca", "teruel")):
+        payload["paradas"] = [
+            i for i in payload.get("paradas") or []
+            if _normalizar_texto(i.get("localidad") or "") == tokens[-1]]
+        payload["total"] = len(payload["paradas"])
+        payload["truncado"] = False
+        payload["hay_mas"] = False
+        payload["localidades"] = [
+            x for x in payload.get("localidades") or []
+            if _normalizar_texto(x.get("localidad") or "") == tokens[-1]]
+        payload["total_localidades"] = len(payload["localidades"])
     payload["zaragoza"] = resultados
     if resultados:
         payload["atribucion_zaragoza"] = urbanos_zgz.ATRIBUCION
@@ -649,6 +665,16 @@ def buscar_paradas():
                 item["distancia_m"] if anterior is None
                 else min(anterior, item["distancia_m"]))
     resultados = orden_grupos
+    # «Plaza España Zaragoza»: la capital al final manda; las
+    # plazas homónimas de pueblos no deben tapar Zaragoza ciudad.
+    # Si no queda ninguna de Zaragoza, se conserva el respaldo.
+    if (punto is None and len(tokens) >= 3
+            and tokens[-1] in ("zaragoza", "huesca", "teruel")):
+        de_capital = [i for i in resultados
+                      if _normalizar_texto(i.get("localidad") or "")
+                      == tokens[-1]]
+        if de_capital:
+            resultados = de_capital
     if punto is not None:
         resultados.sort(key=lambda i: i.get("distancia_m", 0))
     elif texto_norm:

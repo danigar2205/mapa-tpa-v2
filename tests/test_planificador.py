@@ -365,9 +365,9 @@ class PlanificadorCoordenadasTests(unittest.TestCase):
         self.assertEqual(opcion["llegada"], "23:30")
 
     def test_origen_por_coordenadas_sin_parada_cerca(self):
-        # En medio del mar: no hay parada a menos de 400 m.
+        # Lejos de la red: no hay parada planificable a menos de 5 km.
         r = _planificar(self.client,
-                        {"lat": 41.0, "lon": -1.0},
+                        {"lat": 39.9, "lon": -2.1},
                         {"stop_id": CALATAYUD_EST, "concesion": "T13"},
                         hora="07:00")
         self.assertEqual(r.status_code, 404)
@@ -738,3 +738,24 @@ class PlanificadorOrdenTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PlanificadorPuntoGeoTests(unittest.TestCase):
+    def test_punto_geo_conserva_nombre_y_zaragoza(self):
+        clave, nodo = planificador_mod.resolver_punto({
+            "lat": 41.6488, "lon": -0.8891,
+            "nombre": "Plaza España"}, 800)
+        self.assertTrue(clave.startswith("geo:"))
+        self.assertEqual(nodo["name"], "Plaza España")
+        self.assertEqual(nodo["localidad"], "Zaragoza")
+        self.assertTrue(nodo["es_punto_geo"])
+
+    def test_punto_geo_no_exige_parada_a_800_m(self):
+        # Puerto Venecia: la planificable cercana puede estar a
+        # más de 800 m; el punto sigue siendo válido hasta 5 km.
+        clave, nodo = planificador_mod.resolver_punto({
+            "lat": 41.6060, "lon": -0.8870,
+            "nombre": "Puerto Venecia"}, 800)
+        self.assertTrue(clave.startswith("geo:"))
+        self.assertGreater(nodo["distancia_parada_cercana_m"], 800)
+        self.assertLessEqual(nodo["distancia_parada_cercana_m"], 5000)

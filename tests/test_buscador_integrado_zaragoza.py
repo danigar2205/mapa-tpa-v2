@@ -169,3 +169,41 @@ def test_lugares_mismo_sitio_se_queda_tipo_principal(monkeypatch):
     lugares = b.sugerir_lugares("Hospital Miguel Servet")["lugares"]
     assert len(lugares) == 1
     assert lugares[0]["tipo"] == "hospital"
+
+
+def test_lugares_capital_busca_centro_y_demota_distrito_rural(monkeypatch):
+    central = _item_osm(
+        "Plaza España", "Plaza España, Zaragoza, Aragón, España",
+        41.6488, -0.8891, ciudad="Zaragoza")
+    san_juan = _item_osm(
+        "Plaza España",
+        "Plaza España, San Juan de Mozarrifar, Zaragoza, Aragón, España",
+        41.723, -0.822, ciudad="Zaragoza")
+    san_juan["address"]["suburb"] = "San Juan de Mozarrifar"
+    llamadas = []
+    def falso(params, **_kw):
+        llamadas.append(dict(params))
+        if params.get("bounded") == 1:
+            return [central]
+        return [san_juan]
+    monkeypatch.setattr(b, "_nominatim", falso)
+    lugares = b.sugerir_lugares("plaza España Zaragoza")["lugares"]
+    assert lugares[0]["lat"] == 41.6488
+    assert lugares[0]["tipo_es"] == "plaza"
+    assert llamadas[0]["q"] == "plaza España"
+    assert llamadas[0]["bounded"] == 1
+
+
+def test_paradas_plaza_espana_zaragoza_no_pone_pueblos(monkeypatch):
+    _simular_fuentes(monkeypatch)
+    from app import app
+    cliente = app.test_client()
+    respuesta = cliente.get(
+        "/api/v2/paradas",
+        query_string={"q": "plaza España Zaragoza", "limite": 12})
+    assert respuesta.status_code == 200
+    datos = respuesta.get_json()
+    assert [r["modo"] for r in datos["zaragoza"]] == [
+        "urbano", "tranvia", "bizi"]
+    assert all((p.get("localidad") or "") == "Zaragoza"
+               for p in datos["paradas"])

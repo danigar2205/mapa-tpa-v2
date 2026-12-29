@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import copy
 import json
+import math
 import threading
 import time
 from datetime import datetime, timedelta
@@ -166,6 +167,136 @@ def _vigencia_red_sin_cache():
             fines.append(vigencia)
     return (min(inicios) if inicios else None,
             max(fines) if fines else None)
+
+
+def _distancia_m(lat1, lon1, lat2, lon2):
+    radio = 6371000.0
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dp = math.radians(lat2 - lat1)
+    dl = math.radians(lon2 - lon1)
+    a = (math.sin(dp / 2) ** 2
+         + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2)
+    return 2 * radio * math.asin(math.sqrt(a))
+
+
+def _en_zaragoza(lat, lon):
+    return 41.58 <= lat <= 41.72 and -0.98 <= lon <= -0.78
+
+
+def _alternativas_viaje(resultado, fecha, ahora):
+    """Alternativas honestas además de TPA/tren.
+
+    No se inventa un recorrido urbano completo: se enseñan a pie,
+    Bizi con estaciones reales y urbano/tranvía cercanos a cada
+    extremo con líneas y minutos reales cuando constan hoy.
+    """
+    origen = resultado.get("origen") or {}
+    destino = resultado.get("destino") or {}
+    try:
+        lat_o, lon_o = float(origen["lat"]), float(origen["lon"])
+        lat_d, lon_d = float(destino["lat"]), float(destino["lon"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    distancia = _distancia_m(lat_o, lon_o, lat_d, lon_d)
+    if distancia > 20000 and not (_en_zaragoza(lat_o, lon_o)
+                                  or _en_zaragoza(lat_d, lon_d)):
+        return None
+    from .. import buscador_lugar
+    from concurrent.futures import ThreadPoolExecutor
+    # Capturar app para los hilos (la fuente TPA usa contexto Flask
+    # dentro de candidatos_todos_modos si lo hay en su hilo; aquí se
+    # empuja explícitamente en cada extremo).
+    try:
+        from flask import current_app
+        app_flask = current_app._get_current_object()
+    except Exception:
+        app_flask = None
+    def accesos(lat, lon):
+        if app_flask is None:
+            return buscador_lugar.candidatos_todos_modos(lat, lon, 1500)
+        with app_flask.app_context():
+            return buscador_lugar.candidatos_todos_modos(lat, lon, 1500)
+    ejecutor = ThreadPoolExecutor(max_workers=2)
+    futuro_o = ejecutor.submit(accesos, lat_o, lon_o)
+    futuro_d = ejecutor.submit(accesos, lat_d, lon_d)
+    ejecutor.shutdown(wait=False)
+    try:
+        accesos_o, sin_o = futuro_o.result(timeout=9)
+    except Exception:
+        accesos_o, sin_o = [], ["tpa", "tren", "urbano", "tranvia", "bizi"]
+    try:
+        accesos_d, sin_d = futuro_d.result(timeout=9)
+    except Exception:
+        accesos_d, sin_d = [], ["tpa", "tren", "urbano", "tranvia", "bizi"]
+    es_hoy = fecha == ahora.date()
+    def limpios(lista):
+        salida = []
+        for c in lista[:24]:
+            item = {k: c.get(k) for k in (
+                "modo", "nombre", "distancia_m", "lat", "lon",
+                "lineas", "detalle", "id", "localidad", "concesion",
+                "bicis", "anclajes_libres", "operativa", "numero")
+                if c.get(k) is not None}
+            if not es_hoy and item.get("modo") in ("urbano", "tranvia"):
+                item["detalle"] = "Minutos solo el día del viaje"
+            if not es_hoy and item.get("modo") == "bizi":
+                item.pop("bicis", None)
+                item.pop("anclajes_libres", None)
+                item["detalle"] = "Disponibilidad el día del viaje"
+            salida.append(item)
+        return salida
+    accesos_o, accesos_d = limpios(accesos_o), limpios(accesos_d)
+    alternativas = {
+        "es_hoy": es_hoy,
+        "distancia_directa_m": round(distancia),
+        "accesos": {"origen": accesos_o, "destino": accesos_d},
+        "fuentes_sin_dato": list(dict.fromkeys(sin_o + sin_d)),
+        "nota": ("Distancias y tiempos a pie/Bizi estimados en "
+                 "línea recta; urbano y tranvía enseñan paradas "
+                 "cercanas a cada extremo, no un recorrido urbano "
+                 "inventado."),
+    }
+    if distancia <= 5000:
+        alternativas["a_pie"] = {
+            "distancia_m": round(distancia),
+            "duracion_min": max(1, math.ceil(distancia / 83.33)),
+            "nota": "Estimación en línea recta a 5 km/h.",
+        }
+    def estacion_bizi(lista, campo):
+        candidatas = [c for c in lista if c.get("modo") == "bizi"
+                      and c.get("distancia_m", 99999) <= 1200
+                      and c.get("operativa") is not False]
+        if es_hoy:
+            con = [c for c in candidatas if (c.get(campo) or 0) > 0]
+            return con[0] if con else None
+        return candidatas[0] if candidatas else None
+    recoger = estacion_bizi(accesos_o, "bicis")
+    dejar = estacion_bizi(accesos_d, "anclajes_libres")
+    if recoger and dejar:
+        dist_bici = _distancia_m(recoger["lat"], recoger["lon"],
+                                 dejar["lat"], dejar["lon"])
+        caminar = recoger["distancia_m"] + dejar["distancia_m"]
+        alternativas["bizi"] = {
+            "recoger": recoger, "dejar": dejar,
+            "distancia_bici_m": round(dist_bici),
+            "duracion_min": max(1, math.ceil(
+                caminar / 83.33 + dist_bici / 250.0)),
+            "nota": ("Bicis y anclajes de ahora." if es_hoy else
+                     "Comprueba bicis y anclajes ese día."),
+        }
+    urbano_o = [c for c in accesos_o
+                if c.get("modo") in ("urbano", "tranvia")][:4]
+    urbano_d = [c for c in accesos_d
+                if c.get("modo") in ("urbano", "tranvia")][:4]
+    if urbano_o or urbano_d:
+        alternativas["urbano_tranvia"] = {
+            "origen": urbano_o, "destino": urbano_d,
+            "nota": ("Paradas cercanas a cada extremo con sus "
+                     "líneas" + (" y minutos reales de ahora."
+                                  if es_hoy else ".")),
+        }
+    return alternativas
+
 
 
 @bp_planificador.route("/rutas/planificar", methods=["POST"])
@@ -378,6 +509,12 @@ def _responder_planificacion(resultado, fecha, hora, todo_el_dia, ahora):
         opcion["fecha_salida"] = (
             instante_salida.date().isoformat()
             if instante_salida else fecha.isoformat())
+    try:
+        alternativas = _alternativas_viaje(resultado, fecha, ahora)
+    except Exception:
+        alternativas = None
+    if alternativas:
+        resultado = {**resultado, "alternativas": alternativas}
     respuesta = jsonify(resultado)
     respuesta.headers["Cache-Control"] = "no-store"
     return respuesta

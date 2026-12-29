@@ -97,6 +97,13 @@ from . import horarios as horarios
 VELOCIDAD_A_PIE_M_S = 5000.0 / 3600.0  # 5 km/h
 RADIO_A_PIE_M_DEFECTO = 400
 RADIO_A_PIE_M_MAX = 800
+# Acceso desde/hasta un punto geográfico elegido (dirección, lugar,
+# urbano/tranvía/Bizi o ubicación): no se obliga a la parada más
+# cercana ni se descarta el punto si la primera planificable está
+# algo lejos. El tramo a pie inicial/final puede llegar a 5 km y
+# va rotulado con distancia/duración estimadas en línea recta;
+# los transbordos entre paradas siguen con max_a_pie_m (<=800).
+RADIO_ACCESO_GEO_M = 5000
 MAX_TRANSBORDOS_DEFECTO = 2
 MAX_TRANSBORDOS_MAX = 3
 MAX_OPCIONES = 3
@@ -579,7 +586,9 @@ def _vecinos_a_pie(nodo, nodos, rejilla, radio_m, clave_nodo=None,
             return _VECINOS_A_PIE_CACHE[clave_cache]
     # Celdas a revisar: 0.005 grados ~ 500 m; el radio maximo es 800 m.
     # Se revisa al menos el entorno del enlace interno (116 m).
-    radio_busqueda = max(int(radio_m or 0), 200)
+    es_geo = bool(clave_nodo and clave_nodo.startswith("geo:"))
+    radio_busqueda = max(int(radio_m or 0), 200,
+                         RADIO_ACCESO_GEO_M if es_geo else 0)
     dlat = radio_busqueda / 111000.0
     dlon = radio_busqueda / (111000.0 * max(
         0.2, abs(math.cos(math.radians(lat)))))
@@ -600,7 +609,10 @@ def _vecinos_a_pie(nodo, nodos, rejilla, radio_m, clave_nodo=None,
                                     ENLACE_INTERMODAL_DURACION_S, True))
                     continue
                 dist = _distancia_m(lat, lon, otro["lat"], otro["lon"])
-                if dist <= radio_m:
+                limite = (RADIO_ACCESO_GEO_M
+                          if es_geo or clave.startswith("geo:")
+                          else radio_m)
+                if dist <= limite:
                     dist_m = round(dist)
                     vecinos.append((clave, dist_m,
                                     int(dist_m / VELOCIDAD_A_PIE_M_S),
@@ -1613,18 +1625,32 @@ def resolver_punto(punto, radio_a_pie_m):
             if nodo.get("lat") is None or nodo.get("lon") is None:
                 continue
             dist = _distancia_m(lat, lon, nodo["lat"], nodo["lon"])
-            if dist <= radio_a_pie_m and (mejor is None or dist < mejor[0]):
+            if mejor is None or dist < mejor[0]:
                 mejor = (dist, clave)
-        if mejor is None:
+        if mejor is None or mejor[0] > RADIO_ACCESO_GEO_M:
             raise ParadaNoEncontrada(
-                "No hay ninguna parada a menos de "
-                f"{int(radio_a_pie_m)} m de ese punto.")
+                "No hay ninguna parada planificable a menos de "
+                f"{RADIO_ACCESO_GEO_M // 1000} km en línea recta de "
+                "ese punto. Prueba con el pueblo o con una parada.")
         nodo_cercano = nodos[mejor[1]]
-        virtual = {"stop_id": None, "stop_ids": [], "name": "Mi ubicación",
-                   "localidad": None, "lat": lat, "lon": lon,
-                   "localidades": set(
-                       nodo_cercano.get("localidades") or set()),
-                   "concesion": None, "lineas": [], "modo": None}
+        nombre = str(punto.get("nombre") or punto.get("name")
+                     or "Mi ubicación").strip()[:160] or "Mi ubicación"
+        # Zaragoza ciudad por coordenadas: un punto en Plaza España
+        # es Zaragoza aunque la parada TPA más cercana sea de un
+        # barrio rural; Casetas/Cartuja quedan fuera de esta caja.
+        en_zaragoza = (41.58 <= lat <= 41.72
+                       and -0.98 <= lon <= -0.78)
+        localidades = ({"Zaragoza"} if en_zaragoza else set(
+            nodo_cercano.get("localidades") or set()))
+        localidad = (str(punto.get("localidad") or "").strip()
+                     or ("Zaragoza" if en_zaragoza
+                         else nodo_cercano.get("localidad")))
+        virtual = {"stop_id": None, "stop_ids": [], "name": nombre,
+                   "localidad": localidad, "lat": lat, "lon": lon,
+                   "localidades": localidades,
+                   "concesion": None, "lineas": [], "modo": None,
+                   "es_punto_geo": True,
+                   "distancia_parada_cercana_m": round(mejor[0])}
         return "geo:" + f"{lat:.6f},{lon:.6f}", virtual
     raise EntradaNoValida(
         "El punto debe indicar stop_id o lat/lon.")
@@ -1641,6 +1667,8 @@ def _punto_publico(clave, nodo):
         "lineas": list(nodo.get("lineas") or []),
         "modo": nodo.get("modo"),
     }
+    if clave.startswith("geo:") or nodo.get("es_punto_geo"):
+        publico["es_punto_geo"] = True
     if nodo.get("tiene_trenes"):
         publico["tiene_trenes"] = True
         publico["modos"] = list(nodo.get("modos") or ["autobus", "tren"])
@@ -2474,14 +2502,11 @@ def planificar(origen, destino, fecha, hora=None, criterios=None,
         # estacion, la busqueda sigue solo con tren y a pie.
         return {**base, "opciones": [],
                 "motivo": ("Dentro de Zaragoza no se puede viajar en "
-                           "estas líneas de autobús: son para salir o "
-                           "entrar de la ciudad. Para moverte por la "
-                           "ciudad, usa los autobuses urbanos o el "
-                           "tren entre sus estaciones de Zaragoza "
-                           "(Delicias, Portillo, Goya y Miraflores)."),
-                "sugerencia": ("Elige una estación de tren o "
-                               "una parada de fuera de Zaragoza como "
-                               "origen o como destino.")}
+                           "las líneas interurbanas TPA: son para "
+                           "salir o entrar de la ciudad."),
+                "sugerencia": ("Mira las alternativas de ciudad: "
+                               "a pie, Bizi, autobús urbano, tranvía "
+                               "y tren entre estaciones.")}
     if origen_clave == destino_clave:
         # Misma parada (también fusionada: p. ej. Alagón T13/T14):
         # no hay trayecto que ofrecer, ni siquiera a pie.

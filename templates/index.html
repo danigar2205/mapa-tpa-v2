@@ -754,6 +754,12 @@
     }
     .motivo-mejor { display: block; font-size: 12.5px; font-weight: 700; color: #0b7a3e; margin-top: 3px; }
     .alternativas-linea { display: block; font-size: 12.5px; color: var(--texto-sec); margin-top: 4px; }
+    .plan-alternativas { border: 1px solid var(--borde); border-radius: 18px; padding: 16px; margin: 14px 0; background: var(--tarjeta); }
+    .plan-alternativas h3 { margin: 0 0 10px; }
+    .plan-alternativas h4 { margin: 14px 0 6px; }
+    .plan-alternativas ul { margin: 4px 0 8px; padding-left: 20px; }
+    .autocompletado h4 { margin: 14px 0 8px; font-size: 16px; }
+    .autocompletado .resultado .nombre, .autocompletado .resultado .detalle { white-space: normal; overflow: visible; text-overflow: clip; }
     .aviso-transbordo {
       display: block; font-size: 12.5px; font-weight: 700; color: #92400e;
       background: var(--ambar-suave); border-radius: 8px; padding: 5px 8px; margin-top: 6px;
@@ -1666,6 +1672,33 @@
     .zgz-dato small { font-weight:400; }
      .zgz-buscar { font-size:16px; width:100%; box-sizing:border-box; font-family:inherit; font-size:15px;
       padding:12px 14px; border:1px solid var(--borde); border-radius:14px; margin-top:4px; }
+    .zgz-bizi-modos { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:4px 0 14px; }
+    .zgz-bizi-modos .btn { min-height:54px; font-size:16px; font-weight:800; }
+    .zgz-bizi-cercana { background:var(--superficie,#fff); border:1px solid var(--borde);
+      border-radius:18px; padding:16px; margin-bottom:6px; }
+    .zgz-bizi-cercana h3 { margin:0 0 6px; font-size:19px; }
+    .zgz-bizi-cercana p { color:var(--texto-sec); line-height:1.45; margin:0 0 12px; }
+    .zgz-bizi-titulo { margin:18px 0 6px; font-size:20px; }
+    #zgz-bizi-mapa { height:380px; border-radius:20px; overflow:hidden;
+      border:1px solid var(--borde); margin-top:10px; z-index:0; }
+    .bizi-pin-wrap { background:transparent; border:0; }
+    .bizi-pin { display:flex; align-items:center; justify-content:center;
+      width:30px; height:30px; border-radius:50%; color:#fff; font-weight:800;
+      font-size:13px; border:2.5px solid #fff; box-shadow:0 3px 8px rgba(0,0,0,.35);
+      box-sizing:border-box; }
+    .bizi-pin.verde, .bizi-leyenda.verde { background:#12805c; }
+    .bizi-pin.ambar, .bizi-leyenda.ambar { background:#e8890c; }
+    .bizi-pin.rojo, .bizi-leyenda.rojo { background:#d92d20; }
+    .bizi-pin.gris, .bizi-leyenda.gris { background:#6b7280; }
+    .bizi-pin.sel { border-color:#0a84ff; border-width:4px; }
+    .bizi-leyenda { display:inline-block; width:12px; height:12px;
+      border-radius:50%; vertical-align:-1px; }
+    .bizi-tu { display:block; width:18px; height:18px; border-radius:50%;
+      background:#0a84ff; border:3.5px solid #fff;
+      box-shadow:0 0 0 8px rgba(10,132,255,.25); box-sizing:border-box; }
+    .bizi-dato { font-size:26px; line-height:1; }
+    .bizi-dato.verde { color:#0b6b4f; } .bizi-dato.ambar { color:#b25e00; }
+    .bizi-dato.rojo { color:#b42318; } .bizi-dato.gris { color:#6b7280; }
     .zgz-respuesta { white-space:pre-wrap; line-height:1.5; margin-top:10px; }
     .zgz-etiqueta { display:block; font-weight:700; font-size:14px; margin:4px 0 6px; }
     .zgz-acciones { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
@@ -5164,7 +5197,7 @@
             }
             if (!estado.planForm) {
               estado.planForm = { origen: null, destino: null,
-                fecha: fechaMadridISO(), maxTransbordos: "2",
+                fecha: fechaMadridISO(), maxTransbordos: "3",
                 evitarDemanda: false };
             }
             estado.planForm[elegir] = punto;
@@ -7975,9 +8008,255 @@
         '. Se carga solo lo que toques, con datos reales.</p>';
     }
   }
+  function zgzBiziDistancia(a, b) {
+    var r = 6371000, p1 = a.lat * Math.PI / 180,
+      p2 = b.lat * Math.PI / 180,
+      dp = (b.lat - a.lat) * Math.PI / 180,
+      dl = (b.lon - a.lon) * Math.PI / 180,
+      h = Math.sin(dp / 2) * Math.sin(dp / 2) +
+        Math.cos(p1) * Math.cos(p2) *
+        Math.sin(dl / 2) * Math.sin(dl / 2);
+    return Math.round(2 * r * Math.asin(Math.sqrt(h)));
+  }
+  function zgzBizi(zona, token, d) {
+    var est = (d.estaciones || []).filter(function (e) {
+      return e.lat != null && e.lon != null;
+    });
+    var st = zona._bizi || (zona._bizi = { modo: "coger",
+      loc: null, sel: "", q: "", limite: 12, centro: null,
+      zoom: 13, buscando: false, mensaje: "" });
+    function valor(e) { return st.modo === "coger" ? e.bicis : e.anclajes_libres; }
+    function operativa(e) { return e.operativa !== false; }
+    function dist(e) { return st.loc ? zgzBiziDistancia(st.loc, e) : null; }
+    function clase(e) {
+      var v = valor(e);
+      if (!operativa(e) || v == null) return "gris";
+      if (v === 0) return "rojo";
+      if (v <= 2) return "ambar";
+      return "verde";
+    }
+    function fila(e, titulo) {
+      var dd = dist(e), v = valor(e);
+      return '<button class="zgz-fila" type="button" data-bizi-est="' +
+        esc(e.id) + '"><span>' +
+        (titulo ? '<small style="color:#0a6cbd;font-weight:800">' +
+          esc(titulo) + '</small>' : '') + esc(e.nombre) +
+        '<small>' + (dd != null ? esc(zgzDistancia(dd)) + ' · ' : '') +
+        (operativa(e) ? 'Operativa' : 'No operativa ahora') +
+        ' · ' + esc(e.bicis) + ' bicis · ' +
+        esc(e.anclajes_libres) + ' anclajes libres</small></span>' +
+        '<span class="zgz-dato bizi-dato ' + clase(e) + '">' +
+        (v == null ? '?' : esc(v)) + '<small>' +
+        (st.modo === "coger" ? 'bicis' : 'anclajes') +
+        '</small></span></button>';
+    }
+    function pintar() {
+      if (token !== zgzToken) return;
+      if (zona._biziMapa) {
+        try { st.centro = zona._biziMapa.getCenter();
+          st.zoom = zona._biziMapa.getZoom(); } catch (e) {}
+        try { zona._biziMapa.remove(); } catch (e) {}
+        zona._biziMapa = null;
+      }
+      var porDist = st.loc ? est.slice().sort(function (a, b) {
+        return dist(a) - dist(b); }) : est;
+      var recomendada = null, absoluta = porDist[0] || null;
+      for (var i = 0; i < porDist.length; i++) {
+        if (operativa(porDist[i]) && valor(porDist[i]) > 0) {
+          recomendada = porDist[i]; break;
+        }
+      }
+      if (!recomendada) recomendada = absoluta;
+      var html = '<div class="zgz-bizi-modos" role="group" ' +
+        'aria-label="Qué quieres hacer">' +
+        '<button class="btn' + (st.modo === "coger" ? ' primario' : '') +
+        '" type="button" data-bizi-modo="coger">Coger una bici</button>' +
+        '<button class="btn' + (st.modo === "dejar" ? ' primario' : '') +
+        '" type="button" data-bizi-modo="dejar">Dejar la bici</button></div>';
+      if (!st.loc) {
+        html += '<div class="zgz-bizi-cercana"><h3>Encuentra tu Bizi ' +
+          'más cercana</h3><p>' +
+          esc(st.buscando ? 'Buscando tu ubicación…' :
+            st.mensaje || ('Te enseñamos primero la estación más ' +
+            'cercana con ' + (st.modo === "coger" ? 'bicis' : 'anclajes') +
+            ' y la lista ordenada por distancia. Tu ubicación solo ' +
+            'se usa en tu navegador.')) + '</p>' +
+          '<button class="btn primario" type="button" data-bizi-ubicacion' +
+          (st.buscando ? ' disabled' : '') + '>' +
+          (st.buscando ? 'Buscando…' : 'Usar mi ubicación') +
+          '</button></div>';
+      } else if (recomendada) {
+        html += '<div class="zgz-lista">' + fila(recomendada,
+          st.modo === "coger" ? 'Tu estación para coger bici' :
+            'Tu estación para dejar la bici') + '</div>';
+        if (absoluta && absoluta !== recomendada) {
+          html += '<p class="nota" style="color:#b42318"><b>La más ' +
+            'cercana, ' + esc(absoluta.nombre) + ', no te sirve ahora (' +
+            (!operativa(absoluta) ? 'no operativa' :
+              st.modo === "coger" ? 'sin bicis' : 'sin anclajes') +
+            '). La de arriba sí.</b></p>';
+        }
+      }
+      html += '<h3 class="zgz-bizi-titulo">Mapa de disponibilidad</h3>' +
+        '<p class="nota">El número de cada estación son ' +
+        (st.modo === "coger" ? 'bicis libres' : 'anclajes libres') +
+        '. <span class="bizi-leyenda verde"></span> hay de sobra · ' +
+        '<span class="bizi-leyenda ambar"></span> quedan pocas · ' +
+        '<span class="bizi-leyenda rojo"></span> no hay · ' +
+        '<span class="bizi-leyenda gris"></span> no operativa. ' +
+        'Toca una estación para verla.</p>' +
+        '<div id="zgz-bizi-mapa" aria-label="Mapa de disponibilidad Bizi"></div>';
+      var sel = null;
+      est.forEach(function (e) { if (String(e.id) === String(st.sel)) sel = e; });
+      if (sel) {
+        html += '<div class="zgz-lista">' +
+          fila(sel, 'Estación elegida en el mapa') + '</div>' +
+          '<div class="zgz-acciones"><a class="btn primario" ' +
+          'href="geo:' + esc(sel.lat) + ',' + esc(sel.lon) + '?q=' +
+          esc(sel.lat) + ',' + esc(sel.lon) + '(' +
+          encodeURIComponent('Bizi ' + sel.nombre) +
+          ')">Cómo llegar</a></div>';
+      }
+      var q = zgzNorm(st.q), lista;
+      if (q) lista = est.filter(function (e) {
+        return zgzNorm(e.nombre).indexOf(q) !== -1;
+      }).sort(function (a, b) {
+        return (dist(a) == null ? 1e12 : dist(a)) -
+          (dist(b) == null ? 1e12 : dist(b)); });
+      else if (st.loc) lista = porDist;
+      else lista = est.slice().sort(function (a, b) {
+        return (parseInt(a.nombre, 10) || 9999) -
+          (parseInt(b.nombre, 10) || 9999); });
+      html += '<h3 class="zgz-bizi-titulo">' +
+        (q ? 'Resultados' : st.loc ? 'Cerca de ti' : 'Todas las estaciones') +
+        '</h3><input type="search" class="zgz-buscar" data-bizi-buscar ' +
+        'placeholder="Buscar estación Bizi: 238, Tomás y Valiente…" ' +
+        'aria-label="Buscar estación Bizi" value="' + esc(st.q) + '">' +
+        '<div class="zgz-lista">' +
+        (lista.slice(0, st.limite).map(function (e) { return fila(e); }).join('') ||
+          '<p class="nota">Ninguna estación coincide con ese nombre.</p>') +
+        '</div>' +
+        (lista.length > st.limite
+          ? '<div class="zgz-acciones"><button class="btn" type="button" ' +
+            'data-bizi-mas>Ver más estaciones (' + lista.length +
+            ')</button></div>' : '') +
+        '<p class="nota">Bicis y anclajes en tiempo real' +
+        (d.hora_dato ? ', dato de las ' + esc(d.hora_dato) : '') +
+        '. ' + esc(d.atribucion || '') + '</p>' + zgzHtmlActualizar();
+      zona.innerHTML = html;
+      zona.querySelectorAll('[data-bizi-modo]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          st.modo = b.getAttribute('data-bizi-modo'); pintar(); });
+      });
+      var btnUbi = zona.querySelector('[data-bizi-ubicacion]');
+      if (btnUbi) btnUbi.addEventListener('click', ubicar);
+      var buscar = zona.querySelector('[data-bizi-buscar]');
+      if (buscar) buscar.addEventListener('input', function () {
+        st.q = buscar.value; st.limite = 12;
+        var pos = buscar.selectionStart; pintar();
+        var nuevo = zona.querySelector('[data-bizi-buscar]');
+        if (nuevo) { nuevo.focus();
+          try { nuevo.setSelectionRange(pos, pos); } catch (e) {} }
+      });
+      var mas = zona.querySelector('[data-bizi-mas]');
+      if (mas) mas.addEventListener('click', function () {
+        st.limite += 20; pintar(); });
+      zona.querySelectorAll('[data-bizi-est]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          st.sel = b.getAttribute('data-bizi-est');
+          var e = null;
+          est.forEach(function (x) {
+            if (String(x.id) === String(st.sel)) e = x; });
+          if (e) { st.centro = { lat: e.lat, lng: e.lon };
+            if (st.zoom < 15) st.zoom = 15; }
+          pintar();
+          var mapaEl = zona.querySelector('#zgz-bizi-mapa');
+          if (mapaEl) mapaEl.scrollIntoView({ block: 'center' });
+        });
+      });
+      zgzConectarActualizar(zona, '/api/v2/bizi', function () {
+        pintarZaragozaWeb('bizi'); });
+      crearMapa();
+    }
+    function crearMapa() {
+      asegurarMapa().then(function () {
+        if (token !== zgzToken || typeof L === 'undefined') return;
+        var el = zona.querySelector('#zgz-bizi-mapa');
+        if (!el || zona._biziMapa) return;
+        var centro = st.centro || (st.loc
+          ? { lat: st.loc.lat, lng: st.loc.lon }
+          : { lat: 41.6488, lng: -0.8891 });
+        var mapa = L.map(el, { zoomControl: true,
+          scrollWheelZoom: true }).setView(
+          [centro.lat, centro.lng], st.loc || st.centro ? st.zoom : 13);
+        zona._biziMapa = mapa;
+        L.tileLayer('/teselas/v3/{z}/{x}/{y}.png', { maxZoom: 19,
+          attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+        }).addTo(mapa);
+        est.forEach(function (e) {
+          var v = valor(e);
+          var icono = L.divIcon({ className: 'bizi-pin-wrap',
+            html: '<span class="bizi-pin ' + clase(e) +
+              (String(e.id) === String(st.sel) ? ' sel' : '') + '">' +
+              (v == null ? '?' : esc(v)) + '</span>',
+            iconSize: [30, 30], iconAnchor: [15, 15] });
+          L.marker([e.lat, e.lon], { icon: icono,
+            title: e.nombre }).addTo(mapa)
+            .on('click', function () {
+              st.sel = String(e.id);
+              st.centro = { lat: e.lat, lng: e.lon };
+              st.zoom = Math.max(mapa.getZoom(), 15);
+              pintar();
+            });
+        });
+        if (st.loc) {
+          L.marker([st.loc.lat, st.loc.lon], { icon: L.divIcon({
+            className: 'bizi-pin-wrap',
+            html: '<span class="bizi-tu"></span>',
+            iconSize: [22, 22], iconAnchor: [11, 11] }),
+            title: 'Tu ubicación' }).addTo(mapa);
+        }
+        setTimeout(function () { try { mapa.invalidateSize(); } catch (e) {} }, 60);
+      }).catch(function () {});
+    }
+    function ubicar() {
+      if (!navigator.geolocation) {
+        st.mensaje = 'Este navegador no da ubicación. El mapa y el ' +
+          'buscador funcionan igual.';
+        pintar(); return;
+      }
+      st.buscando = true; st.mensaje = ''; pintar();
+      navigator.geolocation.getCurrentPosition(function (pos) {
+        if (token !== zgzToken) return;
+        st.buscando = false;
+        st.loc = { lat: pos.coords.latitude, lon: pos.coords.longitude };
+        st.centro = { lat: st.loc.lat, lng: st.loc.lon };
+        st.zoom = 15;
+        pintar();
+      }, function () {
+        if (token !== zgzToken) return;
+        st.buscando = false;
+        st.mensaje = 'No hemos podido obtener tu ubicación. Revisa el ' +
+          'permiso del navegador y vuelve a intentarlo; mientras, el ' +
+          'mapa y el buscador funcionan.';
+        pintar();
+      }, { timeout: 8000, maximumAge: 300000 });
+    }
+    pintar();
+    // Si el permiso ya estaba concedido, la cercana sale sola.
+    if (!st.loc && navigator.permissions && navigator.permissions.query) {
+      navigator.permissions.query({ name: 'geolocation' })
+        .then(function (r) { if (r.state === 'granted') ubicar(); })
+        .catch(function () {});
+    }
+  }
   function pintarZaragozaWeb(modo) {
     var zona = $("zgz-cuerpo"); if (!zona) return;
     var token = ++zgzToken;
+    if (modo !== "bizi" && zona._biziMapa) {
+      try { zona._biziMapa.remove(); } catch (e) {}
+      zona._biziMapa = null;
+    }
     document.querySelectorAll("[data-zgz]").forEach(function (b) {
       var activo = b.getAttribute("data-zgz") === modo;
       b.classList.toggle("activo", activo);
@@ -8083,27 +8362,7 @@
         if (token !== zgzToken) return;
         if (!d.disponible) return zgzError(zona, token,
           function () { pintarZaragozaWeb("bizi"); }, d.mensaje);
-        zgzFiltrar(zona, "Buscar estación Bizi", function (lista, q) {
-          var est = (d.estaciones || []).filter(function (e) {
-            return !q || zgzNorm(e.nombre).indexOf(q) !== -1;
-          });
-          lista.innerHTML = (est.slice(0, 60).map(function (e) {
-            var dato = e.bicis == null
-              ? "<small>sin dato de bicis ahora</small>"
-              : esc(e.bicis) + " bicis<small>" +
-                (e.anclajes_libres == null ? "sin dato de anclajes"
-                  : esc(e.anclajes_libres) + " anclajes libres") + "</small>";
-            return zgzFila(e.nombre,
-              e.operativa ? "Operativa" : "Fuera de servicio ahora", dato, "");
-          }).join("") || '<p class="nota">Ninguna estación coincide con ese nombre.</p>') +
-            zgzRecorte(est.length, Math.min(60, est.length));
-        });
-        zona.insertAdjacentHTML("afterbegin", '<p class="nota">Bicis y anclajes ' +
-          'en tiempo real' + (d.hora_dato ? ', dato de las ' + esc(d.hora_dato) : '') +
-          '. ' + esc(d.atribucion || "") + '</p>' + zgzHtmlActualizar());
-        zgzConectarActualizar(zona, "/api/v2/bizi", function () {
-          pintarZaragozaWeb("bizi");
-        });
+        zgzBizi(zona, token, d);
       }).catch(function () {
         zgzError(zona, token, function () { pintarZaragozaWeb("bizi"); });
       });
@@ -8492,7 +8751,7 @@
        pista de cómo guardarlas va bajo el buscador. */
     if (!estado.planForm) {
       estado.planForm = { origen: null, destino: null,
-        fecha: fechaMadridISO(), maxTransbordos: "2", evitarDemanda: false };
+        fecha: fechaMadridISO(), maxTransbordos: "3", evitarDemanda: false };
     }
     var heroViaje = !movil ? "" :
       '<div class="hero-viaje">' +
@@ -9374,7 +9633,7 @@
     var form = estado.planForm || {
       origen: null, destino: null,
       fecha: fechaMadridISO(),
-      maxTransbordos: "2", evitarDemanda: false
+      maxTransbordos: "3", evitarDemanda: false
     };
     // Enlace compartido: la URL manda sobre el formulario guardado.
     // Si trae una búsqueda distinta de la que ya hay en memoria (o
@@ -9454,10 +9713,7 @@
       '</select></label>' +
       '<label><input type="checkbox" id="campo-evitar-demanda"' +
       (form.evitarDemanda ? " checked" : "") + '> Evitar tramos a la demanda</label></div>' +
-      '<p class="ayuda">Autobuses entre pueblos y ciudades de Aragón y trenes C1 y Regional entre ' +
-      'Casetas, Utebo y Zaragoza (Delicias, Portillo, Goya y Miraflores). Se pueden ' +
-      'combinar: en la Intermodal caminas unos 8 minutos entre autobuses y tren. Si hay que caminar entre paradas, te lo decimos. Cuando un vehículo va en vivo, su hora se ajusta sola. ' +
-      'También puedes escribir un lugar o una dirección y elegirlo de la lista.</p>';
+      '<p class="ayuda">El punto elegido se respeta: verás varias paradas cercanas y alternativas a pie, Bizi, urbano, tranvía, interurbano y tren.</p>';
     if (movil) {
       cont.innerHTML =
         '<form class="form-proto" id="form-planificador">' +
@@ -9604,9 +9860,26 @@
     cargarVigenciaInicio();
   }
 
-  /* Origen/destino como lugar o dirección: se elige de /lugares y
-     queda fijado por lat/lon (el planificador ya acepta ese punto,
-     igual que «Mi ubicación»); no se inventa una parada. */
+  /* Selector del planificador: lugares/direcciones como punto
+     exacto, Zaragoza ciudad (urbano/tranvía/Bizi) y paradas o
+     estaciones. Daniel 2026-12-29: no obligar a la parada más
+     cercana ni poner pueblos homónimos antes que Zaragoza. */
+  function fijarPuntoPlanificador(campo, punto) {
+    if (!estado.planForm) estado.planForm = { origen: null, destino: null };
+    estado.planForm[campo] = punto;
+    var campoEl = $(campo === "origen" ? "campo-origen" : "campo-destino");
+    if (campoEl) campoEl.value = punto.name || "";
+    var zona = $("autocompletado-" + campo);
+    if (zona) zona.innerHTML = '<p class="nota">Punto fijado: ' +
+      esc(punto.name || "") + '. Al buscar verás varias paradas ' +
+      'cercanas y alternativas de todos los medios.</p>';
+    marcarPlanObsoleto();
+  }
+  function detalleLugarPlan(l) {
+    return [l.detalle || "", l.tipo_es || ""].filter(function (x, i, a) {
+      return x && a.indexOf(x) === i;
+    }).join(" · ");
+  }
   function buscarLugaresPlanificador(zonaId, campo, texto) {
     var zona = $(zonaId);
     if (!zona) return;
@@ -9615,168 +9888,171 @@
       .then(function (r) {
         if (!r.ok) throw new Error("HTTP " + r.status);
         return r.json();
-      })
-      .then(function (d) {
+      }).then(function (d) {
         var z = $(zonaId);
         if (!z || z !== zona || !zona.isConnected) return;
         if (d.parcial) {
           z.innerHTML = '<p class="nota">El buscador de lugares está ocupado ' +
-            'ahora mismo; espera unos segundos y sigue escribiendo para reintentar.</p>';
+            'ahora mismo; espera unos segundos y sigue escribiendo.</p>';
           return;
         }
         var lugares = d.lugares || [];
         if (!lugares.length) {
-          z.innerHTML = '<p class="nota">Sin lugares con ese nombre en Aragón. ' +
-            'Prueba con la dirección completa o con el nombre del pueblo.</p>';
+          z.innerHTML = '<p class="nota">Sin lugares con ese nombre en Aragón.</p>';
           return;
         }
-        z.innerHTML = lugares.map(function (l, i) {
+        z.innerHTML = '<h4>Lugares y direcciones</h4>' + lugares.map(function (l, i) {
           return '<button class="resultado" type="button" data-lugar-plan-i="' + i + '">' +
             '<span class="tipo localidad">Lugar</span>' +
             '<span class="nombre">' + esc(l.nombre) + '</span>' +
-            '<span class="detalle">' + esc(l.detalle || "") + '</span></button>';
+            '<span class="detalle">' + esc(detalleLugarPlan(l)) +
+            ' · Usar este punto</span></button>';
         }).join("");
         z.querySelectorAll("[data-lugar-plan-i]").forEach(function (el) {
           el.addEventListener("click", function () {
             var l = lugares[Number(el.getAttribute("data-lugar-plan-i"))];
-            if (!estado.planForm) estado.planForm = { origen: null, destino: null };
-            estado.planForm[campo] = { lat: l.lat, lon: l.lon, name: l.nombre };
-            var campoEl = $(campo === "origen" ? "campo-origen" : "campo-destino");
-            if (campoEl) campoEl.value = l.nombre;
-            marcarPlanObsoleto();
-            z.innerHTML = '<p class="nota">Usaremos el transporte más cercano a ' +
-              esc(l.nombre) + '.</p>';
+            fijarPuntoPlanificador(campo, {
+              lat: l.lat, lon: l.lon, name: l.nombre,
+              localidad: String(l.detalle || "").split(", ").pop() || "",
+              es_punto_geo: true
+            });
           });
         });
-      })
-      .catch(function () {
+      }).catch(function () {
         var z = $(zonaId);
-        if (z && z === zona) {
-          z.innerHTML = '<p class="nota">No se pudieron buscar lugares. ' +
-            'Comprueba la conexión y sigue escribiendo para reintentar.</p>';
-        }
+        if (z && z === zona) z.innerHTML =
+          '<p class="nota">No se pudieron buscar lugares.</p>';
       });
   }
 
-  // Autocompletado de parada en el formulario: resultados en lista en
-  // flujo bajo el campo; al pulsar uno queda fijado como origen/destino.
   function autocompletarParada(texto, zonaId, campo) {
     var zona = $(zonaId);
     if (!zona) return;
     texto = String(texto || "").trim();
     if (texto.length < 2) { zona.innerHTML = ""; return; }
-    if (!zona.querySelector(".resultado")) {
-      zona.innerHTML = htmlCargando("Buscando paradas…");
+    zona.innerHTML =
+      '<div data-plan-lugares><h4>Lugares y direcciones</h4>' +
+      htmlCargando("Buscando lugares…") + '</div>' +
+      '<div data-plan-ciudad></div>' +
+      '<div data-plan-paradas><h4>Paradas y estaciones</h4>' +
+      htmlCargando("Buscando paradas…") + '</div>';
+    function vigente() {
+      var campoEl = $(campo === "origen" ? "campo-origen" : "campo-destino");
+      return zona.isConnected && campoEl && campoEl.value.trim() === texto;
     }
-    fetchConTimeout("/api/v2/paradas?q=" + encodeURIComponent(texto) + "&limite=6",
-                    {}, 20000)
-      .then(function (r) {
-        if (!r.ok) throw new Error("HTTP " + r.status);
-        return r.json();
-      })
-      .then(function (d) {
-        var z = $(zonaId);
-        if (!z || z !== zona || !zona.isConnected) return;
-        // Respuesta de un texto ya cambiado (o parada ya elegida):
-        // no reabrir la lista con resultados viejos.
-        var campoEl = $(campo === "origen" ? "campo-origen" : "campo-destino");
-        if (!campoEl || campoEl.value.trim() !== texto) return;
-        var crudas = d.paradas || [];
-        // Autobuses y estaciones de Cercanías C1: Casetas y Utebo
-        // salen primero como estación de tren, con su chapa C1.
-        var paradas = fusionarParadasBusqueda(crudas);
-        if (!paradas.length) {
-          z.innerHTML = '<p class="nota">Sin paradas ni estaciones con ese nombre. ' +
-            'Si es un lugar o una dirección, búscalo como tal:</p>' +
-            '<button class="btn" type="button" data-lugar-plan>' +
-            'Buscar «' + esc(texto) + '» como lugar o dirección</button>';
-          z.querySelector("[data-lugar-plan]").addEventListener("click", function () {
-            buscarLugaresPlanificador(zonaId, campo, texto);
+    if (texto.length >= 3) {
+      fetchConTimeout("/api/v2/lugares?q=" + encodeURIComponent(texto), {}, 25000)
+        .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+        .then(function (d) {
+          if (!vigente()) return;
+          var z = zona.querySelector("[data-plan-lugares]");
+          if (!z) return;
+          if (d.parcial) {
+            z.innerHTML = '<h4>Lugares y direcciones</h4>' +
+              '<p class="nota">Buscador ocupado un momento; sigue escribiendo.</p>';
+            return;
+          }
+          var lugares = d.lugares || [];
+          z.innerHTML = '<h4>Lugares y direcciones</h4>' + (lugares.length
+            ? lugares.map(function (l, i) {
+                return '<button class="resultado" type="button" data-lugar-i="' + i + '">' +
+                  '<span class="tipo localidad">Lugar</span>' +
+                  '<span class="nombre">' + esc(l.nombre) + '</span>' +
+                  '<span class="detalle">' + esc(detalleLugarPlan(l)) +
+                  ' · Usar este punto</span></button>';
+              }).join("")
+            : '<p class="nota">Sin lugares con ese nombre.</p>');
+          z.querySelectorAll("[data-lugar-i]").forEach(function (el) {
+            el.addEventListener("click", function () {
+              var l = lugares[Number(el.getAttribute("data-lugar-i"))];
+              fijarPuntoPlanificador(campo, {
+                lat: l.lat, lon: l.lon, name: l.nombre,
+                localidad: String(l.detalle || "").split(", ").pop() || "",
+                es_punto_geo: true
+              });
+            });
           });
-          return;
+        }).catch(function () {
+          if (!vigente()) return;
+          var z = zona.querySelector("[data-plan-lugares]");
+          if (z) z.innerHTML = '<h4>Lugares y direcciones</h4>' +
+            '<p class="nota">No se pudieron cargar lugares ahora.</p>';
+        });
+    } else {
+      zona.querySelector("[data-plan-lugares]").innerHTML = "";
+    }
+    fetchConTimeout("/api/v2/paradas?q=" + encodeURIComponent(texto) + "&limite=12",
+                    {}, 20000)
+      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+      .then(function (d) {
+        if (!vigente()) return;
+        var zCiudad = zona.querySelector("[data-plan-ciudad]");
+        var ciudad = (d.zaragoza || []).filter(function (x) {
+          return x && x.lat != null && x.lon != null && x.tipo !== "linea";
+        });
+        if (zCiudad && ciudad.length) {
+          zCiudad.innerHTML = '<h4>Zaragoza ciudad</h4>' +
+            '<p class="nota">Bus urbano, tranvía y Bizi</p>' +
+            ciudad.slice(0, 12).map(function (x, i) {
+              var etiqueta = x.modo === "urbano" ? "Bus urbano" :
+                x.modo === "tranvia" ? "Tranvía L1" :
+                x.modo === "bizi" ? "Bizi" : x.modo;
+              var detalle = [etiqueta,
+                (x.lineas || []).length ? "Líneas " + x.lineas.join(", ") : "",
+                x.detalle || "", "Usar este punto"].filter(Boolean).join(" · ");
+              return '<button class="resultado" type="button" data-ciudad-i="' + i + '">' +
+                '<span class="tipo parada">' + esc(etiqueta) + '</span>' +
+                '<span class="nombre">' + esc(x.nombre || "") + '</span>' +
+                '<span class="detalle">' + esc(detalle) + '</span></button>';
+            }).join("");
+          zCiudad.querySelectorAll("[data-ciudad-i]").forEach(function (el) {
+            el.addEventListener("click", function () {
+              var x = ciudad[Number(el.getAttribute("data-ciudad-i"))];
+              fijarPuntoPlanificador(campo, {
+                lat: x.lat, lon: x.lon, name: x.nombre,
+                localidad: "Zaragoza", modo: x.modo,
+                lineas: x.lineas || [], es_punto_geo: true
+              });
+            });
+          });
         }
-        var html = "";
-        paradas.forEach(function (p) {
-          var paradaPlanTren = tieneTren(p);
-          var paradaPlanSoloTren = esSoloTren(p);
-          var detallePlan = detalleLineasParada(p);
-          html += '<button class="resultado' + (paradaPlanTren ? " es-tren" : "") +
-            '" type="button" data-parada="' + esc(p.stop_id) +
-            '" data-concesion="' + esc(p.concesion || (paradaPlanSoloTren ? "RENFE" : "")) +
-            '" data-nombre="' + esc(p.name || "") + '"' +
-            (paradaPlanTren
-              ? ' aria-label="' + esc(p.name || "") + ", " +
-                (paradaPlanSoloTren ? "estación de " + etiquetaTren(p)
-                  : "parada con autobuses y " + etiquetaTren(p)) + '"'
-              : "") + '>' +
-            (paradaPlanSoloTren
-              ? '<span class="tipo tren">Estación</span>'
-              : '<span class="tipo parada">Parada</span>') +
+        var z = zona.querySelector("[data-plan-paradas]");
+        if (!z) return;
+        var paradas = fusionarParadasBusqueda(d.paradas || []);
+        var html = '<h4>Paradas y estaciones</h4>';
+        if (!paradas.length) {
+          html += '<p class="nota">Ninguna parada ni estación coincide.</p>';
+        }
+        paradas.forEach(function (p, i) {
+          var esTrenP = tieneTren(p), soloTren = esSoloTren(p);
+          html += '<button class="resultado' + (esTrenP ? " es-tren" : "") +
+            '" type="button" data-parada-i="' + i + '">' +
+            '<span class="tipo ' + (soloTren ? "tren" : "parada") + '">' +
+            (soloTren ? "Estación" : "Parada") + '</span>' +
             '<span class="nombre">' + esc(p.name || "") +
-            (paradaPlanTren ? chapaC1HTML(p) : "") + '</span>' +
-            '<span class="detalle">' + esc(p.localidad || "") +
-            (detallePlan ? " · " + esc(detallePlan) : "") +
+            (esTrenP ? chapaC1HTML(p) : "") + '</span>' +
+            '<span class="detalle">' + esc([p.localidad || "",
+              detalleLineasParada(p)].filter(Boolean).join(" · ")) +
             '</span></button>';
         });
-        if (crudas.length >= 6) {
-          html += '<p class="aviso-truncado">Puede haber más paradas: escribe más letras para afinar.</p>';
-        }
-        // Pueblo con varias paradas en los resultados: lista completa
-        // para elegir origen/destino sin salir del planificador.
-        var porLocalidad = {};
-        paradas.forEach(function (p) {
-          if (p.localidad) porLocalidad[p.localidad] = (porLocalidad[p.localidad] || 0) + 1;
-        });
-        Object.keys(porLocalidad).forEach(function (loc) {
-          if (porLocalidad[loc] >= 2) {
-            html += '<button class="btn" type="button" data-todas-localidad-plan="' +
-              esc(loc) + '">Todas las paradas de ' + esc(loc) + '</button> ';
-          }
-        });
         z.innerHTML = html;
-        z.querySelectorAll("[data-parada]").forEach(function (el) {
+        z.querySelectorAll("[data-parada-i]").forEach(function (el) {
           el.addEventListener("click", function () {
-            var punto = {
-              stop_id: el.getAttribute("data-parada"),
-              concesion: el.getAttribute("data-concesion"),
-              name: el.getAttribute("data-nombre")
-            };
-            if (String(punto.stop_id || "").indexOf("renfe:") === 0 ||
-                String(punto.concesion || "").toUpperCase() === "RENFE") {
-              punto.modo = "tren";
-            }
-            if (campo === "origen") {
-              estado.planForm.origen = punto;
-              marcarPlanObsoleto();
-              $("campo-origen").value = punto.name;
-              $("autocompletado-origen").innerHTML = "";
-            } else {
-              estado.planForm.destino = punto;
-              marcarPlanObsoleto();
-              $("campo-destino").value = punto.name;
-              $("autocompletado-destino").innerHTML = "";
-            }
+            var p = paradas[Number(el.getAttribute("data-parada-i"))];
+            fijarPuntoPlanificador(campo, {
+              stop_id: p.stop_id,
+              concesion: p.concesion || (esSoloTren(p) ? "RENFE" : ""),
+              name: p.name || "", localidad: p.localidad || "",
+              lat: p.lat, lon: p.lon,
+              modo: tieneTren(p) ? "tren" : "autobus"
+            });
           });
         });
-        z.querySelectorAll("[data-todas-localidad-plan]").forEach(function (el) {
-          el.addEventListener("click", function () {
-            navegarLocalidad(el.getAttribute("data-todas-localidad-plan"), campo);
-          });
-        });
-        z.insertAdjacentHTML("beforeend",
-          '<button class="btn" type="button" data-lugar-plan>' +
-          '¿Era un lugar o una dirección? Buscar «' + esc(texto) + '» como lugar</button>');
-        z.querySelector("[data-lugar-plan]").addEventListener("click", function () {
-          buscarLugaresPlanificador(zonaId, campo, texto);
-        });
-      })
-      .catch(function () {
-        var z = $(zonaId);
-        var campoEl = $(campo === "origen" ? "campo-origen" : "campo-destino");
-        if (z && campoEl && campoEl.value.trim() === texto) {
-          z.innerHTML = '<p class="nota">No se pudieron buscar paradas. ' +
-            'Comprueba la conexión y sigue escribiendo para reintentar.</p>';
-        }
+      }).catch(function () {
+        if (!vigente()) return;
+        var z = zona.querySelector("[data-plan-paradas]");
+        if (z) z.innerHTML = '<h4>Paradas y estaciones</h4>' +
+          '<p class="nota">No se pudieron buscar paradas ahora.</p>';
       });
   }
 
@@ -9788,32 +10064,14 @@
     }
     if (resultado) resultado.innerHTML = htmlRuletaPequena() + "Buscando tu ubicación…";
     navigator.geolocation.getCurrentPosition(function (pos) {
-      var lat = pos.coords.latitude, lon = pos.coords.longitude;
-      fetchConTimeout("/api/v2/paradas?cerca=" + lat + "," + lon + "&radio_m=400&limite=1", {}, 20000)
-        .then(function (r) {
-          if (!r.ok) throw new Error("HTTP " + r.status);
-          return r.json();
-        })
-        .then(function (d) {
-          var paradas = (d && d.paradas) || [];
-          if (!paradas.length) {
-            if (resultado) resultado.textContent = "No hay ninguna parada a menos de 400 m de tu ubicación.";
-            return;
-          }
-          var p = paradas[0];
-          estado.planForm.origen = {
-            lat: lat, lon: lon,
-            name: "Mi ubicación (cerca de " + (p.name || "parada") + ")"
-          };
-          $("campo-origen").value = estado.planForm.origen.name;
-          marcarPlanObsoleto();
-          if (resultado) resultado.textContent = "";
-        })
-        .catch(function () {
-          if (resultado) resultado.textContent = "No se pudo buscar la parada más cercana.";
-        });
+      fijarPuntoPlanificador("origen", {
+        lat: pos.coords.latitude, lon: pos.coords.longitude,
+        name: "Mi ubicación", modo: "ubicacion", es_punto_geo: true
+      });
+      if (resultado) resultado.textContent = "";
     }, function () {
-      if (resultado) resultado.textContent = "Sin permiso de ubicación: escribe el origen a mano.";
+      if (resultado) resultado.textContent =
+        "Sin permiso de ubicación: escribe el origen a mano.";
     }, { timeout: 10000 });
   }
 
@@ -9857,7 +10115,7 @@
       return;
     }
     form.fecha = $("campo-fecha").value;
-    form.maxTransbordos = $("campo-transbordos").value || "2";
+    form.maxTransbordos = $("campo-transbordos").value || "3";
     form.evitarDemanda = !!$("campo-evitar-demanda").checked;
     if (!desdeEnlace) {
       var urlBusqueda = urlTrayecto(form, null);
@@ -9908,7 +10166,8 @@
         atribucion_renfe: datos.atribucion_renfe || null,
         alertas_cercanias: datos.alertas_cercanias || [],
         mensaje_tiempo_real_cercanias:
-          datos.mensaje_tiempo_real_cercanias || null
+          datos.mensaje_tiempo_real_cercanias || null,
+        alternativas: datos.alternativas || null
       };
       estado.planFirma = firmaEnviada;
       estado.planObsoleto = parametrosTrayecto(estado.planForm) !== firmaEnviada;
@@ -9987,6 +10246,67 @@
     var m = texto.match(/\b(\d{4}-\d{2}-\d{2})\b/);
     return m && m[1] >= fechaMadridISO() ? m[1] : null;
   }
+  function distanciaAltTexto(m) {
+    m = Number(m || 0);
+    return m < 1000 ? Math.round(m) + " m" :
+      (m / 1000).toFixed(1).replace(".", ",") + " km";
+  }
+  function etiquetaModoAlt(modo) {
+    return { tpa: "Interurbano", tren: "Tren", urbano: "Bus urbano",
+      tranvia: "Tranvía", bizi: "Bizi" }[modo] || modo || "";
+  }
+  function lineaAccesoAlt(o) {
+    return [etiquetaModoAlt(o.modo) + " · " + (o.nombre || ""),
+      o.distancia_m != null ? distanciaAltTexto(o.distancia_m) : "",
+      (o.lineas || []).length ? o.lineas.join(", ") : "",
+      o.detalle || ""].filter(Boolean).join(" · ");
+  }
+  function listaAccesosAlt(lista, maximo) {
+    if (!lista || !lista.length) return "";
+    return '<ul>' + lista.slice(0, maximo || 5).map(function (o) {
+      return '<li>' + esc(lineaAccesoAlt(o)) + '</li>';
+    }).join("") + '</ul>';
+  }
+  function alternativasPlanHTML() {
+    var alt = estado.planMeta && estado.planMeta.alternativas;
+    if (!alt) return "";
+    var html = '<section class="plan-alternativas"><h3>Otras formas de ir</h3>';
+    var algo = false;
+    if (alt.a_pie) {
+      algo = true;
+      html += '<h4>A pie · ' + esc(distanciaAltTexto(alt.a_pie.distancia_m)) +
+        ' · unos ' + esc(alt.a_pie.duracion_min) + ' min</h4>' +
+        '<p class="nota">' + esc(alt.a_pie.nota || "") + '</p>';
+    }
+    if (alt.bizi) {
+      algo = true;
+      html += '<h4>Bizi · unos ' + esc(alt.bizi.duracion_min) + ' min</h4><ul>' +
+        (alt.bizi.recoger ? '<li>Coge en ' + esc(lineaAccesoAlt(alt.bizi.recoger)) + '</li>' : "") +
+        (alt.bizi.dejar ? '<li>Deja en ' + esc(lineaAccesoAlt(alt.bizi.dejar)) + '</li>' : "") +
+        '</ul><p class="nota">' + esc(alt.bizi.nota || "") + '</p>';
+    }
+    if (alt.urbano_tranvia) {
+      algo = true;
+      html += '<h4>Bus urbano y tranvía</h4>' +
+        '<p><strong>Cerca del origen</strong></p>' +
+        listaAccesosAlt(alt.urbano_tranvia.origen, 3) +
+        '<p><strong>Cerca del destino</strong></p>' +
+        listaAccesosAlt(alt.urbano_tranvia.destino, 3) +
+        '<p class="nota">' + esc(alt.urbano_tranvia.nota || "") + '</p>';
+    }
+    if (alt.accesos) {
+      algo = true;
+      html += '<h4>Paradas cercanas a cada extremo</h4>' +
+        '<p><strong>Origen</strong></p>' + listaAccesosAlt(alt.accesos.origen, 5) +
+        '<p><strong>Destino</strong></p>' + listaAccesosAlt(alt.accesos.destino, 5);
+    }
+    if ((alt.fuentes_sin_dato || []).length) {
+      html += '<p class="aviso-transbordo">Sin dato ahora de: ' +
+        esc(alt.fuentes_sin_dato.map(etiquetaModoAlt).join(", ")) + '</p>';
+    }
+    if (alt.nota) html += '<p class="nota">' + esc(alt.nota) + '</p>';
+    return algo ? html + '</section>' : "";
+  }
   function pintarOpcionesRuta(opciones, motivo, desplazar) {
     var zona = $("opciones-ruta");
     if (!zona) return;
@@ -10001,7 +10321,7 @@
           ? '<p><button class="btn primario" type="button" data-saltar-fecha="' +
             esc(fechaSugeridaPlan(motivo)) + '">Ver rutas del ' +
             esc(fechaLarga(fechaSugeridaPlan(motivo))) + '</button></p>' : "") +
-        '</div>' +
+        '</div>' + alternativasPlanHTML() +
         (estado.planForm && estado.planForm.origen && estado.planForm.destino
           ? htmlCompartirTrayecto("aviso-enlace-resultados") : "") +
         alertasRenfeHTML(estado.planMeta || {}) +
@@ -10028,7 +10348,8 @@
       ? "Salidas desde ahora" : "Salidas de todo el día";
     var html = (estado.planObsoleto
         ? '<p class="aviso-obsoletos">Resultados de la búsqueda anterior: pulsa buscar para actualizarlos.</p>' : "") +
-      '<div class="seccion-vista"><h3>' + esc(tituloOpciones) +
+      alternativasPlanHTML() +
+      '<div class="seccion-vista"><h3>Interurbano y tren · ' + esc(tituloOpciones) +
       (estado.planForm && estado.planForm.fecha
         ? ' · ' + esc(fechaLarga(estado.planForm.fecha)) : "") + '</h3>';
     if (estado.planMeta && estado.planMeta.criterio_mejor_opcion) {
@@ -10175,16 +10496,22 @@
   // guardado (sin leer el DOM: la vista de ruta no tiene formulario).
   function cuerpoPlanificacion(form) {
     if (!form || !form.origen || !form.destino) return null;
+    function punto(p) {
+      if (p.stop_id && !p.es_punto_geo) return {
+        stop_id: p.stop_id, concesion: p.concesion,
+        nombre: p.name, localidad: p.localidad,
+        lat: p.lat, lon: p.lon
+      };
+      return { lat: p.lat, lon: p.lon, nombre: p.name,
+        localidad: p.localidad || "" };
+    }
     return {
-      origen: form.origen.lat != null
-        ? { lat: form.origen.lat, lon: form.origen.lon }
-        : { stop_id: form.origen.stop_id, concesion: form.origen.concesion },
-      destino: form.destino.lat != null
-        ? { lat: form.destino.lat, lon: form.destino.lon }
-        : { stop_id: form.destino.stop_id, concesion: form.destino.concesion },
+      origen: punto(form.origen),
+      destino: punto(form.destino),
       fecha: form.fecha || fechaMadridISO(),
       criterios: {
-        max_transbordos: Number(form.maxTransbordos || "2"),
+        max_transbordos: Number(form.maxTransbordos || "3"),
+        max_a_pie_m: 800,
         evitar_a_demanda: !!form.evitarDemanda
       }
     };
@@ -10222,7 +10549,8 @@
           atribucion_renfe: (res.data || {}).atribucion_renfe || null,
           alertas_cercanias: (res.data || {}).alertas_cercanias || [],
           mensaje_tiempo_real_cercanias:
-            (res.data || {}).mensaje_tiempo_real_cercanias || null
+            (res.data || {}).mensaje_tiempo_real_cercanias || null,
+          alternativas: (res.data || {}).alternativas || null
         };
         estado.planObsoleto = false;
         estado.planFirma = parametrosTrayecto(estado.planForm);

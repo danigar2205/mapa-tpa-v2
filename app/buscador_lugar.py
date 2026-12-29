@@ -89,6 +89,19 @@ TTL_FALLO_NOMINATIM = 30
 # del radio de 1500/5000 de /cerca-de). Radio amplio y solo esa
 # fuente: sin urbano/tranvía/Bizi ni tiempos municipales.
 RADIO_PLANIFICADOR = 20000
+CAPITALES = {
+    "zaragoza": (41.6488, -0.8891, "-1.07,41.76,-0.71,41.54"),
+    "huesca": (42.1401, -0.4087, "-0.59,42.25,-0.23,42.03"),
+    "teruel": (40.3456, -1.1065, "-1.29,40.46,-0.93,40.24"),
+}
+TIPOS_OSM_ES = {
+    "square": "plaza", "hospital": "hospital", "station": "estación",
+    "school": "centro educativo", "university": "universidad",
+    "park": "parque", "bus_stop": "parada de autobús",
+    "taxi": "parada de taxi", "parking": "aparcamiento",
+    "residential": "calle", "house": "dirección",
+    "suburb": "barrio", "neighbourhood": "barrio",
+}
 
 
 class ErrorBuscador(Exception):
@@ -276,6 +289,41 @@ def _coords(item):
         return None
 
 
+def _capital_en_consulta(texto):
+    palabras = [w for w in re.split(
+        r"[^a-z0-9]+", _sin_tildes(texto)) if w]
+    capital = next((w for w in reversed(palabras)
+                    if w in CAPITALES and len(palabras) > 1), None)
+    if not capital:
+        return None, texto
+    sin_capital = " ".join(
+        w for w in str(texto).split()
+        if _sin_tildes(w).strip(".,;") != capital).strip()
+    return capital, sin_capital or texto
+
+
+def _orden_capital(item, capital):
+    if not capital:
+        return (0, 0, 0)
+    coords = _coords(item) if isinstance(item, dict) else None
+    if coords is None:
+        return (9, 9, 10 ** 9)
+    direccion = item.get("address") or {}
+    ciudad = _sin_tildes(direccion.get("city")
+                         or direccion.get("town")
+                         or direccion.get("village")
+                         or direccion.get("municipality") or "")
+    suburbio = str(direccion.get("suburb")
+                   or direccion.get("city_district")
+                   or direccion.get("borough") or "").strip()
+    centro = CAPITALES[capital]
+    distancia = _distancia_m(centro[0], centro[1], coords[0], coords[1])
+    # San Juan de Mozarrifar consta como ciudad Zaragoza en OSM:
+    # es distrito rural, no el centro que pide «... Zaragoza».
+    rural = 1 if suburbio and distancia > 6000 else 0
+    return (0 if ciudad == capital else 1, rural, int(distancia))
+
+
 def geocodificar(direccion):
     """Dirección o lugar con nombre -> {nombre, detalle, lat, lon}.
 
@@ -287,21 +335,34 @@ def geocodificar(direccion):
         raise ErrorBuscador(
             "Escribe una dirección o un lugar (hospital, instituto, "
             "plaza…) de al menos 3 caracteres.", 400)
-    try:
-        datos = _nominatim({
-            "q": texto,
-            "format": "jsonv2",
-            "limit": 1,
+    capital, sin_capital = _capital_en_consulta(texto)
+    consultas = []
+    if capital and sin_capital.casefold() != texto.casefold():
+        consultas.append({
+            "q": sin_capital, "format": "jsonv2", "limit": 8,
             "countrycodes": "es",
-            "viewbox": VIEWBOX_ARAGON,
-            "bounded": 0,
-            "addressdetails": 1,
-            "accept-language": "es",
-        }, espera_cola=2.0)
+            "viewbox": CAPITALES[capital][2], "bounded": 1,
+            "addressdetails": 1, "accept-language": "es"})
+    consultas.append({
+        "q": texto, "format": "jsonv2",
+        "limit": 8 if capital else 1,
+        "countrycodes": "es", "viewbox": VIEWBOX_ARAGON,
+        "bounded": 0, "addressdetails": 1,
+        "accept-language": "es"})
+    datos = []
+    try:
+        for params in consultas:
+            try:
+                datos.extend(_nominatim(params, espera_cola=2.0))
+            except ErrorBuscador:
+                if not datos and params is consultas[-1]:
+                    raise
     except _ColaNominatimOcupada:
         raise ErrorBuscador(
             "El buscador de lugares está ocupado un momento; "
             "prueba otra vez.", 502)
+    if capital:
+        datos = sorted(datos, key=lambda i: _orden_capital(i, capital))
     for item in datos:
         coords = _coords(item) if isinstance(item, dict) else None
         if coords is None:
@@ -344,18 +405,31 @@ def sugerir_lugares(q, lat=None, lon=None):
         viewbox = (f"{punto[1] - 0.6:.2f},{punto[0] + 0.4:.2f},"
                    f"{punto[1] + 0.6:.2f},{punto[0] - 0.4:.2f}")
         bounded = 0
-    try:
-        datos = _nominatim({
-            "q": texto,
-            "format": "jsonv2",
-            "limit": 12,
+    capital_consulta, sin_capital = _capital_en_consulta(texto)
+    consultas = []
+    if capital_consulta and punto is None and \
+            sin_capital.casefold() != texto.casefold():
+        consultas.append({
+            "q": sin_capital, "format": "jsonv2", "limit": 12,
             "countrycodes": "es",
-            "viewbox": viewbox,
-            "bounded": bounded,
-            "addressdetails": 1,
-            "accept-language": "es",
-        }, timeout_http=TIMEOUT_NOMINATIM_SUGERENCIAS,
-            espera_cola=ESPERA_COLA_SUGERENCIAS)
+            "viewbox": CAPITALES[capital_consulta][2], "bounded": 1,
+            "addressdetails": 1, "accept-language": "es"})
+    consultas.append({
+        "q": texto, "format": "jsonv2", "limit": 12,
+        "countrycodes": "es", "viewbox": viewbox,
+        "bounded": bounded, "addressdetails": 1,
+        "accept-language": "es"})
+    try:
+        datos = []
+        for params in consultas:
+            try:
+                datos.extend(_nominatim(
+                    params,
+                    timeout_http=TIMEOUT_NOMINATIM_SUGERENCIAS,
+                    espera_cola=ESPERA_COLA_SUGERENCIAS))
+            except ErrorBuscador:
+                if not datos and params is consultas[-1]:
+                    raise
     except _ColaNominatimOcupada:
         # Parcial vacío y rápido: la app reintenta con el texto
         # ya completo en vez de esperar en la cola serie.
@@ -414,6 +488,12 @@ def sugerir_lugares(q, lat=None, lon=None):
             lugar["distancia_m"] = int(round(_distancia_m(
                 punto[0], punto[1], lat_lugar, lon_lugar)))
         lugar["_ciudad"] = ciudad
+        lugar["_suburbio"] = str(
+            direccion.get("suburb")
+            or direccion.get("city_district")
+            or direccion.get("borough") or "").strip()
+        if lugar["tipo"] in TIPOS_OSM_ES:
+            lugar["tipo_es"] = TIPOS_OSM_ES[lugar["tipo"]]
         lugares.append(lugar)
     # «Plaza España Zaragoza» daba primero la de Morata de Jalón:
     # Nominatim casa «Zaragoza» con la provincia. Si la consulta
@@ -432,8 +512,18 @@ def sugerir_lugares(q, lat=None, lon=None):
     def _orden(lugar):
         ciudad_norm = _sin_tildes(lugar.get("_ciudad") or "")
         no_es_capital = bool(capital) and ciudad_norm != capital
-        return (1 if no_es_capital else 0,
-                lugar.get("distancia_m", 0) if punto else 0)
+        distancia_capital = 0
+        rural = 0
+        if capital:
+            centro = CAPITALES[capital]
+            distancia_capital = int(_distancia_m(
+                centro[0], centro[1], lugar["lat"], lugar["lon"]))
+            rural = 1 if lugar.get("_suburbio") and \
+                distancia_capital > 6000 else 0
+        return (1 if no_es_capital else 0, rural,
+                lugar.get("distancia_m", 0) if punto
+                else distancia_capital,
+                rango_tipo.get(lugar["tipo"], 5))
     lugares.sort(key=_orden)
     vistos_nombre_ciudad = {}
     unicos = []
@@ -453,6 +543,7 @@ def sugerir_lugares(q, lat=None, lon=None):
         unicos.append(lugar)
     for lugar in unicos:
         lugar.pop("_ciudad", None)
+        lugar.pop("_suburbio", None)
     return {"lugares": unicos[:6],
             "atribuciones": [ATRIBUCION_OSM]}
 
@@ -722,6 +813,76 @@ def _candidatos_tranvia(lat, lon, radio_m):
 # ------------------------------------------------------------------
 # Cerca de un punto: mezcla de fuentes ordenada por distancia.
 # ------------------------------------------------------------------
+def candidatos_todos_modos(lat, lon, radio_m=1500):
+    """Accesos de todos los modos cerca de un punto, para alternativas.
+
+    Paralelo y con presupuesto corto; minutos urbanos solo en los
+    dos postes más cercanos. Una fuente caída se anota, no tumba
+    el resto ni se inventa su dato.
+    """
+    try:
+        from flask import current_app
+        app_flask = current_app._get_current_object()
+    except Exception:
+        app_flask = None
+    fuentes = [
+        ("tpa_tren", ("tpa", "tren"), _candidatos_tpa_tren),
+        ("urbano", ("urbano",), _candidatos_urbanos),
+        ("tranvia", ("tranvia",), _candidatos_tranvia),
+        ("bizi", ("bizi",), _candidatos_bizi),
+    ]
+    def ejecutar(funcion):
+        if app_flask is None:
+            return funcion(lat, lon, radio_m)
+        with app_flask.app_context():
+            return funcion(lat, lon, radio_m)
+    candidatos, sin_dato = [], []
+    ejecutor = ThreadPoolExecutor(max_workers=len(fuentes))
+    futuros = [(nombres, ejecutor.submit(ejecutar, funcion))
+               for _clave, nombres, funcion in fuentes]
+    ejecutor.shutdown(wait=False)
+    limite = _monotonico() + 7
+    for nombres, futuro in futuros:
+        try:
+            candidatos.extend(futuro.result(
+                timeout=max(0.0, limite - _monotonico())))
+        except Exception:
+            sin_dato.extend(nombres)
+    candidatos.sort(key=lambda c: c["distancia_m"])
+    topes = {"tpa": 8, "tren": 4, "urbano": 8,
+             "tranvia": 4, "bizi": 8}
+    por_modo, salida = {}, []
+    for candidato in candidatos:
+        modo = candidato["modo"]
+        if por_modo.get(modo, 0) >= topes.get(modo, 6):
+            continue
+        por_modo[modo] = por_modo.get(modo, 0) + 1
+        salida.append(candidato)
+    # Minutos reales solo en los dos postes urbanos más cercanos.
+    postes = [c for c in salida if c["modo"] == "urbano"
+              and re.fullmatch(r"(tuzsa|rural)-[A-Za-z0-9_-]{1,12}",
+                               str(c.get("id") or ""))][:2]
+    if postes:
+        ejecutor = ThreadPoolExecutor(max_workers=len(postes))
+        futuros = {ejecutor.submit(urbanos.payload_tiempos, p["id"]): p
+                   for p in postes}
+        ejecutor.shutdown(wait=False)
+        limite = _monotonico() + 3
+        for futuro, poste in futuros.items():
+            try:
+                payload = futuro.result(
+                    timeout=max(0.0, limite - _monotonico()))
+            except Exception:
+                payload = {"disponible": False}
+            if payload.get("disponible"):
+                poste["detalle"] = (
+                    _texto_tiempos(payload.get("destinos"))
+                    or "Sin tiempos en este momento")
+            elif not poste.get("detalle"):
+                poste["detalle"] = "Sin dato de tiempos ahora"
+    return salida, list(dict.fromkeys(sin_dato))
+
+
 def buscar_cerca_de(lat, lon, nombre_lugar="Tu ubicación",
                     detalle_lugar="", radio_m=None, limite=30,
                     atribuciones_extra=(), solo_planificador=False):

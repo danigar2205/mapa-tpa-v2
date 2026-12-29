@@ -98,9 +98,9 @@ class WebZaragozaCiudadTests(unittest.TestCase):
         self.assertIn("delete zgzCache[url]", HTML)
         # Mensaje del servidor cuando la fuente no da dato.
         self.assertIn("d.mensaje);", HTML)
-        # Bizi sin dato no pinta « bicis» en blanco.
-        self.assertIn("sin dato de bicis ahora", HTML)
-        self.assertIn("Fuera de servicio ahora", HTML)
+        # Bizi sin dato pinta «?» y la no operativa se dice.
+        self.assertIn("No operativa ahora", HTML)
+        self.assertIn("v == null ? '?'", HTML)
         # Parada urbana sin minutos: fila informativa, no botón trampa.
         self.assertIn("p.con_tiempos === false", HTML)
         self.assertIn("Sin minutos en esta parada", HTML)
@@ -119,9 +119,8 @@ class WebZaragozaCiudadTests(unittest.TestCase):
         self.assertIn("d.parcial", HTML)
         # Viajar: origen/destino como lugar fijado por lat/lon.
         self.assertIn("function buscarLugaresPlanificador", HTML)
-        self.assertIn("data-lugar-plan", HTML)
-        self.assertIn("estado.planForm[campo] = { lat: l.lat, lon: l.lon",
-                      HTML)
+        self.assertIn("function fijarPuntoPlanificador", HTML)
+        self.assertIn("es_punto_geo: true", HTML)
 
     def test_asistente_con_ejemplos_conversacion_y_boton_ocupado(self):
         self.assertIn("data-zgz-ejemplo", HTML)
@@ -137,3 +136,52 @@ class WebZaragozaCiudadTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BiziCercanaYMapaTests(unittest.TestCase):
+    """Bizi intuitivo (Daniel, 2026-12-29): estación más cercana
+    según ubicación y mapa de disponibilidad, no solo lista."""
+
+    def test_bizi_ubicacion_mapa_y_modos(self):
+        self.assertIn("Encuentra tu Bizi", HTML)
+        self.assertIn("Usar mi ubicación", HTML)
+        self.assertIn("navigator.geolocation.getCurrentPosition", HTML)
+        self.assertIn("Tu estación para coger bici", HTML)
+        self.assertIn("Mapa de disponibilidad", HTML)
+        self.assertIn("zgz-bizi-mapa", HTML)
+        self.assertIn("Coger una bici", HTML)
+        self.assertIn("Dejar la bici", HTML)
+        self.assertIn("Cerca de ti", HTML)
+        self.assertIn("bizi-pin", HTML)
+
+
+class PlanificadorGeoTodosMediosTests(unittest.TestCase):
+    """Capturas 2026-12-29: dirección como punto exacto, Zaragoza
+    antes que pueblos homónimos y alternativas de todos los medios."""
+
+    def test_selector_orden_y_punto_exacto(self):
+        bloque = HTML[HTML.index("function autocompletarParada"):
+                      HTML.index("function usarMiUbicacionComoOrigen")]
+        self.assertLess(bloque.index("data-plan-lugares"),
+                        bloque.index("data-plan-ciudad"))
+        self.assertLess(bloque.index("data-plan-ciudad"),
+                        bloque.index("data-plan-paradas"))
+        self.assertIn("Usar este punto", bloque)
+        self.assertIn("data-ciudad-i", bloque)
+        self.assertNotIn("parada más cercana", bloque)
+        self.assertNotIn("square", bloque)
+
+    def test_mi_ubicacion_y_cuerpo_geo(self):
+        bloque = HTML[HTML.index("function usarMiUbicacionComoOrigen"):
+                      HTML.index("// desdeEnlace:")]
+        self.assertIn('name: "Mi ubicación"', bloque)
+        self.assertNotIn("radio_m=400", bloque)
+        self.assertIn("max_a_pie_m: 800", HTML)
+        self.assertIn("nombre: p.name", HTML)
+
+    def test_alternativas_todos_los_medios(self):
+        for texto in ("Otras formas de ir", "A pie", "Bizi",
+                      "Bus urbano y tranvía",
+                      "Paradas cercanas a cada extremo",
+                      "alternativasPlanHTML()"):
+            self.assertIn(texto, HTML)
