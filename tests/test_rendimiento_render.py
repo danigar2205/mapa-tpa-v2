@@ -193,6 +193,23 @@ class CachesEstaticasTests(unittest.TestCase):
         r3 = self.client.get("/")
         self.assertIn(b"Mapa", r3.data)
 
+    def test_estaticos_texto_gzip_precomprimidos(self):
+        # Leaflet/router viajaban sin comprimir: Flask los sirve en
+        # direct_passthrough y el gzip genérico fallaba al leerlos.
+        for url, minimo in (("/static/leaflet/leaflet.js", 100000),
+                            ("/static/leaflet/leaflet.css", 10000),
+                            ("/static/js/router.js", 3000)):
+            r1 = self.client.get(url, headers={"Accept-Encoding": "gzip"})
+            self.assertEqual(r1.status_code, 200, url)
+            self.assertEqual(r1.headers.get("Content-Encoding"), "gzip", url)
+            self.assertGreater(len(gzip.decompress(r1.data)), minimo, url)
+            self.assertLess(len(r1.data), minimo, url)
+            r2 = self.client.get(url, headers={"Accept-Encoding": "gzip"})
+            self.assertEqual(r1.data, r2.data, url)
+            r3 = self.client.get(url)
+            self.assertIsNone(r3.headers.get("Content-Encoding"), url)
+            self.assertGreater(len(r3.data), len(r1.data), url)
+
     def test_mapa_y_concesiones_desde_cache_bytes(self):
         for url in ("/api/v2/concesiones/T01/mapa",
                     "/api/v2/concesiones",

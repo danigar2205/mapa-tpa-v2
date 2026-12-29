@@ -14,6 +14,8 @@
  *   /bus/:concesion/:tripId        Vista Bus (detalle de vehiculo)
  *   /paradas                       Buscar paradas y favoritos
  *   /en-vivo                       Autobuses ahora mismo
+ *   /mas                           Más (como araMobi): planos, asistente,
+ *                                  avisos, datos, calendario y buzón
  *   /datos                         Datos reales del registro de hoy
  *   /planificar                    Planificador de trayectos
  *   /favoritos                     Favoritos y alertas
@@ -39,6 +41,7 @@
     { nombre: "bus", patron: /^\/bus\/([A-Za-z0-9]+)\/([^/]+)\/?$/ },
     { nombre: "paradas", patron: /^\/paradas\/?$/ },
     { nombre: "en-vivo", patron: /^\/en-vivo\/?$/ },
+    { nombre: "mas", patron: /^\/mas\/?$/ },
     { nombre: "datos", patron: /^\/datos\/?$/ },
     { nombre: "planificar", patron: /^\/planificar\/?$/ },
     { nombre: "ruta", patron: /^\/planificar\/ruta\/(\d+)\/?$/ },

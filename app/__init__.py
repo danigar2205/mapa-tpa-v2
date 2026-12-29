@@ -148,6 +148,12 @@ def create_app():
     app.permanent_session_lifetime = timedelta(hours=12)
     # Render (y cualquier proxy) termina TLS y reenvia X-Forwarded-*.
     app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1)
+    # Estáticos de texto precomprimidos (ruta+ETag -> gzip): Flask los
+    # sirve en direct_passthrough y el gzip genérico de abajo fallaba
+    # al leerlos, así que Leaflet viajaba entero (148 KB en vez de
+    # ~42 KB) en cada primera carga del mapa. Se comprime una vez
+    # por proceso; el fichero no cambia sin redespliegue.
+    _estatico_gz = {}
 
     @app.after_request
     def _anadir_cabeceras_seguridad(respuesta):
@@ -161,8 +167,8 @@ def create_app():
         csp = (
             "default-src 'self'; "
             "script-src 'self' 'unsafe-inline'; "
-            "style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://fonts.googleapis.com; "
-            "font-src 'self' https://fonts.gstatic.com https://cdnjs.cloudflare.com; "
+            "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+            "font-src 'self' https://fonts.gstatic.com; "
             "img-src 'self' data: https:; "
             "connect-src 'self'; "
             "object-src 'none'; base-uri 'self'; form-action 'self'; "
@@ -194,15 +200,31 @@ def create_app():
                     and "gzip" in (request.headers.get(
                         "Accept-Encoding") or "")
                     and not respuesta.headers.get("Content-Encoding")
-                    and (respuesta.mimetype or "").split("/")[0]
-                    in ("text", "application")
+                    and not request.headers.get("Range")
+                    and ((respuesta.mimetype or "").split("/")[0]
+                         in ("text", "application")
+                         or respuesta.mimetype == "image/svg+xml")
                     and respuesta.content_length is not None
                     and respuesta.content_length > 1024):
                 import gzip as _gzip
-                # Nivel 1: comprimir 360 KB a nivel 6 costaba ~16 ms
-                # de CPU local por petición (segundos en la CPU
-                # gratuita); a nivel 1 casi igual de pequeño.
-                datos = _gzip.compress(respuesta.get_data(), compresslevel=1)
+                es_estatico = request.path.startswith("/static/") \
+                    or request.path == "/sw.js"
+                clave = (request.path,
+                         respuesta.headers.get("ETag") or "")
+                datos = _estatico_gz.get(clave) if es_estatico else None
+                if datos is None:
+                    if respuesta.direct_passthrough:
+                        respuesta.direct_passthrough = False
+                    # Nivel 1 en caliente: comprimir 360 KB a nivel 6
+                    # costaba ~16 ms de CPU local por petición
+                    # (segundos en la CPU gratuita); a nivel 1 casi
+                    # igual de pequeño. El estático se cachea, así
+                    # que ahí sí compensa el nivel 6 una sola vez.
+                    datos = _gzip.compress(
+                        respuesta.get_data(),
+                        compresslevel=6 if es_estatico else 1)
+                    if es_estatico and len(_estatico_gz) < 32:
+                        _estatico_gz[clave] = datos
                 respuesta.set_data(datos)
                 respuesta.headers["Content-Encoding"] = "gzip"
                 respuesta.headers["Content-Length"] = str(len(datos))
@@ -510,7 +532,8 @@ def create_app():
         if primer in {"mapa", "parada", "bus"}:
             vista = "mapa"
         elif primer in {"linea", "planificar", "favoritos", "buzon",
-                        "localidad", "paradas", "en-vivo", "datos"}:
+                        "localidad", "paradas", "en-vivo", "datos",
+                        "mas"}:
             vista = "otra"
         else:
             vista = "inicio"

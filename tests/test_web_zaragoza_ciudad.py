@@ -60,8 +60,8 @@ class WebZaragozaCiudadTests(unittest.TestCase):
                       HTML.index("function buscarLugaresPlanificador")]
         self.assertIn('["asistente"]', viajar)
         self.assertIn('iniciarZaragozaWeb("asistente")', viajar)
-        # La navegación inferior sigue siendo la de siempre.
-        for etiqueta in ("Inicio", "Paradas", "En vivo", "Viajar", "Datos"):
+        # Navegación inferior como araMobi: Inicio·Paradas·En vivo·Viajar·Más.
+        for etiqueta in ("Inicio", "Paradas", "En vivo", "Viajar", "Más"):
             self.assertIn(">" + etiqueta + "</button>", HTML)
 
     def test_inicio_buscador_antes_que_panel_y_sin_favoritos_vacios(self):

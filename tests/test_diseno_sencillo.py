@@ -33,11 +33,11 @@ class DisenoSencilloTests(unittest.TestCase):
 
     def test_navegacion_inferior_movil(self):
         self.assertIn('id="nav-inferior"', HTML)
-        for etiqueta in ("Inicio", "Paradas", "En vivo", "Viajar", "Datos"):
+        for etiqueta in ("Inicio", "Paradas", "En vivo", "Viajar", "Más"):
             self.assertIn(">" + etiqueta + "</button>", HTML)
         for ruta in ('data-nav="/"', 'data-nav="/paradas"',
                      'data-nav="/en-vivo"', 'data-nav="/planificar"',
-                     'data-nav="/datos"'):
+                     'data-nav="/mas"'):
             self.assertIn(ruta, HTML)
         # Iconos SVG de línea, sin emojis decorativos.
         for icono in ("#i-home", "#i-pin", "#i-bus", "#i-swap", "#i-chart"):
@@ -46,11 +46,18 @@ class DisenoSencilloTests(unittest.TestCase):
             self.assertNotIn(emoji, HTML)
 
     def test_rutas_nuevas_en_router(self):
-        for nombre in ('"paradas"', '"en-vivo"', '"datos"'):
+        for nombre in ('"paradas"', '"en-vivo"', '"datos"', '"mas"'):
             self.assertIn(nombre, ROUTER)
         for funcion in ("renderParadasContenido", "renderEnVivoContenido",
-                        "renderDatosContenido"):
+                        "renderDatosContenido", "renderMasContenido",
+                        "cargarPlanosWeb", "cargarCalendarioWeb",
+                        "zgzParadaTranvia"):
             self.assertIn(funcion, HTML)
+        # Más como araMobi y selector de parada de tranvía.
+        for texto in ("Planos de la red", "Pregunta al asistente",
+                      "Calendario de festivos", "data-zgz-tranvia",
+                      "/api/v2/planos", "/api/v2/calendario"):
+            self.assertIn(texto, HTML)
 
     def test_datos_sin_inventar(self):
         # La sección Datos lee el registro real de hoy.

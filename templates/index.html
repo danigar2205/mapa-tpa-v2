@@ -19,8 +19,6 @@
   <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" onload="this.onload=null;this.rel='stylesheet'">
   <noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet"></noscript>
   <title>Mapa TPA · Transporte público de Aragón</title>
-  <link rel="preload" as="style" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" onload="this.onload=null;this.rel='stylesheet'">
-  <noscript><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"></noscript>
   <style>
     /* ══════════════════════════════════════════════════════════════
        Mapa TPA — identidad visual «Ruta viva»
@@ -209,7 +207,7 @@
       text-align: center; color: var(--texto-sec); padding: 30px 18px;
       border: 1.5px dashed var(--borde-fuerte); border-radius: var(--radio); background: var(--tarjeta);
     }
-    .vacio .fa-solid { font-size: 28px; display: block; margin-bottom: 10px; color: var(--coral); opacity: .75; }
+    .vacio .ico-svg { width: 28px; height: 28px; display: block; margin: 0 auto 10px; color: var(--coral-oscuro); }
     .vacio p { font-size: 13.5px; }
 
     /* Leyenda didáctica: qué es en vivo, qué es horario oficial, qué es a demanda */
@@ -223,7 +221,6 @@
       width: 9px; height: 9px; border-radius: 50%; background: var(--vivo);
       animation: parpadeo 1.6s ease-in-out infinite;
     }
-    .leyenda .fa-clock { color: var(--azul-info); }
     .leyenda .punto-parada { width: 11px; height: 11px; border-radius: 50%; background: #fff; border: 3px solid #475569; flex: 0 0 auto; }
     .leyenda .etiqueta-demanda { margin-left: 0; }
 
@@ -252,7 +249,6 @@
     .tarjeta-bus .retraso.hora { color: #0b7a3e; background: var(--vivo-suave); }
     .tarjeta-bus .retraso.sin-datos { color: var(--texto-sec); font-weight: 600; background: #f1efe7; }
     .tarjeta-bus .detalle { font-size: 12.5px; color: var(--texto-sec); margin-top: 4px; display: flex; flex-wrap: wrap; gap: 4px 12px; }
-    .tarjeta-bus .detalle .fa-solid { color: var(--texto-tenue); margin-right: 3px; }
 
     /* Detalle del viaje */
     .ficha-detalle { background: var(--tarjeta); border: 1px solid var(--borde); border-radius: var(--radio); padding: 14px; margin-bottom: 12px; box-shadow: var(--sombra-peq); }
@@ -954,7 +950,7 @@
          bloque oscuro pegado a la cabecera y cuerpo sobre papel. */
       body[data-vista="inicio"] #contenido, body[data-vista="paradas"] #contenido,
       body[data-vista="en-vivo"] #contenido, body[data-vista="planificar"] #contenido,
-      body[data-vista="datos"] #contenido { padding:0; background:var(--papel); }
+      body[data-vista="datos"] #contenido, body[data-vista="mas"] #contenido { padding:0; background:var(--papel); }
       .cabecera-proto { background:#0d1330; color:#fff; padding:14px 20px 26px; border-radius:0 0 28px 28px; }
       .cabecera-proto h2 { font-size:30px; line-height:1.12; font-weight:800; margin:6px 0 6px; }
       .cabecera-proto .sub { color:#c6cbe8; font-size:15px; }
@@ -1480,6 +1476,9 @@
       .recorrido-proto .hora-recorrido .programada { white-space:normal; overflow-wrap:break-word; }
       .pill-hora.real, .pill-hora.gps { color:#0d6e4f; }
       #nav-inferior button.activo { color:#c22e14; }
+      .boton-proto, .hero-inicio .btn.primario, .btn.primario,
+      body[data-vista="lista"] .btn.primario { background:#d63a1f; border-color:#d63a1f; }
+      .boton-proto:active { background:#c22e14; }
       .tarjeta-fav { flex-wrap:wrap; }
       .tarjeta-fav .info { flex:1 1 55%; }
       .tarjeta-fav .cuenta { max-width:none; }
@@ -1746,14 +1745,14 @@
       buscador) ya está en la shell, sin esperar a que carguen los
       datos; renderInicioContenido lo sustituye al arrancar el JS.
       En rutas con mapa la sección nace vacía, como antes. -->
-    <section id="contenido" aria-live="polite">{% if shell_vista == "inicio" %}<div class="hero-inicio"><h2>¿Dónde quieres ir?</h2><p class="sub">Horarios oficiales y en vivo de Aragón, urbanos, tranvía y Bizi de Zaragoza, avisos y ayuda para viajar.</p><div class="hero-viaje"><div class="campo-viaje"><span class="punto-viaje"></span><input type="text" id="campo-origen" placeholder="¿Desde dónde sales?" aria-label="¿Desde dónde sales?" autocomplete="off"></div><div class="autocompletado" id="autocompletado-origen"></div><div class="campo-viaje"><span class="punto-viaje destino"></span><input type="text" id="campo-destino" placeholder="¿Dónde quieres ir?" aria-label="¿Dónde quieres ir?" autocomplete="off"></div><div class="autocompletado" id="autocompletado-destino"></div></div><button class="btn primario" type="button" id="btn-ir-planificar" style="width:100%;margin-top:12px;">Buscar rutas</button><div class="hero-buscar-parada"><label for="buscador-inicio">O busca una parada, una estación, un pueblo o un lugar</label><div class="buscador"><svg class="ico-svg icono-busqueda" aria-hidden="true"><use href="#i-search"/></svg><input type="search" id="buscador-inicio" placeholder="Parada, estación, línea urbana, tranvía, Bizi o localidad" aria-label="Buscar parada, estación, línea o localidad" autocomplete="off"><div class="resultados-busqueda" id="resultados-busqueda" aria-live="polite"></div></div></div></div>{% endif %}</section>
+    <section id="contenido">{% if shell_vista == "inicio" %}<div class="hero-inicio"><h2>¿Dónde quieres ir?</h2><p class="sub">Horarios oficiales y en vivo de Aragón, urbanos, tranvía y Bizi de Zaragoza, avisos y ayuda para viajar.</p><div class="hero-viaje"><div class="campo-viaje"><span class="punto-viaje"></span><input type="text" id="campo-origen" placeholder="¿Desde dónde sales?" aria-label="¿Desde dónde sales?" autocomplete="off"></div><div class="autocompletado" id="autocompletado-origen"></div><div class="campo-viaje"><span class="punto-viaje destino"></span><input type="text" id="campo-destino" placeholder="¿Dónde quieres ir?" aria-label="¿Dónde quieres ir?" autocomplete="off"></div><div class="autocompletado" id="autocompletado-destino"></div></div><button class="btn primario" type="button" id="btn-ir-planificar" style="width:100%;margin-top:12px;">Buscar rutas</button><div class="hero-buscar-parada"><label for="buscador-inicio">O busca una parada, una estación, un pueblo o un lugar</label><div class="buscador"><svg class="ico-svg icono-busqueda" aria-hidden="true"><use href="#i-search"/></svg><input type="search" id="buscador-inicio" placeholder="Parada, estación, línea urbana, tranvía, Bizi o localidad" aria-label="Buscar parada, estación, línea o localidad" autocomplete="off"><div class="resultados-busqueda" id="resultados-busqueda" aria-live="polite"></div></div></div></div>{% endif %}</section>
   </main>
   <nav id="nav-inferior" aria-label="Secciones">
     <button type="button" data-nav="/" data-nav-vistas="inicio buzon preparacion"><svg class="ico-svg" aria-hidden="true"><use href="#i-home"/></svg>Inicio</button>
     <button type="button" data-nav="/paradas" data-nav-vistas="paradas parada localidad favoritos"><svg class="ico-svg" aria-hidden="true"><use href="#i-pin"/></svg>Paradas</button>
     <button type="button" data-nav="/en-vivo" data-nav-vistas="en-vivo lista detalle bus linea"><svg class="ico-svg" aria-hidden="true"><use href="#i-bus"/></svg>En vivo</button>
     <button type="button" data-nav="/planificar" data-nav-vistas="planificar ruta"><svg class="ico-svg" aria-hidden="true"><use href="#i-swap"/></svg>Viajar</button>
-    <button type="button" data-nav="/datos" data-nav-vistas="datos"><svg class="ico-svg" aria-hidden="true"><use href="#i-chart"/></svg>Datos</button>
+    <button type="button" data-nav="/mas" data-nav-vistas="mas datos buzon"><svg class="ico-svg" aria-hidden="true"><use href="#i-chart"/></svg>Más</button>
   </nav>
   <noscript><div class="vacio" style="margin:14px;"><p><strong>Esta app necesita JavaScript activado.</strong></p><p>Sin JavaScript no se pueden mostrar el mapa, los horarios ni el planificador.</p></div></noscript>
 
@@ -3915,6 +3914,7 @@
                    estado.vista === "buzon" ||
                    estado.vista === "localidad" || estado.vista === "paradas" ||
                    estado.vista === "en-vivo" || estado.vista === "datos" ||
+                   estado.vista === "mas" ||
                    estado.vista === "preparacion" || estado.vista === "linea");
     document.querySelector("main").classList.toggle("sin-mapa", sinMapa);
     if (!sinMapa) asegurarMapa();
@@ -3931,6 +3931,7 @@
         "planificar": "Viajar · rutas y asistente",
         "ruta": "Planifica tu viaje",
         "datos": "Cómo funciona el servicio",
+        "mas": "Planos, asistente, avisos y datos",
         "linea": "Línea",
         "localidad": "Paradas del pueblo",
         "favoritos": "Tus paradas",
@@ -4189,6 +4190,7 @@
     else if (estado.vista === "paradas") renderParadasContenido();
     else if (estado.vista === "en-vivo") renderEnVivoContenido();
     else if (estado.vista === "datos") renderDatosContenido();
+    else if (estado.vista === "mas") renderMasContenido();
     else if (estado.vista === "planificar") renderPlanificadorContenido();
     else if (estado.vista === "ruta") renderRutaContenido();
     else if (estado.vista === "detalle") renderDetalleContenido(true);
@@ -5227,7 +5229,7 @@
     var favAvisos = !!(favActual && favActual.avisos);
     var claseAccion = movilParada ? "accion-proto" : "btn";
     var iconoFav = movilParada ? iconoProto("i-star")
-      : '<i class="fa-' + (favActual ? "solid" : "regular") + ' fa-star"></i>';
+      : '<svg class="ico-svg" aria-hidden="true"><use href="#i-star"/></svg>';
     var iconoAvisos = movilParada ? iconoProto("i-bell")
       : '<svg class="ico-svg" aria-hidden="true"><use href="#i-bell"/></svg>';
     var numLineasParada = (p.lineas || []).length;
@@ -5322,7 +5324,7 @@
         var favAhora = buscarFavoritoParada(p.id, estado.concesion);
         btnFavParada.classList.toggle("guardado", !!favAhora);
         btnFavParada.innerHTML = (movilParada ? iconoProto("i-star")
-          : '<i class="fa-' + (favAhora ? "solid" : "regular") + ' fa-star"></i>') +
+          : '<svg class="ico-svg" aria-hidden="true"><use href="#i-star"/></svg>') +
           (favAhora ? "Guardada en favoritos" : "Guardar en favoritos");
         var btnAvisos = cont.querySelector('[data-accion="avisos-parada"]');
         if (!favAhora && btnAvisos) btnAvisos.remove();
@@ -5973,8 +5975,7 @@
         if (lineaTren) html += alertasRenfeHTML(datos);
         var esFavLinea = esFavoritoLinea(datos.linea || linea, concesion);
         html += '<div class="fila-acciones"><button class="btn' + (esFavLinea ? " guardado" : "") +
-          '" type="button" data-accion="favorito-linea"><i class="fa-' + (esFavLinea ? "solid" : "regular") +
-          ' fa-star"></i>' + (esFavLinea ? "Línea guardada en favoritos" : "Guardar línea en favoritos") +
+          '" type="button" data-accion="favorito-linea"><svg class="ico-svg" aria-hidden="true"><use href="#i-star"/></svg>' + (esFavLinea ? "Línea guardada en favoritos" : "Guardar línea en favoritos") +
           '</button></div>';
         var proximaFechaLinea = datos.proxima_fecha_disponible ||
           datos.proxima_fecha_servicio;
@@ -6329,8 +6330,7 @@
             alternarFavoritoLinea(concesion, datos.linea || linea, datos.long_name || "");
             var favAhora = esFavoritoLinea(datos.linea || linea, concesion);
             btnFavLinea.classList.toggle("guardado", favAhora);
-            btnFavLinea.innerHTML = '<i class="fa-' + (favAhora ? "solid" : "regular") +
-              ' fa-star"></i>' + (favAhora
+            btnFavLinea.innerHTML = '<svg class="ico-svg" aria-hidden="true"><use href="#i-star"/></svg>' + (favAhora
                 ? "Línea guardada en favoritos" : "Guardar línea en favoritos");
           });
         }
@@ -7068,7 +7068,7 @@
 
     html += '<div class="seccion-vista"><h3>Paradas favoritas</h3>';
     if (!paradas.length) {
-      html += '<div class="vacio"><i class="fa-regular fa-star"></i>' +
+      html += '<div class="vacio"><svg class="ico-svg" aria-hidden="true"><use href="#i-star"/></svg>' +
         '<p><strong>Aún no tienes paradas favoritas</strong></p>' +
         '<p>Abre una parada en el mapa y pulsa «Guardar en favoritos» para añadirla aquí.</p></div>';
     } else {
@@ -8007,10 +8007,18 @@
                     (t.segundo != null ? " · luego " + esc(t.segundo) + " min" : "") + "</small>";
                 }).join("")
               : "<small>sin minutos ahora</small>";
-            return zgzFila(p.nombre, "Tranvía L1", dato, "");
+            return zgzFila(p.nombre, "Tranvía L1 · toca para ver tu parada", dato,
+              'data-zgz-tranvia="' + esc(p.nombre) + '"');
           }).join("") || '<p class="nota">Ninguna parada coincide con ese nombre.</p>') +
             zgzRecorte(paradas.length, Math.min(60, paradas.length));
         });
+        if (!zona.dataset.tranviaSelector) {
+          zona.dataset.tranviaSelector = "1";
+          zona.addEventListener("click", function (e) {
+            var b = e.target.closest ? e.target.closest("[data-zgz-tranvia]") : null;
+            if (b) zgzParadaTranvia(zona, b.getAttribute("data-zgz-tranvia"));
+          });
+        }
         zona.insertAdjacentHTML("afterbegin", '<p class="nota">' + esc(d.nota || "") +
           (d.hora_dato ? ' Dato de las ' + esc(d.hora_dato) + '.' : '') +
           ' ' + esc(d.atribucion || "") + '</p>' + zgzHtmlActualizar());
@@ -8118,6 +8126,157 @@
       zgzError(zona, token, function () {
         zgzTiemposPoste(zona, linea, poste, nombre);
       });
+    });
+  }
+
+  function zgzParadaTranvia(zona, nombre) {
+    /* Selector de parada como en araMobi: tocar una parada abre su
+       ficha con los dos sentidos y minutos reales; sin inventar
+       posición ni esperas si el Ayuntamiento no da minutos. */
+    var token = ++zgzToken;
+    zona.innerHTML = htmlCargando("Consultando cuánto falta en " + nombre + "…");
+    delete zgzCache["/api/v2/tranvia"];
+    zgzFetch("/api/v2/tranvia").then(function (d) {
+      if (token !== zgzToken) return;
+      var sentidos = [];
+      (d.paradas || []).forEach(function (p) {
+        if (p.nombre !== nombre) return;
+        (p.tiempos || []).forEach(function (t) { sentidos.push(t); });
+      });
+      var html = '<button class="btn" type="button" data-zgz-volver>← Paradas del tranvía L1</button>' +
+        '<p class="nota" style="margin-top:8px"><b>' + esc(nombre) + '</b> · Tranvía L1' +
+        (d.hora_dato ? ' · dato de las ' + esc(d.hora_dato) : '') + '</p><div class="zgz-lista">';
+      if (!d.disponible) {
+        html += '<p class="nota">' + esc(d.mensaje ||
+          "No se pudo consultar el tranvía ahora mismo.") + '</p>';
+      } else if (!sentidos.length) {
+        html += '<p class="nota">El Ayuntamiento no da minutos para esta parada ' +
+          'en este momento; sin minutos inventados.</p>';
+      } else {
+        html += sentidos.map(function (t) {
+          return zgzFila("Hacia " + t.destino, "Tranvía L1",
+            (Number(t.primero) === 0 ? "en parada" : esc(t.primero) + " min") +
+            (t.segundo != null ? "<small>luego " + esc(t.segundo) + " min</small>" : ""), "");
+        }).join("");
+      }
+      zona.innerHTML = html + '</div>' + zgzHtmlActualizar() +
+        '<p class="nota">' + esc(d.atribucion || "") + '</p>';
+      zona.querySelector("[data-zgz-volver]").addEventListener("click", function () {
+        pintarZaragozaWeb("tranvia");
+      });
+      zgzConectarActualizar(zona, "/api/v2/tranvia", function () {
+        zgzParadaTranvia(zona, nombre);
+      });
+    }).catch(function () {
+      zgzError(zona, token, function () { zgzParadaTranvia(zona, nombre); });
+    });
+  }
+  function renderMasContenido() {
+    /* «Más» como en araMobi: lo que no tiene pestaña propia vive
+       aquí (planos, asistente, avisos, datos, calendario, buzón y
+       legal), con las mismas funciones y datos que la app. El
+       saldo NFC de tarjeta es solo de la app: el navegador no
+       puede leer la tarjeta, y se dice tal cual. */
+    var cont = $("contenido");
+    dejarDeSeguir(false);
+    tituloVista("Más");
+    var movil = esMovilDiseno();
+    var opciones = [
+      ["planos", "Planos de la red", "Líneas y paradas de bus, tren y tranvía"],
+      ["asistente", "Pregunta al asistente", "Rutas, paradas y horarios con datos reales"],
+      ["avisos", "Avisos", "Incidencias de autobús y tren"],
+      ["datos", "Datos y puntualidad", "Cómo funciona el servicio, día a día"],
+      ["calendario", "Calendario de festivos", "Laborables, sábados y festivos oficiales"],
+      ["favoritos", "Tus paradas", "Favoritos y avisos de salida"],
+      ["buzon", "Buzón", "Sugerencias y quejas"],
+      ["legal", "Privacidad y condiciones", "Qué datos trata Mapa TPA, en lenguaje claro"]
+    ];
+    var menu = '<div class="zgz-lista">' + opciones.map(function (o) {
+      return zgzFila(o[1], o[2], "›", 'data-mas="' + o[0] + '"');
+    }).join("") + '</div>' +
+      '<p class="nota" style="margin-top:12px">El saldo de tu tarjeta Lazo o ' +
+      'Avanza por NFC solo está en la app araMobi: el navegador no puede ' +
+      'leer la tarjeta.</p><div id="mas-zona"></div>';
+    if (movil) {
+      cont.innerHTML =
+        '<div class="cabecera-proto"><h2>Más</h2>' +
+        '<p class="sub">Planos, asistente, avisos, datos y calendario.</p></div>' +
+        '<div class="cuerpo-proto">' + menu + '</div>';
+    } else {
+      cont.innerHTML =
+        '<div class="cabecera-contenido">' + botonVolver() + '<h2>Más</h2></div>' +
+        '<p class="nota">Planos, asistente, avisos, datos y calendario, como en la app.</p>' + menu;
+      cont.querySelector('[data-accion="volver"]').addEventListener("click", function () {
+        volverAtras("/");
+      });
+    }
+    cont.querySelectorAll("[data-mas]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var que = b.getAttribute("data-mas");
+        if (que === "datos" || que === "favoritos" || que === "buzon") {
+          if (window.MapaTPARouter) MapaTPARouter.navegar("/" + que);
+          return;
+        }
+        if (que === "legal") { window.location.href = "/privacidad-y-condiciones"; return; }
+        var zona = $("mas-zona");
+        if (que === "asistente" || que === "avisos") {
+          zona.innerHTML = htmlZaragozaWeb(
+            que === "asistente" ? "Pregunta al asistente" : "Avisos",
+            que === "asistente"
+              ? "Responde con los datos reales de Mapa TPA."
+              : "Incidencias de autobús y tren, con el estado de cada fuente.",
+            [que]);
+          iniciarZaragozaWeb(que);
+        } else if (que === "planos") {
+          cargarPlanosWeb(zona);
+        } else if (que === "calendario") {
+          cargarCalendarioWeb(zona);
+        }
+        zona.scrollIntoView({ behavior: comportamientoScrollSuave(), block: "start" });
+      });
+    });
+  }
+  function cargarPlanosWeb(zona) {
+    zona.innerHTML = htmlCargando("Cargando planos de la red…");
+    zgzFetch("/api/v2/planos", 3600).then(function (d) {
+      var html = '<h3 style="margin:18px 0 8px">Planos de la red</h3>' +
+        '<p class="nota">Cada línea con sus paradas en orden, por sentido. ' +
+        'Toca una línea para ver su recorrido y horarios.</p><div class="zgz-lista">';
+      (d.concesiones || []).forEach(function (c) {
+        (c.lineas || []).forEach(function (l) {
+          var destinos = (l.sentidos || []).map(function (x) { return x.destino; }).join(" · ");
+          html += zgzFila(l.linea + " · " + (l.nombre || ""),
+            (c.codigo || "") + (destinos ? " · " + destinos : ""), "›",
+            'data-mas-linea="' + esc(c.codigo) + "/" + esc(l.linea) + '"');
+        });
+      });
+      zona.innerHTML = html + '</div>';
+      zona.querySelectorAll("[data-mas-linea]").forEach(function (b) {
+        b.addEventListener("click", function () {
+          if (window.MapaTPARouter) {
+            MapaTPARouter.navegar("/linea/" + b.getAttribute("data-mas-linea"));
+          }
+        });
+      });
+    }).catch(function () {
+      zgzError(zona, undefined, function () { cargarPlanosWeb(zona); });
+    });
+  }
+  function cargarCalendarioWeb(zona) {
+    zona.innerHTML = htmlCargando("Cargando calendario…");
+    zgzFetch("/api/v2/calendario", 3600).then(function (d) {
+      var nombres = { laborable: "Laborable", sabado: "Sábado",
+        domingo: "Domingo", festivo: "Festivo", sin_datos: "Sin datos" };
+      var html = '<h3 style="margin:18px 0 8px">Calendario · ' + esc(d.mes || "") + '</h3>' +
+        (d.nota ? '<p class="nota">' + esc(d.nota) + '</p>' : '') +
+        '<div class="zgz-lista">' + (d.dias || []).map(function (x) {
+          return zgzFila(x.fecha, nombres[x.tipo] || x.tipo,
+            x.expediciones_autobus
+              ? esc(x.expediciones_autobus) + " expediciones" : "", "");
+        }).join("") + '</div>';
+      zona.innerHTML = html;
+    }).catch(function () {
+      zgzError(zona, undefined, function () { cargarCalendarioWeb(zona); });
     });
   }
   function zgzFormulario(zona, modo) {
@@ -10549,7 +10708,7 @@
       mostrarBusPorTrip(tripId, codigoBus);
       return;
     }
-    if (vista === "paradas" || vista === "en-vivo" || vista === "datos") {
+    if (vista === "paradas" || vista === "en-vivo" || vista === "datos" || vista === "mas") {
       estado.vista = vista;
       estado.busSeleccionado = null;
       estado.paradaSeleccionada = null;

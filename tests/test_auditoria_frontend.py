@@ -527,8 +527,16 @@ class AuditoriaFrontend20261213Tests(unittest.TestCase):
                       "color: var(--coral-oscuro);", self.html)
         self.assertIn("outline: 3px solid var(--coral-oscuro)", self.html)
         self.assertIn(".chip-linea.apagado { opacity: .72;", self.html)
-        # Sin aria-live en toda la vista ni en la barra de estado.
+        # Sin aria-live en toda la vista ni en la barra de estado:
+        # los repintados periódicos se anunciarían enteros.
         self.assertNotIn('id="barra-estado" role="status"', self.html)
+        self.assertNotIn('id="contenido" aria-live', self.html)
+        # Sin FontAwesome: solo quedaban estrellas y hay sprite propio.
+        self.assertNotIn("font-awesome", self.html)
+        self.assertNotIn("fa-star", self.html)
+        # Primarios móviles en coral oscuro AA (4,68:1), no coral puro.
+        self.assertIn(".boton-proto, .hero-inicio .btn.primario, "
+                      ".btn.primario,", self.html)
         # Foco preservado en repintados periódicos.
         self.assertIn("function claveFocoContenido(", self.html)
         self.assertIn("function enfocarCabecera(", self.html)
@@ -675,9 +683,7 @@ class IntegracionFinal20261213Tests(unittest.TestCase):
         self.assertIn('"localidad"', router)
         shell = _shell(self.client, "/localidad/Zuera")
         self.assertIn('<body class="sin-mapa">', shell)
-        self.assertIn(
-            '<section id="contenido" aria-live="polite"></section>',
-            shell)
+        self.assertIn('<section id="contenido"></section>', shell)
 
     def test_favoritos_y_ficha_grupo(self):
         # Favoritos y ficha de parada piden salidas del grupo físico.
