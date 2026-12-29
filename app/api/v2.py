@@ -37,6 +37,7 @@ try:
 except ImportError:  # pragma: no cover - Redis es opcional en local
     redis = None
 
+from .. import buscador_lugar as buscador_lugar
 from .. import cercanias as cercanias
 from .. import urbanos_zaragoza as urbanos
 from .. import config as config
@@ -2538,6 +2539,46 @@ def get_bizi():
 def get_bizi_estadisticas():
     return jsonify(urbanos.payload_bizi_estadisticas(
         request.args.get("estacion", "")))
+
+
+@bp.route("/lugares", methods=["GET"])
+def get_lugares():
+    """Sugerencias de lugares/direcciones de Aragón (Nominatim/OSM).
+
+    ?q= texto (hospital, instituto, calle…): hasta 6 lugares con
+    nombre corto, detalle y lat/lon para elegir en la app.
+    ?lat=&lon= opcionales (ubicación del usuario) sesgan el
+    orden hacia lo cercano y añaden distancia_m.
+    """
+    try:
+        return jsonify(buscador_lugar.sugerir_lugares(
+            request.args.get("q", ""),
+            lat=request.args.get("lat"),
+            lon=request.args.get("lon")))
+    except buscador_lugar.ErrorBuscador as e:
+        return _error(e.mensaje, e.codigo_http)
+
+
+@bp.route("/cerca-de", methods=["GET"])
+def get_cerca_de():
+    """Transporte cerca de una dirección/lugar o de lat/lon.
+
+    ?direccion=texto (geocodifica con Nominatim) o ?lat=&lon=
+    (ubicación actual o sugerencia de /lugares, con ?nombre=
+    opcional). ?radio_m= opcional (por defecto 1500, ampliable
+    hasta 5000 si hay poco). Resultados TPA/tren/urbano/tranvía/
+    Bizi ordenados por distancia.
+    """
+    try:
+        return jsonify(buscador_lugar.payload_cerca_de(
+            direccion=request.args.get("direccion"),
+            lat=request.args.get("lat"),
+            lon=request.args.get("lon"),
+            nombre=request.args.get("nombre"),
+            radio_m=request.args.get("radio_m"),
+            limite=request.args.get("limite")))
+    except buscador_lugar.ErrorBuscador as e:
+        return _error(e.mensaje, e.codigo_http)
 
 
 @bp.route("/diag-red", methods=["GET"])
