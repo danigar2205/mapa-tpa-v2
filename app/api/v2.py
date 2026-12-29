@@ -40,6 +40,7 @@ except ImportError:  # pragma: no cover - Redis es opcional en local
 from .. import buscador_lugar as buscador_lugar
 from ..cache_swr import CacheSWR
 from .. import cercanias as cercanias
+from .. import desvios_oficiales as desvios_oficiales
 from .. import urbanos_zaragoza as urbanos
 from .. import config as config
 from .. import state as state
@@ -2503,10 +2504,16 @@ def _avisos_comprobando():
                    "vuelve a intentarlo en unos segundos.",
         "error": "comprobando",
     }
+    # Los desvíos oficiales son estáticos: se enseñan ya,
+    # aunque GMV/Renfe aún se estén comprobando en frío.
+    # Antes el respaldo decía total 0 tras cada despliegue.
+    desvios = desvios_oficiales.avisos_desvios()
     return _payload_bytes({
-        "avisos": [], "total": 0,
+        "avisos": desvios, "total": len(desvios),
         "fuentes": {"gmv": fuente("DGA/GMV", "autobus"),
-                    "renfe": fuente("Renfe", "tren")},
+                    "renfe": fuente("Renfe", "tren"),
+                    "desvios": desvios_oficiales.estado_desvios(
+                        len(desvios))},
         "mensaje": "Comprobando los avisos ahora mismo; "
                    "vuelve a intentarlo en unos segundos.",
         "generado": ahora,
