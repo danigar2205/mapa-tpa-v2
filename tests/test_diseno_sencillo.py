@@ -111,9 +111,13 @@ class FidelidadPrototipoTests(unittest.TestCase):
         self.assertIn("header::after { display:none; }", HTML)
 
     def test_pantallas_con_su_cabecera(self):
-        for texto in ("¿Qué parada buscas?", "Autobuses ahora mismo",
+        # Etiquetas tras la auditoría web 2026-12-29: En vivo incluye
+        # avisos y Zaragoza ciudad; Paradas y Viajar nombran lo que
+        # contienen (ciudad/lugares y rutas/asistente).
+        for texto in ("¿Qué parada buscas?", "En vivo y avisos",
                       "Cómo funciona el servicio", "¿Dónde quieres ir?",
-                      "Planifica tu viaje", "Busca tu parada"):
+                      "Viajar · rutas y asistente",
+                      "Paradas, Zaragoza ciudad y lugares"):
             self.assertIn(texto, HTML)
         self.assertIn('data-vista', HTML)
         self.assertIn("tarjetaFavoritaProto", HTML)

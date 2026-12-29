@@ -1,7 +1,10 @@
-"""Web: Zaragoza ciudad/avisos/lugares/asistente en Inicio (2026-12-29).
+"""Web: Zaragoza ciudad/avisos/lugares/asistente integrados (2026-12-29).
 
-La web no usaba los endpoints que ya servían a araMobi; el bloque
-debe seguir integrado en Inicio, sin tarifas ni posición compartida.
+La web no usaba los endpoints que ya servían a araMobi. Auditoría
+como usuario nuevo en móvil (2026-12-29): el panel vive donde se
+busca cada cosa (Inicio, Paradas, En vivo, Viajar), sin sección
+rara en la navegación, sin tarifas ni posición compartida, con
+estados honestos y datos reales.
 """
 import pathlib
 import unittest
@@ -39,6 +42,97 @@ class WebZaragozaCiudadTests(unittest.TestCase):
         self.assertNotIn("tarifa", bloque.lower())
         self.assertNotIn("compart", bloque.lower())
         self.assertIn("Ayuntamiento", bloque)
+
+    def test_panel_integrado_en_cada_vista_sin_seccion_rara(self):
+        # Paradas: urbanos/tranvía/Bizi/lugares donde se buscan paradas.
+        paradas = HTML[HTML.index("function renderParadasContenido"):
+                       HTML.index("function renderEnVivoContenido")]
+        self.assertIn('"Paradas de Zaragoza ciudad y lugares"', paradas)
+        self.assertIn('["urbanos", "tranvia", "bizi", "lugares"]', paradas)
+        self.assertIn("iniciarZaragozaWeb();", paradas)
+        # En vivo: avisos y ciudad ahora, con etiqueta honesta.
+        en_vivo = HTML[HTML.index("function renderEnVivoContenido"):
+                       HTML.index("function formatoPorcentajeDatos")]
+        self.assertIn("En vivo y avisos", en_vivo)
+        self.assertIn('["avisos", "urbanos", "tranvia", "bizi"]', en_vivo)
+        # Viajar: asistente abierto, sin chip que descubrir.
+        viajar = HTML[HTML.index("function renderPlanificadorContenido"):
+                      HTML.index("function buscarLugaresPlanificador")]
+        self.assertIn('["asistente"]', viajar)
+        self.assertIn('iniciarZaragozaWeb("asistente")', viajar)
+        # La navegación inferior sigue siendo la de siempre.
+        for etiqueta in ("Inicio", "Paradas", "En vivo", "Viajar", "Datos"):
+            self.assertIn(">" + etiqueta + "</button>", HTML)
+
+    def test_inicio_buscador_antes_que_panel_y_sin_favoritos_vacios(self):
+        inicio = HTML[HTML.index("function renderInicioContenido"):
+                      HTML.index("function pintarConcesionesInicio")]
+        self.assertLess(inicio.index("Busca una parada, una estación o un pueblo"),
+                        inicio.index("htmlZaragozaWeb()"))
+        self.assertLess(inicio.index('id="buses-ahora"'),
+                        inicio.index("htmlZaragozaWeb()"))
+        # Usuario nuevo: nada de sección «Tus paradas» vacía.
+        self.assertNotIn("Aún no tienes paradas favoritas. Guárdalas", inicio)
+        self.assertIn("Guarda tus paradas como favoritas desde su ficha", inicio)
+
+    def test_etiquetas_descriptivas_y_estado_accesible(self):
+        for etiqueta in ("Avisos de servicio", "Autobús urbano",
+                         "Tranvía L1", "Lugar o dirección",
+                         "Preguntar al asistente"):
+            self.assertIn(etiqueta, HTML)
+        self.assertIn('aria-pressed="false"', HTML)
+        self.assertIn('b.setAttribute("aria-pressed"', HTML)
+        # La instrucción inicial nombra las opciones presentes, no
+        # una lista fija incompleta.
+        self.assertNotIn("Toca Avisos, Urbanos, Tranvía o Bizi", HTML)
+        self.assertIn("Elige qué quieres ver:", HTML)
+
+    def test_estados_honestos_con_reintento_y_actualizar(self):
+        # Avisos: el mensaje honesto del servidor manda; una lista
+        # vacía con una fuente caída no se vende como «sin avisos».
+        self.assertIn("d.mensaje", HTML)
+        self.assertNotIn("Sin avisos vigentes en las fuentes comprobadas", HTML)
+        # Errores con salida y minutos actualizables sin salir.
+        self.assertIn("data-zgz-reintentar", HTML)
+        self.assertIn("Actualizar ahora", HTML)
+        self.assertIn("delete zgzCache[url]", HTML)
+        # Mensaje del servidor cuando la fuente no da dato.
+        self.assertIn("d.mensaje);", HTML)
+        # Bizi sin dato no pinta « bicis» en blanco.
+        self.assertIn("sin dato de bicis ahora", HTML)
+        self.assertIn("Fuera de servicio ahora", HTML)
+        # Parada urbana sin minutos: fila informativa, no botón trampa.
+        self.assertIn("p.con_tiempos === false", HTML)
+        self.assertIn("Sin minutos en esta parada", HTML)
+
+    def test_lugares_desde_buscador_y_en_viajar(self):
+        # Buscador de paradas: salida a lugar con el mismo texto.
+        self.assertIn("function abrirLugaresConTexto", HTML)
+        self.assertIn("data-buscar-lugar", HTML)
+        self.assertIn("Ver transporte cerca de", HTML)
+        # Cerca-de: modos en palabras, vuelta a la lista y fuentes
+        # que no se pudieron comprobar.
+        self.assertIn("zgzEtiquetaModoCerca", HTML)
+        self.assertIn("Parada urbana de Zaragoza", HTML)
+        self.assertIn("data-zgz-otros-lugares", HTML)
+        self.assertIn("fuentes_sin_dato", HTML)
+        self.assertIn("d.parcial", HTML)
+        # Viajar: origen/destino como lugar fijado por lat/lon.
+        self.assertIn("function buscarLugaresPlanificador", HTML)
+        self.assertIn("data-lugar-plan", HTML)
+        self.assertIn("estado.planForm[campo] = { lat: l.lat, lon: l.lon",
+                      HTML)
+
+    def test_asistente_con_ejemplos_conversacion_y_boton_ocupado(self):
+        self.assertIn("data-zgz-ejemplo", HTML)
+        self.assertIn("¿A qué hora sale el próximo autobús a Fraga?", HTML)
+        self.assertIn("mensajes.push({ role: \"user\"", HTML)
+        self.assertIn("mensajes.push({ role: \"assistant\"", HTML)
+        self.assertIn("boton.disabled = true", HTML)
+        # Enter en el asistente (dentro del formulario de Viajar) no
+        # debe disparar también la búsqueda de rutas.
+        self.assertIn('if (e.key === "Enter") { e.preventDefault(); enviar(); }',
+                      HTML)
 
 
 if __name__ == "__main__":

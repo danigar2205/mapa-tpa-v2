@@ -1638,8 +1638,9 @@
     }
 
     /* Zaragoza ciudad + avisos + lugares + asistente (web, 2026-12-29):
-       mismos datos del Ayuntamiento/servidor que araMobi, sin sección
-       aparte en la navegación: un bloque más de Inicio. */
+       mismos datos del Ayuntamiento/servidor que araMobi, integrados
+       en Inicio, Paradas, En vivo y Viajar con el mismo panel, sin
+       sección aparte en la navegación. */
     .zgz-chips { display:flex; flex-wrap:wrap; gap:8px; margin:10px 0; }
     .zgz-chips .btn.activo { background:#0d1330; color:#fff; border-color:#0d1330; }
     .zgz-lista { display:flex; flex-direction:column; gap:8px; margin-top:10px; }
@@ -1654,6 +1655,9 @@
      .zgz-buscar { font-size:16px; width:100%; box-sizing:border-box; font-family:inherit; font-size:15px;
       padding:12px 14px; border:1px solid var(--borde); border-radius:14px; margin-top:4px; }
     .zgz-respuesta { white-space:pre-wrap; line-height:1.5; margin-top:10px; }
+    .zgz-etiqueta { display:block; font-weight:700; font-size:14px; margin:4px 0 6px; }
+    .zgz-acciones { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+    .zgz-chips .btn { min-height:44px; }
     /* Texto de respaldo para botones solo-icono: oculto visualmente,
        pero legible por lectores de pantalla y visible si se desactiva
        el CSS de iconos; nunca depender solo del glifo de FontAwesome. */
@@ -1742,7 +1746,7 @@
       buscador) ya está en la shell, sin esperar a que carguen los
       datos; renderInicioContenido lo sustituye al arrancar el JS.
       En rutas con mapa la sección nace vacía, como antes. -->
-    <section id="contenido" aria-live="polite">{% if shell_vista == "inicio" %}<div class="hero-inicio"><h2>¿Dónde quieres ir?</h2><p class="sub">Horarios oficiales, autobuses y trenes de Aragón, sin complicaciones.</p><div class="hero-viaje"><div class="campo-viaje"><span class="punto-viaje"></span><input type="text" id="campo-origen" placeholder="¿Desde dónde sales?" aria-label="¿Desde dónde sales?" autocomplete="off"></div><div class="autocompletado" id="autocompletado-origen"></div><div class="campo-viaje"><span class="punto-viaje destino"></span><input type="text" id="campo-destino" placeholder="¿Dónde quieres ir?" aria-label="¿Dónde quieres ir?" autocomplete="off"></div><div class="autocompletado" id="autocompletado-destino"></div></div><button class="btn primario" type="button" id="btn-ir-planificar" style="width:100%;margin-top:12px;">Buscar rutas</button><div class="hero-buscar-parada"><label for="buscador-inicio">O busca una parada, una estación o un pueblo</label><div class="buscador"><svg class="ico-svg icono-busqueda" aria-hidden="true"><use href="#i-search"/></svg><input type="search" id="buscador-inicio" placeholder="Parada, estación o localidad" aria-label="Buscar parada, estación, línea o localidad" autocomplete="off"><div class="resultados-busqueda" id="resultados-busqueda" aria-live="polite"></div></div></div></div>{% endif %}</section>
+    <section id="contenido" aria-live="polite">{% if shell_vista == "inicio" %}<div class="hero-inicio"><h2>¿Dónde quieres ir?</h2><p class="sub">Horarios oficiales y en vivo de Aragón, urbanos, tranvía y Bizi de Zaragoza, avisos y ayuda para viajar.</p><div class="hero-viaje"><div class="campo-viaje"><span class="punto-viaje"></span><input type="text" id="campo-origen" placeholder="¿Desde dónde sales?" aria-label="¿Desde dónde sales?" autocomplete="off"></div><div class="autocompletado" id="autocompletado-origen"></div><div class="campo-viaje"><span class="punto-viaje destino"></span><input type="text" id="campo-destino" placeholder="¿Dónde quieres ir?" aria-label="¿Dónde quieres ir?" autocomplete="off"></div><div class="autocompletado" id="autocompletado-destino"></div></div><button class="btn primario" type="button" id="btn-ir-planificar" style="width:100%;margin-top:12px;">Buscar rutas</button><div class="hero-buscar-parada"><label for="buscador-inicio">O busca una parada, una estación, un pueblo o un lugar</label><div class="buscador"><svg class="ico-svg icono-busqueda" aria-hidden="true"><use href="#i-search"/></svg><input type="search" id="buscador-inicio" placeholder="Parada, estación o localidad" aria-label="Buscar parada, estación, línea o localidad" autocomplete="off"><div class="resultados-busqueda" id="resultados-busqueda" aria-live="polite"></div></div></div></div>{% endif %}</section>
   </main>
   <nav id="nav-inferior" aria-label="Secciones">
     <button type="button" data-nav="/" data-nav-vistas="inicio buzon preparacion"><svg class="ico-svg" aria-hidden="true"><use href="#i-home"/></svg>Inicio</button>
@@ -3919,12 +3923,12 @@
     var subMarca = $("marca-sub");
     if (subMarca) {
       subMarca.textContent = {
-        "inicio": "Autobuses y trenes de Aragón",
-        "paradas": "Busca tu parada",
+        "inicio": "Autobuses, trenes y Zaragoza ciudad",
+        "paradas": "Paradas, Zaragoza ciudad y lugares",
         "parada": "Parada",
-        "en-vivo": "Autobús en vivo",
+        "en-vivo": "En vivo y avisos",
         "detalle": "Autobús en vivo",
-        "planificar": "Planifica tu viaje",
+        "planificar": "Viajar · rutas y asistente",
         "ruta": "Planifica tu viaje",
         "datos": "Cómo funciona el servicio",
         "linea": "Línea",
@@ -7535,14 +7539,21 @@
     if (movil) {
       cont.innerHTML =
         '<div class="cabecera-proto"><h2>¿Qué parada buscas?</h2>' +
-        '<p class="sub">Busca tu pueblo, tu parada o tu estación de tren.</p>' + buscadorHtml + '</div>' +
+        '<p class="sub">Tu pueblo, tu parada, tu estación de tren o una parada urbana de Zaragoza.</p>' + buscadorHtml + '</div>' +
         '<div class="cuerpo-proto">' +
+        htmlZaragozaWeb("Paradas de Zaragoza ciudad y lugares",
+          "Autobús urbano, tranvía L1 y Bizi con minutos y bicis reales del Ayuntamiento, o busca un lugar y mira qué transporte tiene cerca.",
+          ["urbanos", "tranvia", "bizi", "lugares"]) +
         htmlFav + cercanasHtml + '</div>';
     } else {
       cont.innerHTML =
         '<div class="cabecera-contenido">' + botonVolver() + '<h2>Paradas</h2></div>' +
         '<p class="nota">Busca tu pueblo, tu parada o tu estación y te decimos qué autobús o tren sale y a qué hora.</p>' +
-        buscadorHtml + htmlFav + cercanasHtml;
+        buscadorHtml +
+        htmlZaragozaWeb("Paradas de Zaragoza ciudad y lugares",
+          "Autobús urbano, tranvía L1 y Bizi con minutos y bicis reales del Ayuntamiento, o busca un lugar y mira qué transporte tiene cerca.",
+          ["urbanos", "tranvia", "bizi", "lugares"]) +
+        htmlFav + cercanasHtml;
       cont.querySelector('[data-accion="volver"]').addEventListener("click", function () {
         volverAtras("/");
       });
@@ -7554,6 +7565,7 @@
         buscarInicio(buscador.value);
       }, 250);
     });
+    iniciarZaragozaWeb();
     $("btn-ubicacion").addEventListener("click", cargarParadasCercanas);
     cont.querySelectorAll("[data-parada-fav]").forEach(function (el) {
       el.addEventListener("click", function () {
@@ -7578,7 +7590,7 @@
   function renderEnVivoContenido() {
     var cont = $("contenido");
     dejarDeSeguir(false);
-    tituloVista("Autobuses y trenes en vivo");
+    tituloVista("En vivo y avisos");
     var movil = esMovilDiseno();
     var cuerpo =
       '<div id="buses-ahora">' + htmlCargando("Buscando autobuses y trenes en vivo…") + '</div>' +
@@ -7590,14 +7602,20 @@
           'Verlos en el mapa</button>');
     if (movil) {
       cont.innerHTML =
-        '<div class="cabecera-proto"><h2>Autobuses y trenes ahora mismo</h2>' +
-        '<p class="sub">Toca un autobús o un tren para ver su recorrido.</p></div>' +
-        '<div class="cuerpo-proto">' + cuerpo + '</div>';
+        '<div class="cabecera-proto"><h2>En vivo y avisos</h2>' +
+        '<p class="sub">Autobuses interurbanos y trenes en su posición real; abajo, avisos y Zaragoza ciudad ahora.</p></div>' +
+        '<div class="cuerpo-proto">' + cuerpo +
+        htmlZaragozaWeb("Avisos y Zaragoza ciudad ahora",
+          "Avisos de autobús y tren, minutos reales del autobús urbano y el tranvía, y bicis Bizi disponibles. Sin posición GPS inventada.",
+          ["avisos", "urbanos", "tranvia", "bizi"]) + '</div>';
     } else {
       cont.innerHTML =
-        '<div class="cabecera-contenido">' + botonVolver() + '<h2>Autobuses y trenes ahora mismo</h2></div>' +
+        '<div class="cabecera-contenido">' + botonVolver() + '<h2>En vivo y avisos</h2></div>' +
         '<p class="nota">Posición real, sin movimientos inventados. ' +
-        'Toca un autobús o un tren para ver su recorrido parada a parada.</p>' + cuerpo;
+        'Toca un autobús o un tren para ver su recorrido parada a parada.</p>' + cuerpo +
+        htmlZaragozaWeb("Avisos y Zaragoza ciudad ahora",
+          "Avisos de autobús y tren, minutos reales del autobús urbano y el tranvía, y bicis Bizi disponibles. Sin posición GPS inventada.",
+          ["avisos", "urbanos", "tranvia", "bizi"]);
       cont.querySelector('[data-accion="volver"]').addEventListener("click", function () {
         volverAtras("/");
       });
@@ -7605,6 +7623,7 @@
     cont.querySelector('[data-accion="ir-mapa-vivo"]').addEventListener("click", function () {
       if (window.MapaTPARouter) MapaTPARouter.navegar("/mapa/" + encodeURIComponent(estado.concesionBusesAhora || "T05"));
     });
+    iniciarZaragozaWeb();
     cargarBusesAhora("buses-ahora");
     programarRefrescoVista(function () {
       if (estado.vista === "en-vivo") cargarBusesAhora("buses-ahora");
@@ -7794,17 +7813,30 @@
     return String(s || "").toLowerCase().normalize("NFD")
       .replace(/[\u0300-\u036f]/g, "");
   }
-  function htmlZaragozaWeb() {
-    var modos = [["avisos","Avisos"],["urbanos","Urbanos"],["tranvia","Tranvía"],
-      ["bizi","Bizi"],["lugares","Lugares"],["asistente","Asistente"]];
-    return '<div class="seccion-vista" id="zaragoza-web"><h3>Zaragoza ciudad y avisos</h3>' +
-      '<p class="nota">Urbanos, tranvía y Bizi con los datos abiertos del Ayuntamiento ' +
-      '(minutos de espera reales, sin posición GPS inventada), avisos de autobús y tren, ' +
-      'buscador de lugares y el asistente.</p>' +
-      '<div class="zgz-chips" role="group" aria-label="Zaragoza ciudad y avisos">' +
+  var ZGZ_ETIQUETAS = {
+    avisos: "Avisos de servicio", urbanos: "Autobús urbano",
+    tranvia: "Tranvía L1", bizi: "Bizi",
+    lugares: "Lugar o dirección", asistente: "Preguntar al asistente"
+  };
+  function htmlZaragozaWeb(titulo, nota, modos) {
+    /* Panel reutilizable: la misma pieza vive donde el usuario la
+       busca (Inicio, Paradas, En vivo y Viajar), con solo las
+       opciones de esa pantalla, en vez de una sección rara que
+       mezcle todo en un único sitio. */
+    modos = (modos && modos.length) ? modos
+      : ["avisos", "urbanos", "tranvia", "bizi", "lugares", "asistente"];
+    return '<div class="seccion-vista" id="zaragoza-web"><h3>' +
+      esc(titulo || "Zaragoza ciudad, avisos y ayuda") + '</h3>' +
+      '<p class="nota">' + esc(nota ||
+        "Urbanos, tranvía y Bizi con los datos abiertos del Ayuntamiento " +
+        "(minutos de espera reales, sin posición GPS inventada), avisos " +
+        "de autobús y tren, lugares y el asistente.") + '</p>' +
+      '<div class="zgz-chips" role="group" aria-label="' +
+      esc(titulo || "Zaragoza ciudad, avisos y ayuda") + '">' +
       modos.map(function (m) {
-        return '<button class="btn" type="button" data-zgz="' + m[0] + '">' + m[1] + '</button>';
-      }).join("") + '</div><div id="zgz-cuerpo"></div></div>';
+        return '<button class="btn" type="button" aria-pressed="false" ' +
+          'data-zgz="' + m + '">' + esc(ZGZ_ETIQUETAS[m] || m) + '</button>';
+      }).join("") + '</div><div id="zgz-cuerpo" aria-live="polite"></div></div>';
   }
   function zgzFetch(url, ttlSeg) {
     /* Los minutos reales caducan: sin TTL la pestaña enseñaba esperas
@@ -7815,10 +7847,31 @@
       if (!r.ok) throw new Error("HTTP " + r.status); return r.json();
     }).then(function (d) { zgzCache[url] = { t: Date.now(), d: d }; return d; });
   }
-  function zgzError(zona, token) {
+  function zgzError(zona, token, reintentar, mensaje) {
     if (token !== undefined && token !== zgzToken) return;
-    zona.innerHTML = '<p class="nota">No se pudo cargar ahora mismo. ' +
-      'No afirmamos que no haya servicio: inténtalo de nuevo en un momento.</p>';
+    /* Estado honesto y con salida: mensaje del servidor si lo hay
+       (nunca «sin servicio» si solo falló la carga) y botón para
+       reintentar sin salir de la pantalla. */
+    zona.innerHTML = '<p class="nota">' + esc(mensaje ||
+      "No se pudo cargar ahora mismo. No afirmamos que no haya " +
+      "servicio: inténtalo de nuevo en un momento.") + '</p>' +
+      (reintentar
+        ? '<button class="btn" type="button" data-zgz-reintentar>Reintentar</button>'
+        : "");
+    var btn = zona.querySelector("[data-zgz-reintentar]");
+    if (btn && reintentar) btn.addEventListener("click", reintentar);
+  }
+  function zgzHtmlActualizar() {
+    return '<div class="zgz-acciones"><button class="btn" type="button" ' +
+      'data-zgz-actualizar>Actualizar ahora</button></div>';
+  }
+  function zgzConectarActualizar(zona, url, repetir) {
+    var btn = zona.querySelector("[data-zgz-actualizar]");
+    if (!btn) return;
+    btn.addEventListener("click", function () {
+      delete zgzCache[url];
+      repetir();
+    });
   }
   function zgzFiltrar(zona, placeholder, pintar) {
     zona.innerHTML = '<input type="search" class="zgz-buscar" placeholder="' +
@@ -7842,62 +7895,107 @@
       ? '<p class="nota">Mostrando ' + mostrados + ' de ' + total +
         '; busca para ver el resto.</p>' : "";
   }
-  function iniciarZaragozaWeb() {
+  function zgzDistancia(metros) {
+    var m = Number(metros);
+    if (!isFinite(m)) return "";
+    return m >= 1000
+      ? (m / 1000).toFixed(1).replace(".", ",") + " km"
+      : Math.round(m) + " m";
+  }
+  function zgzEtiquetaModoCerca(modo) {
+    return { tpa: "Parada de autobús", tren: "Estación de tren",
+      urbano: "Parada urbana de Zaragoza",
+      tranvia: "Parada del tranvía L1", bizi: "Estación Bizi"
+    }[modo] || "Transporte";
+  }
+  function iniciarZaragozaWeb(modoInicial) {
     var bloque = $("zaragoza-web"); if (!bloque) return;
-    bloque.querySelectorAll("[data-zgz]").forEach(function (b) {
+    var botones = bloque.querySelectorAll("[data-zgz]");
+    botones.forEach(function (b) {
       b.addEventListener("click", function () { pintarZaragozaWeb(b.getAttribute("data-zgz")); });
     });
+    if (modoInicial) { pintarZaragozaWeb(modoInicial); return; }
     var zona = $("zgz-cuerpo");
-    if (zona) zona.innerHTML = '<p class="nota">Toca Avisos, Urbanos, Tranvía o Bizi para cargar solo eso.</p>';
+    if (zona) {
+      var nombres = Array.prototype.map.call(botones, function (b) {
+        return b.textContent.trim();
+      });
+      zona.innerHTML = '<p class="nota">Elige qué quieres ver: ' +
+        esc(nombres.join(", ")) +
+        '. Se carga solo lo que toques, con datos reales.</p>';
+    }
   }
   function pintarZaragozaWeb(modo) {
     var zona = $("zgz-cuerpo"); if (!zona) return;
     var token = ++zgzToken;
     document.querySelectorAll("[data-zgz]").forEach(function (b) {
-      b.classList.toggle("activo", b.getAttribute("data-zgz") === modo);
+      var activo = b.getAttribute("data-zgz") === modo;
+      b.classList.toggle("activo", activo);
+      b.setAttribute("aria-pressed", activo ? "true" : "false");
     });
     if (modo === "lugares" || modo === "asistente") return zgzFormulario(zona, modo);
     zona.innerHTML = htmlCargando("Cargando…");
     if (modo === "avisos") {
       zgzFetch("/api/v2/avisos").then(function (d) {
         if (token !== zgzToken) return;
-        var html = "";
+        /* El servidor ya dice el estado honesto en d.mensaje
+           («comprobando», «no se pudo comprobar X», «sin avisos»):
+           enseñarlo tal cual en vez de deducir «sin avisos» de una
+           lista vacía cuando una fuente cayó. */
+        var html = d.mensaje
+          ? '<p class="nota"><b>' + esc(d.mensaje) + '</b></p>' : "";
         Object.keys(d.fuentes || {}).forEach(function (k) {
           var f = d.fuentes[k];
-          html += '<p class="nota">' + esc(f.fuente || k) + ': ' +
-            (f.disponible ? (f.total ? f.total + " aviso(s)" : "sin avisos ahora mismo")
-              : "no se pudo comprobar") +
-            (f.actualizado ? ' · actualizado ' + esc(f.actualizado) : '') + '</p>';
+          var nombre = f.modo === "tren" ? "Tren" :
+            f.modo === "autobus" ? "Autobús" : (f.fuente || k);
+          var estadoFuente = f.disponible
+            ? (f.total ? f.total + (f.total === 1 ? " aviso vigente" : " avisos vigentes")
+                       : "sin avisos ahora mismo")
+            : (f.mensaje || "no se pudo comprobar");
+          html += '<p class="nota">' + esc(nombre) +
+            (f.fuente && f.fuente !== nombre ? " (" + esc(f.fuente) + ")" : "") +
+            ": " + esc(estadoFuente) +
+            (f.actualizado ? " · actualizado a las " + esc(f.actualizado) : "") + '</p>';
         });
         html += '<div class="zgz-lista">' + (d.avisos || []).map(function (a) {
           return zgzFila(a.titulo || a.texto || "Aviso de servicio",
             (a.fuente || "") + (a.titulo && a.texto ? " · " + a.texto : ""), "");
-        }).join("") + '</div>';
-        if (!(d.avisos || []).length) html += '<p class="nota">Sin avisos vigentes en las fuentes comprobadas.</p>';
+        }).join("") + '</div>' + zgzHtmlActualizar();
         zona.innerHTML = html;
-      }).catch(function () { zgzError(zona, token); });
+        zgzConectarActualizar(zona, "/api/v2/avisos", function () {
+          pintarZaragozaWeb("avisos");
+        });
+      }).catch(function () {
+        zgzError(zona, token, function () { pintarZaragozaWeb("avisos"); });
+      });
     } else if (modo === "urbanos") {
       zgzFetch("/api/v2/urbanos").then(function (d) {
         if (token !== zgzToken) return;
-        if (!d.disponible) return zgzError(zona);
+        if (!d.disponible) return zgzError(zona, token,
+          function () { pintarZaragozaWeb("urbanos"); }, d.mensaje);
         zgzFiltrar(zona, "Buscar línea urbana (21, 33, N1…)", function (lista, q) {
           var lineas = (d.lineas || []).filter(function (l) {
             return !q || zgzNorm(l.nombre + " " + l.destino).indexOf(q) !== -1;
           });
           lista.innerHTML = (lineas.slice(0, 60).map(function (l) {
             return zgzFila("Línea " + l.nombre, l.destino, "", 'data-zgz-linea="' + esc(l.id) + '"');
-          }).join("") || '<p class="nota">Ninguna línea coincide.</p>') +
+          }).join("") || '<p class="nota">Ninguna línea coincide. Prueba con su número, p. ej. 21 o N1.</p>') +
             zgzRecorte(lineas.length, Math.min(60, lineas.length));
           lista.querySelectorAll("[data-zgz-linea]").forEach(function (b) {
             b.addEventListener("click", function () { zgzLineaUrbana(zona, b.getAttribute("data-zgz-linea")); });
           });
         });
-        zona.insertAdjacentHTML("beforeend", '<p class="nota">' + esc(d.nota || "") + ' ' + esc(d.atribucion || "") + '</p>');
-      }).catch(function () { zgzError(zona, token); });
+        zona.insertAdjacentHTML("afterbegin", '<p class="nota">' +
+          esc(d.nota || "Toca una línea y luego tu parada para ver cuánto falta.") +
+          ' ' + esc(d.atribucion || "") + '</p>');
+      }).catch(function () {
+        zgzError(zona, token, function () { pintarZaragozaWeb("urbanos"); });
+      });
     } else if (modo === "tranvia") {
       zgzFetch("/api/v2/tranvia").then(function (d) {
         if (token !== zgzToken) return;
-        if (!d.disponible) return zgzError(zona);
+        if (!d.disponible) return zgzError(zona, token,
+          function () { pintarZaragozaWeb("tranvia"); }, d.mensaje);
         zgzFiltrar(zona, "Buscar parada del tranvía L1", function (lista, q) {
           var paradas = (d.paradas || []).filter(function (p) {
             return !q || zgzNorm(p.nombre).indexOf(q) !== -1;
@@ -7910,30 +8008,47 @@
                 }).join("")
               : "<small>sin minutos ahora</small>";
             return zgzFila(p.nombre, "Tranvía L1", dato, "");
-          }).join("") || '<p class="nota">Ninguna parada coincide.</p>') +
+          }).join("") || '<p class="nota">Ninguna parada coincide con ese nombre.</p>') +
             zgzRecorte(paradas.length, Math.min(60, paradas.length));
         });
-        zona.insertAdjacentHTML("beforeend", '<p class="nota">' + esc(d.nota || "") +
+        zona.insertAdjacentHTML("afterbegin", '<p class="nota">' + esc(d.nota || "") +
           (d.hora_dato ? ' Dato de las ' + esc(d.hora_dato) + '.' : '') +
-          ' ' + esc(d.atribucion || "") + '</p>');
-      }).catch(function () { zgzError(zona, token); });
+          ' ' + esc(d.atribucion || "") + '</p>' + zgzHtmlActualizar());
+        zgzConectarActualizar(zona, "/api/v2/tranvia", function () {
+          pintarZaragozaWeb("tranvia");
+        });
+      }).catch(function () {
+        zgzError(zona, token, function () { pintarZaragozaWeb("tranvia"); });
+      });
     } else if (modo === "bizi") {
       zgzFetch("/api/v2/bizi").then(function (d) {
         if (token !== zgzToken) return;
-        if (!d.disponible) return zgzError(zona);
+        if (!d.disponible) return zgzError(zona, token,
+          function () { pintarZaragozaWeb("bizi"); }, d.mensaje);
         zgzFiltrar(zona, "Buscar estación Bizi", function (lista, q) {
           var est = (d.estaciones || []).filter(function (e) {
             return !q || zgzNorm(e.nombre).indexOf(q) !== -1;
           });
           lista.innerHTML = (est.slice(0, 60).map(function (e) {
-            return zgzFila(e.nombre, e.operativa ? "Operativa" : "No operativa",
-              esc(e.bicis) + " bicis<small>" + esc(e.anclajes_libres) + " anclajes libres</small>", "");
-          }).join("") || '<p class="nota">Ninguna estación coincide.</p>') +
+            var dato = e.bicis == null
+              ? "<small>sin dato de bicis ahora</small>"
+              : esc(e.bicis) + " bicis<small>" +
+                (e.anclajes_libres == null ? "sin dato de anclajes"
+                  : esc(e.anclajes_libres) + " anclajes libres") + "</small>";
+            return zgzFila(e.nombre,
+              e.operativa ? "Operativa" : "Fuera de servicio ahora", dato, "");
+          }).join("") || '<p class="nota">Ninguna estación coincide con ese nombre.</p>') +
             zgzRecorte(est.length, Math.min(60, est.length));
         });
-        zona.insertAdjacentHTML("beforeend", '<p class="nota">Dato de las ' +
-          esc(d.hora_dato || "") + '. ' + esc(d.atribucion || "") + '</p>');
-      }).catch(function () { zgzError(zona, token); });
+        zona.insertAdjacentHTML("afterbegin", '<p class="nota">Bicis y anclajes ' +
+          'en tiempo real' + (d.hora_dato ? ', dato de las ' + esc(d.hora_dato) : '') +
+          '. ' + esc(d.atribucion || "") + '</p>' + zgzHtmlActualizar());
+        zgzConectarActualizar(zona, "/api/v2/bizi", function () {
+          pintarZaragozaWeb("bizi");
+        });
+      }).catch(function () {
+        zgzError(zona, token, function () { pintarZaragozaWeb("bizi"); });
+      });
     }
   }
   function zgzLineaUrbana(zona, linea) {
@@ -7941,15 +8056,24 @@
     zona.innerHTML = htmlCargando("Cargando paradas de la línea " + linea + "…");
     zgzFetch("/api/v2/urbanos/linea/" + encodeURIComponent(linea), 300).then(function (d) {
       if (token !== zgzToken) return;
-      if (!d.disponible) return zgzError(zona, token);
-      zgzFiltrar(zona, "Buscar poste de la línea " + linea, function (lista, q) {
+      if (!d.disponible) return zgzError(zona, token,
+        function () { zgzLineaUrbana(zona, linea); }, d.mensaje);
+      zgzFiltrar(zona, "Buscar parada de la línea " + linea, function (lista, q) {
         var paradas = (d.paradas || []).filter(function (p) {
           return !q || zgzNorm(p.nombre).indexOf(q) !== -1;
         });
         lista.innerHTML = (paradas.slice(0, 80).map(function (p) {
-          return zgzFila(p.nombre, "Poste " + (p.numero || "") + " · toca para ver cuánto falta",
+          /* con_tiempos falso: el Ayuntamiento no da minutos en esa
+             parada; fila informativa, no un botón que lleva a un
+             «sin estimación» sin avisar antes. */
+          if (p.con_tiempos === false) {
+            return zgzFila(p.nombre,
+              "Sin minutos en esta parada" + (p.numero ? " · poste " + p.numero : ""), "", "");
+          }
+          return zgzFila(p.nombre,
+            "Toca para ver cuánto falta" + (p.numero ? " · poste " + p.numero : ""),
             "", 'data-zgz-poste="' + esc(p.id) + '" data-zgz-nombre="' + esc(p.nombre) + '"');
-        }).join("") || '<p class="nota">Ningún poste coincide.</p>') +
+        }).join("") || '<p class="nota">Ninguna parada coincide con ese nombre.</p>') +
           zgzRecorte(paradas.length, Math.min(80, paradas.length));
         lista.querySelectorAll("[data-zgz-poste]").forEach(function (b) {
           b.addEventListener("click", function () {
@@ -7960,7 +8084,9 @@
       zona.insertAdjacentHTML("afterbegin", '<button class="btn" type="button" data-zgz-volver>← Líneas urbanas</button>' +
         '<p class="nota" style="margin-top:8px"><b>Línea ' + esc(d.linea) + '</b> · ' + esc(d.destino || "") + '</p>');
       zona.querySelector("[data-zgz-volver]").addEventListener("click", function () { pintarZaragozaWeb("urbanos"); });
-    }).catch(function () { zgzError(zona, token); });
+    }).catch(function () {
+      zgzError(zona, token, function () { zgzLineaUrbana(zona, linea); });
+    });
   }
   function zgzTiemposPoste(zona, linea, poste, nombre) {
     var token = ++zgzToken;
@@ -7968,68 +8094,170 @@
     delete zgzCache["/api/v2/urbanos/poste/" + poste + "/tiempos"];
     zgzFetch("/api/v2/urbanos/poste/" + encodeURIComponent(poste) + "/tiempos").then(function (d) {
       if (token !== zgzToken) return;
-      var html = '<button class="btn" type="button" data-zgz-volver>← Línea ' + esc(linea) + '</button>' +
+      var html = '<button class="btn" type="button" data-zgz-volver>← Paradas de la línea ' + esc(linea) + '</button>' +
         '<p class="nota" style="margin-top:8px"><b>' + esc(nombre) + '</b>' +
         (d.hora_dato ? ' · dato de las ' + esc(d.hora_dato) : '') + '</p><div class="zgz-lista">';
-      if (!d.disponible || !(d.destinos || []).length) {
-        html += '<p class="nota">El Ayuntamiento no da estimación en este poste ahora mismo.</p>';
+      if (!d.disponible) {
+        html += '<p class="nota">' + esc(d.mensaje ||
+          "No se pudo consultar cuánto falta en esta parada ahora mismo.") + '</p>';
+      } else if (!(d.destinos || []).length) {
+        html += '<p class="nota">El Ayuntamiento no da estimación en esta parada ahora mismo.</p>';
       } else {
         html += d.destinos.map(function (t) {
           return zgzFila("Línea " + t.linea, "Hacia " + t.destino,
             esc(t.primero) + " min" + (t.segundo != null ? "<small>luego " + esc(t.segundo) + " min</small>" : ""), "");
         }).join("");
       }
-      zona.innerHTML = html + '</div><p class="nota">' + esc(d.atribucion || "") + '</p>';
+      zona.innerHTML = html + '</div>' + zgzHtmlActualizar() +
+        '<p class="nota">' + esc(d.atribucion || "") + '</p>';
       zona.querySelector("[data-zgz-volver]").addEventListener("click", function () { zgzLineaUrbana(zona, linea); });
-    }).catch(function () { zgzError(zona, token); });
+      zgzConectarActualizar(zona,
+        "/api/v2/urbanos/poste/" + poste + "/tiempos",
+        function () { zgzTiemposPoste(zona, linea, poste, nombre); });
+    }).catch(function () {
+      zgzError(zona, token, function () {
+        zgzTiemposPoste(zona, linea, poste, nombre);
+      });
+    });
   }
   function zgzFormulario(zona, modo) {
     var esLugar = modo === "lugares";
-    zona.innerHTML = '<input type="search" class="zgz-buscar" id="zgz-texto" placeholder="' +
-      (esLugar ? "Un lugar o dirección: hospital, instituto, calle…"
-               : "Pregunta: ¿a qué hora sale el próximo a Fraga?") +
+    var ejemplos = esLugar ? [] : [
+      "¿A qué hora sale el próximo autobús a Fraga?",
+      "¿Hay avisos hoy en autobús o en tren?",
+      "¿Cómo voy de Zuera a Zaragoza?"
+    ];
+    zona.innerHTML = '<label class="zgz-etiqueta" for="zgz-texto">' +
+      (esLugar ? "¿Qué lugar o dirección buscas?"
+               : "Pregunta con tus palabras; responde con los datos reales de Mapa TPA") +
+      '</label><input type="search" class="zgz-buscar" id="zgz-texto" placeholder="' +
+      (esLugar ? "Hospital, instituto, calle…"
+               : "P. ej. ¿a qué hora sale el próximo a Fraga?") +
       '" aria-label="' + (esLugar ? "Buscar un lugar" : "Preguntar al asistente") + '">' +
+      (ejemplos.length
+        ? '<div class="zgz-chips">' + ejemplos.map(function (e, i) {
+            return '<button class="btn" type="button" data-zgz-ejemplo="' + i + '">' +
+              esc(e) + '</button>';
+          }).join("") + '</div>' : "") +
       '<button class="btn primario" type="button" id="zgz-enviar" style="width:100%;margin-top:10px;">' +
       (esLugar ? "Buscar lugar y transporte cercano" : "Preguntar") + '</button><div id="zgz-salida"></div>';
+    var campo = zona.querySelector("#zgz-texto");
+    var boton = zona.querySelector("#zgz-enviar");
+    var salida = zona.querySelector("#zgz-salida");
+    var mensajes = []; /* conversación del asistente en esta visita */
     var enviar = function () {
-      var texto = $("zgz-texto").value.trim(), salida = $("zgz-salida");
-      if (texto.length < 3) { salida.innerHTML = '<p class="nota">Escribe un poco más.</p>'; return; }
+      var texto = campo.value.trim();
+      if (texto.length < 3) {
+        salida.innerHTML = '<p class="nota">' + (esLugar
+          ? "Escribe el nombre del lugar o la dirección (al menos 3 letras)."
+          : "Escribe tu pregunta completa, p. ej. «¿a qué hora sale el próximo a Fraga?»") + '</p>';
+        campo.focus();
+        return;
+      }
+      boton.disabled = true;
       salida.innerHTML = htmlCargando(esLugar ? "Buscando…" : "Pensando con los datos reales…");
+      var terminar = function () { boton.disabled = false; };
       if (esLugar) {
         zgzFetch("/api/v2/lugares?q=" + encodeURIComponent(texto), 300).then(function (d) {
-          salida.innerHTML = '<div class="zgz-lista">' + (d.lugares || []).map(function (l, i) {
-            return zgzFila(l.nombre, l.detalle || "", "", 'data-zgz-lugar="' + i + '"');
-          }).join("") + '</div>' + ((d.lugares || []).length ? "" :
-            '<p class="nota">Sin lugares con ese nombre en Aragón.</p>');
-          salida.querySelectorAll("[data-zgz-lugar]").forEach(function (b) {
-            b.addEventListener("click", function () {
-              var l = d.lugares[Number(b.getAttribute("data-zgz-lugar"))];
-              salida.innerHTML = htmlCargando("Buscando transporte cerca de " + l.nombre + "…");
-              zgzFetch("/api/v2/cerca-de?lat=" + l.lat + "&lon=" + l.lon +
-                "&nombre=" + encodeURIComponent(l.nombre), 300).then(function (c) {
-                salida.innerHTML = '<p class="nota"><b>Cerca de ' + esc(l.nombre) + '</b></p><div class="zgz-lista">' +
-                  (c.resultados || []).slice(0, 20).map(function (r) {
-                    return zgzFila(r.nombre, (r.modo || "") + " · " + (r.detalle || ""),
-                      esc(r.distancia_m) + " m", "");
-                  }).join("") + '</div>' + ((c.resultados || []).length ? "" :
-                    '<p class="nota">Sin transporte registrado cerca.</p>');
-              }).catch(function () { zgzError(salida); });
+          terminar();
+          if (d.parcial) {
+            salida.innerHTML = '<p class="nota">El buscador de lugares está ' +
+              'ocupado ahora mismo; espera unos segundos y reintenta.</p>';
+            return;
+          }
+          var pintarLista = function () {
+            salida.innerHTML = '<div class="zgz-lista">' + (d.lugares || []).map(function (l, i) {
+              return zgzFila(l.nombre, l.detalle || "", "", 'data-zgz-lugar="' + i + '"');
+            }).join("") + '</div>' + ((d.lugares || []).length
+              ? '<p class="nota">Toca un lugar para ver el transporte que tiene cerca.</p>'
+              : '<p class="nota">Sin lugares con ese nombre en Aragón. Prueba con ' +
+                'la dirección completa o con el nombre del pueblo.</p>');
+            salida.querySelectorAll("[data-zgz-lugar]").forEach(function (b) {
+              b.addEventListener("click", function () {
+                var l = d.lugares[Number(b.getAttribute("data-zgz-lugar"))];
+                salida.innerHTML = htmlCargando("Buscando transporte cerca de " + l.nombre + "…");
+                zgzFetch("/api/v2/cerca-de?lat=" + l.lat + "&lon=" + l.lon +
+                  "&nombre=" + encodeURIComponent(l.nombre), 300).then(function (c) {
+                  var sinDato = (c.fuentes_sin_dato || []).map(function (f) {
+                    return { urbano: "autobús urbano", tranvia: "tranvía",
+                      bizi: "Bizi", tpa: "autobús interurbano", tren: "tren",
+                      tiempos_urbanos: "minutos del autobús urbano" }[f] || f;
+                  });
+                  salida.innerHTML =
+                    '<button class="btn" type="button" data-zgz-otros-lugares>← Otros lugares</button>' +
+                    '<p class="nota" style="margin-top:8px"><b>Transporte cerca de ' +
+                    esc(l.nombre) + '</b></p><div class="zgz-lista">' +
+                    (c.resultados || []).slice(0, 20).map(function (r) {
+                      var sub = zgzEtiquetaModoCerca(r.modo) +
+                        ((r.lineas || []).length ? " · líneas " + r.lineas.join(", ") : "") +
+                        (r.detalle ? " · " + r.detalle : "");
+                      return zgzFila(r.nombre, sub, esc(zgzDistancia(r.distancia_m)), "");
+                    }).join("") + '</div>' + ((c.resultados || []).length ? "" :
+                      '<p class="nota">Sin transporte registrado cerca de este lugar.</p>') +
+                    (sinDato.length
+                      ? '<p class="nota">No se pudo comprobar: ' + esc(sinDato.join(", ")) +
+                        '; puede haber más transporte cerca.</p>' : "") +
+                    ((c.atribuciones || []).length
+                      ? '<p class="nota">' + esc(c.atribuciones.join(" · ")) + '</p>' : "");
+                  salida.querySelector("[data-zgz-otros-lugares]")
+                    .addEventListener("click", pintarLista);
+                }).catch(function () { zgzError(salida, undefined, pintarLista); });
+              });
             });
-          });
-        }).catch(function () { zgzError(salida); });
+          };
+          pintarLista();
+        }).catch(function () { terminar(); zgzError(salida, undefined, enviar); });
       } else {
+        mensajes.push({ role: "user", content: texto });
         fetchConTimeout("/api/v2/asistente", { method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ mensajes: [{ role: "user", content: texto }] }) }, 60000)
+          body: JSON.stringify({ mensajes: mensajes }) }, 60000)
           .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
           .then(function (res) {
-            salida.innerHTML = '<p class="zgz-respuesta">' +
-              esc(res.d.respuesta || res.d.error || "Sin respuesta ahora mismo.") + '</p>';
-          }).catch(function () { zgzError(salida); });
+            terminar();
+            var respuesta = res.d.respuesta || res.d.error || "Sin respuesta ahora mismo.";
+            if (res.d.respuesta) mensajes.push({ role: "assistant", content: respuesta });
+            else mensajes.pop();
+            salida.innerHTML = '<p class="zgz-respuesta">' + esc(respuesta) + '</p>' +
+              (res.d.respuesta
+                ? '<p class="nota">Puedes seguir preguntando en la misma conversación.</p>' : "");
+            campo.value = "";
+          }).catch(function () {
+            terminar();
+            mensajes.pop();
+            zgzError(salida, undefined, enviar,
+              "No se pudo preguntar al asistente ahora mismo.");
+          });
       }
     };
-    $("zgz-enviar").addEventListener("click", enviar);
-    $("zgz-texto").addEventListener("keydown", function (e) { if (e.key === "Enter") enviar(); });
+    boton.addEventListener("click", enviar);
+    campo.addEventListener("keydown", function (e) {
+      /* En Viajar el panel vive dentro del formulario: sin esto,
+         Enter preguntaba al asistente y además buscaba rutas. */
+      if (e.key === "Enter") { e.preventDefault(); enviar(); }
+    });
+    zona.querySelectorAll("[data-zgz-ejemplo]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        campo.value = ejemplos[Number(b.getAttribute("data-zgz-ejemplo"))];
+        enviar();
+      });
+    });
+  }
+  /* Desde el buscador de paradas: si lo escrito era un lugar o una
+     dirección, se abre esa opción del panel ya con el texto y
+     buscando, sin hacer escribirlo otra vez. */
+  function abrirLugaresConTexto(texto) {
+    var bloque = $("zaragoza-web");
+    if (!bloque || !bloque.querySelector('[data-zgz="lugares"]')) return false;
+    pintarZaragozaWeb("lugares");
+    var campo = $("zgz-texto");
+    if (campo) {
+      campo.value = texto;
+      var boton = $("zgz-enviar");
+      if (boton) boton.click();
+    }
+    bloque.scrollIntoView({ behavior: comportamientoScrollSuave(), block: "start" });
+    return true;
   }
 
   function renderInicioContenido() {
@@ -8048,11 +8276,10 @@
         resumenFavoritos += filaFavoritaEscritorioHTML(f);
       });
       resumenFavoritos += movil ? '</div>' : '<button class="btn" type="button" data-accion="ver-favoritos">Ver todos los favoritos</button></div>';
-    } else {
-      resumenFavoritos = '<div class="seccion-vista"><h3>' +
-        (movil ? "Tus paradas" : "Favoritos") + '</h3>' +
-        '<p class="nota">Aún no tienes paradas favoritas. Guárdalas desde la vista de una parada.</p></div>';
     }
+    /* Sin favoritos no se pinta sección vacía: un usuario nuevo
+       llega a buscar o viajar, no a leer que no tiene nada. La
+       pista de cómo guardarlas va bajo el buscador. */
     if (!estado.planForm) {
       estado.planForm = { origen: null, destino: null,
         fecha: fechaMadridISO(), maxTransbordos: "2", evitarDemanda: false };
@@ -8079,7 +8306,7 @@
     cont.innerHTML =
       '<div class="hero-inicio"><h2>' + (movil ? "¿Dónde quieres ir?" : "¿Adónde quieres ir?") + '</h2>' +
       '<p class="sub">' + (movil
-        ? "Horarios oficiales, autobuses y trenes de Aragón, y urbanos, tranvía y Bizi de Zaragoza."
+        ? "Horarios oficiales y en vivo de Aragón, urbanos, tranvía y Bizi de Zaragoza, avisos y ayuda para viajar."
         : "Busca una parada, una estación, una línea o un pueblo y te decimos qué autobús o tren sale, a qué hora y si va en vivo.") + '</p>' +
       heroViaje +
       (movil
@@ -8088,17 +8315,28 @@
         : '<div class="hero-buscar-parada">' + buscadorHtml + '</div>' +
           '<button class="btn primario" type="button" id="btn-ir-planificar" style="width:100%;">' +
           '<svg class="ico-svg" aria-hidden="true"><use href="#i-route"/></svg>Planificar un trayecto</button></div>') +
-      resumenFavoritos + htmlZaragozaWeb() +
+      /* Orden para quien entra por primera vez: viajar (héroe),
+         buscar parada, tus paradas si las hay, lo que se mueve
+         ahora y después Zaragoza ciudad/avisos/ayuda. Antes el
+         buscador quedaba enterrado tras el panel y los buses. */
+      (movil
+        ? '<div class="seccion-vista buscador-proto"><h3>Busca una parada, una estación o un pueblo</h3>' +
+          buscadorHtml +
+          (favoritos.length ? "" :
+            '<p class="nota">Guarda tus paradas como favoritas desde su ficha y aparecerán aquí.</p>') +
+          '</div>'
+        : "") +
+      resumenFavoritos +
       (movil
         ? '<div class="seccion-vista"><h3>Autobuses y trenes ahora mismo</h3>' +
           '<div id="buses-ahora">' + htmlCargando("Buscando autobuses y trenes en vivo…") + '</div></div>' +
-          '<div class="seccion-vista buscador-proto"><h3>Busca una parada, una estación o un pueblo</h3>' +
-          buscadorHtml + '</div>' +
+          htmlZaragozaWeb() +
           '<details class="avanzado-concesiones"><summary><span><b>¿Conoces tu línea?</b> Filtros avanzados por concesión</span></summary>' +
           '<p class="nota">Busca por concesión, línea o número de parada en los filtros avanzados. ' +
           'Para viajar no hace falta saberlas: busca tu pueblo o tu parada arriba.</p>' +
           '<div class="lista-concesiones" id="lista-concesiones"></div></details>'
-        : '<div class="seccion-vista"><h3>Concesiones</h3>' +
+        : htmlZaragozaWeb() +
+          '<div class="seccion-vista"><h3>Concesiones</h3>' +
           '<div class="lista-concesiones" id="lista-concesiones"></div></div>') +
       '<div class="seccion-vista"><h3>Paradas y estaciones cercanas</h3>' +
       '<div id="paradas-cercanas"><button class="btn" type="button" id="btn-ubicacion">' +
@@ -8435,7 +8673,14 @@
         '<p>Revisa la ortografía o prueba solo con el nombre del pueblo ' +
         '(p. ej. «Zuera» o «Alagón»), con una calle de la parada o con el ' +
         'código de una línea (p. ej. T13-01, C1 o Regional).</p>' +
-        '<p>También puedes planificar un trayecto entre dos paradas.</p></div>';
+        '<p>También puedes planificar un trayecto entre dos paradas, o ' +
+        'buscarlo como lugar o dirección y ver qué transporte tiene cerca.</p>' +
+        '<button class="btn primario" type="button" data-buscar-lugar>' +
+        'Buscar «' + esc(texto) + '» como lugar o dirección</button></div>';
+      var btnLugarVacio = zona.querySelector("[data-buscar-lugar]");
+      if (btnLugarVacio) btnLugarVacio.addEventListener("click", function () {
+        abrirLugaresConTexto(texto);
+      });
       return;
     }
     var html = "";
@@ -8533,7 +8778,14 @@
       }
       html += '</div>';
     }
+    html += '<div class="seccion-resultados"><h3>¿Era un lugar o una dirección?</h3>' +
+      '<button class="btn" type="button" data-buscar-lugar>' +
+      'Ver transporte cerca de «' + esc(texto) + '»</button></div>';
     zona.innerHTML = html;
+    var btnLugar = zona.querySelector("[data-buscar-lugar]");
+    if (btnLugar) btnLugar.addEventListener("click", function () {
+      abrirLugaresConTexto(texto);
+    });
     zona.querySelectorAll("[data-parada]").forEach(function (el) {
       el.addEventListener("click", function () {
         if (window.MapaTPARouter) {
@@ -8921,7 +9173,8 @@
       (form.evitarDemanda ? " checked" : "") + '> Evitar tramos a la demanda</label></div>' +
       '<p class="ayuda">Autobuses entre pueblos y ciudades de Aragón y trenes C1 y Regional entre ' +
       'Casetas, Utebo y Zaragoza (Delicias, Portillo, Goya y Miraflores). Se pueden ' +
-      'combinar: en la Intermodal caminas unos 8 minutos entre autobuses y tren. Si hay que caminar entre paradas, te lo decimos. Cuando un vehículo va en vivo, su hora se ajusta sola.</p>';
+      'combinar: en la Intermodal caminas unos 8 minutos entre autobuses y tren. Si hay que caminar entre paradas, te lo decimos. Cuando un vehículo va en vivo, su hora se ajusta sola. ' +
+      'También puedes escribir un lugar o una dirección y elegirlo de la lista.</p>';
     if (movil) {
       cont.innerHTML =
         '<form class="form-proto" id="form-planificador">' +
@@ -8932,7 +9185,9 @@
         '<details class="opciones-proto"><summary>Más opciones</summary>' +
         opcionesViaje + '</details>' +
         '<p class="resultado-formulario" id="planificador-resultado" role="status"></p>' +
-        '<div id="opciones-ruta"></div></div></form>';
+        '<div id="opciones-ruta"></div>' + htmlZaragozaWeb("¿No sabes qué buscar? Pregunta al asistente",
+          "Pregunta con tus palabras por horarios, avisos o cómo ir a un sitio; responde con los datos reales de Mapa TPA.",
+          ["asistente"]) + '</div></form>';
     } else {
       cont.innerHTML =
         '<div class="cabecera-contenido">' + botonVolver() +
@@ -8972,9 +9227,12 @@
         '<button class="btn primario" type="submit" id="btn-buscar-rutas">Buscar rutas</button>' +
         '<p class="ayuda">Autobuses entre pueblos y ciudades de Aragón y trenes C1 y Regional entre ' +
         'Casetas, Utebo y Zaragoza (Delicias, Portillo, Goya y Miraflores). Se pueden ' +
-        'combinar: en la Intermodal caminas unos 8 minutos entre autobuses y tren. Si hay que caminar entre paradas, te lo decimos. Cuando un vehículo va en vivo, su hora se ajusta sola.</p>' +
+        'combinar: en la Intermodal caminas unos 8 minutos entre autobuses y tren. Si hay que caminar entre paradas, te lo decimos. Cuando un vehículo va en vivo, su hora se ajusta sola. ' +
+        'También puedes escribir un lugar o una dirección y elegirlo de la lista.</p>' +
         '<p class="resultado-formulario" id="planificador-resultado" role="status"></p></form>' +
-        '<div id="opciones-ruta"></div>';
+        '<div id="opciones-ruta"></div>' + htmlZaragozaWeb("¿No sabes qué buscar? Pregunta al asistente",
+          "Pregunta con tus palabras por horarios, avisos o cómo ir a un sitio; responde con los datos reales de Mapa TPA.",
+          ["asistente"]);
       cont.querySelector('[data-accion="volver"]').addEventListener("click", function () {
         volverAtras("/");
       });
@@ -9059,7 +9317,62 @@
       estado.planBuscarAlAbrir = false;
       enviarPlanificacion(true, null);
     }
+    iniciarZaragozaWeb("asistente");
     cargarVigenciaInicio();
+  }
+
+  /* Origen/destino como lugar o dirección: se elige de /lugares y
+     queda fijado por lat/lon (el planificador ya acepta ese punto,
+     igual que «Mi ubicación»); no se inventa una parada. */
+  function buscarLugaresPlanificador(zonaId, campo, texto) {
+    var zona = $(zonaId);
+    if (!zona) return;
+    zona.innerHTML = htmlCargando("Buscando lugares…");
+    fetchConTimeout("/api/v2/lugares?q=" + encodeURIComponent(texto), {}, 25000)
+      .then(function (r) {
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        return r.json();
+      })
+      .then(function (d) {
+        var z = $(zonaId);
+        if (!z || z !== zona || !zona.isConnected) return;
+        if (d.parcial) {
+          z.innerHTML = '<p class="nota">El buscador de lugares está ocupado ' +
+            'ahora mismo; espera unos segundos y sigue escribiendo para reintentar.</p>';
+          return;
+        }
+        var lugares = d.lugares || [];
+        if (!lugares.length) {
+          z.innerHTML = '<p class="nota">Sin lugares con ese nombre en Aragón. ' +
+            'Prueba con la dirección completa o con el nombre del pueblo.</p>';
+          return;
+        }
+        z.innerHTML = lugares.map(function (l, i) {
+          return '<button class="resultado" type="button" data-lugar-plan-i="' + i + '">' +
+            '<span class="tipo localidad">Lugar</span>' +
+            '<span class="nombre">' + esc(l.nombre) + '</span>' +
+            '<span class="detalle">' + esc(l.detalle || "") + '</span></button>';
+        }).join("");
+        z.querySelectorAll("[data-lugar-plan-i]").forEach(function (el) {
+          el.addEventListener("click", function () {
+            var l = lugares[Number(el.getAttribute("data-lugar-plan-i"))];
+            if (!estado.planForm) estado.planForm = { origen: null, destino: null };
+            estado.planForm[campo] = { lat: l.lat, lon: l.lon, name: l.nombre };
+            var campoEl = $(campo === "origen" ? "campo-origen" : "campo-destino");
+            if (campoEl) campoEl.value = l.nombre;
+            marcarPlanObsoleto();
+            z.innerHTML = '<p class="nota">Usaremos el transporte más cercano a ' +
+              esc(l.nombre) + '.</p>';
+          });
+        });
+      })
+      .catch(function () {
+        var z = $(zonaId);
+        if (z && z === zona) {
+          z.innerHTML = '<p class="nota">No se pudieron buscar lugares. ' +
+            'Comprueba la conexión y sigue escribiendo para reintentar.</p>';
+        }
+      });
   }
 
   // Autocompletado de parada en el formulario: resultados en lista en
@@ -9089,7 +9402,16 @@
         // Autobuses y estaciones de Cercanías C1: Casetas y Utebo
         // salen primero como estación de tren, con su chapa C1.
         var paradas = fusionarParadasBusqueda(crudas);
-        if (!paradas.length) { z.innerHTML = '<p class="nota">Sin paradas ni estaciones con ese nombre.</p>'; return; }
+        if (!paradas.length) {
+          z.innerHTML = '<p class="nota">Sin paradas ni estaciones con ese nombre. ' +
+            'Si es un lugar o una dirección, búscalo como tal:</p>' +
+            '<button class="btn" type="button" data-lugar-plan>' +
+            'Buscar «' + esc(texto) + '» como lugar o dirección</button>';
+          z.querySelector("[data-lugar-plan]").addEventListener("click", function () {
+            buscarLugaresPlanificador(zonaId, campo, texto);
+          });
+          return;
+        }
         var html = "";
         paradas.forEach(function (p) {
           var paradaPlanTren = tieneTren(p);
@@ -9157,6 +9479,12 @@
           el.addEventListener("click", function () {
             navegarLocalidad(el.getAttribute("data-todas-localidad-plan"), campo);
           });
+        });
+        z.insertAdjacentHTML("beforeend",
+          '<button class="btn" type="button" data-lugar-plan>' +
+          '¿Era un lugar o una dirección? Buscar «' + esc(texto) + '» como lugar</button>');
+        z.querySelector("[data-lugar-plan]").addEventListener("click", function () {
+          buscarLugaresPlanificador(zonaId, campo, texto);
         });
       })
       .catch(function () {

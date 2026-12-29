@@ -547,8 +547,8 @@ class AuditoriaFrontend20261213Tests(unittest.TestCase):
         self.assertLess(inicio.index('id="buses-ahora"'),
                         inicio.index('id="lista-concesiones"'))
         self.assertLess(inicio.index('id="lista-concesiones"'),
-                        inicio.index("<h3>Paradas cercanas</h3>"))
-        self.assertLess(inicio.index("<h3>Paradas cercanas</h3>"),
+                        inicio.index("<h3>Paradas y estaciones cercanas</h3>"))
+        self.assertLess(inicio.index("<h3>Paradas y estaciones cercanas</h3>"),
                         inicio.index('<div class="como-funciona">'))
 
 
