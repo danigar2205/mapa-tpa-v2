@@ -426,7 +426,7 @@ def _con_resultados_zaragoza(payload, tokens, concesion_param,
                       "tren", "renfe", "c1", "regional"}:
         return payload
     paradas_payload = payload.get("paradas") or []
-    if paradas_payload and "zaragoza" not in tokens:
+    if paradas_payload and "zaragoza" not in tokens and tokens[:2] != ["plaza", "espana"]:
         localidades = {_normalizar_texto(i.get("localidad") or "")
                        for i in paradas_payload}
         if localidades and "zaragoza" not in localidades:

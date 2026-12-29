@@ -32,6 +32,7 @@ TIMEOUT_TIEMPOS = 4
 _cache = {}
 _candado = threading.Lock()
 _candados_clave = {}
+_fallos_cache = {}
 # Tope de entradas: los tiempos por poste admiten ids arbitrarios
 # (tuzsa-<12 caracteres>) y sin tope la caché crecía sin límite en
 # la instancia gratuita. Al llegar, se vacía entera (como el resto
@@ -91,10 +92,16 @@ def _cacheado(clave, ttl, construir, max_respaldo=None):
             entrada = _cache.get(clave)
             if entrada and time.time() - entrada[0] < ttl:
                 return entrada[1]
+            fallo = _fallos_cache.get(clave)
+            if fallo and time.time() - fallo < 20:
+                if entrada and (max_respaldo is None or time.time() - entrada[0] < max_respaldo):
+                    return entrada[1]
+                raise RuntimeError('fuente municipal sin dato ahora')
         try:
             valor = construir()
         except Exception:
             with _candado:
+                _fallos_cache[clave] = time.time()
                 entrada = _cache.get(clave)
             # Respaldo caducado antes que error, pero con tope en
             # datos de minutos (tranvía/Bizi/tiempos): servir una

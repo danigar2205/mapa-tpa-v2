@@ -312,6 +312,9 @@ def _respuesta_rapida(ejecutor, pregunta):
     return texto
 
 
+_CANDADO_IA = threading.BoundedSemaphore(2)
+
+
 class AsistenteIA:
     def __init__(self, api_key=None, modelo=None, base_url=None,
                  llamar_api=None, transporte=None, limite=None):
@@ -339,7 +342,7 @@ class AsistenteIA:
             headers={"Authorization": f"Bearer {self.api_key}",
                      "Content-Type": "application/json",
                      "User-Agent": "Mozilla/5.0", "Accept": "application/json"},
-            json=payload, timeout=12)
+            json=payload, timeout=8)
         resp.raise_for_status()
         return resp.json()
 
@@ -350,11 +353,19 @@ class AsistenteIA:
         """
         if not self.activo:
             return 503, {"error": "El asistente con IA aun no esta activado en el servidor: falta la clave de Groq en Render."}
+        if not _CANDADO_IA.acquire(blocking=False):
+            return 429, {"error": "El asistente está ocupado ahora. Prueba en un momento."}
+        try:
+            return self._responder_con_candado(mensajes_usuario, ip)
+        finally:
+            _CANDADO_IA.release()
+
+    def _responder_con_candado(self, mensajes_usuario, ip="desconocida"):
         if not self.limite.permitir(ip):
             return 429, {"error": "Has alcanzado el limite de preguntas por ahora. Prueba mas tarde."}
         historial = [m for m in (mensajes_usuario or [])
                      if isinstance(m, dict) and m.get("role") in ("user", "assistant")
-                     and isinstance(m.get("content"), str)][:12]
+                     and isinstance(m.get("content"), str)][-12:]
         if not historial or historial[-1]["role"] != "user":
             return 400, {"error": "Falta tu pregunta."}
         for m in historial:
