@@ -542,14 +542,17 @@ def buscar_paradas():
             concesion_param, localidad_param, punto))
     with _LOCK_BUSQUEDA_PARADAS:
         # Otro hilo pudo calcularla mientras esperábamos.
-        if clave_cache in _CACHE_BUSQUEDA_PARADAS:
-            return jsonify(_con_resultados_zaragoza(
-                _CACHE_BUSQUEDA_PARADAS[clave_cache], tokens,
-                concesion_param, localidad_param, punto))
-        return _buscar_paradas_calcular(
-            tokens, texto_norm, localidad_param, punto, radio,
-            limite, concesion_param, incluir_trenes, codigos,
-            clave_cache)
+        payload = _CACHE_BUSQUEDA_PARADAS.get(clave_cache)
+        if payload is None:
+            payload = _buscar_paradas_calcular(
+                tokens, texto_norm, localidad_param, punto, radio,
+                limite, concesion_param, incluir_trenes, codigos,
+                clave_cache)
+    # El enriquecimiento municipal va FUERA del lock: si no, una
+    # búsqueda por texto esperando al Ayuntamiento bloqueaba
+    # también las búsquedas por cercanía de cerca-de.
+    return jsonify(_con_resultados_zaragoza(
+        payload, tokens, concesion_param, localidad_param, punto))
 
 
 def _buscar_paradas_calcular(tokens, texto_norm, localidad_param,
@@ -906,8 +909,7 @@ def _buscar_paradas_calcular(tokens, texto_norm, localidad_param,
     if len(_CACHE_BUSQUEDA_PARADAS) >= 128:
         _CACHE_BUSQUEDA_PARADAS.clear()
     _CACHE_BUSQUEDA_PARADAS[clave_cache] = payload
-    return jsonify(_con_resultados_zaragoza(
-        payload, tokens, concesion_param, localidad_param, punto))
+    return payload
 
 
 
