@@ -530,10 +530,10 @@ def _alternativas_viaje(resultado, fecha, ahora):
         "distancia_directa_m": round(distancia),
         "accesos": {"origen": accesos_o, "destino": accesos_d},
         "fuentes_sin_dato": list(dict.fromkeys(sin_o + sin_d)),
-        "nota": ("Distancias y tiempos a pie/Bizi estimados en "
-                 "línea recta; las rutas directas cruzan líneas "
-                 "comunes urbano/tranvía a 800 m o menos de cada "
-                 "extremo, sin inventar el recorrido."),
+        "nota": ("Accesos a pie y duración del autobús urbano "
+                 "estimados; las rutas de autobús siguen los patrones "
+                 "direccionales del grafo. El tranvía se muestra solo "
+                 "cuando hay paradas cercanas compatibles."),
     }
     if distancia <= 5000:
         alternativas["a_pie"] = {
