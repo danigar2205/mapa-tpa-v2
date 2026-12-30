@@ -51,71 +51,72 @@ jobs:
           PR_REF: ${{ github.event.pull_request.head.sha || github.sha }}
         shell: bash
         run: |
-          set +e
           git fetch origin main
           git checkout --detach origin/main
-          python -m pytest -q \\
-            tests/test_rutas_urbanas.py \\
-            tests/test_urbanos_zaragoza.py \\
-            tests/test_buscador_integrado_zaragoza.py \\
-            tests/test_web_zaragoza_ciudad.py \\
-            tests/test_auditoria_frontend.py \\
-            tests/test_auditoria_planificador.py \\
-            tests/test_auditoria_web_bugs.py \\
-            tests/test_planificador.py \\
-            tests/test_api_v2.py \\
-            --junitxml=baseline.xml
-          baseline_status=$?
+          if python -m pytest -q \
+            tests/test_rutas_urbanas.py \
+            tests/test_urbanos_zaragoza.py \
+            tests/test_buscador_integrado_zaragoza.py \
+            tests/test_web_zaragoza_ciudad.py \
+            tests/test_auditoria_frontend.py \
+            tests/test_auditoria_planificador.py \
+            tests/test_auditoria_web_bugs.py \
+            tests/test_planificador.py \
+            tests/test_api_v2.py \
+            --junitxml=baseline.xml; then
+            baseline_status=0
+          else
+            baseline_status=$?
+          fi
           git checkout --detach "$PR_REF"
-          python -m pytest -q \\
-            tests/test_rutas_urbanas.py \\
-            tests/test_urbanos_zaragoza.py \\
-            tests/test_buscador_integrado_zaragoza.py \\
-            tests/test_web_zaragoza_ciudad.py \\
-            tests/test_auditoria_frontend.py \\
-            tests/test_auditoria_planificador.py \\
-            tests/test_auditoria_web_bugs.py \\
-            tests/test_planificador.py \\
-            tests/test_api_v2.py \\
-            --junitxml=pr.xml
-          pr_status=$?
+          if python -m pytest -q \
+            tests/test_rutas_urbanas.py \
+            tests/test_urbanos_zaragoza.py \
+            tests/test_buscador_integrado_zaragoza.py \
+            tests/test_web_zaragoza_ciudad.py \
+            tests/test_auditoria_frontend.py \
+            tests/test_auditoria_planificador.py \
+            tests/test_auditoria_web_bugs.py \
+            tests/test_planificador.py \
+            tests/test_api_v2.py \
+            --junitxml=pr.xml; then
+            pr_status=0
+          else
+            pr_status=$?
+          fi
           python - <<'PY'
           import sys
           import xml.etree.ElementTree as ET
 
-          def failed(path):
+          def results(path):
               root = ET.parse(path).getroot()
-              return {
+              cases = list(root.iter("testcase"))
+              failed = {
                   f"{case.attrib.get('classname', '')}::{case.attrib.get('name', '')}"
-                  for case in root.iter("testcase")
+                  for case in cases
                   if case.find("failure") is not None or case.find("error") is not None
               }
+              return failed, len(cases)
 
-          base = failed("baseline.xml")
-          head = failed("pr.xml")
+          base, base_count = results("baseline.xml")
+          head, head_count = results("pr.xml")
+          if not base_count or not head_count:
+              print("No se pudo completar una de las suites: falta cobertura de tests.")
+              sys.exit(1)
           added = sorted(head - base)
           fixed = sorted(base - head)
-          print(f"Fallos en main: {len(base)}")
-          print(f"Fallos en PR: {len(head)}")
+          print(f"Tests comparados: main={base_count}, PR={head_count}")
+          print(f"Fallos en main: {len(base)}; fallos en PR: {len(head)}")
           print(f"Fallos nuevos en PR: {len(added)}")
           if fixed:
               print("Fallos corregidos:")
-              print("\\n".join(f"  - {x}" for x in fixed))
+              print("\n".join(f"  - {x}" for x in fixed))
           if added:
               print("Fallos nuevos que bloquean la PR:")
-              print("\\n".join(f"  - {x}" for x in added))
+              print("\n".join(f"  - {x}" for x in added))
               sys.exit(1)
-          if not head and not base:
-              print("Suites comparadas: todas en verde.")
-          else:
-              print("Sin fallos nuevos respecto a main.")
+          print("Sin fallos nuevos respecto a main.")
           PY
           compare_status=$?
-          if [ "$baseline_status" -ne 0 ]; then
-            echo "main contiene fallos previos; se comparan por caso de prueba."
-          fi
-          if [ "$pr_status" -ne 0 ] && [ ! -f pr.xml ]; then
-            echo "La ejecución de PR no generó el informe JUnit."
-            exit 1
-          fi
+          echo "Estado pytest main=$baseline_status PR=$pr_status"
           exit "$compare_status"
