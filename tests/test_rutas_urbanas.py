@@ -40,3 +40,42 @@ def test_santa_isabel_centroide_administrativo():
     assert rutas
     assert "Santa Isabel" in rutas[0]["bajada"]["nombre"]
     assert rutas[0]["caminar_destino_m"] <= 1000
+
+
+def test_base_urbana_disponible_sin_consultas_de_tiempo_real():
+    from datetime import datetime
+    from app import config
+    from app.api import planificador_api as api
+
+    ahora = datetime.now(config.ZONA_HORARIA)
+    origen = {
+        "lat": 41.6517, "lon": -0.8825,
+        "nombre": "Plaza España",
+    }
+    destino = {
+        "lat": 41.6608509, "lon": -0.8019975,
+        "nombre": "Santa Isabel",
+    }
+    base = api._alternativas_urbanas_base(
+        origen, destino, ahora.date(), ahora)
+
+    assert base is not None
+    assert base["es_trayecto_urbano_zgz"] is True
+    assert base["alternativas_parciales"] is True
+    assert base["rutas_urbanas"]
+    assert any("32" in ruta["lineas"] for ruta in base["rutas_urbanas"])
+    assert "minutos" in base["rutas_urbanas"][0]
+    assert base["rutas_urbanas"][0]["minutos"] is None
+
+
+def test_base_urbana_no_clasifica_trayecto_que_sale_de_zaragoza():
+    from datetime import datetime
+    from app import config
+    from app.api import planificador_api as api
+
+    ahora = datetime.now(config.ZONA_HORARIA)
+    origen = {"lat": 41.6517, "lon": -0.8825, "nombre": "Zaragoza"}
+    destino = {"lat": 41.353, "lon": -1.643, "nombre": "Calatayud"}
+
+    assert api._alternativas_urbanas_base(
+        origen, destino, ahora.date(), ahora) is None

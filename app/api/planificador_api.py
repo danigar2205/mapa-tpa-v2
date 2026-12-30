@@ -403,7 +403,68 @@ def _rutas_directas(accesos_o, accesos_d, es_hoy):
     return salida
 
 
-def _alternativas_viaje(resultado, fecha, ahora):
+def _alternativas_urbanas_base(origen, destino, fecha, ahora):
+    """Calcula primero la parte urbana, sin esperar fuentes externas.
+
+    El grafo municipal es local al servidor. Debe estar disponible aunque
+    las consultas de paradas/minutos, tranvía o Bizi agoten su presupuesto.
+    Así una demora de esas fuentes no puede convertir un viaje urbano en
+    «no quedan salidas» ni borrar todas las rutas del resultado.
+    """
+    try:
+        lat_o, lon_o = float(origen["lat"]), float(origen["lon"])
+        lat_d, lon_d = float(destino["lat"]), float(destino["lon"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    if not all(math.isfinite(v) for v in (lat_o, lon_o, lat_d, lon_d)):
+        return None
+    es_urbano = _en_zaragoza(lat_o, lon_o) and _en_zaragoza(lat_d, lon_d)
+    if not es_urbano:
+        return None
+
+    distancia = _distancia_m(lat_o, lon_o, lat_d, lon_d)
+    rutas_urbanas = []
+    try:
+        rutas_urbanas = rutas_urbanas_mod.rutas_urbanas(
+            lat_o, lon_o, lat_d, lon_d,
+            es_noche=bool(fecha == ahora.date() and ahora.hour < 6),
+            nombre_origen=str(origen.get("nombre") or ""),
+            nombre_destino=str(destino.get("nombre") or ""))
+    except Exception:
+        # El bloque se conserva incluso si el grafo falla: el cliente
+        # podrá mostrar el aviso urbano específico, no el de TPA/tren.
+        rutas_urbanas = []
+
+    alternativas = {
+        "es_hoy": fecha == ahora.date(),
+        "es_trayecto_urbano_zgz": True,
+        "rutas_directas": [],
+        "rutas_urbanas": rutas_urbanas,
+        "distancia_directa_m": round(distancia),
+        "accesos": {"origen": [], "destino": []},
+        "fuentes_sin_dato": [],
+        "alternativas_parciales": True,
+        "mensaje_parcial": (
+            "Se muestran los recorridos urbanos calculados. En este intento "
+            "no se han podido completar todos los minutos y datos en vivo; "
+            "vuelve a buscar para consultarlos de nuevo."
+        ),
+        "nota": (
+            "La duración de las rutas urbanas es estimada. Los minutos de "
+            "primera subida solo se muestran cuando los facilita la fuente "
+            "municipal en vivo."
+        ),
+    }
+    if distancia <= 5000:
+        alternativas["a_pie"] = {
+            "distancia_m": round(distancia),
+            "duracion_min": max(1, math.ceil(distancia / 83.33)),
+            "nota": "Estimación en línea recta a 5 km/h.",
+        }
+    return alternativas
+
+
+def _alternativas_viaje(resultado, fecha, ahora, alternativas_base=None):
     """Alternativas honestas además de TPA/tren.
 
     A pie, Bizi con estaciones reales, rutas directas
@@ -490,35 +551,33 @@ def _alternativas_viaje(resultado, fecha, ahora):
             salida.append(item)
         return salida
     accesos_o, accesos_d = limpios(accesos_o), limpios(accesos_d)
-    # Trayecto dentro de Zaragoza ciudad: manda lo urbano
-    # (rutas directas, Bizi, a pie); el interurbano TPA no
-    # sirve para moverse por la ciudad y el cliente lo oculta
-    # si no hay opciones interurbanas/de tren.
+    # El bloque urbano se calcula antes de iniciar las fuentes externas.
+    # Si el llamador ya calculó una base rápida, se reutiliza sin duplicar
+    # el grafo. En las rutas completas se completan después los minutos
+    # exclusivamente con la fuente municipal.
+    base = (copy.deepcopy(alternativas_base)
+            if isinstance(alternativas_base, dict)
+            else _alternativas_urbanas_base(origen, destino, fecha, ahora))
     es_trayecto_urbano_zgz = bool(
-        _en_zaragoza(lat_o, lon_o) and _en_zaragoza(lat_d, lon_d))
+        base and base.get("es_trayecto_urbano_zgz"))
+    rutas_urbanas = list((base or {}).get("rutas_urbanas") or [])
     rutas_directas = _rutas_directas(accesos_o, accesos_d, es_hoy)
-    # Rutas urbanas completas con transbordo sobre el orden
-    # oficial por sentido: sin esto, un trayecto sin línea
-    # común (p. ej. a Santa Isabel) solo enseñaba «Sube en…».
-    rutas_urbanas = []
     if es_trayecto_urbano_zgz:
         try:
-            rutas_urbanas = rutas_urbanas_mod.rutas_urbanas(
-                lat_o, lon_o, lat_d, lon_d,
-                es_noche=bool(es_hoy and ahora.hour < 6),
-                nombre_origen=str(origen.get("nombre") or ""),
-                nombre_destino=str(destino.get("nombre") or ""))
             rutas_urbanas = _completar_minutos_subida(
                 rutas_urbanas, es_hoy)
         except Exception:
-            rutas_urbanas = []
+            # La base local sigue siendo válida aunque falle el feed
+            # municipal; nunca se descarta un itinerario ya calculado.
+            pass
         directas_urbanas = {r["linea"] for r in rutas_urbanas
                             if not r.get("transbordos")}
         rutas_directas = [
             r for r in rutas_directas
             if r.get("modo") != "urbano"
             or r.get("linea") not in directas_urbanas]
-    alternativas = {
+    alternativas = copy.deepcopy(base) if base else {}
+    alternativas.update({
         "es_hoy": es_hoy,
         "es_trayecto_urbano_zgz": es_trayecto_urbano_zgz,
         "rutas_directas": rutas_directas,
@@ -530,7 +589,17 @@ def _alternativas_viaje(resultado, fecha, ahora):
                  "línea recta; las rutas directas cruzan líneas "
                  "comunes urbano/tranvía a 800 m o menos de cada "
                  "extremo, sin inventar el recorrido."),
-    }
+    })
+    fuentes_incompletas = bool(sin_o or sin_d)
+    alternativas["alternativas_parciales"] = fuentes_incompletas
+    if fuentes_incompletas:
+        alternativas["mensaje_parcial"] = (
+            "Algunas fuentes de transporte no han respondido en este "
+            "intento. Los recorridos calculados se conservan; vuelve a "
+            "buscar para actualizar minutos y disponibilidad."
+        )
+    else:
+        alternativas.pop("mensaje_parcial", None)
     if distancia <= 5000:
         alternativas["a_pie"] = {
             "distancia_m": round(distancia),
@@ -638,7 +707,9 @@ def planificar_ruta():
         copia = dict(punto)
         for campo in ("lat", "lon"):
             if isinstance(copia.get(campo), (int, float)):
-                copia[campo] = round(float(copia[campo]), 3)
+                # 5 decimales (~1 m): 3 decimales (~100 m) mezclaban
+                # puntos exactos distintos en el planificador.
+                copia[campo] = round(float(copia[campo]), 5)
         return copia
     try:
         clave_cache = json.dumps(
@@ -653,7 +724,9 @@ def planificar_ruta():
     if clave_cache:
         with _BLOQUEO_CACHE_PLAN:
             respuesta_cache = _CACHE_RESPUESTA.get(clave_cache)
-            if respuesta_cache and \
+            if respuesta_cache and fecha != ahora.date() and \
+                    not (respuesta_cache[1].get("alternativas") or {}).get(
+                        "alternativas_parciales") and \
                     time.monotonic() - respuesta_cache[0] < 300:
                 respuesta = jsonify(
                     copy.deepcopy(respuesta_cache[1]))
@@ -663,7 +736,8 @@ def planificar_ruta():
             if entrada and time.monotonic() - entrada[0] < entrada[1]:
                 resultado = copy.deepcopy(entrada[2])
                 return _responder_planificacion(
-                    resultado, fecha, hora, todo_el_dia, ahora)
+                    resultado, fecha, hora, todo_el_dia, ahora,
+                    alternativas_base=alternativas_base)
             _CACHE_PLAN.pop(clave_cache, None)
     if criterios is not None and not isinstance(criterios, dict):
         return _error("criterios no válidos", 400)
@@ -674,9 +748,15 @@ def planificar_ruta():
                       for c in ("lat", "lon"))
     except Exception:
         _coords = False
+    # Calcular las rutas urbanas locales antes de esperar a Ayuntamiento,
+    # tranvía o Bizi. Esta base se entrega incluso si las fuentes lentas
+    # agotan el plazo de la petición.
+    alternativas_base = (
+        _alternativas_urbanas_base(origen, destino, fecha, ahora)
+        if _coords else None)
     if _coords:
-        # Alternativas (fuentes externas) en paralelo con el
-        # dominio: en serie sumaban hasta 4,5 s tras el RAPTOR.
+        # Fuentes externas en paralelo con el dominio; la parte urbana
+        # rápida ya está calculada y no depende de este futuro.
         from concurrent.futures import ThreadPoolExecutor
         from flask import current_app
         _app = current_app._get_current_object()
@@ -684,7 +764,7 @@ def planificar_ruta():
             with _app.app_context():
                 return _alternativas_viaje(
                     {"origen": origen, "destino": destino},
-                    fecha, ahora)
+                    fecha, ahora, alternativas_base)
         _ej_alt = ThreadPoolExecutor(max_workers=1)
         futuro_alt = _ej_alt.submit(_alt_paralelo)
         _ej_alt.shutdown(wait=False)
@@ -706,11 +786,13 @@ def planificar_ruta():
     return _responder_planificacion(
         resultado, fecha, hora, todo_el_dia, ahora,
         futuro_alt=futuro_alt,
-        clave_cache=clave_cache)
+        clave_cache=clave_cache,
+        alternativas_base=alternativas_base)
 
 
 def _responder_planificacion(resultado, fecha, hora, todo_el_dia, ahora,
-                             futuro_alt=None, clave_cache=None):
+                             futuro_alt=None, clave_cache=None,
+                             alternativas_base=None):
     # Tiempo real (solo hoy): se re-evalua la conexion con la hora
     # ajustada; si un transbordo se pierde, se busca la siguiente opcion.
     from concurrent.futures import ThreadPoolExecutor
@@ -844,9 +926,20 @@ def _responder_planificacion(resultado, fecha, hora, todo_el_dia, ahora,
             alternativas = futuro_alt.result(
                 timeout=4.0 if not resultado.get("opciones") else 1.5)
         else:
-            alternativas = _alternativas_viaje(resultado, fecha, ahora)
+            alternativas = _alternativas_viaje(
+                resultado, fecha, ahora, alternativas_base)
     except Exception:
-        alternativas = None
+        # Un timeout de fuentes externas no puede borrar la ruta urbana
+        # que ya se calculó localmente. No se inventan minutos en vivo.
+        alternativas = (copy.deepcopy(alternativas_base)
+                        if alternativas_base else None)
+        if alternativas is not None:
+            alternativas["alternativas_parciales"] = True
+            alternativas["mensaje_parcial"] = (
+                "No se han podido completar los datos en vivo en este "
+                "intento. Se conservan las rutas estimadas; vuelve a "
+                "buscar para consultar minutos y disponibilidad."
+            )
     if alternativas:
         resultado = {**resultado, "alternativas": alternativas,
                      "es_trayecto_urbano_zgz": bool(
@@ -872,7 +965,12 @@ def _responder_planificacion(resultado, fecha, hora, todo_el_dia, ahora,
     resultado = {**resultado, "avisos_desvios": [
         a for a in desvios_oficiales.avisos_desvios()
         if not a["lineas"] or lineas_usadas.intersection(a["lineas"])]}
-    if clave_cache:
+    # La respuesta final incluye minutos en vivo: no se cachea para hoy.
+    # Tampoco se cachean respuestas parciales, para que un timeout de
+    # fuente no perpetúe durante 5 minutos una alternativa incompleta.
+    if clave_cache and fecha != ahora.date() and not (
+            (resultado.get("alternativas") or {}).get(
+                "alternativas_parciales")):
         with _BLOQUEO_CACHE_PLAN:
             if len(_CACHE_RESPUESTA) >= 128:
                 _CACHE_RESPUESTA.clear()
