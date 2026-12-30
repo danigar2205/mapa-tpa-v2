@@ -10425,7 +10425,16 @@
         "Camina hasta tu destino", "",
         distanciaAltTexto(ruta.caminar_destino_m), false);
       timeline += '</div>' +
-        (ruta.nota ? '<p class="nota">' + esc(ruta.nota) + '</p>' : "");
+        (ruta.nota ? '<p class="nota">' + esc(ruta.nota) + '</p>' : "") +
+        (ruta.atribucion_peatonal ? '<p class="nota atribucion-peatonal">' +
+          '<a href="' + esc(ruta.atribucion_peatonal_url ||
+            "https://www.openstreetmap.org/copyright") +
+          '" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a>' +
+          ' · Motor de rutas peatonales FOSSGIS · ' +
+          '<a href="' + esc(ruta.corregir_mapa_url ||
+            "https://www.openstreetmap.org/fixthemap") +
+          '" target="_blank" rel="noopener noreferrer">Corregir el mapa</a>' +
+          '</p>' : "");
       html += tarjeta("urbano",
         "Línea " + lineas.join(" → ") +
           (ruta.transbordos === 1 ? " · 1 transbordo"
