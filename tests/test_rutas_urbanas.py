@@ -258,6 +258,38 @@ def test_endpoint_de_alternativas_incluye_ruta_urbana_completa(monkeypatch):
 
 
 
+def test_endpoint_de_alternativas_incluye_ruta_urbana_directa_sin_transbordo(monkeypatch):
+    # La retirada del atajo por número de línea no debe hacer
+    # desaparecer las rutas directas reales: ahora deben salir del
+    # mismo grafo direccional que calcula los trayectos con cambios.
+    monkeypatch.setattr(
+        buscador_lugar, "candidatos_todos_modos",
+        lambda *args, **kwargs: ([], []))
+    monkeypatch.setattr(PLAN, "_completar_minutos_subida",
+                        lambda rutas, es_hoy: rutas)
+    monkeypatch.setattr(RU, "_consultar_pares_peatonales",
+                        lambda pares: {})
+    ahora = datetime.now(config.ZONA_HORARIA)
+    origen = {
+        "lat": ORIGEN[0], "lon": ORIGEN[1],
+        "nombre": "Antonio Leyva",
+    }
+    destino = {
+        "lat": PLAZA_ESPANA[0], "lon": PLAZA_ESPANA[1],
+        "nombre": "Plaza España",
+    }
+    with flask_app.app_context():
+        alternativas = PLAN._alternativas_viaje(
+            {"origen": origen, "destino": destino},
+            ahora.date(), ahora)
+    assert alternativas["es_trayecto_urbano_zgz"]
+    assert alternativas["rutas_urbanas"]
+    assert any(
+        ruta["transbordos"] == 0 and len(ruta["tramos"]) == 1
+        for ruta in alternativas["rutas_urbanas"]
+    )
+
+
 def test_router_externo_usa_perfil_peatonal(monkeypatch):
     RU._OSM_CACHE.clear()
     monkeypatch.setattr(RU, "_OSM_ULTIMA_PETICION", 0.0)
