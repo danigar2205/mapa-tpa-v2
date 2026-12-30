@@ -42,7 +42,8 @@ def test_tiempos_pasobus_parsea_y_filtra(monkeypatch):
         def raise_for_status(self): pass
     monkeypatch.setattr(u.requests, "get", lambda *a, **k: R())
     d = u._tiempos_pasobus("14")
-    assert d == [{"linea": "53", "destino": "Miralbueno",
+    assert d == [{"linea": "53", "color": "#DC0F66",
+                  "destino": "Miralbueno",
                   "primero": 4, "minutos": 4, "segundo": 12}]
 
 
@@ -202,7 +203,8 @@ def test_poste_3036_33_ahora_y_n3_sin_estimacion(monkeypatch):
     monkeypatch.setattr(u, "_tiempos_pasobus", lambda numero: [
         {"linea": "51", "destino": "ESTACION DELICIAS",
          "primero": 7, "segundo": 18},
-        {"linea": "33", "destino": "DELICIAS",
+        {"linea": "33", "color": "#C5CD01",
+        "destino": "DELICIAS",
          "primero": 0, "segundo": 4},
         {"linea": "52", "destino": "MIRALBUENO",
          "primero": 2, "segundo": 10},
@@ -235,7 +237,8 @@ def test_pasobus_promueve_minuto_real_y_ordena(monkeypatch):
         def raise_for_status(self): pass
     monkeypatch.setattr(u.requests, "get", lambda *a, **k: R())
     assert u._tiempos_pasobus("3036") == [{
-        "linea": "33", "destino": "DELICIAS",
+        "linea": "33", "color": "#C5CD01",
+        "destino": "DELICIAS",
         "primero": 4, "minutos": 4, "segundo": 12}]
 
 
@@ -254,3 +257,22 @@ def test_ficha_poste_chapas_y_ahora_ancho_fijo():
     assert "lineasConfirmadas" in main
     assert "flex:0 0 64px" in web
     assert "flex:0 0 96px" in web
+
+
+def test_colores_oficiales_y_c1_c4_cortas_no_circulares():
+    # Daniel, 2026-12-30: color por línea del sistema de 2019;
+    # C1/C4 son cortas, las circulares son Ci1-Ci4.
+    lineas = {l["id"]: l for l in u._cargar_lineas()}
+    assert len(lineas) == 44
+    assert set(u.COLORES_LINEAS_URBANAS) == set(lineas)
+    assert all(l["color"] == u.COLORES_LINEAS_URBANAS[l["id"]]
+               for l in lineas.values())
+    assert lineas["32"]["color"] == "#E6659F"
+    assert lineas["33"]["color"] == "#C5CD01"
+    assert lineas["34"]["color"] == "#7A1142"
+    assert lineas["52"]["color"] == "#0F6255"
+    assert lineas["C1"]["grupo"] == "Cortas"
+    assert lineas["C4"]["grupo"] == "Cortas"
+    assert [lineas[c]["grupo"] for c in ("Ci1", "Ci2", "Ci3", "Ci4")] == ["Circulares"] * 4
+    assert u.payload_linea("C1")["grupo"] == "Cortas"
+    assert u.payload_linea("C4")["color"] == "#8B4896"

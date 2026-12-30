@@ -1687,6 +1687,9 @@
       background:var(--superficie,#fff); color:inherit; border:1px solid var(--borde);
       border-radius:14px; padding:12px 14px; }
     .zgz-fila small { display:block; color:var(--texto-sec); font-size:13px; margin-top:2px; }
+    .zgz-linea-chip { display:inline-flex; align-items:center; justify-content:center; min-width:58px; min-height:42px; padding:8px 12px; border-radius:16px; color:var(--texto-linea,#fff); background:var(--color-linea,#1463a5); font-size:17px; font-weight:900; box-sizing:border-box; }
+    .zgz-grupo { margin:20px 0 8px; font-size:21px; }
+    .chapa-linea { display:inline-flex; align-items:center; justify-content:center; min-width:42px; padding:4px 9px; border-radius:12px; color:var(--texto-linea,#fff); background:var(--color-linea,#64748b); font-weight:900; }
     div.zgz-fila { cursor:default; box-sizing:border-box; }
     .zgz-dato { font-weight:800; white-space:nowrap; text-align:right; }
     .zgz-dato small { font-weight:400; }
@@ -1703,11 +1706,11 @@
     .zgz-poste-directo i { display:inline-block; width:9px; height:9px; border-radius:50%; background:#15803d; margin-right:7px; box-shadow:0 0 0 5px rgba(21,128,61,.14); }
     .zgz-poste-resumen h3 { margin:12px 0 3px; font-size:22px; letter-spacing:-.02em; }
     .zgz-poste-lineas { display:flex; flex-wrap:wrap; gap:8px; margin-top:14px; }
-    .zgz-poste-linea { border:0; border-radius:17px; flex:0 0 64px; width:64px; min-width:64px; min-height:42px; padding:9px 13px; color:#fff; background:linear-gradient(145deg,#33373b,#1463a5); font:inherit; font-size:15px; font-weight:900; cursor:pointer; box-shadow:0 7px 16px rgba(20,99,165,.24); }
+    .zgz-poste-linea { border:0; border-radius:17px; flex:0 0 64px; width:64px; min-width:64px; min-height:42px; padding:9px 13px; color:var(--texto-linea,#fff); background:var(--color-linea,#1463a5); font:inherit; font-size:15px; font-weight:900; cursor:pointer; box-shadow:0 7px 16px rgba(20,99,165,.24); }
     .zgz-poste-lista { background:var(--superficie,#fff); border:1px solid var(--borde); border-radius:28px; padding:6px 16px; box-shadow:0 18px 42px rgba(34,38,41,.11); margin-top:12px; }
     .zgz-poste-fila { display:flex; align-items:center; gap:14px; width:100%; min-height:88px; padding:13px 2px; border:0; border-bottom:1px solid var(--borde); background:transparent; color:inherit; font:inherit; text-align:left; cursor:pointer; box-sizing:border-box; }
     .zgz-poste-fila:last-child { border-bottom:0; }
-    .zgz-poste-badge { flex:0 0 58px; min-height:48px; display:flex; align-items:center; justify-content:center; border-radius:17px; color:#fff; background:linear-gradient(145deg,#33373b,#1463a5); font-size:18px; font-weight:900; box-shadow:0 7px 16px rgba(20,99,165,.22); }
+    .zgz-poste-badge { flex:0 0 58px; min-height:48px; display:flex; align-items:center; justify-content:center; border-radius:17px; color:var(--texto-linea,#fff); background:var(--color-linea,#1463a5); font-size:18px; font-weight:900; box-shadow:0 7px 16px rgba(20,99,165,.22); }
     .zgz-poste-centro { flex:1; min-width:0; }
     .zgz-poste-destino { display:block; font-size:18px; font-weight:850; line-height:1.2; overflow-wrap:anywhere; }
     .zgz-poste-siguiente { display:block; color:var(--texto-sec); font-size:13.5px; margin-top:4px; line-height:1.35; }
@@ -2153,9 +2156,40 @@
     "#7c3aed", "#db2777", "#0891b2", "#65a30d", "#ea580c", "#4f46e5",
     "#0d9488", "#b91c1c", "#9333ea", "#15803d", "#c026d3", "#0369a1",
     "#a16207", "#be185d", "#166534", "#1d4ed8"];
+  /* Color de cada línea urbana del sistema Ayuntamiento/Avanza
+     de 2019 (Ci3/Ci4 y 60, posteriores, con su color actual).
+     C1/C4 son cortas, no circulares. */
+  var COLORES_LINEAS_URBANAS = {"21":"#978585", "22":"#048A93", "23":"#508A33", "25":"#EAA200", "28":"#C58403", "29":"#F4C100", "30":"#13B7D4", "31":"#D21B1C", "32":"#E6659F", "33":"#C5CD01", "34":"#7A1142", "35":"#435C9E", "36":"#0293D1", "38":"#8BA715", "39":"#6F58A0", "40":"#A61264", "41":"#CE9D47", "42":"#14B6C1", "43":"#F8AD12", "44":"#2CA737", "50":"#C12D78", "51":"#DD5250", "52":"#0F6255", "53":"#DC0F66", "54":"#D94318", "55":"#553580", "56":"#13A993", "57":"#0C422A", "58":"#008045", "59":"#A5C711", "60":"#472565", "C1":"#91960C", "C4":"#8B4896", "Ci1":"#ED6C10", "Ci2":"#6F2283", "Ci3":"#AF1380", "Ci4":"#2B4B88", "N1":"#9DC418", "N2":"#ED6669", "N3":"#009FE3", "N4":"#E6007E", "N5":"#EAA200", "N6":"#4BB57C", "N7":"#FFED00"};
+  function colorLineaUrbana(linea) {
+    return COLORES_LINEAS_URBANAS[String(linea)] ||
+      (String(linea) === "L1" ? "#C8102E" : "#1463A5");
+  }
+  function textoSobreColorLinea(hex) {
+    var n = parseInt(String(hex).replace("#", ""), 16);
+    function lineal(c) { c = c / 255;
+      return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }
+    var lum = 0.2126 * lineal((n >> 16) & 255) +
+      0.7152 * lineal((n >> 8) & 255) + 0.0722 * lineal(n & 255);
+    return (lum + 0.05) / 0.05 >= 1.05 / (lum + 0.05)
+      ? "#1C1E21" : "#FFFFFF";
+  }
+  function estiloLineaUrbana(linea) {
+    var color = colorLineaUrbana(linea);
+    return "--color-linea:" + color + ";--texto-linea:" +
+      textoSobreColorLinea(color);
+  }
+  function chapaLineaUrbanaHTML(linea, clase) {
+    return '<span class="' + (clase || "zgz-linea-chip") +
+      '" style="' + estiloLineaUrbana(linea) + '">' +
+      esc(linea) + '</span>';
+  }
   function colorLinea(nombreLinea, concesion) {
     if (esLineaTren(nombreLinea, concesion || estado.concesion)) {
       return nombreLinea === "Regional" ? COLOR_REGIONAL : COLOR_CERCANIAS;
+    }
+    if (COLORES_LINEAS_URBANAS[String(nombreLinea)] &&
+        (!concesion || concesion === "urbano")) {
+      return COLORES_LINEAS_URBANAS[String(nombreLinea)];
     }
     if (!concesion || concesion === estado.concesion) {
       for (var i = 0; i < estado.rutas.length; i++) {
@@ -8373,8 +8407,19 @@
           var lineas = (d.lineas || []).filter(function (l) {
             return !q || zgzNorm(l.nombre + " " + l.destino).indexOf(q) !== -1;
           });
+          var grupoActual = "";
           lista.innerHTML = (lineas.slice(0, 60).map(function (l) {
-            return zgzFila("Línea " + l.nombre, l.destino, "", 'data-zgz-linea="' + esc(l.id) + '"');
+            var cabeceraGrupo = "";
+            if (l.grupo && l.grupo !== grupoActual) {
+              grupoActual = l.grupo;
+              cabeceraGrupo = '<h3 class="zgz-grupo">' +
+                esc(grupoActual === "Diurnas" ? "Líneas urbanas" : grupoActual) + '</h3>';
+            }
+            return cabeceraGrupo + '<button class="zgz-fila" type="button" data-zgz-linea="' +
+              esc(l.id) + '">' + chapaLineaUrbanaHTML(l.id) +
+              '<span style="flex:1">' + esc(l.destino) +
+              (l.grupo ? '<small>' + esc(l.grupo) + '</small>' : '') +
+              '</span><span aria-hidden="true">›</span></button>';
           }).join("") || '<p class="nota">Ninguna línea coincide. Prueba con su número, p. ej. 21 o N1.</p>') +
             zgzRecorte(lineas.length, Math.min(60, lineas.length));
           lista.querySelectorAll("[data-zgz-linea]").forEach(function (b) {
@@ -8484,7 +8529,9 @@
         });
       });
       zona.insertAdjacentHTML("afterbegin", '<button class="btn" type="button" data-zgz-volver>← Líneas urbanas</button>' +
-        '<p class="nota" style="margin-top:8px"><b>Línea ' + esc(d.linea) + '</b> · ' + esc(d.cabecera || d.destino || "") + '</p>');
+        '<p class="nota" style="margin-top:8px">' + chapaLineaUrbanaHTML(d.linea) +
+        ' <b>' + esc(d.cabecera || d.destino || "") + '</b>' +
+        (d.grupo ? ' · ' + esc(d.grupo) : '') + '</p>');
       zona.querySelector("[data-zgz-volver]").addEventListener("click", function () { pintarZaragozaWeb("urbanos"); });
     }).catch(function () {
       zgzError(zona, token, function () { zgzLineaUrbana(zona, linea); });
@@ -8534,7 +8581,8 @@
         (lineas.length === 1 ? ' línea' : ' líneas') +
         '. Toca una chapa para ver su recorrido.</p><div class="zgz-poste-lineas">' +
         lineas.map(function (l) {
-          return '<button class="zgz-poste-linea" type="button" data-zgz-linea-poste="' +
+          return '<button class="zgz-poste-linea" type="button" style="' +
+            estiloLineaUrbana(l) + '" data-zgz-linea-poste="' +
             esc(l) + '" aria-label="Ver recorrido de la línea ' + esc(l) + '">' + esc(l) + '</button>';
         }).join("") + '</div></section>' +
         '<h3 class="zgz-bizi-titulo">Próximos autobuses</h3>' +
@@ -8559,7 +8607,7 @@
             '<span class="num">' + esc(primero) + '</span><span class="min"> min</span>';
           return '<button class="zgz-poste-fila" type="button" data-zgz-linea-poste="' + esc(t.linea) +
             '" aria-label="Línea ' + esc(t.linea) + ' hacia ' + esc(t.destino) + '. Ver recorrido">' +
-            '<span class="zgz-poste-badge">' + esc(t.linea) + '</span>' +
+            '<span class="zgz-poste-badge" style="' + estiloLineaUrbana(t.linea) + '">' + esc(t.linea) + '</span>' +
             '<span class="zgz-poste-centro"><span class="zgz-poste-destino">' + esc(t.destino || (String(t.linea).charAt(0) === "N" ? "Línea nocturna" : "Sin estimación ahora")) +
             '</span><span class="zgz-poste-siguiente">' + esc(siguiente) + '</span></span>' +
             '<span class="zgz-poste-tiempo">' + tiempo + '</span>' +
@@ -10421,7 +10469,9 @@
   }
   function pasoAltHTML(o, prefijo) {
     var chapas = (o.lineas || []).slice(0, 6).map(function (l) {
-      return '<span class="chapa-linea">' + esc(l) + '</span>';
+      return (o.modo === "urbano" || o.modo === "tranvia")
+        ? chapaLineaUrbanaHTML(l, "chapa-linea")
+        : '<span class="chapa-linea">' + esc(l) + '</span>';
     }).join("");
     return '<div class="ruta-paso">' + iconoAlt(o.modo) +
       '<span class="ruta-paso-nombre">' + esc(prefijo + (o.nombre || "")) +
@@ -10456,11 +10506,11 @@
       });
       return html;
     }
-    function tarjeta(icono, titulo, duracion, pasosHtml, claseExtra) {
+    function tarjeta(icono, titulo, duracion, pasosHtml, claseExtra, chapasHtml) {
       if (!pasosHtml) return "";
       return '<article class="ruta-tarjeta' +
         (claseExtra ? " " + claseExtra : "") + '"><header>' +
-        iconoAlt(icono) +
+        iconoAlt(icono) + (chapasHtml || "") +
         '<h4>' + esc(titulo) + '</h4>' +
         (duracion ? '<strong class="ruta-duracion">' + esc(duracion) +
           '</strong>' : "") + '</header>' + pasosHtml + '</article>';
@@ -10507,13 +10557,16 @@
       timeline += '</div>' +
         (ruta.nota ? '<p class="nota">' + esc(ruta.nota) + '</p>' : "");
       html += tarjeta("urbano",
-        "Línea " + lineas.join(" → ") +
+        "Hacia " + ((tramos[tramos.length - 1] || {}).destino || "tu destino") +
           (ruta.transbordos === 1 ? " · 1 transbordo"
             : ruta.transbordos > 1
               ? " · " + ruta.transbordos + " transbordos" : ""),
         ruta.duracion_estimada_min != null
           ? "~" + ruta.duracion_estimada_min + " min est." : "",
-        timeline);
+        timeline, "",
+        lineas.map(function (l) {
+          return chapaLineaUrbanaHTML(l, "chapa-linea");
+        }).join(" → "));
     });
     rutasDirectas.slice(0, 3).forEach(function (ruta) {
       if (!ruta || !ruta.subida || !ruta.bajada) return;
@@ -10521,8 +10574,7 @@
         (ruta.subida.nombre || "").toLowerCase()] = true;
       vistos[(ruta.bajada.modo || "") + "|" +
         (ruta.bajada.nombre || "").toLowerCase()] = true;
-      var titulo = (ruta.modo === "tranvia" ? "Tranvía " : "Bus urbano ") +
-        (ruta.linea || "");
+      var titulo = ruta.modo === "tranvia" ? "Tranvía directo" : "Bus urbano directo";
       var timeline = '<div class="ruta-timeline">' +
         pasoTimelineHTML("a_pie", "Camina hasta " +
           (ruta.subida.nombre || ""),
@@ -10543,7 +10595,7 @@
         (ruta.nota ? '<p class="nota">' + esc(ruta.nota) + '</p>' : "");
       html += tarjeta(ruta.modo, titulo,
         ruta.minutos != null ? "en " + ruta.minutos + " min" : "",
-        timeline);
+        timeline, "", chapaLineaUrbanaHTML(ruta.linea || "", "chapa-linea"));
     });
     if (alt.a_pie) html += tarjeta("a_pie", "A pie",
       alt.a_pie.duracion_min + " min",

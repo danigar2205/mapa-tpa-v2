@@ -159,8 +159,8 @@ LINEAS_PUBLICAS = [
     ("58", "Fuente de la Junquera – Tranvía", "Diurnas"),
     ("59", "Arcosur – Tranvía", "Diurnas"),
     ("60", "Avda. Estudiantes – Actur Rey Fernando", "Diurnas"),
-    ("C1", "Plaza de las Canteras – Complejo Funerario", "Circulares"),
-    ("C4", "Plaza de las Canteras – Puerto Venecia", "Circulares"),
+    ("C1", "Plaza de las Canteras – Complejo Funerario", "Cortas"),
+    ("C4", "Plaza de las Canteras – Puerto Venecia", "Cortas"),
     ("Ci1", "Circular 1", "Circulares"),
     ("Ci2", "Circular 2", "Circulares"),
     ("Ci3", "Circular 3", "Circulares"),
@@ -175,6 +175,29 @@ LINEAS_PUBLICAS = [
 ]
 LINEAS_VALIDAS = {c for c, _, _ in LINEAS_PUBLICAS}
 DESTINO_LINEA = {c: d for c, d, _ in LINEAS_PUBLICAS}
+
+# Color identificativo de cada línea del sistema de información
+# implantado por Ayuntamiento/Avanza el 26-04-2019. Ci3/Ci4 y la
+# 60 son posteriores: llevan el color con el que se señalizan hoy.
+# C1/C4 son líneas cortas/lanzadera, no circulares; las circulares
+# son Ci1-Ci4 (Daniel, 2026-12-30).
+COLORES_LINEAS_URBANAS = {
+    "21": "#978585", "22": "#048A93", "23": "#508A33", "25": "#EAA200",
+    "28": "#C58403", "29": "#F4C100", "30": "#13B7D4", "31": "#D21B1C",
+    "32": "#E6659F", "33": "#C5CD01", "34": "#7A1142", "35": "#435C9E",
+    "36": "#0293D1", "38": "#8BA715", "39": "#6F58A0", "40": "#A61264",
+    "41": "#CE9D47", "42": "#14B6C1", "43": "#F8AD12", "44": "#2CA737",
+    "50": "#C12D78", "51": "#DD5250", "52": "#0F6255", "53": "#DC0F66",
+    "54": "#D94318", "55": "#553580", "56": "#13A993", "57": "#0C422A",
+    "58": "#008045", "59": "#A5C711", "60": "#472565", "C1": "#91960C",
+    "C4": "#8B4896", "Ci1": "#ED6C10", "Ci2": "#6F2283", "Ci3": "#AF1380",
+    "Ci4": "#2B4B88", "N1": "#9DC418", "N2": "#ED6669", "N3": "#009FE3",
+    "N4": "#E6007E", "N5": "#EAA200", "N6": "#4BB57C", "N7": "#FFED00",
+}
+
+
+def color_linea_urbana(linea):
+    return COLORES_LINEAS_URBANAS.get(_texto(linea), "#1463A5")
 
 
 def _lineas_publicas(lineas):
@@ -267,7 +290,8 @@ def _cargar_postes():
 def _cargar_lineas():
     # Catálogo público fijo verificado; la API municipal mezcla
     # códigos internos/antiguos y a veces ni responde.
-    return [{"id": c, "nombre": c, "destino": d, "grupo": g}
+    return [{"id": c, "nombre": c, "destino": d, "grupo": g,
+             "color": color_linea_urbana(c)}
             for c, d, g in LINEAS_PUBLICAS]
 
 
@@ -338,6 +362,9 @@ def payload_linea(linea_id):
             destinos.append(sentido["destino"])
     cabecera = " ↔ ".join(destinos)
     return {"disponible": True, "linea": linea_id,
+            "color": color_linea_urbana(linea_id),
+            "grupo": next((g for c, _d, g in LINEAS_PUBLICAS
+                           if c == linea_id), ""),
             "destino": cabecera, "cabecera": cabecera,
             "sentidos": sentidos, "paradas": paradas,
             "atribucion": ATRIBUCION_ORDEN,
@@ -412,7 +439,8 @@ def _tiempos_pasobus(numero):
         # con el siguiente escondido debajo (33 en poste 3036).
         reales = sorted({t for t in tiempos if t is not None})
         destinos.append({
-            "linea": linea, "destino": destino,
+            "linea": linea, "color": color_linea_urbana(linea),
+            "destino": destino,
             "primero": reales[0] if reales else None,
             "minutos": reales[0] if reales else None,
             "segundo": reales[1] if len(reales) > 1 else None})
@@ -541,7 +569,8 @@ def payload_tiempos(poste_id):
         for linea in lineas:
             if linea not in con_destino:
                 normalizados.append({
-                    "linea": linea, "destino": "",
+                    "linea": linea, "color": color_linea_urbana(linea),
+                    "destino": "",
                     "primero": None, "minutos": None,
                     "segundo": None, "sin_estimacion": True})
         destinos = sorted(normalizados, key=lambda d: (
