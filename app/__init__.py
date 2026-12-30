@@ -342,8 +342,8 @@ def create_app():
         def _precalentar_planificador():
             try:
                 from datetime import date as _date, timedelta as _td
-                from .api.v2 import precalentar_mapas_busqueda
-                precalentar_mapas_busqueda()
+                from .api.paradas import precalentar_indice_cercania
+                precalentar_indice_cercania()
                 from .dominio import planificador as _plan
                 _plan.obtener_nodos()
                 _plan.obtener_viajes(_date.today())

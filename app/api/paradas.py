@@ -171,6 +171,9 @@ _CACHE_BUSQUEDA_PARADAS = {}
 # lanzaba otra exploración completa de las 15 concesiones y las
 # copias se robaban la CPU (estampida tras despliegue).
 _LOCK_BUSQUEDA_PARADAS = threading.Lock()
+_CANDADOS_BUSQUEDA_PARADAS = {}
+_INDICE_CERCANIA = None
+_LOCK_INDICE_CERCANIA = threading.Lock()
 _CACHE_SALIDAS_FUTURAS = {}
 # Salidas de hoy: construirlas (grupo Intermodal con trenes y RT)
 # cuesta ~2,5 s en vivo en la CPU gratuita; la web y la app las
@@ -466,6 +469,149 @@ def _con_resultados_zaragoza(payload, tokens, concesion_param,
         payload["fuentes_sin_dato_zaragoza"] = sin_dato
     return payload
 
+
+def _indice_cercania():
+    """Índice estático de paradas TPA+tren ya fusionadas.
+
+    Se construye una vez por despliegue (precalentado al
+    arrancar): antes cada búsqueda por cercanía recorría las
+    15 concesiones, clusterizaba la misma parada física y
+    calculaba localidades/relevancia para quedarse con unas
+    decenas; en la CPU gratuita eso pasaba de 18 s y cerca-de
+    llegaba tarde a la app («Sin conexión», 2026-12-30).
+    Consultar el índice es solo caja envolvente + distancia.
+    """
+    global _INDICE_CERCANIA
+    if _INDICE_CERCANIA is not None:
+        return _INDICE_CERCANIA
+    with _LOCK_INDICE_CERCANIA:
+        if _INDICE_CERCANIA is not None:
+            return _INDICE_CERCANIA
+        resultados = []
+        for codigo in sorted(datasets.CONCESIONES_REVISADAS):
+            dataset = state.obtener_dataset_gtfs(codigo)
+            _rutas, paradas = _construir_mapa(dataset, codigo)
+            for parada in paradas:
+                try:
+                    lat = float(parada.get("lat"))
+                    lon = float(parada.get("lon"))
+                except (TypeError, ValueError):
+                    continue
+                resultados.append({
+                    "stop_id": str(parada.get("id")
+                                   or parada.get("stop_id") or ""),
+                    "stop_ids": list(parada.get("stop_ids") or [
+                        parada.get("id")
+                        or parada.get("stop_id") or ""]),
+                    "name": str(parada.get("name", "")),
+                    "localidad": parada.get("localidad"),
+                    "lat": lat, "lon": lon,
+                    "concesion": codigo,
+                    "lineas": list(parada.get("lineas", [])),
+                    "modo": "autobus",
+                    "a_demanda_exclusiva": bool(
+                        parada.get("a_demanda_exclusiva")),
+                })
+        for item_tren in cercanias.buscar_estaciones(
+                [], None, None, None):
+            resultados.append(dict(item_tren))
+        # Misma parada física entre concesiones: una sola fila,
+        # fusionada una vez aquí y no en cada petición.
+        claves = _claves_cluster_busqueda(resultados)
+        grupos, orden = {}, []
+        for item, clave in zip(resultados, claves):
+            if clave is None:
+                item["concesiones"] = [item["concesion"]]
+                orden.append(item)
+                continue
+            grupo = grupos.get(clave)
+            if grupo is None:
+                grupo = dict(item)
+                grupo["stop_ids"] = list(item.get("stop_ids", []))
+                grupo["lineas"] = list(item.get("lineas", []))
+                grupo["concesiones"] = [item["concesion"]]
+                grupos[clave] = grupo
+                orden.append(grupo)
+                continue
+            for sid in item.get("stop_ids", []):
+                if sid and sid not in grupo["stop_ids"]:
+                    grupo["stop_ids"].append(sid)
+            for linea in item.get("lineas", []):
+                if linea not in grupo["lineas"]:
+                    grupo["lineas"].append(linea)
+            if item["concesion"] not in grupo["concesiones"]:
+                grupo["concesiones"].append(item["concesion"])
+            grupo["a_demanda_exclusiva"] = (
+                grupo.get("a_demanda_exclusiva")
+                and item.get("a_demanda_exclusiva"))
+        _INDICE_CERCANIA = orden
+        return orden
+
+
+def precalentar_indice_cercania():
+    _indice_cercania()
+
+
+def _buscar_cercania_indice(punto, radio, limite):
+    """Paradas TPA+tren cerca de un punto desde el índice."""
+    dlat_max = radio / 111_320.0
+    cos_lat = max(0.2, math.cos(math.radians(punto[0])))
+    dlon_max = radio / (111_320.0 * cos_lat)
+    resultados = []
+    for plantilla in _indice_cercania():
+        lat, lon = plantilla.get("lat"), plantilla.get("lon")
+        if lat is None or lon is None:
+            continue
+        if (abs(lat - punto[0]) > dlat_max
+                or abs(lon - punto[1]) > dlon_max):
+            continue
+        dist = _distancia_m(punto[0], punto[1], lat, lon)
+        if dist > radio:
+            continue
+        item = dict(plantilla)
+        item["stop_ids"] = list(plantilla.get("stop_ids") or [])
+        item["lineas"] = list(plantilla.get("lineas") or [])
+        item["concesiones"] = list(
+            plantilla.get("concesiones") or [item.get("concesion")])
+        item["distancia_m"] = round(dist)
+        resultados.append(item)
+    resultados.sort(key=lambda i: i["distancia_m"])
+    localidades, por_localidad = [], {}
+    for item in resultados:
+        loc = item.get("localidad")
+        if not loc:
+            continue
+        entrada = por_localidad.get(loc)
+        if entrada is None:
+            entrada = {
+                "localidad": loc, "total": 0,
+                "parada_principal": {
+                    "stop_id": item["stop_id"],
+                    "name": item["name"],
+                    "concesion": item["concesion"],
+                    "concesiones": list(item["concesiones"]),
+                    "lineas": list(item["lineas"]),
+                    "modo": item.get("modo", "autobus"),
+                },
+            }
+            por_localidad[loc] = entrada
+            localidades.append(entrada)
+        entrada["total"] += 1
+    payload = {
+        "paradas": resultados[:limite],
+        "total": len(resultados),
+        "truncado": len(resultados) > limite,
+        "hay_mas": len(resultados) > limite,
+        "limite": limite,
+        "localidad": None,
+        "localidades": localidades[:20],
+        "total_localidades": len(localidades),
+    }
+    if any(i.get("modo") == "tren" for i in resultados):
+        payload["atribucion_renfe"] = cercanias.ATRIBUCION
+    return payload
+
+
 @bp_paradas.route("/paradas", methods=["GET"])
 def buscar_paradas():
     """Busqueda de paradas por texto y/o cercania (nuevo en v2).
@@ -540,8 +686,21 @@ def buscar_paradas():
         return jsonify(_con_resultados_zaragoza(
             _CACHE_BUSQUEDA_PARADAS[clave_cache], tokens,
             concesion_param, localidad_param, punto))
+    # Cercanía sin texto ni concesión: índice precalculado, sin
+    # lock de búsqueda ni escaneo de concesiones.
+    if punto is not None and not tokens and not localidad_param \
+            and not concesion_param:
+        payload = _buscar_cercania_indice(punto, radio, limite)
+        if len(_CACHE_BUSQUEDA_PARADAS) >= 128:
+            _CACHE_BUSQUEDA_PARADAS.clear()
+        _CACHE_BUSQUEDA_PARADAS[clave_cache] = payload
+        return jsonify(payload)
+    # Single-flight por clave, no global: una búsqueda lenta no
+    # bloquea las demás; solo se deduplica la misma consulta.
     with _LOCK_BUSQUEDA_PARADAS:
-        # Otro hilo pudo calcularla mientras esperábamos.
+        candado = _CANDADOS_BUSQUEDA_PARADAS.setdefault(
+            clave_cache, threading.Lock())
+    with candado:
         payload = _CACHE_BUSQUEDA_PARADAS.get(clave_cache)
         if payload is None:
             payload = _buscar_paradas_calcular(
