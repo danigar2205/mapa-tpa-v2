@@ -103,9 +103,11 @@ def test_tranvia_sin_fuente_error_honesto(monkeypatch):
     monkeypatch.setattr(u, "_get", caer)
     u._cache.clear()
     d = u.payload_tranvia()
-    assert d["disponible"] is False
-    assert d["paradas"] == []
-    assert "Sin dato ahora" in d["mensaje"]
+    # Sin API: catálogo guardado de paradas, sin minutos inventados.
+    assert d["disponible"] is True
+    assert len(d["paradas"]) == 50
+    assert d["con_tiempos"] is False
+    assert "sin minutos" in d["nota"]
 
 
 def test_todas_las_lineas_urbanas_con_sentidos_en_orden():

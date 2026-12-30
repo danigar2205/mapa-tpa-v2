@@ -6,7 +6,9 @@ programados como funcion pura).
 """
 from __future__ import annotations
 
+import json
 import math
+from pathlib import Path
 import re
 import threading
 import time
@@ -487,6 +489,16 @@ def _indice_cercania():
     with _LOCK_INDICE_CERCANIA:
         if _INDICE_CERCANIA is not None:
             return _INDICE_CERCANIA
+        try:
+            guardado = json.loads((
+                Path(__file__).resolve().parent.parent.parent
+                / "data" / "indice_cercania.json"
+            ).read_text(encoding="utf-8"))["paradas"]
+            if guardado:
+                _INDICE_CERCANIA = guardado
+                return guardado
+        except Exception:
+            pass
         resultados = []
         for codigo in sorted(datasets.CONCESIONES_REVISADAS):
             dataset = state.obtener_dataset_gtfs(codigo)
