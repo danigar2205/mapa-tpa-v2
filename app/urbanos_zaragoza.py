@@ -204,6 +204,35 @@ def _lineas_publicas(lineas):
     return [l for l in lineas if l in LINEAS_VALIDAS]
 
 
+_LINEA_POR_MAYUSCULAS = {c.upper(): c for c, _d, _g in LINEAS_PUBLICAS}
+
+
+def _linea_publica(codigo):
+    """Código público normalizado o None.
+
+    Pasobus escribe las circulares como CI1-CI4, en mayúsculas:
+    sin normalizar, la Ci2 de María Zambrano se descartaba y la
+    ficha la reponía como fila sintética «Sin estimación»
+    (captura de Daniel, 2026-12-30 19:01)."""
+    return _LINEA_POR_MAYUSCULAS.get(_texto(codigo).upper())
+
+
+def _destino_de_linea_en_poste(linea, numero):
+    """Destino del sentido que pasa por el poste, para filas
+    sin estimación: nunca «Sin estimación» como destino."""
+    from .urbanos_orden import ORDEN
+    destinos = []
+    for sentido in ORDEN.get(linea, []):
+        if _texto(numero) in sentido["postes"] and \
+                sentido["destino"] not in destinos:
+            destinos.append(sentido["destino"])
+    if len(destinos) == 1:
+        return destinos[0]
+    if destinos:
+        return " / ".join(destinos)
+    return DESTINO_LINEA.get(linea, "")
+
+
 def _resultados(datos):
     if isinstance(datos, dict):
         for clave in ("result", "results", "data", "items"):
@@ -426,9 +455,16 @@ def _tiempos_pasobus(numero):
                                       fila, re.S | re.I)]
         if len(celdas) < 3 or celdas[0].lower().startswith("l"):
             continue
-        linea, destino, tiempo = celdas[0], celdas[1], celdas[2]
-        if linea not in LINEAS_VALIDAS:
+        linea = _linea_publica(celdas[0])
+        if linea is None:
             continue
+        destino, tiempo = celdas[1].strip(), celdas[2]
+        if destino.lower().rstrip(".") in (
+                "", "sin estimacion", "sin estimación"):
+            # Fila sin destino (43 en María Zambrano: Juslibol
+            # 10 min y otra 43 vacía «Sin estimacion»): no es
+            # un segundo destino, es el hueco de la fuente.
+            destino = ""
         minutos = 0 if "parada" in tiempo.lower() else _minutos(tiempo)
         por_destino.setdefault((linea, destino), []).append(minutos)
     destinos = []
@@ -437,7 +473,7 @@ def _tiempos_pasobus(numero):
         # minuto real o filas desordenadas: el primero enseñado
         # es siempre el menor minuto que consta, nunca un hueco
         # con el siguiente escondido debajo (33 en poste 3036).
-        reales = sorted({t for t in tiempos if t is not None})
+        reales = sorted(t for t in tiempos if t is not None)
         destinos.append({
             "linea": linea, "color": color_linea_urbana(linea),
             "destino": destino,
@@ -541,26 +577,59 @@ def payload_tiempos(poste_id, forzar=False):
             del_catalogo = f_catalogo.result()
         lineas = lineas_de_poste(numero)
         for linea in del_catalogo:
-            if linea not in lineas:
+            linea = _linea_publica(linea)
+            if linea and linea not in lineas:
                 lineas.append(linea)
         for destino in destinos:
-            if destino.get("linea") not in lineas:
-                lineas.append(destino["linea"])
+            linea = _linea_publica(destino.get("linea"))
+            if linea and linea not in lineas:
+                lineas.append(linea)
         lineas = sorted(lineas, key=_orden_catalogo)
         # Normalizar y ordenar en servidor: primero real siempre
         # visible (también como «minutos»), sin estimación al
         # final y desempate por orden de catálogo, no alfabético.
-        normalizados = []
+        # Deduplicar por línea+destino y retirar el hueco sin
+        # destino si la misma línea ya tiene destino real: la
+        # 43 no puede salir dos veces, una con 10 min a Juslibol
+        # y otra «Sin estimación» (Daniel, 2026-12-30 19:01).
+        fusionados = {}
         for destino in destinos:
-            primero = destino.get("primero")
-            if primero is None:
-                primero = destino.get("segundo")
-                segundo = None
-            else:
-                segundo = destino.get("segundo")
+            linea = _linea_publica(destino.get("linea")) or destino.get("linea")
+            nombre_destino = _texto(destino.get("destino"))
+            if nombre_destino.lower().rstrip(".") in (
+                    "sin estimacion", "sin estimación"):
+                nombre_destino = ""
+            clave = (linea, _normalizar_destino(nombre_destino))
+            tiempos = [t for t in (destino.get("primero"),
+                                   destino.get("segundo"))
+                       if t is not None]
+            actual = fusionados.setdefault(clave, {
+                **destino, "linea": linea,
+                "color": color_linea_urbana(linea),
+                "destino": nombre_destino, "_tiempos": [],
+                "_entradas": set()})
+            entrada = (destino.get("primero"),
+                       destino.get("segundo"))
+            if entrada not in actual["_entradas"]:
+                actual["_entradas"].add(entrada)
+                actual["_tiempos"].extend(tiempos)
+        lineas_con_destino = {linea for (linea, dest) in fusionados
+                              if dest}
+        normalizados = []
+        for (linea, dest), destino in fusionados.items():
+            if not dest and linea in lineas_con_destino and \
+                    not destino["_tiempos"]:
+                continue
+            destino.pop("_entradas", None)
+            reales = sorted(destino.pop("_tiempos"))
+            primero = reales[0] if reales else None
             normalizados.append({
-                **destino, "primero": primero,
-                "minutos": primero, "segundo": segundo})
+                **destino,
+                "destino": destino["destino"] or
+                _destino_de_linea_en_poste(linea, numero),
+                "primero": primero, "minutos": primero,
+                "segundo": reales[1] if len(reales) > 1 else None,
+                "sin_estimacion": primero is None})
         # Toda línea que para aparece también en la lista: si la
         # fuente no da estimación (p. ej. N3 de día en 3036) va
         # al final como sin estimación, para que el recuento de
@@ -570,7 +639,8 @@ def payload_tiempos(poste_id, forzar=False):
             if linea not in con_destino:
                 normalizados.append({
                     "linea": linea, "color": color_linea_urbana(linea),
-                    "destino": "",
+                    "destino": _destino_de_linea_en_poste(
+                        linea, numero),
                     "primero": None, "minutos": None,
                     "segundo": None, "sin_estimacion": True})
         destinos = sorted(normalizados, key=lambda d: (

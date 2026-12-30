@@ -8553,7 +8553,20 @@
       if (token !== zgzToken) return;
       var ordenCatalogo = ["21","22","23","25","28","29","30","31","32","33","34","35","36","38","39","40","41","42","43","44","50","51","52","53","54","55","56","57","58","59","60","C1","C4","Ci1","Ci2","Ci3","Ci4","N1","N2","N3","N4","N5","N6","N7"];
       function posCatalogo(l) { var i = ordenCatalogo.indexOf(String(l)); return i < 0 ? 999 : i; }
-      var destinos = (d.destinos || []).slice().sort(function (a, b) {
+      /* Defensa: fuera duplicados sin destino si la línea ya
+         tiene destino real (43 Juslibol + 43 vacía, 2026-12-30)
+         y CI2 en mayúsculas se lee Ci2. */
+      var destinosCrudos = (d.destinos || []).map(function (t) {
+        var copia = Object.assign({}, t);
+        copia.linea = String(copia.linea || "").replace(/^CI(\d)$/i, "Ci$1");
+        if (/^sin estimaci/i.test(String(copia.destino || "").trim())) copia.destino = "";
+        return copia;
+      });
+      var lineasConDestino = {};
+      destinosCrudos.forEach(function (t) { if (t.destino) lineasConDestino[t.linea] = true; });
+      var destinos = destinosCrudos.filter(function (t) {
+        return t.destino || t.primero != null || !lineasConDestino[t.linea];
+      }).sort(function (a, b) {
         var pa = a.primero == null ? 9999 : Number(a.primero);
         var pb = b.primero == null ? 9999 : Number(b.primero);
         return pa - pb || posCatalogo(a.linea) - posCatalogo(b.linea);
@@ -8616,7 +8629,7 @@
             '" data-zgz-segundo-exp="' + (segundo == null ? "" : esc(segundo)) +
             '" aria-label="Línea ' + esc(t.linea) + ' hacia ' + esc(t.destino) + '. Ver horario por parada">' +
             '<span class="zgz-poste-badge" style="' + estiloLineaUrbana(t.linea) + '">' + esc(t.linea) + '</span>' +
-            '<span class="zgz-poste-centro"><span class="zgz-poste-destino">' + esc(t.destino || (String(t.linea).charAt(0) === "N" ? "Línea nocturna" : "Sin estimación ahora")) +
+            '<span class="zgz-poste-centro"><span class="zgz-poste-destino">' + esc(t.destino || ("Línea " + t.linea)) +
             '</span><span class="zgz-poste-siguiente">' + esc(siguiente) + '</span></span>' +
             '<span class="zgz-poste-tiempo">' + tiempo + '</span>' +
             '<span class="zgz-poste-chevron" aria-hidden="true">›</span></button>';

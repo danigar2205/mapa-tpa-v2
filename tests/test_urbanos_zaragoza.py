@@ -307,3 +307,72 @@ def test_expedicion_urbana_todas_las_lineas_tienen_patron():
         for sentido, desplazamientos in zip(sentidos, DESPLAZAMIENTOS[linea]):
             assert len(desplazamientos) == len(sentido["postes"])
             assert desplazamientos == sorted(desplazamientos)
+
+
+def test_pasobus_ci_mayusculas_y_43_sin_destino_no_duplica(monkeypatch):
+    # Captura Daniel 2026-12-30 19:01, María Zambrano: la 43
+    # salía dos veces (Juslibol 10 min y «Sin estimación») y la
+    # Ci2 sin destino. Pasobus escribe CI2 y añade una fila 43
+    # con destino vacío y «Sin estimacion».
+    html = """<table>
+    <tr><td>CI2</td><td>ESTACION DELICIAS</td><td>4 minutos.</td></tr>
+    <tr><td>CI2</td><td>ESTACION DELICIAS</td><td>10 minutos.</td></tr>
+    <tr><td>50</td><td>SAN GREGORIO</td><td>8 minutos.</td></tr>
+    <tr><td>43</td><td>JUSLIBOL</td><td>10 minutos.</td></tr>
+    <tr><td>43</td><td></td><td>Sin estimacion.</td></tr>
+    </table>"""
+    class R:
+        text = html
+        def raise_for_status(self): pass
+    monkeypatch.setattr(u.requests, "get", lambda *a, **k: R())
+    d = u._tiempos_pasobus("561")
+    assert [(x["linea"], x["destino"], x["primero"]) for x in d] == [
+        ("Ci2", "ESTACION DELICIAS", 4),
+        ("50", "SAN GREGORIO", 8),
+        ("43", "JUSLIBOL", 10),
+        ("43", "", None)]
+
+
+def test_poste_561_sin_duplicado_43_ni_destino_sin_estimacion(monkeypatch):
+    monkeypatch.setattr(u, "_tiempos_pasobus", lambda numero: [
+        {"linea": "CI2", "destino": "ESTACION DELICIAS",
+         "primero": 4, "segundo": 10},
+        {"linea": "50", "destino": "SAN GREGORIO",
+         "primero": 8, "segundo": 40},
+        {"linea": "43", "destino": "JUSLIBOL",
+         "primero": 10, "segundo": None},
+        {"linea": "43", "destino": "",
+         "primero": None, "segundo": None},
+    ])
+    monkeypatch.setattr(u, "_lineas_catalogo_municipal",
+                        lambda numero: ["43", "50", "Ci2", "N2"])
+    u._cache.clear()
+    d = u.payload_tiempos("tuzsa-561")
+    assert [x["linea"] for x in d["destinos"]] == [
+        "Ci2", "50", "43", "N2"]
+    assert d["destinos"][0]["destino"] == "ESTACION DELICIAS"
+    assert d["destinos"][2]["primero"] == 10
+    # N2 sin estimación lleva su destino real, no el hueco.
+    assert d["destinos"][3]["destino"] == "Parque Goya"
+    assert d["destinos"][3]["sin_estimacion"] is True
+    assert all(x["destino"] for x in d["destinos"])
+
+
+def test_auditoria_red_destino_sin_estimacion_siempre_real():
+    # Toda línea en todo poste tiene destino real para la fila
+    # sin estimación: nunca vacío ni «Sin estimación».
+    from app.urbanos_orden import ORDEN
+    postes = {}
+    for linea, sentidos in ORDEN.items():
+        for sentido in sentidos:
+            for poste in sentido["postes"]:
+                postes.setdefault(poste, set()).add(linea)
+    assert len(postes) >= 900
+    for poste, lineas in postes.items():
+        for linea in lineas:
+            destino = u._destino_de_linea_en_poste(linea, poste)
+            assert destino, (linea, poste)
+            assert "sin estimaci" not in destino.lower()
+    # Y el código en mayúsculas de pasobus normaliza siempre.
+    for linea in ORDEN:
+        assert u._linea_publica(linea.upper()) == linea
