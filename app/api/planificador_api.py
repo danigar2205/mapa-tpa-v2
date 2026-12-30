@@ -505,7 +505,9 @@ def _alternativas_viaje(resultado, fecha, ahora):
         try:
             rutas_urbanas = rutas_urbanas_mod.rutas_urbanas(
                 lat_o, lon_o, lat_d, lon_d,
-                es_noche=bool(es_hoy and ahora.hour < 6))
+                es_noche=bool(es_hoy and ahora.hour < 6),
+                nombre_origen=str(origen.get("nombre") or ""),
+                nombre_destino=str(destino.get("nombre") or ""))
             rutas_urbanas = _completar_minutos_subida(
                 rutas_urbanas, es_hoy)
         except Exception:

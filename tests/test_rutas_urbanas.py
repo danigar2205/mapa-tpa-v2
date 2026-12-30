@@ -29,3 +29,14 @@ def test_directo_sin_transbordo():
 def test_sin_lineas_nocturnas_de_dia():
     for ruta in rutas_urbanas(*ORIGEN, *SANTA_ISABEL):
         assert not any(l.startswith("N") for l in ruta["lineas"])
+
+
+def test_santa_isabel_centroide_administrativo():
+    # Coordenadas que devolvía /lugares para «Santa Isabel»
+    # (boundary OSM, centroide en el campo): sin paradas a
+    # 1 km, el grafo devolvía vacío (captura Daniel 2026-12-30).
+    rutas = rutas_urbanas(*ORIGEN, 41.6608509, -0.8019975,
+                          nombre_destino="Santa Isabel")
+    assert rutas
+    assert "Santa Isabel" in rutas[0]["bajada"]["nombre"]
+    assert rutas[0]["caminar_destino_m"] <= 1000

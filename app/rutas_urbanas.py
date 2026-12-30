@@ -17,6 +17,8 @@ from __future__ import annotations
 
 import heapq
 import math
+import re
+import unicodedata
 
 from .urbanos_orden import ORDEN, PARADAS
 
@@ -78,15 +80,59 @@ def _poste_json(poste, distancia_m=None):
     return salida
 
 
+def _sin_tildes(texto):
+    return "".join(c for c in unicodedata.normalize(
+        "NFKD", str(texto or "").casefold())
+        if not unicodedata.combining(c))
+
+
+def _ajustar_punto_barrio(nombre, lat, lon):
+    """Centroide administrativo -> zona habitada del barrio.
+
+    Nominatim puede dar «Santa Isabel» como boundary con el
+    centroide en el campo, a >2 km de sus paradas: el grafo
+    devolvía vacío y la app enseñaba «Sube en» suelto. Si el
+    punto no tiene parada a 900 m y el nombre casa con paradas
+    urbanas cercanas, se planifica al centro de esas paradas
+    (el usuario eligió el barrio, no ese punto exacto).
+    """
+    palabras = [w for w in re.split(r"[^a-z0-9]+", _sin_tildes(nombre))
+                if w and w not in ("de", "del", "la", "el", "los",
+                                   "las", "zaragoza", "aragon")]
+    if not palabras:
+        return lat, lon
+    distancias = sorted(_distancia_m(lat, lon, v[1], v[2])
+                         for v in PARADAS.values())
+    if distancias and distancias[0] <= 900:
+        return lat, lon
+    casan = [(v[1], v[2]) for v in PARADAS.values()
+             if all(w in _sin_tildes(v[0]) for w in palabras)
+             and _distancia_m(lat, lon, v[1], v[2]) <= 5000]
+    if len(casan) < 2:
+        return lat, lon
+    return (sum(x[0] for x in casan) / len(casan),
+            sum(x[1] for x in casan) / len(casan))
+
+
+def _extremos(lat, lon):
+    """Postes de acceso: 1 km normal, hasta 3 km si el punto
+    elegido queda lejos de toda parada (centroide de barrio,
+    polígono, borde de la ciudad). Sin esto el grafo devolvía
+    vacío aunque hubiera bus a 1,2 km."""
+    ordenados = sorted(
+        (_distancia_m(lat, lon, v[1], v[2]), poste)
+        for poste, v in PARADAS.items())
+    cercanos = [(d, poste) for d, poste in ordenados if d <= 1000]
+    if cercanos:
+        return cercanos[:15], {poste: d for d, poste in cercanos}
+    lejanos = [(d, poste) for d, poste in ordenados if d <= 3000][:15]
+    return lejanos, {poste: d for d, poste in lejanos}
+
+
 def _buscar(lat_o, lon_o, lat_d, lon_d, es_noche, vetadas):
     aristas, cercanos = _grafo()
-    inicios = sorted(
-        (_distancia_m(lat_o, lon_o, v[1], v[2]), poste)
-        for poste, v in PARADAS.items()
-        if _distancia_m(lat_o, lon_o, v[1], v[2]) <= 1000)[:15]
-    fines = {poste: _distancia_m(lat_d, lon_d, v[1], v[2])
-             for poste, v in PARADAS.items()
-             if _distancia_m(lat_d, lon_d, v[1], v[2]) <= 1000}
+    inicios, _ = _extremos(lat_o, lon_o)
+    _, fines = _extremos(lat_d, lon_d)
     if not inicios or not fines:
         return None
     cola, mejor, previo = [], {}, {}
@@ -199,8 +245,10 @@ def _a_ruta(resultado):
 
 
 def rutas_urbanas(lat_o, lon_o, lat_d, lon_d, es_noche=False,
-                  maximo=3):
+                  maximo=3, nombre_origen="", nombre_destino=""):
     """Hasta `maximo` rutas distintas por primera línea."""
+    lat_o, lon_o = _ajustar_punto_barrio(nombre_origen, lat_o, lon_o)
+    lat_d, lon_d = _ajustar_punto_barrio(nombre_destino, lat_d, lon_d)
     rutas, vetadas = [], set()
     for _ in range(maximo):
         resultado = _buscar(lat_o, lon_o, lat_d, lon_d,

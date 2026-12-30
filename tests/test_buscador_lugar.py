@@ -50,7 +50,7 @@ def test_geocodificar_hospital_parametros_y_nombre_corto(monkeypatch):
     assert lugar["lat"] == 41.638 and lugar["lon"] == -0.899
     url, params, cabeceras = llamadas[0]
     assert url == b.NOMINATIM_URL
-    assert params["limit"] == 1 and params["countrycodes"] == "es"
+    assert params["limit"] == 8 and params["countrycodes"] == "es"
     assert params["viewbox"] == "-2.2,43.0,0.9,39.8"
     assert params["bounded"] == 0
     assert "araMobi" in cabeceras["User-Agent"]
@@ -504,3 +504,23 @@ def test_cerca_de_planificador_solo_tpa_tren_radio_amplio(monkeypatch):
         b.payload_cerca_de(lat=str(LAT), lon=str(LON),
                            modos="urbano")
     assert e.value.codigo_http == 400
+
+
+def test_sugerir_santa_isabel_barrio_antes_que_boundary(monkeypatch):
+    boundary = _item_osm(
+        "Santa Isabel", "Santa Isabel, Zaragoza, Aragón, España",
+        41.6608509, -0.8019975, tipo="administrative",
+        clase="boundary", osm_id=16171378)
+    boundary["address"] = {"city": "Zaragoza", "state": "Aragón"}
+    barrio = _item_osm(
+        "Santa Isabel",
+        "Santa Isabel, Zaragoza, Aragón, 50016, España",
+        41.6687414, -0.8283606, tipo="suburb", clase="place",
+        osm_id=2608634468)
+    barrio["address"] = {"city": "Zaragoza", "state": "Aragón"}
+    _simular_nominatim(monkeypatch, [boundary, barrio])
+    payload = b.sugerir_lugares("Santa Isabel", lat=41.6445,
+                                lon=-0.8985)
+    assert len(payload["lugares"]) == 1
+    assert payload["lugares"][0]["tipo"] == "suburb"
+    assert payload["lugares"][0]["lat"] == 41.6687414

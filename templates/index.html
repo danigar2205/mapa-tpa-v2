@@ -10484,10 +10484,9 @@
     }
     // Sin ruta directa, las paradas urbano/tranvía cercanas de
     // cada extremo; con ruta directa serían el mismo muro.
-    if (alt.urbano_tranvia && !rutasDirectas.length && !rutasUrbanas.length && alt.es_trayecto_urbano_zgz)
-      html += tarjeta("urbano", "Bus urbano y tranvía", "",
-        pasos(alt.urbano_tranvia.origen, 2, "Sube en ") +
-        pasos(alt.urbano_tranvia.destino, 2, "Baja en "));
+    if (!rutasDirectas.length && !rutasUrbanas.length && alt.es_trayecto_urbano_zgz)
+      html += tarjeta("urbano", "Sin ruta urbana hasta ese punto", "",
+        '<p class="nota">No he encontrado un recorrido de bus urbano o tranvía hasta el punto elegido. Prueba con una calle, una plaza o una parada cercana al destino.</p>');
     // Trayecto dentro de Zaragoza sin opciones interurbanas/de
     // tren: se oculta lo interurbano (paradas TPA cercanas),
     // que no sirve para moverse por la ciudad.
@@ -10519,7 +10518,9 @@
       var hayRutaUrbana = !!(altSinOpciones &&
         ((altSinOpciones.rutas_urbanas || []).length ||
          (altSinOpciones.rutas_directas || []).length));
-      zona.innerHTML = (hayRutaUrbana ? "" : (estado.planObsoleto
+      var esUrbano = !!(altSinOpciones &&
+        altSinOpciones.es_trayecto_urbano_zgz);
+      zona.innerHTML = ((hayRutaUrbana || esUrbano) ? "" : (estado.planObsoleto
           ? '<p class="aviso-obsoletos">Resultados de la búsqueda anterior: pulsa buscar para actualizarlos.</p>' : "") +
         '<div class="vacio"><svg class="ico-svg" aria-hidden="true"><use href="#i-route"/></svg>' +
         '<p><strong>' + esc(textoConFechas((motivo && motivo.motivo) || "No hay ruta para ese trayecto.")) + '</strong></p>' +

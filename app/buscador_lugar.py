@@ -472,7 +472,7 @@ def geocodificar(direccion):
         consultas.extend(_consultas_capital(sin_capital, capital, 8))
     general = {
         "q": texto, "format": "jsonv2",
-        "limit": 8 if capital else 1,
+        "limit": 8,
         "countrycodes": "es", "viewbox": VIEWBOX_ARAGON,
         "bounded": 0, "addressdetails": 1,
         "accept-language": "es"}
@@ -501,10 +501,19 @@ def geocodificar(direccion):
         datos = sorted(
             datos, key=lambda i: _orden_capital(i, capital, texto))
     else:
-        # Sin capital: el auxiliar tampoco manda sobre el sitio.
-        datos = sorted(
-            datos, key=lambda i: 1 if isinstance(i, dict) and
-            _es_auxiliar(i.get("type"), texto) else 0)
+        # Sin capital: auxiliar y boundary administrativo detrás
+        # del sitio/barrio habitado con el mismo nombre exacto.
+        def _orden_geo(i):
+            if not isinstance(i, dict):
+                return (9, 9, 9)
+            nombre_i, _ = _nombre_y_detalle(i)
+            exacto = _sin_tildes(nombre_i) == _sin_tildes(texto)
+            rango = {"suburb": 0, "neighbourhood": 0,
+                     "administrative": 9}.get(i.get("type"), 5)
+            return (1 if _es_auxiliar(i.get("type"), texto) else 0,
+                    0 if exacto else 1,
+                    rango if exacto else 5)
+        datos = sorted(datos, key=_orden_geo)
     for item in datos:
         coords = _coords(item) if isinstance(item, dict) else None
         if coords is None:
@@ -667,9 +676,12 @@ def sugerir_lugares(q, lat=None, lon=None):
                     if w in ("zaragoza", "huesca", "teruel")
                     and len(palabras) > 1), None)
     rango_tipo = {"hospital": 0, "square": 0, "station": 0,
+                  "suburb": 0, "neighbourhood": 0, "locality": 1,
+                  "city": 1, "town": 1, "village": 1,
                   "university": 1, "school": 1, "park": 2,
                   "pedestrian": 2, "living_street": 3,
                   "residential": 4, "tertiary": 4,
+                  "administrative": 9,
                   "taxi": 9, "bus_stop": 9, "parking": 8,
                   "tram_stop": 9, "platform": 9, "board": 9}
     def _orden(lugar):
@@ -687,7 +699,16 @@ def sugerir_lugares(q, lat=None, lon=None):
         # detrás del sitio principal, antes que la distancia:
         # estar unos metros más cerca no lo convierte en el lugar.
         auxiliar = 1 if _es_auxiliar(lugar["tipo"], texto) else 0
+        # «Santa Isabel»: el boundary administrativo (centroide
+        # en el campo) quedaba primero por estar unos metros
+        # más cerca del usuario que el barrio habitado, y el
+        # planificador no encontraba paradas junto a ese punto.
+        # Con nombre exacto manda el tipo de lugar, no la
+        # distancia.
+        exacto = _sin_tildes(lugar["nombre"]) == _sin_tildes(texto)
         return (1 if no_es_capital else 0, rural, auxiliar,
+                0 if exacto else 1,
+                rango_tipo.get(lugar["tipo"], 5) if exacto else 5,
                 lugar.get("distancia_m", 0) if punto
                 else distancia_capital,
                 rango_tipo.get(lugar["tipo"], 5))
@@ -711,7 +732,9 @@ def sugerir_lugares(q, lat=None, lon=None):
         anterior = next((a for a in anteriores
                          if _distancia_m(a["lat"], a["lon"],
                                          lugar["lat"], lugar["lon"])
-                         <= 500), None)
+                         <= (5000 if "administrative" in
+                             (a["tipo"], lugar["tipo"]) else 500)),
+                        None)
         if anterior is not None and clave[1]:
             # Mismo sitio: se queda el tipo principal
             # (hospital/plaza) frente al nodo menor (taxi).
