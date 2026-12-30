@@ -1,4 +1,5 @@
-"""Rutas urbanas con transbordo (Daniel, Santa Isabel)."""
+"""Regresiones del planificador urbano de Zaragoza."""
+import app.rutas_urbanas as RU
 from app.rutas_urbanas import rutas_urbanas
 
 ORIGEN = (41.6445, -0.8985)  # junto a Antonio Leyva
@@ -6,7 +7,9 @@ SANTA_ISABEL = (41.6640, -0.8320)
 PLAZA_ESPANA = (41.6517, -0.8825)
 
 
-def test_santa_isabel_con_transbordo_pasos_claros():
+def test_santa_isabel_con_transbordo_pasos_claros(monkeypatch):
+    # La prueba del grafo no depende de la disponibilidad de FOSSGIS.
+    monkeypatch.setattr(RU, "_consultar_pares_peatonales", lambda pares: {})
     rutas = rutas_urbanas(*ORIGEN, *SANTA_ISABEL)
     assert rutas
     primera = rutas[0]
@@ -26,12 +29,14 @@ def test_directo_sin_transbordo():
     assert rutas and rutas[0]["transbordos"] == 0
 
 
-def test_sin_lineas_nocturnas_de_dia():
+def test_sin_lineas_nocturnas_de_dia(monkeypatch):
+    monkeypatch.setattr(RU, "_consultar_pares_peatonales", lambda pares: {})
     for ruta in rutas_urbanas(*ORIGEN, *SANTA_ISABEL):
         assert not any(l.startswith("N") for l in ruta["lineas"])
 
 
-def test_santa_isabel_centroide_administrativo():
+def test_santa_isabel_centroide_administrativo(monkeypatch):
+    monkeypatch.setattr(RU, "_consultar_pares_peatonales", lambda pares: {})
     # Coordenadas que devolvía /lugares para «Santa Isabel»
     # (boundary OSM, centroide en el campo): sin paradas a
     # 1 km, el grafo devolvía vacío (captura Daniel 2026-12-30).
@@ -40,3 +45,112 @@ def test_santa_isabel_centroide_administrativo():
     assert rutas
     assert "Santa Isabel" in rutas[0]["bajada"]["nombre"]
     assert rutas[0]["caminar_destino_m"] <= 1000
+
+
+
+def test_no_mezcla_dos_patrones_de_la_misma_linea(monkeypatch):
+    # La parada 2 es terminal/compartida, pero los patrones son
+    # distintos. No se puede viajar 1->2->3 como si fuese el mismo bus.
+    monkeypatch.setattr(RU, "ORDEN", {
+        "21": [
+            {"destino": "Centro", "postes": ["1", "2"]},
+            {"destino": "Santa Isabel", "postes": ["2", "3"]},
+        ]
+    })
+    monkeypatch.setattr(RU, "PARADAS", {
+        "1": ("Parada 1", 41.6000, -0.9000),
+        "2": ("Parada 2", 41.6200, -0.9000),
+        "3": ("Parada 3", 41.6400, -0.9000),
+    })
+    monkeypatch.setattr(RU, "_ARISTAS", None)
+    monkeypatch.setattr(RU, "_CERCANOS", None)
+    monkeypatch.setattr(RU, "_consultar_pares_peatonales", lambda pares: {})
+    rutas = RU.rutas_urbanas(41.6000, -0.9000, 41.6400, -0.9000,
+                             maximo=1)
+    assert rutas == []
+
+
+def test_transbordo_explicito_entre_lineas_en_parada_comun(monkeypatch):
+    monkeypatch.setattr(RU, "ORDEN", {
+        "21": [{"destino": "Centro", "postes": ["1", "2"]}],
+        "32": [{"destino": "Santa Isabel", "postes": ["2", "3"]}],
+    })
+    monkeypatch.setattr(RU, "PARADAS", {
+        "1": ("Parada 1", 41.6000, -0.9000),
+        "2": ("Parada común", 41.6200, -0.9000),
+        "3": ("Parada 3", 41.6400, -0.9000),
+    })
+    monkeypatch.setattr(RU, "_ARISTAS", None)
+    monkeypatch.setattr(RU, "_CERCANOS", None)
+    monkeypatch.setattr(RU, "_consultar_pares_peatonales", lambda pares: {})
+    rutas = RU.rutas_urbanas(41.6000, -0.9000, 41.6400, -0.9000,
+                             maximo=1)
+    assert rutas
+    assert rutas[0]["lineas"] == ["21", "32"]
+    assert rutas[0]["transbordos"] == 1
+    assert len(rutas[0]["tramos"]) == 2
+    assert rutas[0]["tramos"][0]["bajada"]["numero"] == "2"
+    assert rutas[0]["tramos"][1]["subida"]["numero"] == "2"
+
+
+def test_consulta_peatonal_usa_matriz_peatonal_y_cache(monkeypatch):
+    RU._OSM_CACHE.clear()
+    monkeypatch.setattr(RU, "_OSM_ULTIMA_PETICION", 0.0)
+    llamadas = []
+
+    class Respuesta:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {
+                "code": "Ok",
+                "distances": [[412.0]],
+                "durations": [[318.0]],
+            }
+
+    def get(url, **kwargs):
+        llamadas.append((url, kwargs))
+        return Respuesta()
+
+    monkeypatch.setattr(RU.requests, "get", get)
+    par = (
+        {"lat": 41.6000, "lon": -0.9000},
+        {"lat": 41.6010, "lon": -0.9000},
+    )
+    resultado = RU._consultar_pares_peatonales([par])
+    clave = RU._clave_par_peatonal(par)
+    assert resultado[clave] == (412.0, 318.0)
+    assert len(llamadas) == 1
+    assert "routed-foot/table" in llamadas[0][0]
+    assert llamadas[0][1]["headers"]["User-Agent"]
+    # Repetir el mismo par debe salir de caché, sin otra petición.
+    assert RU._consultar_pares_peatonales([par])[clave] == (412.0, 318.0)
+    assert len(llamadas) == 1
+
+
+def test_completa_distancia_de_transbordo_sin_enviar_origen_usuario(monkeypatch):
+    RU._OSM_CACHE.clear()
+    par = (
+        {"lat": 41.6000, "lon": -0.9000},
+        {"lat": 41.6010, "lon": -0.9000},
+    )
+    clave = RU._clave_par_peatonal(par)
+    monkeypatch.setattr(RU, "_consultar_pares_peatonales",
+                        lambda pares: {clave: (412.0, 318.0)})
+    ruta = {
+        "tramos": [
+            {"bajada": par[0]},
+            {"subida": dict(par[1]), "caminar_antes_m": 111},
+        ],
+        "distancia_a_pie_m": 111,
+        "duracion_estimada_min": 20,
+        "nota": "Duración estimada.",
+    }
+    resultado = RU._completar_transbordos_peatonales([ruta])[0]
+    assert resultado["tramos"][1]["caminar_antes_m"] == 412
+    assert resultado["tramos"][1]["caminar_antes_min"] == 5
+    assert resultado["distancia_a_pie_m"] == 412
+    assert resultado["duracion_estimada_min"] >= 23
+    assert resultado["transbordos_peatonales_osm"] == 1
+    assert "OpenStreetMap" in resultado["nota"]
