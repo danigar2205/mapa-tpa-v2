@@ -169,6 +169,8 @@ def test_rutas_directas_solo_ofrece_el_sentido_real_de_la_linea():
     assert rutas[0]["linea"] == "32"
     assert rutas[0]["destino"] == "Santa Isabel"
     assert rutas[0]["paradas"] == 16
+    assert rutas[0]["duracion_estimada_min"] > 0
+    assert rutas[0]["distancia_vehiculo_estimada_m"] > 0
 
     # El poste 720 es el sentido opuesto de la línea 32.
     subida_contraria = {
@@ -176,3 +178,23 @@ def test_rutas_directas_solo_ofrece_el_sentido_real_de_la_linea():
     }
     assert api._rutas_directas(
         [subida_contraria], [bajada], es_hoy=False) == []
+
+
+def test_sentido_directo_se_guarda_en_cada_alternativa():
+    from app.api import planificador_api as api
+
+    subida = {
+        "modo": "urbano", "id": "tuzsa-719", "numero": "719",
+        "nombre": "Plaza De España", "lineas": ["32"],
+        "distancia_m": 80, "detalle": "",
+    }
+    bajada = {
+        "modo": "urbano", "id": "tuzsa-243", "numero": "243",
+        "nombre": "Av. Santa Isabel N.º 52", "lineas": ["32"],
+        "distancia_m": 120, "detalle": "",
+    }
+    rutas = api._rutas_directas(
+        [subida], [bajada], es_hoy=False)
+    assert len(rutas) == 1
+    assert rutas[0]["destino"] == "Santa Isabel"
+    assert rutas[0]["duracion_estimada_min"] > 0
