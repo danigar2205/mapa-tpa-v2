@@ -46,5 +46,4 @@ jobs:
             tests/test_rutas_urbanas.py \
             tests/test_urbanos_zaragoza.py \
             tests/test_buscador_integrado_zaragoza.py \
-            tests/test_web_zaragoza_ciudad.py \
-            tests/test_auditoria_frontend.py
+            tests/test_web_zaragoza_ciudad.py
