@@ -10390,9 +10390,8 @@
           '</strong>' : "") + '</header>' + pasosHtml + '</article>';
     }
     // Primero se normalizan las dos listas; después se consultan.
-    // Declararlas debajo del primer uso provocaba un TypeError por
-    // la zona temporal muerta de let/const si se migraban, y un
-    // ReferenceError al evaluar antes de inicializarlas.
+    // Antes de inicializarlas, acceder a .length podía lanzar
+    // TypeError porque las variables var aún valían undefined.
     var rutasDirectas = alt.rutas_directas ||
       (alt.urbano_tranvia && alt.urbano_tranvia.rutas_directas) || [];
     // Rutas urbanas completas con transbordo: pasos claros
