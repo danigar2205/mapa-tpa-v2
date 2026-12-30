@@ -2695,6 +2695,11 @@ def get_urbanos_expedicion():
 
 @bp.route("/urbanos/poste/<poste_id>/tiempos", methods=["GET"])
 def get_urbanos_tiempos(poste_id):
+    if request.args.get("recargar") == "1":
+        respuesta = jsonify(urbanos.payload_tiempos(
+            poste_id, forzar=True))
+        respuesta.headers["Cache-Control"] = "no-store"
+        return respuesta
     return _servir_urbanos(
         _CACHE_TIEMPOS_POSTE, poste_id,
         lambda: urbanos.payload_tiempos(poste_id))

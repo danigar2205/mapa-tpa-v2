@@ -512,7 +512,7 @@ def _lineas_catalogo_municipal(numero):
     return []
 
 
-def payload_tiempos(poste_id):
+def payload_tiempos(poste_id, forzar=False):
     """Cuánto falta en un poste, rápido o «sin dato».
 
     El enlace oficial del poste (pasobus, ~1 s); si falla se
@@ -586,6 +586,12 @@ def payload_tiempos(poste_id):
                     d.get("primero") is not None for d in destinos),
                 "hora_dato": _ahora().strftime("%H:%M"),
                 "atribucion": ATRIBUCION}
+    if forzar:
+        # Botón «Recargar minutos» (Daniel, Plaza Mayor 43):
+        # no servir la copia de 30 s ni el fallo reciente.
+        with _candado:
+            _cache.pop(f"tiempos:{poste_id}", None)
+            _fallos_cache.pop(f"tiempos:{poste_id}", None)
     try:
         return _cacheado(f"tiempos:{poste_id}", 30, construir,
                          max_respaldo=180)

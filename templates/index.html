@@ -8537,12 +8537,16 @@
       zgzError(zona, token, function () { zgzLineaUrbana(zona, linea); });
     });
   }
-  function zgzTiemposPoste(zona, linea, poste, nombre) {
+  function zgzTiemposPoste(zona, linea, poste, nombre, recargar) {
     var token = ++zgzToken;
     zona.innerHTML = htmlCargando("Consultando cuánto falta en " + nombre + "…");
+    var rutaTiempos = "/api/v2/urbanos/poste/" +
+      encodeURIComponent(poste) + "/tiempos" +
+      (recargar ? "?recargar=1" : "");
+    delete zgzCache[rutaTiempos];
     delete zgzCache["/api/v2/urbanos/poste/" + poste + "/tiempos"];
     Promise.all([
-      zgzFetch("/api/v2/urbanos/poste/" + encodeURIComponent(poste) + "/tiempos"),
+      zgzFetch(rutaTiempos),
       zgzFetch("/api/v2/urbanos", 21600).catch(function () { return null; })
     ]).then(function (respuestas) {
       var d = respuestas[0], catalogo = respuestas[1];
@@ -8586,6 +8590,7 @@
             esc(l) + '" aria-label="Ver recorrido de la línea ' + esc(l) + '">' + esc(l) + '</button>';
         }).join("") + '</div></section>' +
         '<h3 class="zgz-bizi-titulo">Próximos autobuses</h3>' +
+        '<button class="btn" type="button" data-zgz-recargar-minutos>↻ Recargar minutos</button>' +
         '<p class="nota">Ordenados por llegada' +
         (d.hora_dato ? ' · dato de las ' + esc(d.hora_dato) : '') + '.</p>';
       if (!d.disponible) {
@@ -8620,6 +8625,12 @@
       zona.innerHTML = html + zgzHtmlActualizar() +
         '<p class="nota">' + esc(d.atribucion || "") + '</p>';
       zona.querySelector("[data-zgz-volver]").addEventListener("click", function () { zgzLineaUrbana(zona, linea); });
+      var btnRecargar = zona.querySelector("[data-zgz-recargar-minutos]");
+      if (btnRecargar) btnRecargar.addEventListener("click", function () {
+        btnRecargar.disabled = true;
+        btnRecargar.textContent = "Actualizando minutos…";
+        zgzTiemposPoste(zona, linea, poste, nombre, true);
+      });
       zona.querySelectorAll("[data-zgz-linea-poste]").forEach(function (b) {
         b.addEventListener("click", function () {
           zgzLineaUrbana(zona, b.getAttribute("data-zgz-linea-poste"));
