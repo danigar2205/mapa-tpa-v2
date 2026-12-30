@@ -376,11 +376,14 @@ def _consultar_pares_peatonales(pares):
     try:
         with _OSM_LOCK:
             espera = 1.0 - (time.monotonic() - _OSM_ULTIMA_PETICION)
+            # No esperamos dentro de la petición del viajero: si el
+            # servidor acaba de consultar FOSSGIS, esta ruta mantiene
+            # la estimación y no hace una segunda petición en <1 s.
             if espera > 0:
-                time.sleep(espera)
+                return resultado
             _OSM_ULTIMA_PETICION = time.monotonic()
             respuesta = requests.get(
-                url, params=params, timeout=(1.2, 2.5),
+                url, params=params, timeout=(0.5, 0.9),
                 headers={"User-Agent": _OSM_USER_AGENT})
             respuesta.raise_for_status()
             datos = respuesta.json()
