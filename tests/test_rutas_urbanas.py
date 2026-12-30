@@ -120,8 +120,8 @@ def test_consulta_peatonal_usa_matriz_peatonal_y_cache(monkeypatch):
 
     monkeypatch.setattr(RU.requests, "get", get)
     par = (
-        {"lat": 41.6000, "lon": -0.9000},
-        {"lat": 41.6010, "lon": -0.9000},
+        {"id": "tuzsa-101", "lat": 41.6000, "lon": -0.9000},
+        {"id": "tuzsa-102", "lat": 41.6010, "lon": -0.9000},
     )
     resultado = RU._consultar_pares_peatonales([par])
     clave = RU._clave_par_peatonal(par)
@@ -137,8 +137,8 @@ def test_consulta_peatonal_usa_matriz_peatonal_y_cache(monkeypatch):
 def test_completa_distancia_de_transbordo_sin_enviar_origen_usuario(monkeypatch):
     RU._OSM_CACHE.clear()
     par = (
-        {"lat": 41.6000, "lon": -0.9000},
-        {"lat": 41.6010, "lon": -0.9000},
+        {"id": "tuzsa-101", "lat": 41.6000, "lon": -0.9000},
+        {"id": "tuzsa-102", "lat": 41.6010, "lon": -0.9000},
     )
     clave = RU._clave_par_peatonal(par)
     monkeypatch.setattr(RU, "_consultar_pares_peatonales",
@@ -203,3 +203,19 @@ def test_las_44_lineas_publicas_tienen_patrones_direccionales_validos():
             assert all(p in PARADAS for p in postes), (
                 linea, patron["destino"],
                 [p for p in postes if p not in PARADAS])
+
+
+
+def test_router_externo_rechaza_coordenadas_sin_id_de_parada_publica(monkeypatch):
+    RU._OSM_CACHE.clear()
+    monkeypatch.setattr(RU, "_OSM_ULTIMA_PETICION", 0.0)
+    llamadas = []
+    monkeypatch.setattr(
+        RU.requests, "get",
+        lambda *a, **k: llamadas.append((a, k)))
+    par = (
+        {"id": "origen-privado", "lat": 41.6000, "lon": -0.9000},
+        {"id": "destino-privado", "lat": 41.6010, "lon": -0.9000},
+    )
+    assert RU._consultar_pares_peatonales([par]) == {}
+    assert llamadas == []
