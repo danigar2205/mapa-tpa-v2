@@ -344,6 +344,22 @@ def _consultar_pares_peatonales(pares):
     resultado = {}
     unicos = {}
     for par in pares:
+        # Privacidad: solo se acepta una pareja de postes urbanos
+        # identificados por araMobi. No se envían coordenadas sueltas
+        # de origen/destino que pudieran pertenecer a un viajero.
+        try:
+            origen, destino = par
+            ids_publicos = all(
+                re.fullmatch(r"tuzsa-[A-Za-z0-9_-]{1,16}",
+                             str(p.get("id") or ""))
+                for p in (origen, destino))
+            coords_validas = all(
+                math.isfinite(float(p[k]))
+                for p in (origen, destino) for k in ("lat", "lon"))
+        except (TypeError, ValueError, KeyError, AttributeError):
+            continue
+        if not ids_publicos or not coords_validas:
+            continue
         clave = _clave_par_peatonal(par)
         if clave in _OSM_CACHE:
             guardado, dato = _OSM_CACHE[clave]
