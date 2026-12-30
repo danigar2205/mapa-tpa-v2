@@ -843,12 +843,14 @@ def _responder_planificacion(resultado, fecha, hora, todo_el_dia, ahora,
         opcion["fecha_salida"] = (
             instante_salida.date().isoformat()
             if instante_salida else fecha.isoformat())
+    alternativas_completadas = False
     try:
         if futuro_alt is not None:
             alternativas = futuro_alt.result(
-                timeout=4.0 if not resultado.get("opciones") else 1.5)
+                timeout=4.0 if not resultado.get("opciones") else 2.2)
         else:
             alternativas = _alternativas_viaje(resultado, fecha, ahora)
+        alternativas_completadas = True
     except Exception:
         alternativas = None
     if alternativas:
@@ -876,7 +878,10 @@ def _responder_planificacion(resultado, fecha, hora, todo_el_dia, ahora,
     resultado = {**resultado, "avisos_desvios": [
         a for a in desvios_oficiales.avisos_desvios()
         if not a["lineas"] or lineas_usadas.intersection(a["lineas"])]}
-    if clave_cache:
+    # No guardar una respuesta parcial sin alternativas: el futuro
+    # puede haber agotado su plazo, y cachearla dejaría oculta la ruta
+    # urbana completa durante 5 minutos aunque el servidor ya responda.
+    if clave_cache and alternativas_completadas:
         with _BLOQUEO_CACHE_PLAN:
             if len(_CACHE_RESPUESTA) >= 128:
                 _CACHE_RESPUESTA.clear()
