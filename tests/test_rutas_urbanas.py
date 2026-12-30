@@ -1,5 +1,7 @@
 """Regresiones del planificador urbano de Zaragoza."""
+from datetime import datetime
 import app.rutas_urbanas as RU
+from app import app as flask_app, buscador_lugar, config
 from app.rutas_urbanas import rutas_urbanas
 from app.urbanos_orden import ORDEN, PARADAS
 from app.urbanos_zaragoza import LINEAS_PUBLICAS
@@ -219,3 +221,36 @@ def test_router_externo_rechaza_coordenadas_sin_id_de_parada_publica(monkeypatch
     )
     assert RU._consultar_pares_peatonales([par]) == {}
     assert llamadas == []
+
+
+
+def test_endpoint_de_alternativas_incluye_ruta_urbana_completa(monkeypatch):
+    # Simula solo las fuentes de paradas cercanas: el motor urbano
+    # debe añadir por sí mismo la ruta completa con transbordos.
+    monkeypatch.setattr(
+        buscador_lugar, "candidatos_todos_modos",
+        lambda *args, **kwargs: ([], []))
+    monkeypatch.setattr(PLAN, "_completar_minutos_subida",
+                        lambda rutas, es_hoy: rutas)
+    monkeypatch.setattr(RU, "_consultar_pares_peatonales",
+                        lambda pares: {})
+    ahora = datetime.now(config.ZONA_HORARIA)
+    origen = {
+        "lat": ORIGEN[0], "lon": ORIGEN[1],
+        "nombre": "Antonio Leyva",
+    }
+    destino = {
+        "lat": SANTA_ISABEL[0], "lon": SANTA_ISABEL[1],
+        "nombre": "Santa Isabel",
+    }
+    with flask_app.app_context():
+        alternativas = PLAN._alternativas_viaje(
+            {"origen": origen, "destino": destino},
+            ahora.date(), ahora)
+    assert alternativas["es_trayecto_urbano_zgz"]
+    assert alternativas["rutas_urbanas"]
+    ruta = alternativas["rutas_urbanas"][0]
+    assert ruta["transbordos"] >= 1
+    assert len(ruta["tramos"]) == ruta["transbordos"] + 1
+    assert ruta["tramos"][0]["subida"]["id"].startswith("tuzsa-")
+    assert ruta["tramos"][-1]["bajada"]["nombre"]
