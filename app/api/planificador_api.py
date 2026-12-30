@@ -454,14 +454,33 @@ def _alternativas_viaje(resultado, fecha, ahora):
             with app_flask.app_context():
                 resultado_acc = buscador_lugar.candidatos_todos_modos(
                     lat, lon, 1500, presupuesto_s=3.2)
-        with _BLOQUEO_CACHE_PLAN:
-            if len(_CACHE_ACCESOS) >= 256:
-                _CACHE_ACCESOS.clear()
-            _CACHE_ACCESOS[clave] = copy.deepcopy(resultado_acc)
+        # No cachear un fallo completo de fuentes: en producción,
+        # tras un despliegue, eso dejaba accesos vacíos durante
+        # 5 minutos aunque el Ayuntamiento ya respondiera.
+        if resultado_acc and resultado_acc[0]:
+            with _BLOQUEO_CACHE_PLAN:
+                if len(_CACHE_ACCESOS) >= 256:
+                    _CACHE_ACCESOS.clear()
+                _CACHE_ACCESOS[clave] = copy.deepcopy(resultado_acc)
         return resultado_acc
-    ejecutor = ThreadPoolExecutor(max_workers=2)
+    es_hoy = fecha == ahora.date()
+    es_trayecto_urbano_zgz = bool(
+        _en_zaragoza(lat_o, lon_o) and _en_zaragoza(lat_d, lon_d))
+    ejecutor = ThreadPoolExecutor(max_workers=3)
     futuro_o = ejecutor.submit(accesos, lat_o, lon_o)
     futuro_d = ejecutor.submit(accesos, lat_d, lon_d)
+    # El grafo urbano no depende de los accesos cercanos: calcularlo
+    # en paralelo evita que una fuente municipal lenta oculte la ruta
+    # completa (Santa Isabel salió vacía en la primera petición tras
+    # desplegar y bien al repetir).
+    futuro_rutas = None
+    if es_trayecto_urbano_zgz:
+        futuro_rutas = ejecutor.submit(
+            rutas_urbanas_mod.rutas_urbanas,
+            lat_o, lon_o, lat_d, lon_d,
+            es_noche=bool(es_hoy and ahora.hour < 6),
+            nombre_origen=str(origen.get("nombre") or ""),
+            nombre_destino=str(destino.get("nombre") or ""))
     ejecutor.shutdown(wait=False)
     # Deadline global para ambos extremos: antes eran 9+9 s en
     # serie tras el RAPTOR y la app cortaba a los 12 s.
@@ -476,7 +495,6 @@ def _alternativas_viaje(resultado, fecha, ahora):
             timeout=max(0.0, limite_alt - time.monotonic()))
     except Exception:
         accesos_d, sin_d = [], ["tpa", "tren", "urbano", "tranvia", "bizi"]
-    es_hoy = fecha == ahora.date()
     def limpios(lista):
         salida = []
         for c in lista[:24]:
@@ -498,8 +516,6 @@ def _alternativas_viaje(resultado, fecha, ahora):
     # (rutas directas, Bizi, a pie); el interurbano TPA no
     # sirve para moverse por la ciudad y el cliente lo oculta
     # si no hay opciones interurbanas/de tren.
-    es_trayecto_urbano_zgz = bool(
-        _en_zaragoza(lat_o, lon_o) and _en_zaragoza(lat_d, lon_d))
     rutas_directas = _rutas_directas(accesos_o, accesos_d, es_hoy)
     # Rutas urbanas completas con transbordo sobre el orden
     # oficial por sentido: sin esto, un trayecto sin línea
@@ -507,11 +523,7 @@ def _alternativas_viaje(resultado, fecha, ahora):
     rutas_urbanas = []
     if es_trayecto_urbano_zgz:
         try:
-            rutas_urbanas = rutas_urbanas_mod.rutas_urbanas(
-                lat_o, lon_o, lat_d, lon_d,
-                es_noche=bool(es_hoy and ahora.hour < 6),
-                nombre_origen=str(origen.get("nombre") or ""),
-                nombre_destino=str(destino.get("nombre") or ""))
+            rutas_urbanas = futuro_rutas.result(timeout=4.0)
             rutas_urbanas = _completar_minutos_subida(
                 rutas_urbanas, es_hoy)
         except Exception:
@@ -847,7 +859,7 @@ def _responder_planificacion(resultado, fecha, hora, todo_el_dia, ahora,
     try:
         if futuro_alt is not None:
             alternativas = futuro_alt.result(
-                timeout=4.0 if not resultado.get("opciones") else 2.2)
+                timeout=8.0 if not resultado.get("opciones") else 2.2)
         else:
             alternativas = _alternativas_viaje(resultado, fecha, ahora)
         alternativas_completadas = True
