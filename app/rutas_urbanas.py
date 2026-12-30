@@ -6,24 +6,40 @@ transbordo. Grafo sobre el orden oficial por sentido
 (urbanos_orden, GTFS Avanza del NAP): aristas entre paradas
 consecutivas de cada patrón y transbordo a pie entre postes
 cercanos (≤250 m, en línea recta, rotulado estimado).
-Dijkstra por (poste, línea): caminar 5 km/h, tramo en bus
-estimado por distancia entre paradas y penalización de
-transbordo para no proponer cambios absurdos. La duración es
-estimada y se rotula como tal; los minutos reales de la
-primera subida los completa el planificador con la fuente
-municipal, nunca se inventan aquí.
+Dijkstra por parada y patrón de servicio: no mezcla sentidos ni
+variantes como si fueran un mismo autobús. Los transbordos a pie
+entre postes se contrastan con la red peatonal de OpenStreetMap
+usando solo coordenadas de paradas públicas; si el servicio no
+responde se conserva una estimación en línea recta claramente
+identificada. Los accesos desde/hasta el punto del viajero se
+estiman localmente y nunca se envían al proveedor externo.
 """
 from __future__ import annotations
 
 import heapq
 import math
 import re
+import threading
+import time
 import unicodedata
+
+import requests
 
 from .urbanos_orden import ORDEN, PARADAS
 
 _ARISTAS = None
 _CERCANOS = None
+
+# FOSSGIS pide como máximo una petición por segundo. El límite se
+# aplica globalmente al proceso (Render usa un worker) y se cachean
+# pares de paradas públicas. No se envían al servicio coordenadas del
+# origen/destino del usuario.
+_OSM_URL = "https://routing.openstreetmap.de/routed-foot/table/v1/driving/"
+_OSM_USER_AGENT = "araMobi-planificador/0.86 (https://mapa-tpa-v2.onrender.com)"
+_OSM_LOCK = threading.Lock()
+_OSM_ULTIMA_PETICION = 0.0
+_OSM_CACHE = {}
+_OSM_CACHE_TTL = 24 * 60 * 60
 
 
 def _distancia_m(lat1, lon1, lat2, lon2):
@@ -40,12 +56,17 @@ def _grafo():
         return _ARISTAS, _CERCANOS
     aristas = {}
     for linea, patrones in ORDEN.items():
-        for patron in patrones:
+        for indice_patron, patron in enumerate(patrones):
+            # Una línea puede tener variantes/terminales diferentes.
+            # El identificador mantiene al vehículo en el mismo patrón
+            # hasta que el pasajero se baja y hace un transbordo real.
+            patron_id = f"{linea}:{indice_patron}"
             postes = patron["postes"]
             for i in range(len(postes) - 1):
                 if postes[i] in PARADAS and postes[i + 1] in PARADAS:
                     aristas.setdefault(postes[i], []).append(
-                        (postes[i + 1], linea, patron["destino"]))
+                        (postes[i + 1], linea, patron["destino"],
+                         patron_id))
     # Transbordo a pie entre postes cercanos: rejilla ~300 m
     # para no comparar los 934 postes entre sí en cada arranque.
     celdas = {}
@@ -135,50 +156,94 @@ def _buscar(lat_o, lon_o, lat_d, lon_d, es_noche, vetadas):
     _, fines = _extremos(lat_d, lon_d)
     if not inicios or not fines:
         return None
+
+    # Estado: (poste, patrón_activo, última_línea, ya_caminó_en_transfer).
+    # patron_activo=None significa que el viajero está a pie y puede
+    # subir a un patrón desde esta parada. La última línea evita saltar
+    # de una variante a otra de la misma línea como si fuese el mismo bus.
     cola, mejor, previo = [], {}, {}
     for caminar, poste in inicios:
-        estado = (poste, None)
-        mejor[estado] = caminar / 83.33
-        previo[estado] = (None, ("inicio", caminar, poste))
-        heapq.heappush(cola, (mejor[estado], estado))
+        estado = (poste, None, None, False)
+        coste = caminar / 83.33
+        if coste < mejor.get(estado, 1e18):
+            mejor[estado] = coste
+            previo[estado] = (None, ("inicio", caminar, poste))
+            heapq.heappush(cola, (coste, estado))
+
     meta = None
     while cola:
         coste, estado = heapq.heappop(cola)
         if coste > mejor.get(estado, 1e18):
             continue
-        poste, linea = estado
+        poste, patron_activo, ultima_linea, camino_transfer = estado
         if meta is not None and coste > meta[0]:
             break
-        if poste in fines and linea:
+
+        if poste in fines and ultima_linea:
             total = coste + fines[poste] / 83.33
             if meta is None or total < meta[0]:
                 meta = (total, estado)
-        for siguiente, linea_sig, destino in aristas.get(poste, []):
-            if not es_noche and linea_sig.startswith("N"):
-                continue
-            if linea is None and linea_sig in vetadas:
-                continue
-            tramo = 0.5 + _distancia_m(
-                PARADAS[poste][1], PARADAS[poste][2],
-                PARADAS[siguiente][1],
-                PARADAS[siguiente][2]) / 280.0
-            penaliza = 6.0 if linea not in (None, linea_sig) else 0.0
-            nuevo = (siguiente, linea_sig)
-            coste_nuevo = coste + tramo + penaliza
-            if coste_nuevo < mejor.get(nuevo, 1e18):
-                mejor[nuevo] = coste_nuevo
-                previo[nuevo] = (estado, ("bus", linea_sig, destino,
-                                          poste, siguiente))
-                heapq.heappush(cola, (coste_nuevo, nuevo))
-        if linea:
+
+        if patron_activo is not None:
+            # En vehículo solo se avanza por el patrón exacto que se
+            # abordó. Para cambiar de patrón/línea hay que bajarse.
+            nuevo = (poste, None, ultima_linea, False)
+            if coste < mejor.get(nuevo, 1e18):
+                mejor[nuevo] = coste
+                previo[nuevo] = (estado, ("bajar", poste))
+                heapq.heappush(cola, (coste, nuevo))
+
+            for siguiente, linea_sig, destino, patron_sig in aristas.get(poste, []):
+                if patron_sig != patron_activo:
+                    continue
+                if not es_noche and linea_sig.startswith("N"):
+                    continue
+                tramo = 0.5 + _distancia_m(
+                    PARADAS[poste][1], PARADAS[poste][2],
+                    PARADAS[siguiente][1], PARADAS[siguiente][2]) / 280.0
+                nuevo = (siguiente, patron_activo, ultima_linea, False)
+                coste_nuevo = coste + tramo
+                if coste_nuevo < mejor.get(nuevo, 1e18):
+                    mejor[nuevo] = coste_nuevo
+                    previo[nuevo] = (estado, (
+                        "bus", linea_sig, destino, poste, siguiente,
+                        patron_sig))
+                    heapq.heappush(cola, (coste_nuevo, nuevo))
+            continue
+
+        # A pie se puede cambiar de parada una sola vez por transbordo;
+        # el recorrido real del par se contrasta después con FOSSGIS.
+        if ultima_linea and not camino_transfer:
             for otro, caminar in cercanos.get(poste, []):
-                nuevo = (otro, linea)
+                nuevo = (otro, None, ultima_linea, True)
                 coste_nuevo = coste + caminar / 83.33 + 2.5
                 if coste_nuevo < mejor.get(nuevo, 1e18):
                     mejor[nuevo] = coste_nuevo
-                    previo[nuevo] = (estado, ("pie", caminar,
-                                              poste, otro))
+                    previo[nuevo] = (estado, ("pie", caminar, poste, otro))
                     heapq.heappush(cola, (coste_nuevo, nuevo))
+
+        # Desde el estado a pie se puede abordar cualquier línea, pero
+        # nunca una variante distinta de la última línea usada.
+        for siguiente, linea_sig, destino, patron_sig in aristas.get(poste, []):
+            if not es_noche and linea_sig.startswith("N"):
+                continue
+            if ultima_linea is None and linea_sig in vetadas:
+                continue
+            if ultima_linea is not None and linea_sig == ultima_linea:
+                continue
+            tramo = 0.5 + _distancia_m(
+                PARADAS[poste][1], PARADAS[poste][2],
+                PARADAS[siguiente][1], PARADAS[siguiente][2]) / 280.0
+            penaliza = 6.0 if ultima_linea is not None else 0.0
+            nuevo = (siguiente, patron_sig, linea_sig, False)
+            coste_nuevo = coste + tramo + penaliza
+            if coste_nuevo < mejor.get(nuevo, 1e18):
+                mejor[nuevo] = coste_nuevo
+                previo[nuevo] = (estado, (
+                    "bus", linea_sig, destino, poste, siguiente,
+                    patron_sig))
+                heapq.heappush(cola, (coste_nuevo, nuevo))
+
     if meta is None:
         return None
     acciones, estado = [], meta[1]
@@ -189,27 +254,33 @@ def _buscar(lat_o, lon_o, lat_d, lon_d, es_noche, vetadas):
     acciones.reverse()
     return meta[0], acciones, fines[meta[1][0]]
 
-
 def _a_ruta(resultado):
     duracion, acciones, caminar_fin = resultado
     caminar_inicio = acciones[0][1]
     tramos, actual = [], None
     caminar_antes = caminar_inicio
     for accion in acciones[1:]:
+        if accion[0] == "bajar":
+            if actual:
+                tramos.append(actual)
+                actual = None
+            continue
         if accion[0] == "pie":
             if actual:
                 tramos.append(actual)
                 actual = None
-            caminar_antes = accion[1]
+            # Puede haber varios segmentos cortos a pie entre dos líneas.
+            caminar_antes += accion[1]
             continue
-        _, linea, destino, desde, hasta = accion
-        if actual and actual["linea"] == linea:
+        _, linea, destino, desde, hasta, patron_id = accion
+        if actual and actual["patron_id"] == patron_id:
             actual["bajada_poste"] = hasta
             actual["paradas"] += 1
         else:
             if actual:
                 tramos.append(actual)
             actual = {"linea": linea, "destino": destino,
+                      "patron_id": patron_id,
                       "subida_poste": desde, "bajada_poste": hasta,
                       "paradas": 1,
                       "caminar_antes_m": int(round(caminar_antes))}
@@ -222,6 +293,7 @@ def _a_ruta(resultado):
         tramo["subida"] = _poste_json(
             tramo.pop("subida_poste"), tramo["caminar_antes_m"])
         tramo["bajada"] = _poste_json(tramo.pop("bajada_poste"))
+        tramo.pop("patron_id", None)
     lineas = [t["linea"] for t in tramos]
     return {
         "modo": "urbano",
@@ -239,9 +311,162 @@ def _a_ruta(resultado):
         "duracion_estimada_min": max(1, round(duracion)),
         "minutos": None,
         "detalle": "Sin dato de minutos ahora",
-        "nota": ("Duración estimada; comprueba el sentido en "
-                 "el poste y los desvíos vigentes."),
+        "nota": ("Duración estimada; accesos desde/hasta el punto "
+                 "elegido estimados en línea recta. Comprueba el "
+                 "sentido en el poste y los desvíos vigentes."),
     }
+
+
+def _clave_par_peatonal(par):
+    origen, destino = par
+    return (round(float(origen["lon"]), 5),
+            round(float(origen["lat"]), 5),
+            round(float(destino["lon"]), 5),
+            round(float(destino["lat"]), 5))
+
+
+def _consultar_pares_peatonales(pares):
+    """Distancia/tiempo realista entre paradas públicas por red peatonal.
+
+    La API recibe exclusivamente coordenadas de postes públicos de
+    autobús, nunca la ubicación exacta del usuario. La tabla permite
+    consultar varios transbordos en una sola petición para respetar
+    el límite de FOSSGIS (1 petición/s). Si falla, devuelve {} y el
+    planificador conserva el cálculo estimado en línea recta.
+    """
+    global _OSM_ULTIMA_PETICION
+    if not pares:
+        return {}
+    resultado = {}
+    unicos = {}
+    for par in pares:
+        clave = _clave_par_peatonal(par)
+        if clave in _OSM_CACHE:
+            guardado, dato = _OSM_CACHE[clave]
+            if time.time() - guardado <= _OSM_CACHE_TTL:
+                resultado[clave] = dato
+                continue
+        unicos.setdefault(clave, par)
+    if not unicos:
+        return resultado
+
+    claves = list(unicos)
+    coordenadas = []
+    fuentes, destinos = [], []
+    for indice, clave in enumerate(claves):
+        origen, destino = unicos[clave]
+        fuentes.append(2 * indice)
+        destinos.append(2 * indice + 1)
+        coordenadas.extend((
+            f"{float(origen['lon']):.6f},{float(origen['lat']):.6f}",
+            f"{float(destino['lon']):.6f},{float(destino['lat']):.6f}",
+        ))
+    url = _OSM_URL + ";".join(coordenadas)
+    params = {
+        "sources": ";".join(map(str, fuentes)),
+        "destinations": ";".join(map(str, destinos)),
+        "annotations": "distance,duration",
+    }
+    try:
+        with _OSM_LOCK:
+            espera = 1.0 - (time.monotonic() - _OSM_ULTIMA_PETICION)
+            if espera > 0:
+                time.sleep(espera)
+            _OSM_ULTIMA_PETICION = time.monotonic()
+            respuesta = requests.get(
+                url, params=params, timeout=(1.2, 2.5),
+                headers={"User-Agent": _OSM_USER_AGENT})
+            respuesta.raise_for_status()
+            datos = respuesta.json()
+        if datos.get("code") != "Ok":
+            return resultado
+        distancias = datos.get("distances") or []
+        duraciones = datos.get("durations") or []
+        for i, clave in enumerate(claves):
+            try:
+                distancia = distancias[i][i]
+                duracion = duraciones[i][i]
+                if (distancia is None or duracion is None
+                        or not math.isfinite(float(distancia))
+                        or not math.isfinite(float(duracion))
+                        or float(distancia) < 0 or float(duracion) < 0):
+                    continue
+                dato = (float(distancia), float(duracion))
+                _OSM_CACHE[clave] = (time.time(), dato)
+                resultado[clave] = dato
+            except (IndexError, TypeError, ValueError):
+                continue
+        if len(_OSM_CACHE) > 2048:
+            # La caché es volátil; eliminar las entradas más antiguas.
+            for clave in list(_OSM_CACHE)[:1024]:
+                _OSM_CACHE.pop(clave, None)
+    except (requests.RequestException, ValueError, TypeError):
+        return resultado
+    return resultado
+
+
+def _completar_transbordos_peatonales(rutas):
+    """Sustituye distancias rectas de transbordo por red peatonal OSM."""
+    pares = []
+    por_ruta = []
+    for ruta in rutas:
+        transferencias = []
+        tramos = ruta.get("tramos") or []
+        for indice in range(1, len(tramos)):
+            anterior = tramos[indice - 1].get("bajada") or {}
+            siguiente = tramos[indice].get("subida") or {}
+            if not all(k in anterior and k in siguiente
+                       for k in ("lat", "lon")):
+                continue
+            par = (anterior, siguiente)
+            transferencias.append((indice, par))
+            pares.append(par)
+        por_ruta.append(transferencias)
+
+    datos = _consultar_pares_peatonales(pares)
+    for ruta, transferencias in zip(rutas, por_ruta):
+        cambio_distancia = 0.0
+        cambio_segundos = 0.0
+        completados = 0
+        for indice, par in transferencias:
+            dato = datos.get(_clave_par_peatonal(par))
+            if dato is None:
+                continue
+            distancia_real, duracion_real = dato
+            anterior, siguiente = par
+            distancia_recta = _distancia_m(
+                float(anterior["lat"]), float(anterior["lon"]),
+                float(siguiente["lat"]), float(siguiente["lon"]))
+            duracion_recta = distancia_recta / 83.33 * 60.0
+            tramo = ruta["tramos"][indice]
+            tramo["caminar_antes_m"] = int(round(distancia_real))
+            tramo["caminar_antes_min"] = max(
+                1, round(duracion_real / 60.0))
+            tramo["subida"]["distancia_m"] = int(round(distancia_real))
+            cambio_distancia += distancia_real - distancia_recta
+            cambio_segundos += duracion_real - duracion_recta
+            completados += 1
+        if completados:
+            ruta["distancia_a_pie_m"] = max(
+                0, int(round(ruta["distancia_a_pie_m"] + cambio_distancia)))
+            ruta["duracion_estimada_min"] = max(
+                1, int(round(ruta["duracion_estimada_min"]
+                             + cambio_segundos / 60.0)))
+            ruta["transbordos_peatonales_osm"] = completados
+            ruta["atribucion_peatonal"] = (
+                "© OpenStreetMap contributors; motor de rutas FOSSGIS "
+                "(routing.openstreetmap.de).")
+            ruta["nota"] += (
+                " Los transbordos a pie se calculan sobre la red "
+                "peatonal de OpenStreetMap; el acceso inicial y final "
+                "sigue siendo una estimación local.")
+        elif transferencias:
+            ruta["transbordos_peatonales_osm"] = 0
+            ruta["nota"] += (
+                " No se pudo consultar la red peatonal; los "
+                "transbordos se muestran como estimaciones en línea recta.")
+    return rutas
+
 
 
 def rutas_urbanas(lat_o, lon_o, lat_d, lon_d, es_noche=False,
@@ -260,4 +485,4 @@ def rutas_urbanas(lat_o, lon_o, lat_d, lon_d, es_noche=False,
             break
         rutas.append(ruta)
         vetadas.add(ruta["lineas"][0])
-    return rutas
+    return _completar_transbordos_peatonales(rutas)
