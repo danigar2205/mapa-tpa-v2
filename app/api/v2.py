@@ -2513,6 +2513,8 @@ def get_estado():
                 _paradas_diag._LOCK_INDICE_CERCANIA.locked()),
             "cache_busqueda_paradas": len(
                 _paradas_diag._CACHE_BUSQUEDA_PARADAS),
+            "etapa_carga_trenes": cercanias._ETAPA_CARGA,
+            "datos_trenes_listos": cercanias._DATOS is not None,
         }
     except Exception:
         diagnostico = {}

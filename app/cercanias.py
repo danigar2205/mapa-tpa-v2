@@ -124,6 +124,7 @@ _USER_AGENT = "MapaTPA/2.0 (+https://mapa-tpa-v2.onrender.com)"
 _DATOS = None
 _INDICE = None
 _LOCK_DATOS = threading.Lock()
+_ETAPA_CARGA = "sin cargar"
 
 
 def _numero_c1(trip_id):
@@ -146,11 +147,12 @@ def _cargar():
     cualquier trip_id conocido (C1 suprimido, rama LD fusionada)
     a su viaje de una fecha.
     """
-    global _DATOS, _INDICE
+    global _DATOS, _INDICE, _ETAPA_CARGA
     if _DATOS is not None:
         return _DATOS, _INDICE
     with _LOCK_DATOS:
         if _DATOS is None:
+            _ETAPA_CARGA = "leyendo json"
             datos_c1 = json.loads(
                 _RUTA_DATOS.read_text(encoding="utf-8"))
             try:
@@ -208,19 +210,34 @@ def _cargar():
             # (visto el 2026-12-20: C1 18652 = Regional 16020,
             # 8 casos ese día). Se enseña una sola vez, como
             # Regional, y el trip_id C1 queda como alias suyo.
-            regionales_por_fecha = {}
+            _ETAPA_CARGA = "duplicados c1 regional"
+            # Índice por primera parada+horas: antes cada C1 se
+            # comparaba con todos los Regionales de su fecha y
+            # reconstruía su dict de horas; en la CPU gratuita
+            # eso bloqueaba minutos la primera búsqueda/trenes
+            # tras un despliegue (cerca-de sin TPA/tren).
+            regionales_por_parada = {}
             for viaje in viajes:
-                if viaje["tipo_tren"] == "Regional":
-                    regionales_por_fecha.setdefault(
-                        viaje["fecha"], []).append(viaje)
+                if viaje["tipo_tren"] != "Regional":
+                    continue
+                for parada in viaje["paradas"]:
+                    clave = (viaje["fecha"], parada[0],
+                             parada[1] or parada[2],
+                             parada[2] or parada[1])
+                    regionales_por_parada.setdefault(
+                        clave, []).append(viaje)
             duplicados_horario = []
             viajes_sin_duplicar = []
             for viaje in viajes:
                 gemelo = None
                 if viaje["tipo_tren"] == LINEA \
                         and len(viaje["paradas"]) >= 2:
-                    for regional in regionales_por_fecha.get(
-                            viaje["fecha"], []):
+                    primera = viaje["paradas"][0]
+                    clave = (viaje["fecha"], primera[0],
+                             primera[1] or primera[2],
+                             primera[2] or primera[1])
+                    for regional in regionales_por_parada.get(
+                            clave, []):
                         horas_regional = {
                             parada[0]: parada
                             for parada in regional["paradas"]}
@@ -251,6 +268,7 @@ def _cargar():
                         gemelo["c1_trip_id"] = viaje["trip_id"]
                     gemelo["incluye_tramo_cercanias"] = True
             viajes = viajes_sin_duplicar
+            _ETAPA_CARGA = "indices viajes"
             viajes.sort(key=lambda v: (
                 v["fecha"],
                 v["paradas"][0][2]
@@ -317,6 +335,7 @@ def _cargar():
                              for rid in (v.get("route_ids") or [])},
             }
             _DATOS = datos
+            _ETAPA_CARGA = "listo"
     return _DATOS, _INDICE
 
 
