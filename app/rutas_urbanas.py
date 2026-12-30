@@ -134,10 +134,30 @@ def sentido_linea_entre_postes(linea, subida, bajada):
                     else:
                         pasos = j - i
                     if pasos > 0:
+                        # Duración de vehículo estimada con la secuencia
+                        # ordenada de postes; nunca se presenta como tiempo
+                        # real. Se suma el mismo modelo del grafo: 0,5 min
+                        # de parada + distancia / 280 m/min por tramo.
+                        indices = [
+                            (i + k) % len(secuencia)
+                            for k in range(pasos + 1)
+                        ]
+                        distancia_bus = 0.0
+                        minutos_bus = 0.0
+                        for ia, ib in zip(indices, indices[1:]):
+                            pa = PARADAS[secuencia[ia]]
+                            pb = PARADAS[secuencia[ib]]
+                            d = _distancia_m(pa[1], pa[2], pb[1], pb[2])
+                            distancia_bus += d
+                            minutos_bus += 0.5 + d / 280.0
                         candidatos.append({
                             "destino": str(patron.get("destino") or ""),
                             "paradas": pasos,
                             "direccion": patron.get("direccion"),
+                            "distancia_vehiculo_estimada_m": int(
+                                round(distancia_bus)),
+                            "duracion_vehiculo_estimada_min": max(
+                                1, math.ceil(minutos_bus)),
                         })
     if not candidatos:
         return None
