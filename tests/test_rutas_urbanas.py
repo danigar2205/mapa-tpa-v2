@@ -255,3 +255,37 @@ def test_endpoint_de_alternativas_incluye_ruta_urbana_completa(monkeypatch):
     assert len(ruta["tramos"]) == ruta["transbordos"] + 1
     assert ruta["tramos"][0]["subida"]["id"].startswith("tuzsa-")
     assert ruta["tramos"][-1]["bajada"]["nombre"]
+
+
+
+def test_router_externo_usa_perfil_peatonal(monkeypatch):
+    RU._OSM_CACHE.clear()
+    monkeypatch.setattr(RU, "_OSM_ULTIMA_PETICION", 0.0)
+    monkeypatch.setattr(RU, "_OSM_BACKOFF_HASTA", 0.0)
+    llamadas = []
+
+    class Respuesta:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {
+                "code": "Ok",
+                "distances": [[None, 210.0], [None, None]],
+                "durations": [[None, 180.0], [None, None]],
+            }
+
+    def get(url, **kwargs):
+        llamadas.append((url, kwargs))
+        return Respuesta()
+
+    monkeypatch.setattr(RU.requests, "get", get)
+    par = (
+        {"id": "tuzsa-101", "lat": 41.6000, "lon": -0.9000},
+        {"id": "tuzsa-102", "lat": 41.6010, "lon": -0.9000},
+    )
+    resultado = RU._consultar_pares_peatonales([par])
+    assert llamadas
+    assert "/routed-foot/table/v1/foot/" in llamadas[0][0]
+    assert "/driving/" not in llamadas[0][0]
+    assert len(resultado) == 1
