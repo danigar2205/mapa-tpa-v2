@@ -552,6 +552,34 @@ def precalentar_indice_cercania():
     _indice_cercania()
 
 
+def indice_cercania_listo():
+    return _INDICE_CERCANIA is not None
+
+
+_PRECALENTANDO_INDICE = False
+
+
+def lanzar_precalentado_indice():
+    """Precalienta en segundo plano una sola vez; cerca-de en
+    frío responde parcial sin esperar al candado del índice."""
+    global _PRECALENTANDO_INDICE
+    if _INDICE_CERCANIA is not None or _PRECALENTANDO_INDICE:
+        return
+    _PRECALENTANDO_INDICE = True
+
+    def _hilo():
+        global _PRECALENTANDO_INDICE
+        try:
+            _indice_cercania()
+        except Exception:
+            pass
+        finally:
+            _PRECALENTANDO_INDICE = False
+
+    threading.Thread(target=_hilo, daemon=True,
+                     name="indice-cercania").start()
+
+
 def _buscar_cercania_indice(punto, radio, limite):
     """Paradas TPA+tren cerca de un punto desde el índice."""
     dlat_max = radio / 111_320.0
@@ -690,6 +718,10 @@ def buscar_paradas():
     # lock de búsqueda ni escaneo de concesiones.
     if punto is not None and not tokens and not localidad_param \
             and not concesion_param:
+        if not indice_cercania_listo() and request.args.get("sin_esperar") == "1":
+            lanzar_precalentado_indice()
+            return _error(
+                "Está tardando más de lo normal. Inténtalo otra vez.", 503)
         payload = _buscar_cercania_indice(punto, radio, limite)
         if len(_CACHE_BUSQUEDA_PARADAS) >= 128:
             _CACHE_BUSQUEDA_PARADAS.clear()

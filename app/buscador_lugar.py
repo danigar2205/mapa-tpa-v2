@@ -820,7 +820,8 @@ def _candidatos_tpa_tren(lat, lon, radio_m, limite=50):
             "/api/v2/paradas",
             query_string={"cerca": f"{lat},{lon}",
                           "radio_m": str(radio_m),
-                          "limite": str(limite)}):
+                          "limite": str(limite),
+                          "sin_esperar": "1"}):
         respuesta = buscar_paradas()
     if isinstance(respuesta, tuple):
         raise _FuenteSinDato("paradas TPA/tren sin dato")
@@ -857,7 +858,7 @@ def _candidatos_tpa_tren(lat, lon, radio_m, limite=50):
 
 
 def _candidatos_urbanos(lat, lon, radio_m):
-    payload = urbanos.payload_urbanos()
+    payload = urbanos.payload_urbanos(esperar=False)
     if not payload.get("disponible"):
         raise _FuenteSinDato("urbanos sin dato")
     candidatos = []
@@ -937,7 +938,7 @@ def _enriquecer_tiempos_urbanos(resultados, fuentes_sin_dato,
 
 
 def _candidatos_bizi(lat, lon, radio_m):
-    payload = urbanos.payload_bizi()
+    payload = urbanos.payload_bizi(esperar=False)
     if not payload.get("disponible"):
         raise _FuenteSinDato("bizi sin dato")
     candidatos = []
@@ -1014,14 +1015,17 @@ def _paradas_tranvia():
 
 
 def _candidatos_tranvia(lat, lon, radio_m):
+    payload = urbanos.payload_tranvia(esperar=False)
+    if not payload.get("disponible"):
+        raise _FuenteSinDato("tranvía sin dato")
     candidatos = []
-    for parada in _paradas_tranvia():
+    for parada in payload.get("paradas") or []:
         dentro = _dentro(lat, lon, parada.get("lat"),
                          parada.get("lon"), radio_m)
         if dentro is None:
             continue
         distancia, lat_p, lon_p = dentro
-        detalle = (_texto_tiempos(parada.get("destinos"))
+        detalle = (_texto_tiempos(parada.get("destinos") or parada.get("tiempos"))
                    or "Parada de tranvía")
         candidatos.append(_candidato(
             "tranvia", parada.get("nombre") or "", lat_p, lon_p,
@@ -1129,7 +1133,21 @@ def buscar_cerca_de(lat, lon, nombre_lugar="Tu ubicación",
         return payload
     with _bloqueo_candados_cerca_de:
         candado = _candados_cerca_de.setdefault(clave, threading.Lock())
-    with candado:
+    if not candado.acquire(blocking=False):
+        # Reintentos de la app no encolan hilos de gunicorn tras
+        # una búsqueda en curso: copia anterior si la hay o 503
+        # inmediato para que reintente, sin tumbar el servidor.
+        entrada = _cache_cerca_de.get(clave)
+        if entrada is not None:
+            payload = copy.deepcopy(entrada[1])
+            payload["lugar"] = {"nombre": nombre_lugar, "lat": lat,
+                                "lon": lon}
+            if detalle_lugar:
+                payload["lugar"]["detalle"] = detalle_lugar
+            return payload
+        raise ErrorBuscador(
+            "Está tardando más de lo normal. Inténtalo otra vez.", 503)
+    try:
         entrada = _cache_cerca_de.get(clave)
         if entrada is not None and _monotonico() - entrada[0] < entrada[2]:
             payload = copy.deepcopy(entrada[1])
@@ -1148,6 +1166,8 @@ def buscar_cerca_de(lat, lon, nombre_lugar="Tu ubicación",
         _cache_cerca_de[clave] = (_monotonico(),
                                   copy.deepcopy(payload), ttl)
         return payload
+    finally:
+        candado.release()
 
 
 def _buscar_cerca_de_sin_cache(lat, lon, nombre_lugar="Tu ubicación",

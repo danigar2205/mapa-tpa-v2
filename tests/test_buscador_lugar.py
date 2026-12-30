@@ -1,4 +1,8 @@
 """Buscador por lugar: geocodificación y fuentes simuladas, sin red."""
+import os
+
+os.environ.setdefault("ARAMOBI_SIN_HILO_PASOS", "1")
+
 import pytest
 
 from app import buscador_lugar as b
@@ -298,7 +302,7 @@ def test_tiempos_lentos_no_bloquean(monkeypatch):
 
 
 def test_candidatos_urbanos_y_bizi_desde_payloads(monkeypatch):
-    monkeypatch.setattr(b.urbanos, "payload_urbanos", lambda: {
+    monkeypatch.setattr(b.urbanos, "payload_urbanos", lambda **_kw: {
         "disponible": True, "postes": [
             {"id": "tuzsa-688", "numero": "688",
              "nombre": "P. Reyes de Aragón 24", "lineas": ["58"],
@@ -309,7 +313,7 @@ def test_candidatos_urbanos_y_bizi_desde_payloads(monkeypatch):
     assert len(urbanos) == 1 and urbanos[0]["lineas"] == ["58"]
     assert 100 < urbanos[0]["distancia_m"] < 130
 
-    monkeypatch.setattr(b.urbanos, "payload_bizi", lambda: {
+    monkeypatch.setattr(b.urbanos, "payload_bizi", lambda **_kw: {
         "disponible": True, "estaciones": [
             {"id": "238", "nombre": "Tomás y Valiente",
              "lat": LAT, "lon": LON + 0.001, "bicis": 3,
@@ -319,30 +323,41 @@ def test_candidatos_urbanos_y_bizi_desde_payloads(monkeypatch):
     assert bizi[0]["bicis"] == 3
 
     monkeypatch.setattr(b.urbanos, "payload_bizi",
-                        lambda: {"disponible": False, "estaciones": []})
+                        lambda **_kw: {"disponible": False, "estaciones": []})
     with pytest.raises(b._FuenteSinDato):
         b._candidatos_bizi(LAT, LON, 1500)
 
 
-def test_candidatos_tranvia_cache_6h(monkeypatch):
-    descargas = []
-
-    def descargar():
-        descargas.append(1)
-        return {"result": [{
-            "id": "tranvia-2102",
-            "title": "(2102) Plaza España Líneas: 1",
-            "geometry": {"coordinates": [LON, LAT + 0.001]},
-            "destinos": [{"linea": "1", "primero": "3",
-                          "segundo": "8"}]}]}
-
-    monkeypatch.setattr(b, "_descargar_tranvia", descargar)
+def test_candidatos_tranvia_desde_payload_municipal(monkeypatch):
+    monkeypatch.setattr(b.urbanos, "payload_tranvia", lambda **_kw: {
+        "disponible": True, "paradas": [{
+            "id": "tranvia-2102", "nombre": "Plaza España",
+            "lat": LAT + 0.001, "lon": LON, "lineas": ["L1"],
+            "destinos": [{"linea": "L1", "primero": 3,
+                          "segundo": 8}]}]})
     tranvia = b._candidatos_tranvia(LAT, LON, 1500)
-    b._candidatos_tranvia(LAT, LON, 1500)
-    assert len(descargas) == 1  # segunda vez, de la caché
     assert tranvia[0]["nombre"] == "Plaza España"
     assert tranvia[0]["lineas"] == ["L1"]
-    assert tranvia[0]["detalle"] == "1 en 3 min"
+    assert tranvia[0]["detalle"] == "L1 en 3 min"
+
+
+def test_cerca_de_en_curso_no_encola_reintentos():
+    import threading
+    import time as _time
+
+    clave = (round(LAT, 4), round(LON, 4), None, 30, False, ())
+    candado = threading.Lock()
+    candado.acquire()
+    b._candados_cerca_de[clave] = candado
+    try:
+        inicio = _time.monotonic()
+        with pytest.raises(b.ErrorBuscador) as error:
+            b.buscar_cerca_de(LAT, LON)
+        assert error.value.codigo_http == 503
+        assert _time.monotonic() - inicio < 0.2
+    finally:
+        candado.release()
+        b._candados_cerca_de.pop(clave, None)
 
 
 def test_candidatos_tpa_tren_reutiliza_busqueda_cercana(monkeypatch):

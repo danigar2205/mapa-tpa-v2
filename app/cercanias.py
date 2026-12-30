@@ -1889,6 +1889,10 @@ def _arrancar_registro_pasos():
         if _HILO_PASOS is not None and _HILO_PASOS.is_alive():
             return
         def bucle():
+            # No competir con el precalentado de cerca-de al
+            # arrancar: cargar trenes+feeds a la vez en la CPU
+            # gratuita dejaba la primera pantalla sin cargar.
+            time.sleep(45)
             _cargar_pasos_persistidos()
             while True:
                 try:

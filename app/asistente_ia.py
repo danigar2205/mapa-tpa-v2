@@ -454,9 +454,9 @@ def crear_blueprint(llamar_api):
             pass
     # Retrasado: crear_blueprint se llama dentro de create_app, antes
     # de registrar el resto de rutas; usar test_client en ese momento
-    # rompe el arranque. A los 20 s la app ya esta sirviendo y el
+    # rompe el arranque. A los 180 s la app ya esta sirviendo y cerca-de ya calentó y el
     # precalentado deja la IA rapida lista sin bloquear el inicio.
-    _temporizador = threading.Timer(20.0, _precalentar)
+    _temporizador = threading.Timer(180.0, _precalentar)
     _temporizador.daemon = True
     _temporizador.start()
 

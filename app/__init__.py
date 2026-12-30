@@ -340,13 +340,23 @@ def create_app():
         # pagaba segundos de construccion y en Render gratuito
         # cortaba por timeout en el movil (2026-12-30).
         def _precalentar_planificador():
+            # Secuencial y diferido: índice de cercanía y fuentes
+            # municipales primero (Cerca de ti), planificador
+            # después. Todo a la vez en la CPU gratuita dejaba
+            # cerca-de sin cargar y encolaba los hilos (2026-12-30).
             try:
                 from datetime import date as _date, timedelta as _td
+                import time as _time
                 from .api.paradas import precalentar_indice_cercania
                 precalentar_indice_cercania()
+                from . import urbanos_zaragoza as _urbanos
+                _urbanos.precalentar_municipal()
+                _time.sleep(90)
                 from .dominio import planificador as _plan
                 _plan.obtener_nodos()
+                _time.sleep(5)
                 _plan.obtener_viajes(_date.today())
+                _time.sleep(5)
                 _plan.obtener_viajes(_date.today() + _td(days=1))
                 _plan._rango_vigencia()
             except Exception:

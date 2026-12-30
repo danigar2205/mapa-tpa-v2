@@ -73,7 +73,7 @@ def _get(ruta, params=None, timeout=TIMEOUT, intentos=1):
     raise ultimo
 
 
-def _cacheado(clave, ttl, construir, max_respaldo=None):
+def _cacheado(clave, ttl, construir, max_respaldo=None, esperar=True):
     """Caché con single-flight por clave.
 
     Antes, con la caché fría o caducada, cada petición simultánea
@@ -89,7 +89,26 @@ def _cacheado(clave, ttl, construir, max_respaldo=None):
             return entrada[1]
         candado_clave = _candados_clave.setdefault(
             clave, threading.Lock())
-    with candado_clave:
+    if not esperar and not candado_clave.acquire(blocking=False):
+        # Cerca-de en frío: otro hilo ya descarga; no encolar
+        # peticiones de gunicorn tras el single-flight. Se sirve
+        # respaldo dentro de su tope o sin dato inmediato.
+        with _candado:
+            entrada = _cache.get(clave)
+        if entrada and (max_respaldo is None or time.time() - entrada[0] < max_respaldo):
+            return entrada[1]
+        raise RuntimeError('fuente municipal cargando')
+    try:
+        return _cacheado_con_candado(clave, ttl, construir, max_respaldo, candado_clave, esperar)
+    finally:
+        if not esperar:
+            candado_clave.release()
+
+
+def _cacheado_con_candado(clave, ttl, construir, max_respaldo, candado_clave, esperar):
+    if esperar:
+        candado_clave.acquire()
+    try:
         with _candado:
             entrada = _cache.get(clave)
             if entrada and time.time() - entrada[0] < ttl:
@@ -121,6 +140,9 @@ def _cacheado(clave, ttl, construir, max_respaldo=None):
                 _candados_clave.clear()
             _cache[clave] = (time.time(), valor)
         return valor
+    finally:
+        if esperar:
+            candado_clave.release()
 
 
 # Líneas públicas reales de Zaragoza (Daniel, 2026-12-29: la 24
@@ -324,11 +346,11 @@ def _cargar_lineas():
             for c, d, g in LINEAS_PUBLICAS]
 
 
-def payload_urbanos():
+def payload_urbanos(esperar=True):
     """Líneas y postes para la sección urbana de la app."""
     try:
         lineas = _cargar_lineas()
-        postes = _cacheado("postes", 6 * 3600, _cargar_postes)
+        postes = _cacheado("postes", 6 * 3600, _cargar_postes, esperar=esperar)
         return {"disponible": True, "lineas": lineas,
                 "postes": postes, "atribucion": ATRIBUCION,
                 "nota": "Cuánto falta en cada poste según el "
@@ -339,6 +361,14 @@ def payload_urbanos():
                 "atribucion": ATRIBUCION,
                 "mensaje": "Sin dato ahora: la API del "
                            "Ayuntamiento no responde."}
+
+
+def precalentar_municipal():
+    """Postes, tranvía y Bizi en serie al arrancar: cerca-de en
+    frío no paga tres descargas municipales ni encola hilos."""
+    payload_urbanos()
+    payload_tranvia()
+    payload_bizi()
 
 
 ATRIBUCION_ORDEN = ("Datos: Ayuntamiento de Zaragoza, datos "
@@ -538,7 +568,7 @@ def _lineas_catalogo_municipal(numero):
     líneas que el patrón principal GTFS no trae; sin esto la
     primera ficha tras un reinicio podía ocultarlas."""
     try:
-        postes = _cacheado("postes", 6 * 3600, _cargar_postes)
+        postes = _cacheado("postes", 6 * 3600, _cargar_postes, esperar=False)
     except Exception:
         return []
     for poste in postes:
@@ -853,10 +883,10 @@ def _tiempos_tranvia(destinos):
     return tiempos
 
 
-def payload_tranvia():
+def payload_tranvia(esperar=True):
     try:
         paradas, actualizado = _cacheado(
-            "tranvia", 20, _cargar_tranvia, max_respaldo=300)
+            "tranvia", 20, _cargar_tranvia, max_respaldo=300, esperar=esperar)
         con_tiempos = any(p.get("tiempos") for p in paradas)
         edad = (_ahora() - actualizado).total_seconds()
         if edad > 120:
@@ -964,10 +994,10 @@ def _registrar_bizi(estaciones):
         pass
 
 
-def payload_bizi():
+def payload_bizi(esperar=True):
     try:
         estaciones = _cacheado("bizi", 60, _cargar_bizi,
-                               max_respaldo=600)
+                               max_respaldo=600, esperar=esperar)
         return {"disponible": True, "estaciones": estaciones,
                 "hora_dato": _ahora().strftime("%H:%M"),
                 "atribucion": ATRIBUCION_BIZI}
