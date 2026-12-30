@@ -313,8 +313,12 @@ def _rutas_directas(accesos_o, accesos_d, es_hoy):
     avisa de comprobar el sentido en el poste.
     """
     def cercanos(lista):
+        # El autobús urbano se resuelve en el grafo direccional
+        # rutas_urbanas (patrón GTFS por sentido). Compartir el número
+        # de línea en dos paradas no demuestra que el mismo servicio
+        # las conecte. Aquí se conserva solo el tranvía como alternativa.
         return [c for c in lista
-                if c.get("modo") in ("urbano", "tranvia")
+                if c.get("modo") == "tranvia"
                 and (c.get("distancia_m") or 99999) <= 800
                 and c.get("lineas")]
     pares = {}
