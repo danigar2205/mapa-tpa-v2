@@ -16,7 +16,9 @@ import math
 import re
 import threading
 import time
+import json
 import unicodedata
+from pathlib import Path
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -28,7 +30,7 @@ ATRIBUCION = "Datos: Ayuntamiento de Zaragoza, datos abiertos."
 CABECERAS = {"User-Agent": "araMobi/1.0 (proyecto independiente; "
                            "datos abiertos Ayuntamiento de Zaragoza)",
              "Accept": "application/json"}
-TIMEOUT = 8
+TIMEOUT = (3, 6)
 TIMEOUT_TIEMPOS = 4
 
 _cache = {}
@@ -43,6 +45,19 @@ _MAX_ENTRADAS_CACHE = 512
 # Una sola búsqueda municipal a la vez: teclear no debe crear
 # decenas de hilos esperando al Ayuntamiento y saturar Render.
 _candado_busqueda_zgz = threading.Lock()
+
+_DATOS = Path(__file__).resolve().parent.parent / "data"
+_CATALOGOS = {}
+
+
+def _catalogo(nombre, clave):
+    if nombre not in _CATALOGOS:
+        try:
+            _CATALOGOS[nombre] = json.loads(
+                (_DATOS / nombre).read_text(encoding="utf-8"))[clave]
+        except Exception:
+            _CATALOGOS[nombre] = []
+    return _CATALOGOS[nombre]
 
 
 def _ahora():
@@ -357,6 +372,14 @@ def payload_urbanos(esperar=True):
                         "Ayuntamiento. Sin posición GPS de los "
                         "autobuses ni horarios programados."}
     except Exception:
+        postes = _catalogo("postes_urbanos.json", "postes")
+        if postes:
+            return {"disponible": True, "lineas": _cargar_lineas(),
+                    "postes": postes, "atribucion": ATRIBUCION,
+                    "catalogo_guardado": True,
+                    "nota": "Postes del catálogo guardado; los "
+                            "minutos se piden en directo al tocar "
+                            "cada poste."}
         return {"disponible": False, "lineas": [], "postes": [],
                 "atribucion": ATRIBUCION,
                 "mensaje": "Sin dato ahora: la API del "
@@ -1002,6 +1025,17 @@ def payload_bizi(esperar=True):
                 "hora_dato": _ahora().strftime("%H:%M"),
                 "atribucion": ATRIBUCION_BIZI}
     except Exception:
+        estaciones = [dict(e, bicis=None, anclajes_libres=None,
+                           operativa=None)
+                      for e in _catalogo(
+                          "estaciones_bizi.json", "estaciones")]
+        if estaciones:
+            return {"disponible": True, "estaciones": estaciones,
+                    "catalogo_guardado": True,
+                    "hora_dato": None,
+                    "atribucion": ATRIBUCION_BIZI,
+                    "mensaje": "Estaciones del catálogo guardado; "
+                               "sin dato de bicis ahora."}
         return {"disponible": False, "estaciones": [],
                 "atribucion": ATRIBUCION_BIZI,
                 "mensaje": "Sin dato ahora: el feed oficial de "
