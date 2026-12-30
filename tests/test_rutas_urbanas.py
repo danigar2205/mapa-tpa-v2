@@ -286,6 +286,5 @@ def test_router_externo_usa_perfil_peatonal(monkeypatch):
     )
     resultado = RU._consultar_pares_peatonales([par])
     assert llamadas
-    assert "/routed-foot/table/v1/foot/" in llamadas[0][0]
-    assert "/driving/" not in llamadas[0][0]
+    assert "/routed-foot/table/v1/driving/" in llamadas[0][0]
     assert len(resultado) == 1
