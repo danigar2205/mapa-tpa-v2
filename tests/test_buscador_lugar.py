@@ -11,9 +11,11 @@ def _limpiar_caches():
     b._cache_nominatim.clear()
     b._ultima_peticion_nominatim = 0.0
     b._cache_tranvia.update({"cuando": 0.0, "paradas": None})
+    b._cache_cerca_de.clear()
     yield
     b._cache_nominatim.clear()
     b._cache_tranvia.update({"cuando": 0.0, "paradas": None})
+    b._cache_cerca_de.clear()
 
 
 def _item_osm(nombre, display, lat, lon, tipo="hospital",
@@ -524,3 +526,29 @@ def test_sugerir_santa_isabel_barrio_antes_que_boundary(monkeypatch):
     assert len(payload["lugares"]) == 1
     assert payload["lugares"][0]["tipo"] == "suburb"
     assert payload["lugares"][0]["lat"] == 41.6687414
+
+
+def test_cerca_de_presupuesto_menor_que_corte_app():
+    # Raíz 2026-12-30: servidor esperaba 18-20 s y la app cortaba
+    # a 8 s diciendo «Sin conexión» con el favorito cargado.
+    assert b.ESPERA_GLOBAL <= 6.5
+    assert max(b.ESPERA_FUENTE.values()) <= 5
+    assert b.ESPERA_GLOBAL + b.ESPERA_TIEMPOS_URBANOS <= 8
+
+
+def test_cerca_de_cache_por_zona_no_repite_fuentes(monkeypatch):
+    llamadas = []
+
+    def tpa(*a):
+        llamadas.append(a)
+        return [_candidato("tpa", "Parada TPA", 300)]
+
+    _simular_fuentes(monkeypatch)
+    monkeypatch.setattr(b, "_candidatos_tpa_tren", tpa)
+    uno = b.buscar_cerca_de(LAT, LON, "Tu ubicación")
+    # GPS unos metros más allá: misma zona, sin repetir fuentes.
+    dos = b.buscar_cerca_de(LAT + 0.00001, LON - 0.00001,
+                            "Tu ubicación")
+    assert len(llamadas) == 1
+    assert uno["resultados"] == dos["resultados"]
+    assert dos["lugar"]["lat"] == LAT + 0.00001

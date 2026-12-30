@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import math
 import re
+import threading
 import time
 import unicodedata
 from datetime import datetime, timedelta
@@ -166,6 +167,10 @@ def _tokens_en_nombre(tokens, *textos):
 
 
 _CACHE_BUSQUEDA_PARADAS = {}
+# Single-flight de búsqueda: sin esto, cada reintento de la app
+# lanzaba otra exploración completa de las 15 concesiones y las
+# copias se robaban la CPU (estampida tras despliegue).
+_LOCK_BUSQUEDA_PARADAS = threading.Lock()
 _CACHE_SALIDAS_FUTURAS = {}
 # Salidas de hoy: construirlas (grupo Intermodal con trenes y RT)
 # cuesta ~2,5 s en vivo en la CPU gratuita; la web y la app las
@@ -523,13 +528,34 @@ def buscar_paradas():
             # explicación (no un 200 con []).
             return _error(
                 "Concesión no revisada (en preparación): " + codigo, 400)
-    clave_cache = (" ".join(tokens), cerca, radio, limite,
+    # Coordenadas redondeadas a ~11 m para la clave: el GPS se
+    # mueve unos metros entre lecturas y con la clave exacta la
+    # caché nunca acertaba en «Cerca de ti».
+    cerca_clave = (f"{punto[0]:.4f},{punto[1]:.4f}"
+                   if punto is not None else cerca)
+    clave_cache = (" ".join(tokens), cerca_clave, radio, limite,
                    concesion_param,
                    _normalizar_texto(localidad_param))
     if clave_cache in _CACHE_BUSQUEDA_PARADAS:
         return jsonify(_con_resultados_zaragoza(
             _CACHE_BUSQUEDA_PARADAS[clave_cache], tokens,
             concesion_param, localidad_param, punto))
+    with _LOCK_BUSQUEDA_PARADAS:
+        # Otro hilo pudo calcularla mientras esperábamos.
+        if clave_cache in _CACHE_BUSQUEDA_PARADAS:
+            return jsonify(_con_resultados_zaragoza(
+                _CACHE_BUSQUEDA_PARADAS[clave_cache], tokens,
+                concesion_param, localidad_param, punto))
+        return _buscar_paradas_calcular(
+            tokens, texto_norm, localidad_param, punto, radio,
+            limite, concesion_param, incluir_trenes, codigos,
+            clave_cache)
+
+
+def _buscar_paradas_calcular(tokens, texto_norm, localidad_param,
+                             punto, radio, limite,
+                             concesion_param, incluir_trenes,
+                             codigos, clave_cache):
     variantes = _variantes_tokens(tokens)
     resultados = []
     for codigo in codigos:
@@ -542,9 +568,33 @@ def buscar_paradas():
             str(info.get("short_name", "")): str(info.get("long_name", ""))
             for info in dataset["map"].get("routes", {}).values()
         }
+        # Caja envolvente del radio: rechazar por lat/lon antes
+        # de extraer localidad/tokenizar. Sin esto, una búsqueda
+        # por cercanía recorría las ~4.200 paradas de Aragón con
+        # regex y haversine para quedarse con unas decenas.
+        if punto is not None:
+            dlat_max = radio / 111_320.0
+            cos_lat = max(0.2, math.cos(math.radians(punto[0])))
+            dlon_max = radio / (111_320.0 * cos_lat)
         for parada in paradas:
+            distancia_previa = None
+            if punto is not None and not tokens and not localidad_param:
+                try:
+                    lat_p = float(parada.get("lat"))
+                    lon_p = float(parada.get("lon"))
+                except (TypeError, ValueError):
+                    continue
+                if (abs(lat_p - punto[0]) > dlat_max or
+                        abs(lon_p - punto[1]) > dlon_max):
+                    continue
+                distancia_previa = _distancia_m(
+                    punto[0], punto[1], lat_p, lon_p)
+                if distancia_previa > radio:
+                    continue
             nombre = str(parada.get("name", ""))
-            localidad = horarios.extraer_localidad_parada_gtfs(nombre)
+            localidad = parada.get("localidad")
+            if localidad is None and "localidad" not in parada:
+                localidad = horarios.extraer_localidad_parada_gtfs(nombre)
             if localidad_param and (
                     _normalizar_texto(localidad or "")
                     != _normalizar_texto(localidad_param)):
@@ -608,11 +658,15 @@ def buscar_paradas():
                     for linea in item["lineas"])
             item["_corredor"] = es_corredor
             if punto is not None:
-                try:
-                    dist = _distancia_m(punto[0], punto[1],
-                                        float(item["lat"]), float(item["lon"]))
-                except (TypeError, ValueError):
-                    continue
+                if distancia_previa is not None:
+                    dist = distancia_previa
+                else:
+                    try:
+                        dist = _distancia_m(
+                            punto[0], punto[1],
+                            float(item["lat"]), float(item["lon"]))
+                    except (TypeError, ValueError):
+                        continue
                 if dist > radio:
                     continue
                 item["distancia_m"] = round(dist)

@@ -30,6 +30,7 @@ nunca se inventan tiempos ni disponibilidad.
 """
 from __future__ import annotations
 
+import copy
 import math
 import re
 import threading
@@ -63,12 +64,23 @@ TOPES_POR_MODO = {"tpa": 15, "tren": 6, "urbano": 15,
 # Las fuentes van en paralelo y con presupuesto de espera: la que
 # no llega se anota en fuentes_sin_dato y su hilo sigue en segundo
 # plano calentando la caché para la siguiente búsqueda.
-ESPERA_FUENTE = {"tpa_tren": 18, "urbano": 10, "tranvia": 10,
-                 "bizi": 10}
-ESPERA_TIEMPOS_URBANOS = 5
-# Presupuesto global: los timeouts por fuente no se suman, o la
-# petición supera el límite del worker en Render y da 502.
-ESPERA_GLOBAL = 20
+# Presupuesto alineado con la app (corta cerca-de a 12 s): antes
+# tpa_tren esperaba 18 s y el global 20 s, así que la respuesta
+# llegaba siempre tarde y la app decía «Sin conexión» aunque el
+# favorito cargara (2026-12-30). Mejor parcial rotulado a tiempo
+# (fuentes_sin_dato) que completo cuando ya nadie escucha.
+ESPERA_FUENTE = {"tpa_tren": 5, "urbano": 5, "tranvia": 5,
+                 "bizi": 5}
+ESPERA_TIEMPOS_URBANOS = 1.5
+ESPERA_GLOBAL = 6.5
+# Caché corta por zona (~11 m): el GPS se mueve unos metros y
+# cada lectura repetía las cuatro fuentes. Completa 60 s;
+# parcial solo 5 s para no esconder la recuperación de una fuente.
+TTL_CERCA_DE = 60
+TTL_CERCA_DE_PARCIAL = 5
+_cache_cerca_de = {}
+_candados_cerca_de = {}
+_bloqueo_candados_cerca_de = threading.Lock()
 # Nominatim va en serie (1 petición/segundo con candado): teclear
 # genera varias consultas y las últimas esperaban en cola detrás
 # de las anteriores (medido 2026-12-29: «Puerto Venecia» 20 s y
@@ -879,7 +891,8 @@ def _texto_tiempos(destinos):
     return " · ".join(partes)
 
 
-def _enriquecer_tiempos_urbanos(resultados, fuentes_sin_dato):
+def _enriquecer_tiempos_urbanos(resultados, fuentes_sin_dato,
+                                presupuesto_s=None):
     """Tiempos solo para los 3 postes urbanos más cercanos.
 
     En paralelo y con presupuesto de espera: un poste cuyo tiempo
@@ -903,7 +916,10 @@ def _enriquecer_tiempos_urbanos(resultados, fuentes_sin_dato):
     futuros = {ejecutor.submit(urbanos.payload_tiempos, poste["id"]):
                poste for poste in cercanos}
     ejecutor.shutdown(wait=False)
-    limite_espera = _monotonico() + ESPERA_TIEMPOS_URBANOS
+    espera = (ESPERA_TIEMPOS_URBANOS if presupuesto_s is None
+              else max(0.0, min(ESPERA_TIEMPOS_URBANOS,
+                                presupuesto_s)))
+    limite_espera = _monotonico() + espera
     for futuro, poste in futuros.items():
         try:
             payload = futuro.result(
@@ -1092,6 +1108,51 @@ def candidatos_todos_modos(lat, lon, radio_m=1500, presupuesto_s=7):
 def buscar_cerca_de(lat, lon, nombre_lugar="Tu ubicación",
                     detalle_lugar="", radio_m=None, limite=30,
                     atribuciones_extra=(), solo_planificador=False):
+    """Cerca de un punto, con caché por zona y single-flight.
+
+    Sin esto cada reintento de la app (cada 6 s) lanzaba otra
+    vez las cuatro fuentes en paralelo y las copias se robaban
+    la CPU gratuita: la respuesta tardaba 19 s en producción y
+    la app ya había cortado. La clave redondea a ~11 m; el
+    nombre/coordenadas del lugar se reponen en cada respuesta.
+    """
+    clave = (round(float(lat), 4), round(float(lon), 4), radio_m,
+             limite, bool(solo_planificador),
+             tuple(atribuciones_extra))
+    entrada = _cache_cerca_de.get(clave)
+    if entrada is not None and _monotonico() - entrada[0] < entrada[2]:
+        payload = copy.deepcopy(entrada[1])
+        payload["lugar"] = {"nombre": nombre_lugar, "lat": lat,
+                            "lon": lon}
+        if detalle_lugar:
+            payload["lugar"]["detalle"] = detalle_lugar
+        return payload
+    with _bloqueo_candados_cerca_de:
+        candado = _candados_cerca_de.setdefault(clave, threading.Lock())
+    with candado:
+        entrada = _cache_cerca_de.get(clave)
+        if entrada is not None and _monotonico() - entrada[0] < entrada[2]:
+            payload = copy.deepcopy(entrada[1])
+            payload["lugar"] = {"nombre": nombre_lugar, "lat": lat,
+                                "lon": lon}
+            if detalle_lugar:
+                payload["lugar"]["detalle"] = detalle_lugar
+            return payload
+        payload = _buscar_cerca_de_sin_cache(
+            lat, lon, nombre_lugar, detalle_lugar, radio_m, limite,
+            atribuciones_extra, solo_planificador)
+        ttl = (TTL_CERCA_DE_PARCIAL if payload.get("fuentes_sin_dato")
+               else TTL_CERCA_DE)
+        if len(_cache_cerca_de) >= 128:
+            _cache_cerca_de.clear()
+        _cache_cerca_de[clave] = (_monotonico(),
+                                  copy.deepcopy(payload), ttl)
+        return payload
+
+
+def _buscar_cerca_de_sin_cache(lat, lon, nombre_lugar="Tu ubicación",
+                    detalle_lugar="", radio_m=None, limite=30,
+                    atribuciones_extra=(), solo_planificador=False):
     """Transporte cerca de (lat, lon).
 
     Sin ``radio_m`` se empieza en 1500 m y se amplía a 3000/5000
@@ -1152,16 +1213,20 @@ def buscar_cerca_de(lat, lon, nombre_lugar="Tu ubicación",
                 ejecutor.submit(_con_contexto, funcion))
                for clave, nombres, funcion in fuentes]
     ejecutor.shutdown(wait=False)
-    limite_global = _monotonico() + ESPERA_GLOBAL
+    inicio = _monotonico()
+    limite_global = inicio + ESPERA_GLOBAL
     for clave, nombres, futuro in futuros:
         try:
-            # Planificador: la app corta a los 8 s; responder
-            # antes con fuentes_sin_dato deja que caiga a su
-            # respaldo en vez de quedarse esperando en silencio.
+            # Planificador: responder antes con fuentes_sin_dato
+            # deja que caiga a su respaldo en vez de quedarse
+            # esperando en silencio.
             tope = (7.5 if solo_planificador
-                    else ESPERA_FUENTE.get(clave, 10))
-            espera = min(tope,
-                         max(0.0, limite_global - _monotonico()))
+                    else ESPERA_FUENTE.get(clave, 5))
+            # Reservar el enriquecimiento de tiempos urbanos
+            # dentro del presupuesto global, no sumarlo después.
+            reserva = 0 if solo_planificador else ESPERA_TIEMPOS_URBANOS
+            espera = min(tope, max(0.0, limite_global - reserva
+                                   - _monotonico()))
             candidatos.extend(futuro.result(timeout=espera))
         except Exception:
             # Incluye el timeout de espera: la fuente sigue en
@@ -1193,7 +1258,9 @@ def buscar_cerca_de(lat, lon, nombre_lugar="Tu ubicación",
         if len(resultados) >= limite:
             break
 
-    _enriquecer_tiempos_urbanos(resultados, fuentes_sin_dato)
+    _enriquecer_tiempos_urbanos(
+        resultados, fuentes_sin_dato,
+        presupuesto_s=max(0.0, limite_global - _monotonico()))
 
     atribuciones = list(atribuciones_extra)
     if any(r["modo"] in ("urbano", "tranvia", "bizi")

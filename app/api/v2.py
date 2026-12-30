@@ -78,6 +78,8 @@ _CACHE_INDICE_STOP_TIMES = {}
 _CACHE_SENTIDOS = {}
 _CACHE_COORDENADAS = {}
 _CACHE_MAPA_CONSTRUIDO = {}
+_CANDADOS_MAPA_CONSTRUIDO = {}
+_BLOQUEO_CANDADOS_MAPA = threading.Lock()
 
 
 _BLOQUEO_BYTES_ESTATICOS = threading.Lock()
@@ -188,6 +190,21 @@ def _construir_mapa(dataset, codigo):
     entrada = _CACHE_MAPA_CONSTRUIDO.get(codigo)
     if entrada is not None and entrada[0] is dataset:
         return entrada[1]
+    # Single-flight por concesión: tras un despliegue, varias
+    # búsquedas a la vez reconstruían los 15 mapas en paralelo y
+    # se robaban la CPU gratuita entre sí (cerca-de >18 s y la
+    # app cortaba a 8 s diciendo «Sin conexión», 2026-12-30).
+    with _BLOQUEO_CANDADOS_MAPA:
+        candado = _CANDADOS_MAPA_CONSTRUIDO.setdefault(
+            codigo, threading.Lock())
+    with candado:
+        entrada = _CACHE_MAPA_CONSTRUIDO.get(codigo)
+        if entrada is not None and entrada[0] is dataset:
+            return entrada[1]
+        return _construir_mapa_sin_cache(dataset, codigo)
+
+
+def _construir_mapa_sin_cache(dataset, codigo):
     mapa = dataset["map"]
     rutas = []
     paradas_por_id = {}
@@ -226,6 +243,12 @@ def _construir_mapa(dataset, codigo):
     rutas_por_nombre = {r["short_name"]: r for r in rutas}
     for parada in paradas:
         parada["lineas"].sort()
+        # Localidad una sola vez por despliegue: buscar paradas la
+        # extraía con regex para las ~4.200 paradas en cada
+        # petición sin caché.
+        if "localidad" not in parada:
+            parada["localidad"] = horarios.extraer_localidad_parada_gtfs(
+                parada.get("name", ""))
         # Rojo en el mapa solo si la parada es exclusivamente a la
         # demanda: todas las líneas que paran en ella son a la demanda
         # para esa parada. Una parada mixta (p. ej. Blesa: la T12-20
@@ -258,6 +281,16 @@ def _construir_mapa(dataset, codigo):
         _CACHE_MAPA_CONSTRUIDO.clear()
     _CACHE_MAPA_CONSTRUIDO[codigo] = (dataset, (rutas, paradas))
     return rutas, paradas
+
+
+def precalentar_mapas_busqueda():
+    """Construye una vez los mapas de las 15 concesiones y carga
+    los datos de tren, en el hilo de arranque: la primera
+    búsqueda/cerca-de de Daniel no paga ese coste ni lo paga N
+    veces por estampida de caché tras un despliegue."""
+    for codigo in sorted(datasets.CONCESIONES_REVISADAS):
+        _construir_mapa(state.obtener_dataset_gtfs(codigo), codigo)
+    cercanias.buscar_estaciones([], None, None, None)
 
 
 @bp.route("/concesiones/<linea>/mapa", methods=["GET"])
