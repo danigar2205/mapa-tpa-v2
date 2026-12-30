@@ -125,3 +125,26 @@ def test_rutas_completas_no_mezclan_patrones_sin_transbordo():
                     nombre_origen, nombre_destino, tramo)
                 assert sentido["destino"] == tramo["destino"]
                 assert sentido["paradas"] == tramo["paradas"]
+
+
+def test_catalogo_completo_44_lineas_78_patrones_sin_postes_huerfanos():
+    from app.urbanos_orden import ORDEN, PARADAS
+
+    assert len(ORDEN) == 44
+    total_patrones = sum(len(patrones) for patrones in ORDEN.values())
+    assert total_patrones == 78
+
+    for linea, patrones in ORDEN.items():
+        assert patrones, linea
+        for indice, patron in enumerate(patrones):
+            postes = patron.get("postes") or []
+            assert patron.get("destino"), (linea, indice)
+            assert patron.get("direccion") in (0, 1), (linea, indice)
+            assert len(postes) >= 2, (linea, indice)
+            assert all(poste in PARADAS for poste in postes), (linea, indice)
+            assert all(a != b for a, b in zip(postes, postes[1:])), (
+                linea, indice, "postes consecutivos repetidos")
+            # Las circulares pueden repetir el primer poste al final,
+            # pero no introducir repeticiones intermedias ocultas.
+            secuencia = postes[:-1] if postes[0] == postes[-1] else postes
+            assert len(secuencia) == len(set(secuencia)), (linea, indice)
