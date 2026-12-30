@@ -346,7 +346,8 @@ def _rutas_directas(accesos_o, accesos_d, es_hoy):
                 anterior = pares.get(clave)
                 if anterior and anterior[0] <= caminar:
                     continue
-                pares[clave] = (caminar, subida, bajada, linea)
+                pares[clave] = (
+                    caminar, subida, bajada, linea, sentido_validado)
     ordenados = sorted(
         pares.values(),
         key=lambda p: (p[0], p[1].get("distancia_m") or 0,
@@ -355,7 +356,7 @@ def _rutas_directas(accesos_o, accesos_d, es_hoy):
     # (diversidad real) y luego se completa con las siguientes.
     elegidos, lineas_vistas, subidas_vistas = [], set(), set()
     for pasada in (0, 1):
-        for caminar, subida, bajada, linea in ordenados:
+        for caminar, subida, bajada, linea, sentido_validado in ordenados:
             if len(elegidos) >= 3:
                 break
             clave_linea = (subida["modo"], linea)
@@ -368,9 +369,10 @@ def _rutas_directas(accesos_o, accesos_d, es_hoy):
                 continue
             lineas_vistas.add(clave_linea)
             subidas_vistas.add(clave_subida)
-            elegidos.append((caminar, subida, bajada, linea))
+            elegidos.append((
+                caminar, subida, bajada, linea, sentido_validado))
     rutas = []
-    for caminar, subida, bajada, linea in elegidos:
+    for caminar, subida, bajada, linea, sentido_validado in elegidos:
         minutos = (_minutos_en_detalle(subida.get("detalle"), linea)
                    if es_hoy else None)
         if not es_hoy:
@@ -381,6 +383,15 @@ def _rutas_directas(accesos_o, accesos_d, es_hoy):
             detalle = "Sin dato de minutos ahora"
         subida_ruta = dict(subida)
         subida_ruta["detalle"] = detalle
+        caminar_inicio = int(subida.get("distancia_m") or 0)
+        caminar_fin = int(bajada.get("distancia_m") or 0)
+        duracion_estimada = None
+        if sentido_validado is not None:
+            duracion_estimada = max(
+                1, math.ceil(
+                    caminar_inicio / 83.33
+                    + sentido_validado["duracion_vehiculo_estimada_min"]
+                    + caminar_fin / 83.33))
         ruta_directa = {
             "modo": subida["modo"],
             "linea": linea,
@@ -388,8 +399,8 @@ def _rutas_directas(accesos_o, accesos_d, es_hoy):
             "subida": subida_ruta,
             "bajada": dict(bajada),
             "distancia_a_pie_m": int(caminar),
-            "caminar_origen_m": subida.get("distancia_m"),
-            "caminar_destino_m": bajada.get("distancia_m"),
+            "caminar_origen_m": caminar_inicio,
+            "caminar_destino_m": caminar_fin,
             "minutos": minutos,
             "detalle": detalle,
             "nota": ("Línea común a ambas paradas; comprueba "
@@ -398,9 +409,13 @@ def _rutas_directas(accesos_o, accesos_d, es_hoy):
         if sentido_validado is not None:
             ruta_directa["destino"] = sentido_validado["destino"]
             ruta_directa["paradas"] = sentido_validado["paradas"]
+            ruta_directa["distancia_vehiculo_estimada_m"] = (
+                sentido_validado["distancia_vehiculo_estimada_m"])
+            ruta_directa["duracion_estimada_min"] = duracion_estimada
             ruta_directa["nota"] = (
                 "Sentido comprobado en el patrón oficial de paradas; "
-                "duración del viaje estimada."
+                "duración total estimada, minutos de llegada solo "
+                cuando los facilite la fuente municipal."
             )
         rutas.append(ruta_directa)
     rutas = _completar_minutos_subida(rutas, es_hoy)
