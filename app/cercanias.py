@@ -102,6 +102,9 @@ _RUTA_DATOS = Path(__file__).resolve().parent.parent / "data" \
     / "cercanias_c1.json"
 _RUTA_DATOS_LD = Path(__file__).resolve().parent.parent / "data" \
     / "renfe_aragon.json"
+_RUTA_ESTACIONES = Path(__file__).resolve().parent.parent / "data" \
+    / "estaciones_tren.json"
+_ESTACIONES_LIGERAS = None
 
 _FEEDS_RT = {
     "alertas": "https://gtfsrt.renfe.com/alerts.pb",
@@ -504,6 +507,25 @@ def _distancia_m(lat1, lon1, lat2, lon2):
     return 2 * radio * math.asin(math.sqrt(a))
 
 
+def _estaciones_ligeras():
+    """Solo estaciones (83), sin cargar 3.108 viajes.
+
+    El índice de cercanía y el buscador solo necesitan nombre y
+    coordenadas; cargar los JSON completos en la CPU gratuita
+    dejaba cerca-de sin TPA/tren minutos tras desplegar.
+    """
+    global _ESTACIONES_LIGERAS
+    if _ESTACIONES_LIGERAS is None:
+        try:
+            _ESTACIONES_LIGERAS = json.loads(
+                _RUTA_ESTACIONES.read_text(encoding="utf-8")
+            )["estaciones"]
+        except (OSError, ValueError, KeyError):
+            datos, _ = _cargar()
+            _ESTACIONES_LIGERAS = datos["estaciones"]
+    return _ESTACIONES_LIGERAS
+
+
 def buscar_estaciones(tokens, localidad=None, punto=None, radio_m=None):
     """Estaciones aragonesas que casan con la búsqueda de paradas.
 
@@ -515,9 +537,8 @@ def buscar_estaciones(tokens, localidad=None, punto=None, radio_m=None):
     autobús. Ninguna estación de fuera de Aragón puede casar: no
     está en los datos.
     """
-    datos, _ = _cargar()
     resultados = []
-    for est in datos["estaciones"]:
+    for est in _estaciones_ligeras():
         if localidad and _normalizar_texto(est["localidad"]) \
                 != _normalizar_texto(localidad):
             continue

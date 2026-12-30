@@ -1,0 +1,1173 @@
+{
+ "version": "estaciones ligeras desde cercanias_c1.json y renfe_aragon.json",
+ "estaciones": [
+  {
+   "id": "70800",
+   "stop_id": "renfe:70800",
+   "nombre": "Casetas. Estación de tren",
+   "nombre_oficial": "Casetas",
+   "nombre_corto": "Casetas",
+   "localidad": "Casetas",
+   "lat": 41.7226479,
+   "lon": -1.0201916,
+   "orden": 0,
+   "tipos": [
+    "C1",
+    "Regional"
+   ]
+  },
+  {
+   "id": "70801",
+   "stop_id": "renfe:70801",
+   "nombre": "Utebo. Estación de tren",
+   "nombre_oficial": "Utebo",
+   "nombre_corto": "Utebo",
+   "localidad": "Utebo",
+   "lat": 41.7108644,
+   "lon": -0.9985828,
+   "orden": 1,
+   "tipos": [
+    "C1",
+    "Regional"
+   ]
+  },
+  {
+   "id": "04040",
+   "stop_id": "renfe:04040",
+   "nombre": "Zaragoza. Delicias (tren C1)",
+   "nombre_oficial": "Zaragoza Delicias",
+   "nombre_corto": "Zaragoza Delicias",
+   "localidad": "Zaragoza",
+   "lat": 41.6586576,
+   "lon": -0.9112693,
+   "orden": 2,
+   "tipos": [
+    "C1",
+    "Regional"
+   ]
+  },
+  {
+   "id": "70806",
+   "stop_id": "renfe:70806",
+   "nombre": "Zaragoza. Portillo (tren C1)",
+   "nombre_oficial": "Zaragoza-Portillo",
+   "nombre_corto": "Zaragoza-Portillo",
+   "localidad": "Zaragoza",
+   "lat": 41.6527361,
+   "lon": -0.8958759,
+   "orden": 3,
+   "tipos": [
+    "C1",
+    "Regional"
+   ]
+  },
+  {
+   "id": "70807",
+   "stop_id": "renfe:70807",
+   "nombre": "Zaragoza. Goya (tren C1)",
+   "nombre_oficial": "Zaragoza-Goya",
+   "nombre_corto": "Zaragoza-Goya",
+   "localidad": "Zaragoza",
+   "lat": 41.6438779,
+   "lon": -0.8912574,
+   "orden": 4,
+   "tipos": [
+    "C1",
+    "Regional"
+   ]
+  },
+  {
+   "id": "71100",
+   "stop_id": "renfe:71100",
+   "nombre": "Zaragoza. Miraflores (tren C1)",
+   "nombre_oficial": "Zaragoza-Miraflores",
+   "nombre_corto": "Zaragoza-Miraflores",
+   "localidad": "Zaragoza",
+   "lat": 41.6334311,
+   "lon": -0.8681653,
+   "orden": 5,
+   "tipos": [
+    "C1",
+    "Regional"
+   ]
+  },
+  {
+   "id": "81210",
+   "stop_id": "renfe:81210",
+   "nombre": "Alagón. Estación de tren",
+   "nombre_oficial": "Alagón",
+   "nombre_corto": "Alagón",
+   "localidad": "Alagón",
+   "lat": 41.771422,
+   "lon": -1.112771,
+   "orden": 6,
+   "tipos": [
+    "Regional"
+   ]
+  },
+  {
+   "id": "81209",
+   "stop_id": "renfe:81209",
+   "nombre": "Cabañas de Ebro. Estación de tren",
+   "nombre_oficial": "Cabañas de Ebro",
+   "nombre_corto": "Cabañas de Ebro",
+   "localidad": "Cabañas de Ebro",
+   "lat": 41.788065,
+   "lon": -1.167533,
+   "orden": 7,
+   "tipos": [
+    "Regional"
+   ]
+  },
+  {
+   "id": "81208",
+   "stop_id": "renfe:81208",
+   "nombre": "Pedrola. Estación de tren",
+   "nombre_oficial": "Pedrola",
+   "nombre_corto": "Pedrola",
+   "localidad": "Pedrola",
+   "lat": 41.805198,
+   "lon": -1.201673,
+   "orden": 8,
+   "tipos": [
+    "Regional"
+   ]
+  },
+  {
+   "id": "81207",
+   "stop_id": "renfe:81207",
+   "nombre": "Luceni. Estación de tren",
+   "nombre_oficial": "Luceni",
+   "nombre_corto": "Luceni",
+   "localidad": "Luceni",
+   "lat": 41.826116,
+   "lon": -1.243536,
+   "orden": 9,
+   "tipos": [
+    "Regional"
+   ]
+  },
+  {
+   "id": "81206",
+   "stop_id": "renfe:81206",
+   "nombre": "Gallur. Estación de tren",
+   "nombre_oficial": "Gallur",
+   "nombre_corto": "Gallur",
+   "localidad": "Gallur",
+   "lat": 41.867164,
+   "lon": -1.321342,
+   "orden": 10,
+   "tipos": [
+    "Regional"
+   ]
+  },
+  {
+   "id": "70706",
+   "stop_id": "renfe:70706",
+   "nombre": "Grisén. Estación de tren",
+   "nombre_oficial": "Grisén",
+   "nombre_corto": "Grisén",
+   "localidad": "Grisén",
+   "lat": 41.745261,
+   "lon": -1.165924,
+   "orden": 11,
+   "tipos": [
+    "Regional"
+   ]
+  },
+  {
+   "id": "70705",
+   "stop_id": "renfe:70705",
+   "nombre": "Plasencia de Jalón. Estación de tren",
+   "nombre_oficial": "Plasencia de Jalón",
+   "nombre_corto": "Plasencia de Jalón",
+   "localidad": "Plasencia de Jalón",
+   "lat": 41.68935,
+   "lon": -1.234237,
+   "orden": 12,
+   "tipos": [
+    "Regional"
+   ]
+  },
+  {
+   "id": "70704",
+   "stop_id": "renfe:70704",
+   "nombre": "Rueda de Jalón-Lumpiaque. Estación de tren",
+   "nombre_oficial": "Rueda de Jalón-Lumpiaque",
+   "nombre_corto": "Rueda de Jalón-Lumpiaque",
+   "localidad": "Rueda de Jalón",
+   "lat": 41.638892,
+   "lon": -1.281667,
+   "orden": 13,
+   "tipos": [
+    "Regional"
+   ]
+  },
+  {
+   "id": "70703",
+   "stop_id": "renfe:70703",
+   "nombre": "Épila. Estación de tren",
+   "nombre_oficial": "Épila",
+   "nombre_corto": "Épila",
+   "localidad": "Épila",
+   "lat": 41.60933,
+   "lon": -1.301043,
+   "orden": 14,
+   "tipos": [
+    "Regional"
+   ]
+  },
+  {
+   "id": "70702",
+   "stop_id": "renfe:70702",
+   "nombre": "Salillas de Jalón. Estación de tren",
+   "nombre_oficial": "Salillas de Jalón",
+   "nombre_corto": "Salillas de Jalón",
+   "localidad": "Salillas de Jalón",
+   "lat": 41.56794,
+   "lon": -1.325848,
+   "orden": 15,
+   "tipos": [
+    "Regional"
+   ]
+  },
+  {
+   "id": "70701",
+   "stop_id": "renfe:70701",
+   "nombre": "Calatorao. Estación de tren",
+   "nombre_oficial": "Calatorao",
+   "nombre_corto": "Calatorao",
+   "localidad": "Calatorao",
+   "lat": 41.528692,
+   "lon": -1.360545,
+   "orden": 16,
+   "tipos": [
+    "Regional"
+   ]
+  },
+  {
+   "id": "70700",
+   "stop_id": "renfe:70700",
+   "nombre": "Ricla-La Almunia. Estación de tren",
+   "nombre_oficial": "Ricla-La Almunia",
+   "nombre_corto": "Ricla-La Almunia",
+   "localidad": "Ricla",
+   "lat": 41.501394,
+   "lon": -1.40345,
+   "orden": 17,
+   "tipos": [
+    "Regional"
+   ]
+  },
+  {
+   "id": "70607",
+   "stop_id": "renfe:70607",
+   "nombre": "Morata de Jalón. Estación de tren",
+   "nombre_oficial": "Morata de Jalón",
+   "nombre_corto": "Morata de Jalón",
+   "localidad": "Morata de Jalón",
+   "lat": 41.475467,
+   "lon": -1.479721,
+   "orden": 18,
+   "tipos": [
+    "Regional"
+   ]
+  },
+  {
+   "id": "70606",
+   "stop_id": "renfe:70606",
+   "nombre": "Purroy. Estación de tren",
+   "nombre_oficial": "Purroy",
+   "nombre_corto": "Purroy",
+   "localidad": "Purroy",
+   "lat": 41.477236,
+   "lon": -1.540446,
+   "orden": 19,
+   "tipos": [
+    "Regional"
+   ]
+  },
+  {
+   "id": "70605",
+   "stop_id": "renfe:70605",
+   "nombre": "Morés. Estación de tren",
+   "nombre_oficial": "Morés",
+   "nombre_corto": "Morés",
+   "localidad": "Morés",
+   "lat": 41.478667,
+   "lon": -1.566238,
+   "orden": 20,
+   "tipos": [
+    "Regional"
+   ]
+  },
+  {
+   "id": "70604",
+   "stop_id": "renfe:70604",
+   "nombre": "Sabiñán. Estación de tren",
+   "nombre_oficial": "Sabiñán",
+   "nombre_corto": "Sabiñán",
+   "localidad": "Sabiñán",
+   "lat": 41.443981,
+   "lon": -1.571474,
+   "orden": 21,
+   "tipos": [
+    "Regional"
+   ]
+  },
+  {
+   "id": "70603",
+   "stop_id": "renfe:70603",
+   "nombre": "Paracuellos-Sabiñán. Estación de tren",
+   "nombre_oficial": "Paracuellos-Sabiñán",
+   "nombre_corto": "Paracuellos-Sabiñán",
+   "localidad": "Paracuellos de la Ribera",
+   "lat": 41.42931,
+   "lon": -1.567483,
+   "orden": 22,
+   "tipos": [
+    "Regional"
+   ]
+  },
+  {
+   "id": "70602",
+   "stop_id": "renfe:70602",
+   "nombre": "Embid de Jalón. Estación de tren",
+   "nombre_oficial": "Embid de Jalón",
+   "nombre_corto": "Embid de Jalón",
+   "localidad": "Embid de Jalón",
+   "lat": 41.421676,
+   "lon": -1.592127,
+   "orden": 23,
+   "tipos": [
+    "Regional"
+   ]
+  },
+  {
+   "id": "70600",
+   "stop_id": "renfe:70600",
+   "nombre": "Calatayud. Estación de tren",
+   "nombre_oficial": "Calatayud",
+   "nombre_corto": "Calatayud",
+   "localidad": "Calatayud",
+   "lat": 41.346692,
+   "lon": -1.63868,
+   "orden": 24,
+   "tipos": [
+    "Regional"
+   ]
+  },
+  {
+   "id": "70505",
+   "stop_id": "renfe:70505",
+   "nombre": "Terrer. Estación de tren",
+   "nombre_oficial": "Terrer",
+   "nombre_corto": "Terrer",
+   "localidad": "Terrer",
+   "lat": 41.322218,
+   "lon": -1.709254,
+   "orden": 25,
+   "tipos": [
+    "Regional"
+   ]
+  },
+  {
+   "id": "70504",
+   "stop_id": "renfe:70504",
+   "nombre": "Ateca. Estación de tren",
+   "nombre_oficial": "Ateca",
+   "nombre_corto": "Ateca",
+   "localidad": "Ateca",
+   "lat": 41.324659,
+   "lon": -1.785268,
+   "orden": 26,
+   "tipos": [
+    "Regional"
+   ]
+  },
+  {
+   "id": "70503",
+   "stop_id": "renfe:70503",
+   "nombre": "Bubierca. Estación de tren",
+   "nombre_oficial": "Bubierca",
+   "nombre_corto": "Bubierca",
+   "localidad": "Bubierca",
+   "lat": 41.31719,
+   "lon": -1.855198,
+   "orden": 27,
+   "tipos": [
+    "Regional"
+   ]
+  },
+  {
+   "id": "70502",
+   "stop_id": "renfe:70502",
+   "nombre": "Alhama de Aragón. Estación de tren",
+   "nombre_oficial": "Alhama de Aragón",
+   "nombre_corto": "Alhama de Aragón",
+   "localidad": "Alhama de Aragón",
+   "lat": 41.294398,
+   "lon": -1.904454,
+   "orden": 28,
+   "tipos": [
+    "Regional"
+   ]
+  },
+  {
+   "id": "70501",
+   "stop_id": "renfe:70501",
+   "nombre": "Cetina. Estación de tren",
+   "nombre_oficial": "Cetina",
+   "nombre_corto": "Cetina",
+   "localidad": "Cetina",
+   "lat": 41.295978,
+   "lon": -1.961811,
+   "orden": 29,
+   "tipos": [
+    "Regional"
+   ]
+  },
+  {
+   "id": "70500",
+   "stop_id": "renfe:70500",
+   "nombre": "Ariza. Estación de tren",
+   "nombre_oficial": "Ariza",
+   "nombre_corto": "Ariza",
+   "localidad": "Ariza",
+   "lat": 41.3098,
+   "lon": -2.059411,
+   "orden": 30,
+   "tipos": [
+    "Regional"
+   ]
+  },
+  {
+   "id": "70405",
+   "stop_id": "renfe:70405",
+   "nombre": "Monreal de Ariza. Estación de tren",
+   "nombre_oficial": "Monreal de Ariza",
+   "nombre_corto": "Monreal de Ariza",
+   "localidad": "Monreal de Ariza",
+   "lat": 41.298767,
+   "lon": -2.110448,
+   "orden": 31,
+   "tipos": [
+    "Regional"
+   ]
+  },
+  {
+   "id": "78005",
+   "stop_id": "renfe:78005",
+   "nombre": "Villanueva de Gállego. Estación de tren",
+   "nombre_oficial": "Villanueva de Gállego",
+   "nombre_corto": "Villanueva de Gállego",
+   "localidad": "Villanueva de Gállego",
+   "lat": 41.76551,
+   "lon": -0.822204,
+   "orden": 32,
+   "tipos": [
+    "Regional"
+   ]
+  },
+  {
+   "id": "78200",
+   "stop_id": "renfe:78200",
+   "nombre": "Tardienta. Estación de tren",
+   "nombre_oficial": "Tardienta",
+   "nombre_corto": "Tardienta",
+   "localidad": "Tardienta",
+   "lat": 41.975716,
+   "lon": -0.538223,
+   "orden": 33,
+   "tipos": [
+    "Regional"
+   ]
+  },
+  {
+   "id": "78201",
+   "stop_id": "renfe:78201",
+   "nombre": "Grañén. Estación de tren",
+   "nombre_oficial": "Grañén",
+   "nombre_corto": "Grañén",
+   "localidad": "Grañén",
+   "lat": 41.938033,
+   "lon": -0.369329,
+   "orden": 34,
+   "tipos": [
+    "Regional"
+   ]
+  },
+  {
+   "id": "78203",
+   "stop_id": "renfe:78203",
+   "nombre": "Sariñena. Estación de tren",
+   "nombre_oficial": "Sariñena",
+   "nombre_corto": "Sariñena",
+   "localidad": "Sariñena",
+   "lat": 41.817529,
+   "lon": -0.17076,
+   "orden": 35,
+   "tipos": [
+    "Regional"
+   ]
+  },
+  {
+   "id": "78301",
+   "stop_id": "renfe:78301",
+   "nombre": "Monzón-Río Cinca. Estación de tren",
+   "nombre_oficial": "Monzón-Río Cinca",
+   "nombre_corto": "Monzón-Río Cinca",
+   "localidad": "Monzón",
+   "lat": 41.913679,
+   "lon": 0.196939,
+   "orden": 36,
+   "tipos": [
+    "Regional"
+   ]
+  },
+  {
+   "id": "78302",
+   "stop_id": "renfe:78302",
+   "nombre": "Binéfar. Estación de tren",
+   "nombre_oficial": "Binéfar",
+   "nombre_corto": "Binéfar",
+   "localidad": "Binéfar",
+   "lat": 41.849768,
+   "lon": 0.291478,
+   "orden": 37,
+   "tipos": [
+    "Regional"
+   ]
+  },
+  {
+   "id": "74200",
+   "stop_id": "renfe:74200",
+   "nombre": "Huesca. Estación de tren",
+   "nombre_oficial": "Huesca",
+   "nombre_corto": "Huesca",
+   "localidad": "Huesca",
+   "lat": 42.133594,
+   "lon": -0.409745,
+   "orden": 38,
+   "tipos": [
+    "Regional"
+   ]
+  },
+  {
+   "id": "74204",
+   "stop_id": "renfe:74204",
+   "nombre": "Ayerbe. Estación de tren",
+   "nombre_oficial": "Ayerbe",
+   "nombre_corto": "Ayerbe",
+   "localidad": "Ayerbe",
+   "lat": 42.27561,
+   "lon": -0.682569,
+   "orden": 39,
+   "tipos": [
+    "Regional"
+   ]
+  },
+  {
+   "id": "74206",
+   "stop_id": "renfe:74206",
+   "nombre": "Riglos. Estación de tren",
+   "nombre_oficial": "Riglos",
+   "nombre_corto": "Riglos",
+   "localidad": "Riglos",
+   "lat": 42.344756,
+   "lon": -0.731599,
+   "orden": 40,
+   "tipos": [
+    "Regional"
+   ]
+  },
+  {
+   "id": "74207",
+   "stop_id": "renfe:74207",
+   "nombre": "Santa María y la Peña. Estación de tren",
+   "nombre_oficial": "Santa María y la Peña",
+   "nombre_corto": "Santa María y la Peña",
+   "localidad": "Santa María y la Peña",
+   "lat": 42.38039,
+   "lon": -0.695647,
+   "orden": 41,
+   "tipos": [
+    "Regional"
+   ]
+  },
+  {
+   "id": "74208",
+   "stop_id": "renfe:74208",
+   "nombre": "Anzánigo. Estación de tren",
+   "nombre_oficial": "Anzánigo",
+   "nombre_corto": "Anzánigo",
+   "localidad": "Anzánigo",
+   "lat": 42.403289,
+   "lon": -0.643344,
+   "orden": 42,
+   "tipos": [
+    "Regional"
+   ]
+  },
+  {
+   "id": "74209",
+   "stop_id": "renfe:74209",
+   "nombre": "Caldearenas-Aquilué. Estación de tren",
+   "nombre_oficial": "Caldearenas-Aquilué",
+   "nombre_corto": "Caldearenas-Aquilué",
+   "localidad": "Caldearenas",
+   "lat": 42.397973,
+   "lon": -0.499309,
+   "orden": 43,
+   "tipos": [
+    "Regional"
+   ]
+  },
+  {
+   "id": "74211",
+   "stop_id": "renfe:74211",
+   "nombre": "Sabiñánigo. Estación de tren",
+   "nombre_oficial": "Sabiñánigo",
+   "nombre_corto": "Sabiñánigo",
+   "localidad": "Sabiñánigo",
+   "lat": 42.520446,
+   "lon": -0.373085,
+   "orden": 44,
+   "tipos": [
+    "Regional"
+   ]
+  },
+  {
+   "id": "74213",
+   "stop_id": "renfe:74213",
+   "nombre": "Jaca. Estación de tren",
+   "nombre_oficial": "Jaca",
+   "nombre_corto": "Jaca",
+   "localidad": "Jaca",
+   "lat": 42.578303,
+   "lon": -0.539231,
+   "orden": 45,
+   "tipos": [
+    "Regional"
+   ]
+  },
+  {
+   "id": "74214",
+   "stop_id": "renfe:74214",
+   "nombre": "Castiello-Pueblo. Estación de tren",
+   "nombre_oficial": "Castiello-Pueblo",
+   "nombre_corto": "Castiello-Pueblo",
+   "localidad": "Castiello de Jaca",
+   "lat": 42.62811,
+   "lon": -0.546291,
+   "orden": 46,
+   "tipos": [
+    "Regional"
+   ]
+  },
+  {
+   "id": "74216",
+   "stop_id": "renfe:74216",
+   "nombre": "Villanúa. Estación de tren",
+   "nombre_oficial": "Villanúa",
+   "nombre_corto": "Villanúa",
+   "localidad": "Villanúa",
+   "lat": 42.688745,
+   "lon": -0.52346,
+   "orden": 47,
+   "tipos": [
+    "Regional"
+   ]
+  },
+  {
+   "id": "74217",
+   "stop_id": "renfe:74217",
+   "nombre": "Canfranc. Estación de tren",
+   "nombre_oficial": "Canfranc",
+   "nombre_corto": "Canfranc",
+   "localidad": "Canfranc",
+   "lat": 42.751471,
+   "lon": -0.514641,
+   "orden": 48,
+   "tipos": [
+    "Regional"
+   ]
+  },
+  {
+   "id": "71103",
+   "stop_id": "renfe:71103",
+   "nombre": "Fuentes de Ebro. Estación de tren",
+   "nombre_oficial": "Fuentes de Ebro",
+   "nombre_corto": "Fuentes de Ebro",
+   "localidad": "Fuentes de Ebro",
+   "lat": 41.515065,
+   "lon": -0.618625,
+   "orden": 49,
+   "tipos": [
+    "Regional"
+   ]
+  },
+  {
+   "id": "71105",
+   "stop_id": "renfe:71105",
+   "nombre": "Quinto. Estación de tren",
+   "nombre_oficial": "Quinto",
+   "nombre_corto": "Quinto",
+   "localidad": "Quinto",
+   "lat": 41.419528,
+   "lon": -0.490673,
+   "orden": 50,
+   "tipos": [
+    "Regional"
+   ]
+  },
+  {
+   "id": "71108",
+   "stop_id": "renfe:71108",
+   "nombre": "La Zaida-Sástago. Estación de tren",
+   "nombre_oficial": "La Zaida-Sástago",
+   "nombre_corto": "La Zaida-Sástago",
+   "localidad": "La Zaida",
+   "lat": 41.320542,
+   "lon": -0.427115,
+   "orden": 51,
+   "tipos": [
+    "Regional"
+   ]
+  },
+  {
+   "id": "71200",
+   "stop_id": "renfe:71200",
+   "nombre": "La Puebla de Híjar. Estación de tren",
+   "nombre_oficial": "La Puebla de Híjar",
+   "nombre_corto": "La Puebla de Híjar",
+   "localidad": "La Puebla de Híjar",
+   "lat": 41.2244,
+   "lon": -0.438595,
+   "orden": 52,
+   "tipos": [
+    "Regional"
+   ]
+  },
+  {
+   "id": "71201",
+   "stop_id": "renfe:71201",
+   "nombre": "Samper. Estación de tren",
+   "nombre_oficial": "Samper",
+   "nombre_corto": "Samper",
+   "localidad": "Samper",
+   "lat": 41.182183,
+   "lon": -0.368761,
+   "orden": 53,
+   "tipos": [
+    "Regional"
+   ]
+  },
+  {
+   "id": "71204",
+   "stop_id": "renfe:71204",
+   "nombre": "Caspe. Estación de tren",
+   "nombre_oficial": "Caspe",
+   "nombre_corto": "Caspe",
+   "localidad": "Caspe",
+   "lat": 41.239738,
+   "lon": -0.042701,
+   "orden": 54,
+   "tipos": [
+    "Regional"
+   ]
+  },
+  {
+   "id": "71205",
+   "stop_id": "renfe:71205",
+   "nombre": "Val de Pilas. Estación de tren",
+   "nombre_oficial": "Val de Pilas",
+   "nombre_corto": "Val de Pilas",
+   "localidad": "Val de Pilas",
+   "lat": 41.230056,
+   "lon": 0.070145,
+   "orden": 55,
+   "tipos": [
+    "Regional"
+   ]
+  },
+  {
+   "id": "71206",
+   "stop_id": "renfe:71206",
+   "nombre": "Fabara. Estación de tren",
+   "nombre_oficial": "Fabara",
+   "nombre_corto": "Fabara",
+   "localidad": "Fabara",
+   "lat": 41.234405,
+   "lon": 0.143284,
+   "orden": 56,
+   "tipos": [
+    "Regional"
+   ]
+  },
+  {
+   "id": "71207",
+   "stop_id": "renfe:71207",
+   "nombre": "Nonaspe. Estación de tren",
+   "nombre_oficial": "Nonaspe",
+   "nombre_corto": "Nonaspe",
+   "localidad": "Nonaspe",
+   "lat": 41.213788,
+   "lon": 0.242472,
+   "orden": 57,
+   "tipos": [
+    "Regional"
+   ]
+  },
+  {
+   "id": "67004",
+   "stop_id": "renfe:67004",
+   "nombre": "María de Huerva. Estación de tren",
+   "nombre_oficial": "María de Huerva",
+   "nombre_corto": "María de Huerva",
+   "localidad": "María de Huerva",
+   "lat": 41.539759,
+   "lon": -0.998082,
+   "orden": 58,
+   "tipos": [
+    "Regional"
+   ]
+  },
+  {
+   "id": "67007",
+   "stop_id": "renfe:67007",
+   "nombre": "Arañales de Muel. Estación de tren",
+   "nombre_oficial": "Arañales de Muel",
+   "nombre_corto": "Arañales de Muel",
+   "localidad": "Arañales de Muel",
+   "lat": 41.468946,
+   "lon": -1.086394,
+   "orden": 59,
+   "tipos": [
+    "Regional"
+   ]
+  },
+  {
+   "id": "67009",
+   "stop_id": "renfe:67009",
+   "nombre": "Longares. Estación de tren",
+   "nombre_oficial": "Longares",
+   "nombre_corto": "Longares",
+   "localidad": "Longares",
+   "lat": 41.404787,
+   "lon": -1.158791,
+   "orden": 60,
+   "tipos": [
+    "Regional"
+   ]
+  },
+  {
+   "id": "67010",
+   "stop_id": "renfe:67010",
+   "nombre": "Cariñena. Estación de tren",
+   "nombre_oficial": "Cariñena",
+   "nombre_corto": "Cariñena",
+   "localidad": "Cariñena",
+   "lat": 41.335586,
+   "lon": -1.228422,
+   "orden": 61,
+   "tipos": [
+    "Regional"
+   ]
+  },
+  {
+   "id": "67011",
+   "stop_id": "renfe:67011",
+   "nombre": "Encinacorba. Estación de tren",
+   "nombre_oficial": "Encinacorba",
+   "nombre_corto": "Encinacorba",
+   "localidad": "Encinacorba",
+   "lat": 41.28865,
+   "lon": -1.278534,
+   "orden": 62,
+   "tipos": [
+    "Regional"
+   ]
+  },
+  {
+   "id": "67013",
+   "stop_id": "renfe:67013",
+   "nombre": "Villarreal de Huerva. Estación de tren",
+   "nombre_oficial": "Villarreal de Huerva",
+   "nombre_corto": "Villarreal de Huerva",
+   "localidad": "Villarreal de Huerva",
+   "lat": 41.196498,
+   "lon": -1.287096,
+   "orden": 63,
+   "tipos": [
+    "Regional"
+   ]
+  },
+  {
+   "id": "67014",
+   "stop_id": "renfe:67014",
+   "nombre": "Villadoz. Estación de tren",
+   "nombre_oficial": "Villadoz",
+   "nombre_corto": "Villadoz",
+   "localidad": "Villadoz",
+   "lat": 41.165482,
+   "lon": -1.279339,
+   "orden": 64,
+   "tipos": [
+    "Regional"
+   ]
+  },
+  {
+   "id": "67015",
+   "stop_id": "renfe:67015",
+   "nombre": "Badules. Estación de tren",
+   "nombre_oficial": "Badules",
+   "nombre_corto": "Badules",
+   "localidad": "Badules",
+   "lat": 41.13951,
+   "lon": -1.251572,
+   "orden": 65,
+   "tipos": [
+    "Regional"
+   ]
+  },
+  {
+   "id": "67016",
+   "stop_id": "renfe:67016",
+   "nombre": "Villahermosa. Estación de tren",
+   "nombre_oficial": "Villahermosa",
+   "nombre_corto": "Villahermosa",
+   "localidad": "Villahermosa",
+   "lat": 41.108492,
+   "lon": -1.239803,
+   "orden": 66,
+   "tipos": [
+    "Regional"
+   ]
+  },
+  {
+   "id": "67017",
+   "stop_id": "renfe:67017",
+   "nombre": "Ferreruela. Estación de tren",
+   "nombre_oficial": "Ferreruela",
+   "nombre_corto": "Ferreruela",
+   "localidad": "Ferreruela",
+   "lat": 41.06387,
+   "lon": -1.239384,
+   "orden": 67,
+   "tipos": [
+    "Regional"
+   ]
+  },
+  {
+   "id": "67018",
+   "stop_id": "renfe:67018",
+   "nombre": "Cuencabuena. Estación de tren",
+   "nombre_oficial": "Cuencabuena",
+   "nombre_corto": "Cuencabuena",
+   "localidad": "Cuencabuena",
+   "lat": 41.009293,
+   "lon": -1.254641,
+   "orden": 68,
+   "tipos": [
+    "Regional"
+   ]
+  },
+  {
+   "id": "67019",
+   "stop_id": "renfe:67019",
+   "nombre": "Lechago. Estación de tren",
+   "nombre_oficial": "Lechago",
+   "nombre_corto": "Lechago",
+   "localidad": "Lechago",
+   "lat": 40.957681,
+   "lon": -1.269087,
+   "orden": 69,
+   "tipos": [
+    "Regional"
+   ]
+  },
+  {
+   "id": "67020",
+   "stop_id": "renfe:67020",
+   "nombre": "Navarrete. Estación de tren",
+   "nombre_oficial": "Navarrete",
+   "nombre_corto": "Navarrete",
+   "localidad": "Navarrete",
+   "lat": 40.936721,
+   "lon": -1.261733,
+   "orden": 70,
+   "tipos": [
+    "Regional"
+   ]
+  },
+  {
+   "id": "67021",
+   "stop_id": "renfe:67021",
+   "nombre": "Calamocha. Estación de tren",
+   "nombre_oficial": "Calamocha",
+   "nombre_corto": "Calamocha",
+   "localidad": "Calamocha",
+   "lat": 40.903864,
+   "lon": -1.299841,
+   "orden": 71,
+   "tipos": [
+    "Regional"
+   ]
+  },
+  {
+   "id": "67100",
+   "stop_id": "renfe:67100",
+   "nombre": "Caminreal-Fuentes Claras. Estación de tren",
+   "nombre_oficial": "Caminreal-Fuentes Claras",
+   "nombre_corto": "Caminreal-Fuentes Claras",
+   "localidad": "Caminreal",
+   "lat": 40.85111,
+   "lon": -1.33765,
+   "orden": 72,
+   "tipos": [
+    "Regional"
+   ]
+  },
+  {
+   "id": "67101",
+   "stop_id": "renfe:67101",
+   "nombre": "Torrijo del Campo. Estación de tren",
+   "nombre_oficial": "Torrijo del Campo",
+   "nombre_corto": "Torrijo del Campo",
+   "localidad": "Torrijo del Campo",
+   "lat": 40.826012,
+   "lon": -1.340498,
+   "orden": 73,
+   "tipos": [
+    "Regional"
+   ]
+  },
+  {
+   "id": "67113",
+   "stop_id": "renfe:67113",
+   "nombre": "Monreal del Campo. Estación de tren",
+   "nombre_oficial": "Monreal del Campo",
+   "nombre_corto": "Monreal del Campo",
+   "localidad": "Monreal del Campo",
+   "lat": 40.782321,
+   "lon": -1.360792,
+   "orden": 74,
+   "tipos": [
+    "Regional"
+   ]
+  },
+  {
+   "id": "67103",
+   "stop_id": "renfe:67103",
+   "nombre": "Villafranca del Campo. Estación de tren",
+   "nombre_oficial": "Villafranca del Campo",
+   "nombre_corto": "Villafranca del Campo",
+   "localidad": "Villafranca del Campo",
+   "lat": 40.683827,
+   "lon": -1.357927,
+   "orden": 75,
+   "tipos": [
+    "Regional"
+   ]
+  },
+  {
+   "id": "67105",
+   "stop_id": "renfe:67105",
+   "nombre": "Santa Eulalia del Campo. Estación de tren",
+   "nombre_oficial": "Santa Eulalia del Campo",
+   "nombre_corto": "Santa Eulalia del Campo",
+   "localidad": "Santa Eulalia del Campo",
+   "lat": 40.572917,
+   "lon": -1.312995,
+   "orden": 76,
+   "tipos": [
+    "Regional"
+   ]
+  },
+  {
+   "id": "67107",
+   "stop_id": "renfe:67107",
+   "nombre": "Cella. Estación de tren",
+   "nombre_oficial": "Cella",
+   "nombre_corto": "Cella",
+   "localidad": "Cella",
+   "lat": 40.455266,
+   "lon": -1.244329,
+   "orden": 77,
+   "tipos": [
+    "Regional"
+   ]
+  },
+  {
+   "id": "67200",
+   "stop_id": "renfe:67200",
+   "nombre": "Teruel. Estación de tren",
+   "nombre_oficial": "Teruel",
+   "nombre_corto": "Teruel",
+   "localidad": "Teruel",
+   "lat": 40.341029,
+   "lon": -1.110284,
+   "orden": 78,
+   "tipos": [
+    "Regional"
+   ]
+  },
+  {
+   "id": "67203",
+   "stop_id": "renfe:67203",
+   "nombre": "Puebla de Valverde. Estación de tren",
+   "nombre_oficial": "Puebla de Valverde",
+   "nombre_corto": "Puebla de Valverde",
+   "localidad": "Puebla de Valverde",
+   "lat": 40.213424,
+   "lon": -0.944674,
+   "orden": 79,
+   "tipos": [
+    "Regional"
+   ]
+  },
+  {
+   "id": "67205",
+   "stop_id": "renfe:67205",
+   "nombre": "Sarrión. Estación de tren",
+   "nombre_oficial": "Sarrión",
+   "nombre_corto": "Sarrión",
+   "localidad": "Sarrión",
+   "lat": 40.146339,
+   "lon": -0.823631,
+   "orden": 80,
+   "tipos": [
+    "Regional"
+   ]
+  },
+  {
+   "id": "67206",
+   "stop_id": "renfe:67206",
+   "nombre": "Mora de Rubielos. Estación de tren",
+   "nombre_oficial": "Mora de Rubielos",
+   "nombre_corto": "Mora de Rubielos",
+   "localidad": "Mora de Rubielos",
+   "lat": 40.123142,
+   "lon": -0.786145,
+   "orden": 81,
+   "tipos": [
+    "Regional"
+   ]
+  },
+  {
+   "id": "67207",
+   "stop_id": "renfe:67207",
+   "nombre": "Rubielos de Mora. Estación de tren",
+   "nombre_oficial": "Rubielos de Mora",
+   "nombre_corto": "Rubielos de Mora",
+   "localidad": "Rubielos de Mora",
+   "lat": 40.118006,
+   "lon": -0.773463,
+   "orden": 82,
+   "tipos": [
+    "Regional"
+   ]
+  }
+ ]
+}
