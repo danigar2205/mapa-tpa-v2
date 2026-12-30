@@ -1,6 +1,8 @@
 """Regresiones del planificador urbano de Zaragoza."""
 import app.rutas_urbanas as RU
 from app.rutas_urbanas import rutas_urbanas
+from app.urbanos_orden import ORDEN, PARADAS
+from app.urbanos_zaragoza import LINEAS_PUBLICAS
 from app.api import planificador_api as PLAN
 
 ORIGEN = (41.6445, -0.8985)  # junto a Antonio Leyva
@@ -186,3 +188,18 @@ def test_limite_de_una_peticion_por_segundo_no_bloquea_la_busqueda(monkeypatch):
         {"lat": 41.6010, "lon": -0.9000},
     )
     assert RU._consultar_pares_peatonales([par]) == {}
+
+
+
+def test_las_44_lineas_publicas_tienen_patrones_direccionales_validos():
+    publicas = {codigo for codigo, _, _ in LINEAS_PUBLICAS}
+    assert len(publicas) == 44
+    assert publicas == set(ORDEN)
+    for linea, patrones in ORDEN.items():
+        assert patrones, linea
+        for patron in patrones:
+            postes = patron["postes"]
+            assert len(postes) >= 2, (linea, patron["destino"])
+            assert all(p in PARADAS for p in postes), (
+                linea, patron["destino"],
+                [p for p in postes if p not in PARADAS])
