@@ -146,7 +146,8 @@ class AuditoriaMejorOpcionTests(unittest.TestCase):
         mejores = [o for o in d["opciones"] if o["es_mejor"]]
         self.assertEqual(len(mejores), 1)
         self.assertEqual(mejores[0]["salida"], "08:30")
-        self.assertEqual(mejores[0]["llegada"], "11:59")
+        # El PDF T05 corregido el 14/10/2025 fija llegada a Fraga a las 12:00.
+        self.assertEqual(mejores[0]["llegada"], "12:00")
         self.assertEqual(mejores[0]["duracion_min"], 209)
         self.assertIn("Llegada más temprana", mejores[0]["motivo_mejor"])
         self.assertEqual(d["mejor_opcion_indice"], 1)
@@ -284,7 +285,7 @@ class AuditoriaDetalleTests(unittest.TestCase):
             opcion, {trip_t05: 600})
         self.assertIsNotNone(ajustada)
         self.assertEqual(ajustada["fecha"], "2026-12-14")
-        self.assertEqual(ajustada["llegada"], "12:09")
+        self.assertEqual(ajustada["llegada"], "12:10")
         # La espera pasa de 5 a 15 min: ya no es transbordo corto.
         detalle = ajustada["transbordos_detalle"][0]
         self.assertEqual(detalle["espera_min"], 15)
