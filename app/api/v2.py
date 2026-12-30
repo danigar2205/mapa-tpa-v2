@@ -2500,8 +2500,25 @@ def get_estado():
         "concesiones_en_feed"]
     estado_feed["presencia"] = presencia["por_familia"]
     feeds_rt = {"GMV": estado_feed, "T05": estado_feed}
+    # Diagnóstico de saturación (2026-12-30, cerca-de tardaba
+    # 19 s): hilos vivos e índice de cercanía listo o no, sin
+    # datos de usuario ni secretos.
+    try:
+        from . import paradas as _paradas_diag
+        diagnostico = {
+            "hilos_activos": threading.active_count(),
+            "indice_cercania_listo": (
+                _paradas_diag._INDICE_CERCANIA is not None),
+            "lock_indice_cercania": (
+                _paradas_diag._LOCK_INDICE_CERCANIA.locked()),
+            "cache_busqueda_paradas": len(
+                _paradas_diag._CACHE_BUSQUEDA_PARADAS),
+        }
+    except Exception:
+        diagnostico = {}
     respuesta = jsonify({
         "app": "mapa-tpa-v2",
+        "diagnostico": diagnostico,
         "vigencia_gtfs_hasta": vigencia_hasta,
         "concesiones_revisadas": sorted(datasets.CONCESIONES_REVISADAS),
         "tiempo_real_concesiones": sorted(datasets.CONCESIONES_CON_TIEMPO_REAL),
