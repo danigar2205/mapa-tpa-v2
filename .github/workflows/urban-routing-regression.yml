@@ -1,0 +1,134 @@
+name: Urban planner regression tests
+
+on:
+  push:
+    branches:
+      - fix/planificador-urbano-peatonal
+  pull_request:
+    paths:
+      - "app/rutas_urbanas.py"
+      - "app/api/planificador_api.py"
+      - "templates/index.html"
+      - "tests/test_rutas_urbanas.py"
+      - "tests/test_urbanos_zaragoza.py"
+      - "tests/test_buscador_integrado_zaragoza.py"
+      - "tests/test_buscador.py"
+      - "tests/test_buscador_lugar.py"
+      - "tests/test_urbanos_bizi.py"
+      - "tests/test_recorrido_orden.py"
+      - "tests/test_web_zaragoza_ciudad.py"
+      - "tests/test_auditoria_frontend.py"
+      - "tests/test_auditoria_planificador.py"
+      - "tests/test_auditoria_web_bugs.py"
+      - "tests/test_planificador.py"
+      - "tests/test_api_v2.py"
+      - ".github/workflows/urban-routing-regression.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  urban-routing:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout with main history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pytest
+      - name: Compile Python sources
+        run: python -m compileall -q app tests
+      - name: Compare planner/frontend regression suites with main
+        env:
+          FLASK_ENV: development
+          PR_REF: ${{ github.event.pull_request.head.sha || github.sha }}
+        shell: bash
+        run: |
+          git fetch origin main
+          git checkout --detach origin/main
+          if python -m pytest -q \
+            tests/test_rutas_urbanas.py \
+            tests/test_urbanos_zaragoza.py \
+            tests/test_buscador_integrado_zaragoza.py \
+            tests/test_buscador.py \
+            tests/test_buscador_lugar.py \
+            tests/test_urbanos_bizi.py \
+            tests/test_recorrido_orden.py \
+            tests/test_web_zaragoza_ciudad.py \
+            tests/test_auditoria_frontend.py \
+            tests/test_auditoria_planificador.py \
+            tests/test_auditoria_web_bugs.py \
+            tests/test_planificador.py \
+            tests/test_api_v2.py \
+            --junitxml=baseline.xml; then
+            baseline_status=0
+          else
+            baseline_status=$?
+          fi
+          git checkout --detach "$PR_REF"
+          if python -m pytest -q \
+            tests/test_rutas_urbanas.py \
+            tests/test_urbanos_zaragoza.py \
+            tests/test_buscador_integrado_zaragoza.py \
+            tests/test_buscador.py \
+            tests/test_buscador_lugar.py \
+            tests/test_urbanos_bizi.py \
+            tests/test_recorrido_orden.py \
+            tests/test_web_zaragoza_ciudad.py \
+            tests/test_auditoria_frontend.py \
+            tests/test_auditoria_planificador.py \
+            tests/test_auditoria_web_bugs.py \
+            tests/test_planificador.py \
+            tests/test_api_v2.py \
+            --junitxml=pr.xml; then
+            pr_status=0
+          else
+            pr_status=$?
+          fi
+          python - <<'PY'
+          import sys
+          import xml.etree.ElementTree as ET
+
+          def results(path):
+              root = ET.parse(path).getroot()
+              cases = list(root.iter("testcase"))
+              failed = {
+                  f"{case.attrib.get('classname', '')}::{case.attrib.get('name', '')}"
+                  for case in cases
+                  if case.find("failure") is not None or case.find("error") is not None
+              }
+              return failed, len(cases)
+
+          base, base_count = results("baseline.xml")
+          head, head_count = results("pr.xml")
+          if not base_count or not head_count:
+              print("No se pudo completar una de las suites: falta cobertura de tests.")
+              sys.exit(1)
+          added = sorted(head - base)
+          fixed = sorted(base - head)
+          print(f"Tests comparados: main={base_count}, PR={head_count}")
+          print(f"Fallos en main: {len(base)}; fallos en PR: {len(head)}")
+          print(f"Fallos nuevos en PR: {len(added)}")
+          if fixed:
+              print("Fallos corregidos:")
+              print("\n".join(f"  - {x}" for x in fixed))
+          if added:
+              print("Fallos nuevos que bloquean la PR:")
+              print("\n".join(f"  - {x}" for x in added))
+              sys.exit(1)
+          print("Sin fallos nuevos respecto a main.")
+          PY
+          compare_status=$?
+          echo "Estado pytest main=$baseline_status PR=$pr_status"
+          exit "$compare_status"

@@ -26,38 +26,57 @@ def _acceso(modo, nombre, distancia, lineas, detalle="", id_=None):
 
 
 def test_ruta_directa_linea_comun_800m_y_minutos(monkeypatch):
+    # Actualizada tras la PR #2: compartir línea entre dos postes de
+    # autobús ya no declara una ruta directa; esa continuidad la decide
+    # el grafo por patrón/sentido. El atajo directo que queda es el
+    # tranvía, y debe seguir respetando 800 m y minutos reales.
     monkeypatch.setattr(u, "payload_tiempos",
                         lambda poste: {"disponible": False})
     origen = [
         _acceso("urbano", "Antonio Leyva N.º 33", 145,
-                ["N3", "53", "21"], "53 en 4 min · 21 en 6 min",
-                "tuzsa-14"),
-        _acceso("urbano", "Lejos", 900, ["21"], "", "tuzsa-99"),
+                ["21"], "21 en 6 min", "tuzsa-14"),
+        _acceso("tranvia", "Plaza España", 125,
+                ["L1"], "L1 en 8 min", "1301"),
+        _acceso("tranvia", "Lejos", 900, ["L1"], "", "1302"),
     ]
     destino = [
         _acceso("urbano", "Coso N.º 54", 71, ["21"], "", "tuzsa-333"),
-        _acceso("tranvia", "Plaza España", 125, ["L1"],
-                "L1 en 8 min", "1301"),
+        _acceso("tranvia", "Gran Vía", 71, ["L1"], "", "1303"),
     ]
     rutas = plan._rutas_directas(origen, destino, es_hoy=True)
     assert len(rutas) == 1
     ruta = rutas[0]
-    assert ruta["linea"] == "21"
-    assert ruta["subida"]["nombre"] == "Antonio Leyva N.º 33"
-    assert ruta["bajada"]["nombre"] == "Coso N.º 54"
-    assert ruta["minutos"] == 6
-    assert ruta["detalle"] == "21 en 6 min"
-    assert ruta["distancia_a_pie_m"] == 216
+    assert ruta["modo"] == "tranvia"
+    assert ruta["linea"] == "L1"
+    assert ruta["subida"]["nombre"] == "Plaza España"
+    assert ruta["bajada"]["nombre"] == "Gran Vía"
+    assert ruta["minutos"] == 8
+    assert ruta["detalle"] == "L1 en 8 min"
+    assert ruta["distancia_a_pie_m"] == 196
+
+
+def _ruta_grafo(linea, subida_id, bajada_id):
+    subida = {"modo": "urbano", "id": subida_id,
+              "nombre": "Subida " + subida_id}
+    bajada = {"modo": "urbano", "id": bajada_id,
+              "nombre": "Bajada " + bajada_id}
+    return {
+        "modo": "urbano", "linea": linea, "lineas": [linea],
+        "subida": subida, "bajada": bajada,
+        "tramos": [{"linea": linea, "subida": subida,
+                    "bajada": bajada}],
+        "transbordos": 0, "minutos": None,
+        "detalle": "Sin dato de minutos ahora",
+    }
 
 
 def test_ruta_directa_completa_minutos_en_paralelo(monkeypatch):
-    origen = [
-        _acceso("urbano", "Subida A", 100, ["21"], "", "tuzsa-1"),
-        _acceso("urbano", "Subida B", 150, ["53"], "", "tuzsa-2"),
-    ]
-    destino = [
-        _acceso("urbano", "Bajada A", 80, ["21"], "", "tuzsa-3"),
-        _acceso("urbano", "Bajada B", 90, ["53"], "", "tuzsa-4"),
+    # La ruta directa de autobús ahora nace en el grafo; completar
+    # minutos debe consultar en paralelo subida y bajada del primer
+    # tramo para verificar línea, sentido y siguiente salida.
+    rutas = [
+        _ruta_grafo("21", "tuzsa-1", "tuzsa-3"),
+        _ruta_grafo("53", "tuzsa-2", "tuzsa-4"),
     ]
     llamadas = []
 
@@ -69,25 +88,22 @@ def test_ruta_directa_completa_minutos_en_paralelo(monkeypatch):
              "primero": 5, "segundo": 20}]}
 
     monkeypatch.setattr(u, "payload_tiempos", tiempos)
-    rutas = plan._rutas_directas(origen, destino, es_hoy=True)
+    completadas = plan._completar_minutos_subida(rutas, es_hoy=True)
     assert sorted(llamadas) == ["tuzsa-1", "tuzsa-2",
                                  "tuzsa-3", "tuzsa-4"]
-    assert [r["minutos"] for r in rutas] == [5, 5]
-    assert "hacia Barrio Jesús" in rutas[0]["detalle"]
-    assert "luego 20 min" in rutas[0]["detalle"]
+    assert [r["minutos"] for r in completadas] == [5, 5]
+    assert "hacia Barrio Jesús" in completadas[0]["detalle"]
+    assert "luego 20 min" in completadas[0]["detalle"]
 
 
 def test_ruta_directa_sentido_contrario_se_retira(monkeypatch):
-    # Pedro Porter anuncia la 21 hacia Miralbueno y en la
-    # bajada (Coso) la 21 va hacia Barrio Jesús: no sirve.
-    origen = [
-        _acceso("urbano", "Antonio Leyva N.º 33", 145, ["21"],
-                "", "tuzsa-14"),
-        _acceso("urbano", "Pedro Porter N.º 5", 155, ["21"],
-                "", "tuzsa-625"),
-    ]
-    destino = [_acceso("urbano", "Coso N.º 54", 71, ["21"],
-                       "", "tuzsa-333")]
+    # En el grafo, una ruta cuya subida anuncia el sentido contrario
+    # al constatado en la bajada del primer tramo no debe enseñarse;
+    # la alternativa con sentido compatible sí permanece.
+    correcta = _ruta_grafo("21", "tuzsa-14", "tuzsa-333")
+    correcta["subida"]["nombre"] = "Antonio Leyva N.º 33"
+    contraria = _ruta_grafo("21", "tuzsa-625", "tuzsa-333")
+    contraria["subida"]["nombre"] = "Pedro Porter N.º 5"
     destinos = {
         "tuzsa-14": "BARRIO JESÚS",
         "tuzsa-625": "MIRALBUENO",
@@ -97,7 +113,8 @@ def test_ruta_directa_sentido_contrario_se_retira(monkeypatch):
         "disponible": True, "destinos": [
             {"linea": "21", "destino": destinos[poste],
              "primero": 4, "segundo": 15}]})
-    rutas = plan._rutas_directas(origen, destino, es_hoy=True)
+    rutas = plan._completar_minutos_subida(
+        [correcta, contraria], es_hoy=True)
     assert [r["subida"]["nombre"] for r in rutas] == [
         "Antonio Leyva N.º 33"]
     assert rutas[0]["destino"] == "Barrio Jesús"
@@ -113,7 +130,7 @@ def test_ruta_directa_futura_sin_minutos_inventados():
 
 
 def test_es_trayecto_urbano_zgz(monkeypatch):
-    def accesos(lat, lon, radio):
+    def accesos(lat, lon, radio, **kwargs):
         if lon < -0.9:
             return ([_acceso("urbano", "Antonio Leyva N.º 33", 145,
                              ["21"], "21 en 6 min", "tuzsa-14")],
@@ -124,6 +141,9 @@ def test_es_trayecto_urbano_zgz(monkeypatch):
     monkeypatch.setattr(b, "candidatos_todos_modos", accesos)
     monkeypatch.setattr(u, "payload_tiempos",
                         lambda poste: {"disponible": False})
+    monkeypatch.setattr(plan.rutas_urbanas_mod,
+                        "_consultar_pares_peatonales",
+                        lambda pares: {})
     from datetime import datetime
     from app import config
     ahora = datetime.now(config.ZONA_HORARIA)
@@ -134,8 +154,10 @@ def test_es_trayecto_urbano_zgz(monkeypatch):
     }
     alt = plan._alternativas_viaje(resultado, ahora.date(), ahora)
     assert alt["es_trayecto_urbano_zgz"] is True
-    assert alt["rutas_directas"][0]["linea"] == "21"
-    assert alt["urbano_tranvia"]["rutas_directas"]
+    # El autobús directo ya no sale del atajo por línea común: debe
+    # venir como ruta completa del grafo direccional.
+    assert alt["rutas_urbanas"]
+    assert alt["urbano_tranvia"]["rutas_urbanas"]
 
 
 def _item_osm(nombre, display, lat, lon, tipo, clase="place"):

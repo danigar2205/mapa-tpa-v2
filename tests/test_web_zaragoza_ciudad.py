@@ -185,3 +185,26 @@ class PlanificadorGeoTodosMediosTests(unittest.TestCase):
                       "Paradas cercanas a cada extremo",
                       "alternativasPlanHTML()"):
             self.assertIn(texto, HTML)
+
+    def test_alternativas_urbanas_se_declaran_antes_de_usarse(self):
+        inicio = HTML.index("function alternativasPlanHTML")
+        uso = HTML.index(
+            "if (rutasDirectas.length || rutasUrbanas.length)", inicio)
+        directa = HTML.index("var rutasDirectas =", inicio)
+        urbanas = HTML.index("var rutasUrbanas =", inicio)
+        self.assertLess(directa, uso)
+        self.assertLess(urbanas, uso)
+
+
+
+class AtribucionRutasPeatonalesTests(unittest.TestCase):
+    def test_interfaz_prepara_atribucion_openstreetmap_y_fossgis(self):
+        # El backend solo adjunta estos campos cuando ha obtenido la
+        # ruta peatonal por OSM; la tarjeta debe mostrar la atribución
+        # y un enlace para corregir datos erróneos.
+        self.assertIn("ruta.atribucion_peatonal", HTML)
+        self.assertIn("ruta.atribucion_peatonal_url", HTML)
+        self.assertIn("OpenStreetMap contributors", HTML)
+        self.assertIn("Motor de rutas peatonales FOSSGIS", HTML)
+        self.assertIn("Corregir el mapa", HTML)
+        self.assertIn("noopener noreferrer", HTML)

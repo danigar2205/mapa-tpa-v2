@@ -304,17 +304,21 @@ def _completar_minutos_subida(rutas, es_hoy):
 
 
 def _rutas_directas(accesos_o, accesos_d, es_hoy):
-    """Rutas directas urbano/tranvía por línea común a ≤800 m.
+    """Rutas directas de tranvía por paradas cercanas a ≤800 m.
 
-    Cruce honesto: una línea que pasa por una parada cercana al
-    origen y por otra cercana al destino. No se inventa el
-    recorrido ni la duración en el vehículo; los minutos son
-    los reales de la parada de subida cuando constan hoy, y se
-    avisa de comprobar el sentido en el poste.
+    Las rutas de autobús urbano se generan exclusivamente desde
+    el grafo direccional de patrones GTFS en rutas_urbanas; compartir
+    el identificador de línea entre dos postes no basta para
+    declarar una conexión. Para el tranvía, los minutos reales de
+    subida solo se muestran cuando los publica la fuente municipal.
     """
     def cercanos(lista):
+        # El autobús urbano se resuelve en el grafo direccional
+        # rutas_urbanas (patrón GTFS por sentido). Compartir el número
+        # de línea en dos paradas no demuestra que el mismo servicio
+        # las conecte. Aquí se conserva solo el tranvía como alternativa.
         return [c for c in lista
-                if c.get("modo") in ("urbano", "tranvia")
+                if c.get("modo") == "tranvia"
                 and (c.get("distancia_m") or 99999) <= 800
                 and c.get("lineas")]
     pares = {}
@@ -526,10 +530,10 @@ def _alternativas_viaje(resultado, fecha, ahora):
         "distancia_directa_m": round(distancia),
         "accesos": {"origen": accesos_o, "destino": accesos_d},
         "fuentes_sin_dato": list(dict.fromkeys(sin_o + sin_d)),
-        "nota": ("Distancias y tiempos a pie/Bizi estimados en "
-                 "línea recta; las rutas directas cruzan líneas "
-                 "comunes urbano/tranvía a 800 m o menos de cada "
-                 "extremo, sin inventar el recorrido."),
+        "nota": ("Accesos a pie y duración del autobús urbano "
+                 "estimados; las rutas de autobús siguen los patrones "
+                 "direccionales del grafo. El tranvía se muestra solo "
+                 "cuando hay paradas cercanas compatibles."),
     }
     if distancia <= 5000:
         alternativas["a_pie"] = {
@@ -839,12 +843,14 @@ def _responder_planificacion(resultado, fecha, hora, todo_el_dia, ahora,
         opcion["fecha_salida"] = (
             instante_salida.date().isoformat()
             if instante_salida else fecha.isoformat())
+    alternativas_completadas = False
     try:
         if futuro_alt is not None:
             alternativas = futuro_alt.result(
-                timeout=4.0 if not resultado.get("opciones") else 1.5)
+                timeout=4.0 if not resultado.get("opciones") else 2.2)
         else:
             alternativas = _alternativas_viaje(resultado, fecha, ahora)
+        alternativas_completadas = True
     except Exception:
         alternativas = None
     if alternativas:
@@ -872,7 +878,10 @@ def _responder_planificacion(resultado, fecha, hora, todo_el_dia, ahora,
     resultado = {**resultado, "avisos_desvios": [
         a for a in desvios_oficiales.avisos_desvios()
         if not a["lineas"] or lineas_usadas.intersection(a["lineas"])]}
-    if clave_cache:
+    # No guardar una respuesta parcial sin alternativas: el futuro
+    # puede haber agotado su plazo, y cachearla dejaría oculta la ruta
+    # urbana completa durante 5 minutos aunque el servidor ya responda.
+    if clave_cache and alternativas_completadas:
         with _BLOQUEO_CACHE_PLAN:
             if len(_CACHE_RESPUESTA) >= 128:
                 _CACHE_RESPUESTA.clear()

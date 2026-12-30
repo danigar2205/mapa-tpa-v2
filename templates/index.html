@@ -757,6 +757,10 @@
     .plan-alternativas { border: 1px solid var(--borde); border-radius: 18px; padding: 16px; margin: 14px 0; background: var(--tarjeta); display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 10px; }
     .plan-alternativas h3 { margin: 0; grid-column: 1 / -1; }
     .plan-alternativas h4 { margin: 14px 0 6px; }
+    .plan-alternativas .ruta-grupo-titulo {
+      grid-column: 1 / -1; margin: 4px 0 0; font-size: 15px;
+      color: var(--texto-sec); font-weight: 800;
+    }
     .plan-alternativas ul { margin: 4px 0 8px; padding-left: 20px; }
     .plan-alternativas .aviso-transbordo { grid-column: 1 / -1; }
     .ruta-tarjeta { border: 1px solid var(--borde); border-radius: 16px; padding: 14px 16px; background: var(--fondo, transparent); min-width: 0; }
@@ -10385,11 +10389,9 @@
         (duracion ? '<strong class="ruta-duracion">' + esc(duracion) +
           '</strong>' : "") + '</header>' + pasosHtml + '</article>';
     }
-    var html = "";
-    // Rutas directas urbano/tranvía (línea común a 800 m o menos
-    // de cada extremo) en timeline: camina, sube con sus minutos
-    // reales, baja y camina. Sin duración en el vehículo
-    // inventada: solo la espera real de la parada de subida.
+    // Primero se normalizan las dos listas; después se consultan.
+    // Antes de inicializarlas, acceder a .length podía lanzar
+    // TypeError porque las variables var aún valían undefined.
     var rutasDirectas = alt.rutas_directas ||
       (alt.urbano_tranvia && alt.urbano_tranvia.rutas_directas) || [];
     // Rutas urbanas completas con transbordo: pasos claros
@@ -10397,6 +10399,13 @@
     // «Sube en…» sin ruta).
     var rutasUrbanas = alt.rutas_urbanas ||
       (alt.urbano_tranvia && alt.urbano_tranvia.rutas_urbanas) || [];
+    var html = "";
+    if (rutasDirectas.length || rutasUrbanas.length)
+      html += '<h4 class="ruta-grupo-titulo">Bus urbano y tranvía</h4>';
+    // Rutas directas de tranvía y rutas completas de bus urbano
+    // calculadas por patrón y sentido. Las rutas de bus incluyen
+    // cada subida, bajada y transbordo explícito; no se inventa la
+    // duración en el vehículo.
     rutasUrbanas.slice(0, 3).forEach(function (ruta) {
       var tramos = ruta.tramos || [];
       if (!tramos.length) return;
@@ -10425,7 +10434,16 @@
         "Camina hasta tu destino", "",
         distanciaAltTexto(ruta.caminar_destino_m), false);
       timeline += '</div>' +
-        (ruta.nota ? '<p class="nota">' + esc(ruta.nota) + '</p>' : "");
+        (ruta.nota ? '<p class="nota">' + esc(ruta.nota) + '</p>' : "") +
+        (ruta.atribucion_peatonal ? '<p class="nota atribucion-peatonal">' +
+          '<a href="' + esc(ruta.atribucion_peatonal_url ||
+            "https://www.openstreetmap.org/copyright") +
+          '" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a>' +
+          ' · Motor de rutas peatonales FOSSGIS · ' +
+          '<a href="' + esc(ruta.corregir_mapa_url ||
+            "https://www.openstreetmap.org/fixthemap") +
+          '" target="_blank" rel="noopener noreferrer">Corregir el mapa</a>' +
+          '</p>' : "");
       html += tarjeta("urbano",
         "Línea " + lineas.join(" → ") +
           (ruta.transbordos === 1 ? " · 1 transbordo"
