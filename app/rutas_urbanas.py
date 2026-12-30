@@ -17,6 +17,7 @@ estiman localmente y nunca se envían al proveedor externo.
 from __future__ import annotations
 
 import heapq
+import itertools
 import math
 import re
 import threading
@@ -162,17 +163,18 @@ def _buscar(lat_o, lon_o, lat_d, lon_d, es_noche, vetadas):
     # subir a un patrón desde esta parada. La última línea evita saltar
     # de una variante a otra de la misma línea como si fuese el mismo bus.
     cola, mejor, previo = [], {}, {}
+    secuencia = itertools.count()
     for caminar, poste in inicios:
         estado = (poste, None, None, False)
         coste = caminar / 83.33
         if coste < mejor.get(estado, 1e18):
             mejor[estado] = coste
             previo[estado] = (None, ("inicio", caminar, poste))
-            heapq.heappush(cola, (coste, estado))
+            heapq.heappush(cola, (coste, next(secuencia), estado))
 
     meta = None
     while cola:
-        coste, estado = heapq.heappop(cola)
+        coste, _, estado = heapq.heappop(cola)
         if coste > mejor.get(estado, 1e18):
             continue
         poste, patron_activo, ultima_linea, camino_transfer = estado
@@ -191,7 +193,7 @@ def _buscar(lat_o, lon_o, lat_d, lon_d, es_noche, vetadas):
             if coste < mejor.get(nuevo, 1e18):
                 mejor[nuevo] = coste
                 previo[nuevo] = (estado, ("bajar", poste))
-                heapq.heappush(cola, (coste, nuevo))
+                heapq.heappush(cola, (coste, next(secuencia), nuevo))
 
             for siguiente, linea_sig, destino, patron_sig in aristas.get(poste, []):
                 if patron_sig != patron_activo:
@@ -208,7 +210,7 @@ def _buscar(lat_o, lon_o, lat_d, lon_d, es_noche, vetadas):
                     previo[nuevo] = (estado, (
                         "bus", linea_sig, destino, poste, siguiente,
                         patron_sig))
-                    heapq.heappush(cola, (coste_nuevo, nuevo))
+                    heapq.heappush(cola, (coste_nuevo, next(secuencia), nuevo))
             continue
 
         # A pie se puede cambiar de parada una sola vez por transbordo;
@@ -220,7 +222,7 @@ def _buscar(lat_o, lon_o, lat_d, lon_d, es_noche, vetadas):
                 if coste_nuevo < mejor.get(nuevo, 1e18):
                     mejor[nuevo] = coste_nuevo
                     previo[nuevo] = (estado, ("pie", caminar, poste, otro))
-                    heapq.heappush(cola, (coste_nuevo, nuevo))
+                    heapq.heappush(cola, (coste_nuevo, next(secuencia), nuevo))
 
         # Desde el estado a pie se puede abordar cualquier línea, pero
         # nunca una variante distinta de la última línea usada.
@@ -242,7 +244,7 @@ def _buscar(lat_o, lon_o, lat_d, lon_d, es_noche, vetadas):
                 previo[nuevo] = (estado, (
                     "bus", linea_sig, destino, poste, siguiente,
                     patron_sig))
-                heapq.heappush(cola, (coste_nuevo, nuevo))
+                heapq.heappush(cola, (coste_nuevo, next(secuencia), nuevo))
 
     if meta is None:
         return None
