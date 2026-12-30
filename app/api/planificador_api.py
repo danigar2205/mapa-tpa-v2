@@ -329,6 +329,16 @@ def _rutas_directas(accesos_o, accesos_d, es_hoy):
                        if str(l) in [str(x) for x in
                                       bajada.get("lineas") or []]]
             for linea in comunes:
+                sentido_validado = None
+                if subida.get("modo") == "urbano":
+                    sentido_validado = rutas_urbanas_mod.sentido_linea_entre_postes(
+                        linea,
+                        subida.get("numero") or subida.get("id"),
+                        bajada.get("numero") or bajada.get("id"))
+                    if sentido_validado is None:
+                        # Una línea común sin secuencia subida->bajada
+                        # puede ser el sentido contrario o una variante.
+                        continue
                 clave = (subida["modo"], linea,
                          subida.get("id") or subida.get("nombre"))
                 caminar = (subida.get("distancia_m") or 0) + \
@@ -371,7 +381,7 @@ def _rutas_directas(accesos_o, accesos_d, es_hoy):
             detalle = "Sin dato de minutos ahora"
         subida_ruta = dict(subida)
         subida_ruta["detalle"] = detalle
-        rutas.append({
+        ruta_directa = {
             "modo": subida["modo"],
             "linea": linea,
             "lineas": [linea],
@@ -384,7 +394,15 @@ def _rutas_directas(accesos_o, accesos_d, es_hoy):
             "detalle": detalle,
             "nota": ("Línea común a ambas paradas; comprueba "
                      "el sentido en el poste."),
-        })
+        }
+        if sentido_validado is not None:
+            ruta_directa["destino"] = sentido_validado["destino"]
+            ruta_directa["paradas"] = sentido_validado["paradas"]
+            ruta_directa["nota"] = (
+                "Sentido comprobado en el patrón oficial de paradas; "
+                "duración del viaje estimada."
+            )
+        rutas.append(ruta_directa)
     rutas = _completar_minutos_subida(rutas, es_hoy)
     # Una subida por línea/modo, la de menos caminar: repetir
     # la misma línea desde el poste de enfrente enseñaba el

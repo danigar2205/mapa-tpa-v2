@@ -79,3 +79,49 @@ def test_base_urbana_no_clasifica_trayecto_que_sale_de_zaragoza():
 
     assert api._alternativas_urbanas_base(
         origen, destino, ahora.date(), ahora) is None
+
+
+def test_sentido_directo_linea_32_entre_plaza_espana_y_santa_isabel():
+    from app.rutas_urbanas import sentido_linea_entre_postes
+
+    sentido = sentido_linea_entre_postes("32", "tuzsa-719", "tuzsa-243")
+    assert sentido is not None
+    assert sentido["destino"] == "Santa Isabel"
+    assert sentido["paradas"] == 16
+
+    # El poste 720 pertenece al otro sentido de Plaza España:
+    # la coincidencia del número 32 no autoriza este trayecto.
+    assert sentido_linea_entre_postes("32", "tuzsa-720", "tuzsa-243") is None
+
+
+def test_rutas_completas_no_mezclan_patrones_sin_transbordo():
+    pares = [
+        ((41.6517, -0.8825), (41.6608509, -0.8019975),
+         "Plaza España", "Santa Isabel"),
+        ((41.6586576, -0.9112693), (41.6720, -0.8893),
+         "Delicias", "Actur"),
+        ((41.6587, -0.9404), (41.6407, -0.8668),
+         "Miralbueno", "San José"),
+        ((41.6130, -0.8605), (41.6517, -0.8825),
+         "Puerto Venecia", "Plaza España"),
+        ((41.6270, -0.9100), (41.6607, -0.8620),
+         "Casablanca", "La Jota"),
+    ]
+    from app.rutas_urbanas import rutas_urbanas, sentido_linea_entre_postes
+
+    for origen, destino, nombre_origen, nombre_destino in pares:
+        rutas = rutas_urbanas(
+            *origen, *destino,
+            nombre_origen=nombre_origen,
+            nombre_destino=nombre_destino)
+        assert rutas, (nombre_origen, nombre_destino)
+        for ruta in rutas:
+            assert len(ruta["tramos"]) == ruta["transbordos"] + 1
+            for tramo in ruta["tramos"]:
+                sentido = sentido_linea_entre_postes(
+                    tramo["linea"], tramo["subida"]["id"],
+                    tramo["bajada"]["id"])
+                assert sentido is not None, (
+                    nombre_origen, nombre_destino, tramo)
+                assert sentido["destino"] == tramo["destino"]
+                assert sentido["paradas"] == tramo["paradas"]
