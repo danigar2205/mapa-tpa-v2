@@ -929,6 +929,17 @@ def payload_tranvia(esperar=True):
                 "con_tiempos": con_tiempos,
                 "nota": nota}
     except Exception:
+        paradas = [dict(p, tiempos=[], destinos=[], mensajes=[])
+                   for p in _catalogo(
+                       "paradas_tranvia.json", "paradas")]
+        if paradas:
+            return {"disponible": True, "linea": "L1",
+                    "destino": "Avenida de la Academia – Mago de Oz",
+                    "paradas": paradas, "atribucion": ATRIBUCION,
+                    "catalogo_guardado": True, "hora_dato": None,
+                    "actualizado": None, "con_tiempos": False,
+                    "nota": "Paradas del catálogo guardado; sin "
+                            "minutos ahora mismo."}
         return {"disponible": False, "linea": "L1", "paradas": [],
                 "atribucion": ATRIBUCION,
                 "mensaje": "Sin dato ahora: la API del "
