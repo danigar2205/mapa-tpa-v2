@@ -12,6 +12,8 @@ permissions:
 jobs:
   planner:
     runs-on: ubuntu-latest
+    env:
+      PYTHONPATH: ${{ github.workspace }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
