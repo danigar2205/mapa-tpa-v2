@@ -155,3 +155,37 @@ def test_orden_conocido_lineas_que_estaban_mal():
         .startswith("Plaza Aragón")
     assert nombres("N7", "Plaza Aragón · vuelta completa")[-1] \
         .startswith("Plaza Aragón")
+
+
+def test_poste_186_todas_las_lineas_no_solo_la_de_entrada(monkeypatch):
+    # Captura Daniel 2026-12-30: Av. de Navarra 71 enseñaba solo
+    # la 51 arriba porque se entró desde su recorrido, aunque
+    # también paran 36, 42 y 52.
+    monkeypatch.setattr(u, "_tiempos_pasobus", lambda numero: [
+        {"linea": "36", "destino": "PICARRAL", "primero": 0, "segundo": 0},
+        {"linea": "51", "destino": "PABELLÓN PRÍNCIPE FELIPE",
+         "primero": 0, "segundo": 12},
+        {"linea": "42", "destino": "ACTUR-REY FERNANDO",
+         "primero": 0, "segundo": 3},
+        {"linea": "52", "destino": "PUERTA DEL CARMEN",
+         "primero": 7, "segundo": 18},
+    ])
+    u._cache.clear()
+    d = u.payload_tiempos("tuzsa-186")
+    assert d["nombre"] == "Av. De Navarra N.º 71"
+    assert d["lineas"] == ["36", "42", "51", "52"]
+    assert [x["segundo"] for x in d["destinos"]] == [0, 12, 3, 18]
+
+
+def test_poste_multilinea_union_orden_y_catalogo_municipal():
+    # Auditoría red 2026-12-30: 559 postes con varias líneas.
+    # El patrón principal y el catálogo municipal no coinciden en
+    # todos; la ficha debe unirlos para no ocultar líneas reales.
+    u._cache["postes"] = (9999999999, [{
+        "numero": "679", "nombre": "P. María Agustín N.º 67",
+        "lineas": ["21", "23", "31", "32", "33", "34", "51", "52"]}])
+    try:
+        assert u.lineas_de_poste("679") == [
+            "21", "23", "31", "32", "33", "34", "51", "52"]
+    finally:
+        u._cache.clear()

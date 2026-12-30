@@ -419,6 +419,43 @@ def _tiempos_pasobus(numero):
     raise ValueError("pasobus sin tabla de tiempos")
 
 
+def lineas_de_poste(numero):
+    """Todas las líneas públicas cuyo recorrido pasa por el poste.
+
+    Sale del orden oficial por sentido, no de la línea desde la
+    que se abrió la ficha ni solo de los destinos con minutos:
+    en Av. de Navarra 71 paran 36, 42, 51 y 52 aunque se entre
+    desde la 51 o una línea no tenga estimación en ese momento.
+    """
+    from .urbanos_orden import ORDEN
+    numero = _texto(numero)
+    lineas = [linea for linea, _destino, _grupo in LINEAS_PUBLICAS
+              if linea in ORDEN and any(
+                  numero in sentido["postes"]
+                  for sentido in ORDEN[linea])]
+    # Unión con el catálogo municipal ya cacheado: el patrón
+    # principal GTFS no incluye algunas variantes/postes y el
+    # catálogo municipal puede ir por detrás de un desvío. Unir
+    # evita ocultar una línea real en cualquier poste multilínea;
+    # no se fuerza una descarga nueva en la ficha de tiempos.
+    entrada = _cache.get("postes")
+    if entrada:
+        for poste in entrada[1]:
+            if _texto(poste.get("numero")) == numero:
+                for linea in poste.get("lineas") or []:
+                    if linea in LINEAS_VALIDAS and linea not in lineas:
+                        lineas.append(linea)
+                break
+    orden = {linea: i for i, (linea, _d, _g)
+             in enumerate(LINEAS_PUBLICAS)}
+    return sorted(lineas, key=lambda linea: orden.get(linea, 999))
+
+
+def nombre_de_poste(numero):
+    from .urbanos_orden import PARADAS
+    datos = PARADAS.get(_texto(numero))
+    return datos[0] if datos else ""
+
 def payload_tiempos(poste_id):
     """Cuánto falta en un poste, rápido o «sin dato».
 
@@ -437,7 +474,14 @@ def payload_tiempos(poste_id):
         # añadía ~1,3 s de espera a cada fallo antes de decir
         # «sin dato». Si el Ayuntamiento lo arregla, se repone.
         destinos = _tiempos_pasobus(numero)
+        lineas = lineas_de_poste(numero)
+        for destino in destinos:
+            if destino.get("linea") not in lineas:
+                lineas.append(destino["linea"])
         return {"disponible": True, "poste": poste_id,
+                "numero": numero,
+                "nombre": nombre_de_poste(numero),
+                "lineas": lineas,
                 "destinos": destinos,
                 "sin_estimacion": not destinos,
                 "hora_dato": _ahora().strftime("%H:%M"),
@@ -447,6 +491,9 @@ def payload_tiempos(poste_id):
                          max_respaldo=180)
     except Exception:
         return {"disponible": False, "poste": poste_id,
+                "numero": numero,
+                "nombre": nombre_de_poste(numero),
+                "lineas": lineas_de_poste(numero),
                 "destinos": [], "atribucion": ATRIBUCION,
                 "mensaje": "Sin dato ahora: el Ayuntamiento no "
                            "da tiempos para este poste."}

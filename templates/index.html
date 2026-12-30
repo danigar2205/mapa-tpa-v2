@@ -757,10 +757,6 @@
     .plan-alternativas { border: 1px solid var(--borde); border-radius: 18px; padding: 16px; margin: 14px 0; background: var(--tarjeta); display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 10px; }
     .plan-alternativas h3 { margin: 0; grid-column: 1 / -1; }
     .plan-alternativas h4 { margin: 14px 0 6px; }
-    .plan-alternativas .ruta-grupo-titulo {
-      grid-column: 1 / -1; margin: 4px 0 0; font-size: 15px;
-      color: var(--texto-sec); font-weight: 800;
-    }
     .plan-alternativas ul { margin: 4px 0 8px; padding-left: 20px; }
     .plan-alternativas .aviso-transbordo { grid-column: 1 / -1; }
     .ruta-tarjeta { border: 1px solid var(--borde); border-radius: 16px; padding: 14px 16px; background: var(--fondo, transparent); min-width: 0; }
@@ -1702,6 +1698,25 @@
       border-radius:18px; padding:16px; margin-bottom:6px; }
     .zgz-bizi-cercana h3 { margin:0 0 6px; font-size:19px; }
     .zgz-bizi-cercana p { color:var(--texto-sec); line-height:1.45; margin:0 0 12px; }
+    .zgz-poste-resumen { background:linear-gradient(145deg,rgba(255,255,255,.96),rgba(255,248,235,.92)); border:1px solid var(--borde); border-radius:28px; padding:20px; box-shadow:0 18px 42px rgba(34,38,41,.13); margin-top:12px; }
+    .zgz-poste-directo { color:var(--texto-sec); font-size:12px; font-weight:900; letter-spacing:.09em; }
+    .zgz-poste-directo i { display:inline-block; width:9px; height:9px; border-radius:50%; background:#15803d; margin-right:7px; box-shadow:0 0 0 5px rgba(21,128,61,.14); }
+    .zgz-poste-resumen h3 { margin:12px 0 3px; font-size:22px; letter-spacing:-.02em; }
+    .zgz-poste-lineas { display:flex; flex-wrap:wrap; gap:8px; margin-top:14px; }
+    .zgz-poste-linea { border:0; border-radius:17px; min-width:58px; min-height:42px; padding:9px 13px; color:#fff; background:linear-gradient(145deg,#33373b,#1463a5); font:inherit; font-size:15px; font-weight:900; cursor:pointer; box-shadow:0 7px 16px rgba(20,99,165,.24); }
+    .zgz-poste-lista { background:var(--superficie,#fff); border:1px solid var(--borde); border-radius:28px; padding:6px 16px; box-shadow:0 18px 42px rgba(34,38,41,.11); margin-top:12px; }
+    .zgz-poste-fila { display:flex; align-items:center; gap:14px; width:100%; min-height:88px; padding:13px 2px; border:0; border-bottom:1px solid var(--borde); background:transparent; color:inherit; font:inherit; text-align:left; cursor:pointer; box-sizing:border-box; }
+    .zgz-poste-fila:last-child { border-bottom:0; }
+    .zgz-poste-badge { flex:0 0 58px; min-height:48px; display:flex; align-items:center; justify-content:center; border-radius:17px; color:#fff; background:linear-gradient(145deg,#33373b,#1463a5); font-size:18px; font-weight:900; box-shadow:0 7px 16px rgba(20,99,165,.22); }
+    .zgz-poste-centro { flex:1; min-width:0; }
+    .zgz-poste-destino { display:block; font-size:18px; font-weight:850; line-height:1.2; overflow-wrap:anywhere; }
+    .zgz-poste-siguiente { display:block; color:var(--texto-sec); font-size:13.5px; margin-top:4px; line-height:1.35; }
+    .zgz-poste-tiempo { flex:0 0 auto; text-align:right; color:#a30d26; font-weight:900; }
+    .zgz-poste-tiempo .num { font-size:34px; line-height:1; letter-spacing:-.04em; }
+    .zgz-poste-tiempo .min { font-size:15px; }
+    .zgz-poste-ahora { display:inline-block; min-width:72px; padding:8px 12px; border-radius:18px; color:#fff; background:linear-gradient(145deg,#e01a3c,#8f0b21); font-size:15px; text-align:center; box-shadow:0 8px 18px rgba(200,16,46,.28); }
+    .zgz-poste-enparada { display:block; margin-top:4px; font-size:12.5px; }
+    .zgz-poste-chevron { color:var(--texto-sec); font-size:24px; font-weight:800; }
     .zgz-bizi-titulo { margin:18px 0 6px; font-size:20px; }
     #zgz-bizi-mapa { height:380px; border-radius:20px; overflow:hidden;
       border:1px solid var(--borde); margin-top:10px; z-index:0; }
@@ -8479,25 +8494,75 @@
     var token = ++zgzToken;
     zona.innerHTML = htmlCargando("Consultando cuánto falta en " + nombre + "…");
     delete zgzCache["/api/v2/urbanos/poste/" + poste + "/tiempos"];
-    zgzFetch("/api/v2/urbanos/poste/" + encodeURIComponent(poste) + "/tiempos").then(function (d) {
+    Promise.all([
+      zgzFetch("/api/v2/urbanos/poste/" + encodeURIComponent(poste) + "/tiempos"),
+      zgzFetch("/api/v2/urbanos", 21600).catch(function () { return null; })
+    ]).then(function (respuestas) {
+      var d = respuestas[0], catalogo = respuestas[1];
       if (token !== zgzToken) return;
+      var destinos = (d.destinos || []).slice().sort(function (a, b) {
+        var pa = a.primero == null ? 9999 : Number(a.primero);
+        var pb = b.primero == null ? 9999 : Number(b.primero);
+        return pa - pb || String(a.linea).localeCompare(String(b.linea));
+      });
+      var lineas = (d.lineas || []).slice();
+      destinos.forEach(function (t) {
+        if (lineas.indexOf(String(t.linea)) < 0) lineas.push(String(t.linea));
+      });
+      if (lineas.indexOf(String(linea)) < 0) lineas.push(String(linea));
+      ((catalogo && catalogo.postes) || []).forEach(function (p) {
+        if (p.id === poste || String(p.numero) === String(d.numero || "")) {
+          (p.lineas || []).forEach(function (l) {
+            if (lineas.indexOf(String(l)) < 0) lineas.push(String(l));
+          });
+        }
+      });
       var html = '<button class="btn" type="button" data-zgz-volver>← Paradas de la línea ' + esc(linea) + '</button>' +
-        '<p class="nota" style="margin-top:8px"><b>' + esc(nombre) + '</b>' +
-        (d.hora_dato ? ' · dato de las ' + esc(d.hora_dato) : '') + '</p><div class="zgz-lista">';
+        '<section class="zgz-poste-resumen"><div class="zgz-poste-directo"><i></i>EN DIRECTO</div>' +
+        '<h3>Líneas que paran aquí</h3><p class="nota">' + esc(d.nombre || nombre) +
+        (d.numero ? ' · poste ' + esc(d.numero) : '') + ' · ' + lineas.length +
+        (lineas.length === 1 ? ' línea' : ' líneas') +
+        '. Toca una chapa para ver su recorrido.</p><div class="zgz-poste-lineas">' +
+        lineas.map(function (l) {
+          return '<button class="zgz-poste-linea" type="button" data-zgz-linea-poste="' +
+            esc(l) + '" aria-label="Ver recorrido de la línea ' + esc(l) + '">' + esc(l) + '</button>';
+        }).join("") + '</div></section>' +
+        '<h3 class="zgz-bizi-titulo">Próximos autobuses</h3>' +
+        '<p class="nota">Ordenados por llegada' +
+        (d.hora_dato ? ' · dato de las ' + esc(d.hora_dato) : '') + '.</p>';
       if (!d.disponible) {
         html += '<p class="nota">' + esc(d.mensaje ||
           "No se pudo consultar cuánto falta en esta parada ahora mismo.") + '</p>';
-      } else if (!(d.destinos || []).length) {
+      } else if (!destinos.length) {
         html += '<p class="nota">El Ayuntamiento no da estimación en esta parada ahora mismo.</p>';
       } else {
-        html += d.destinos.map(function (t) {
-          return zgzFila("Línea " + t.linea, "Hacia " + t.destino,
-            esc(t.primero) + " min" + (t.segundo != null ? "<small>luego " + esc(t.segundo) + " min</small>" : ""), "");
-        }).join("");
+        html += '<div class="zgz-poste-lista">' + destinos.map(function (t) {
+          var primero = t.primero == null ? null : Number(t.primero);
+          var segundo = t.segundo == null ? null : Number(t.segundo);
+          var siguiente = segundo == null ? "Toca para ver el recorrido" :
+            segundo === 0 ? "Siguiente: también en parada" :
+            segundo === 1 ? "Siguiente: en 1 minuto" :
+            "Siguiente: en " + segundo + " minutos";
+          var tiempo = primero == null ? '<span>Sin<br>estimación</span>' :
+            primero === 0 ? '<span class="zgz-poste-ahora">AHORA</span><span class="zgz-poste-enparada">en parada</span>' :
+            '<span class="num">' + esc(primero) + '</span><span class="min"> min</span>';
+          return '<button class="zgz-poste-fila" type="button" data-zgz-linea-poste="' + esc(t.linea) +
+            '" aria-label="Línea ' + esc(t.linea) + ' hacia ' + esc(t.destino) + '. Ver recorrido">' +
+            '<span class="zgz-poste-badge">' + esc(t.linea) + '</span>' +
+            '<span class="zgz-poste-centro"><span class="zgz-poste-destino">' + esc(t.destino) +
+            '</span><span class="zgz-poste-siguiente">' + esc(siguiente) + '</span></span>' +
+            '<span class="zgz-poste-tiempo">' + tiempo + '</span>' +
+            '<span class="zgz-poste-chevron" aria-hidden="true">›</span></button>';
+        }).join("") + '</div>';
       }
-      zona.innerHTML = html + '</div>' + zgzHtmlActualizar() +
+      zona.innerHTML = html + zgzHtmlActualizar() +
         '<p class="nota">' + esc(d.atribucion || "") + '</p>';
       zona.querySelector("[data-zgz-volver]").addEventListener("click", function () { zgzLineaUrbana(zona, linea); });
+      zona.querySelectorAll("[data-zgz-linea-poste]").forEach(function (b) {
+        b.addEventListener("click", function () {
+          zgzLineaUrbana(zona, b.getAttribute("data-zgz-linea-poste"));
+        });
+      });
       zgzConectarActualizar(zona,
         "/api/v2/urbanos/poste/" + poste + "/tiempos",
         function () { zgzTiemposPoste(zona, linea, poste, nombre); });
@@ -10389,9 +10454,11 @@
         (duracion ? '<strong class="ruta-duracion">' + esc(duracion) +
           '</strong>' : "") + '</header>' + pasosHtml + '</article>';
     }
-    // Primero se normalizan las dos listas; después se consultan.
-    // Antes de inicializarlas, acceder a .length podía lanzar
-    // TypeError porque las variables var aún valían undefined.
+    var html = "";
+    // Rutas directas urbano/tranvía (línea común a 800 m o menos
+    // de cada extremo) en timeline: camina, sube con sus minutos
+    // reales, baja y camina. Sin duración en el vehículo
+    // inventada: solo la espera real de la parada de subida.
     var rutasDirectas = alt.rutas_directas ||
       (alt.urbano_tranvia && alt.urbano_tranvia.rutas_directas) || [];
     // Rutas urbanas completas con transbordo: pasos claros
@@ -10399,13 +10466,6 @@
     // «Sube en…» sin ruta).
     var rutasUrbanas = alt.rutas_urbanas ||
       (alt.urbano_tranvia && alt.urbano_tranvia.rutas_urbanas) || [];
-    var html = "";
-    if (rutasDirectas.length || rutasUrbanas.length)
-      html += '<h4 class="ruta-grupo-titulo">Bus urbano y tranvía</h4>';
-    // Rutas directas de tranvía y rutas completas de bus urbano
-    // calculadas por patrón y sentido. Las rutas de bus incluyen
-    // cada subida, bajada y transbordo explícito; no se inventa la
-    // duración en el vehículo.
     rutasUrbanas.slice(0, 3).forEach(function (ruta) {
       var tramos = ruta.tramos || [];
       if (!tramos.length) return;
@@ -10434,16 +10494,7 @@
         "Camina hasta tu destino", "",
         distanciaAltTexto(ruta.caminar_destino_m), false);
       timeline += '</div>' +
-        (ruta.nota ? '<p class="nota">' + esc(ruta.nota) + '</p>' : "") +
-        (ruta.atribucion_peatonal ? '<p class="nota atribucion-peatonal">' +
-          '<a href="' + esc(ruta.atribucion_peatonal_url ||
-            "https://www.openstreetmap.org/copyright") +
-          '" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a>' +
-          ' · Motor de rutas peatonales FOSSGIS · ' +
-          '<a href="' + esc(ruta.corregir_mapa_url ||
-            "https://www.openstreetmap.org/fixthemap") +
-          '" target="_blank" rel="noopener noreferrer">Corregir el mapa</a>' +
-          '</p>' : "");
+        (ruta.nota ? '<p class="nota">' + esc(ruta.nota) + '</p>' : "");
       html += tarjeta("urbano",
         "Línea " + lineas.join(" → ") +
           (ruta.transbordos === 1 ? " · 1 transbordo"
