@@ -19,6 +19,8 @@ import unittest
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
+from scripts.extender_calendario_pdf import FESTIVOS as FESTIVOS_PDF
+
 from app import app
 from app.dominio import planificador as planificador_mod
 
@@ -39,13 +41,16 @@ def _proximo_dia_semana(dia_semana):
     zona del sistema)."""
     hoy = datetime.now(ZoneInfo("Europe/Madrid")).date()
     d = hoy + timedelta(days=1)
-    while d.weekday() != dia_semana:
+    # Los casos de horario ordinario no deben caer en un festivo
+    # autonómico: el 06/01/2027 es miércoles, pero usa expediciones DF.
+    while d.weekday() != dia_semana or d in FESTIVOS_PDF:
         d += timedelta(days=1)
     return d.isoformat()
 
 
-MIERCOLES = _proximo_dia_semana(2)  # miércoles; los PDF y el GTFS cubren este dia
-JUEVES = _proximo_dia_semana(3)  # jueves; mismo servicio LMXJV que el miercoles
+MIERCOLES = _proximo_dia_semana(2)  # siguiente miércoles ordinario
+JUEVES = _proximo_dia_semana(3)  # siguiente jueves ordinario
+MARTES = _proximo_dia_semana(1)  # siguiente martes ordinario
 
 
 def _planificar(client, origen, destino, fecha=MIERCOLES, hora="07:00",
@@ -203,7 +208,7 @@ class PlanificadorDemandaTests(unittest.TestCase):
         self.assertIn("demanda", d["motivo"].lower())
 
     def test_t14_53_solo_0623_a_la_demanda(self):
-        # T14-53 (martes 2026-12-15): Añón -> Tarazona 06:23 a la
+        # T14-53 (martes ordinario): Añón -> Tarazona 06:23 a la
         # demanda (976 909 147) y 07:45 normal, por las mismas
         # paradas. Solo la opción de las 06:23 lleva a_demanda con
         # teléfono y nota; la de las 07:45 no.
@@ -212,7 +217,7 @@ class PlanificadorDemandaTests(unittest.TestCase):
         tarazona = {"stop_id": "ec38688e-1814-4323-a1d9-1063e734143e",
                     "concesion": "T14"}
         r = _planificar_sin_hora(self.client, anon, tarazona,
-                                 fecha="2026-12-15")
+                                 fecha=MARTES)
         self.assertEqual(r.status_code, 200)
         d = r.get_json()
         por_salida = {op["salida"]: op for op in d["opciones"]}
@@ -239,7 +244,7 @@ class PlanificadorDemandaTests(unittest.TestCase):
         tarazona = {"stop_id": "ec38688e-1814-4323-a1d9-1063e734143e",
                     "concesion": "T14"}
         r = _planificar_sin_hora(
-            self.client, anon, tarazona, fecha="2026-12-15",
+            self.client, anon, tarazona, fecha=MARTES,
             criterios={"evitar_a_demanda": True})
         self.assertEqual(r.status_code, 200)
         d = r.get_json()
