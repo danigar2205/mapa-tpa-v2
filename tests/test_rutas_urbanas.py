@@ -103,6 +103,7 @@ def test_transbordo_explicito_entre_lineas_en_parada_comun(monkeypatch):
 def test_consulta_peatonal_usa_matriz_peatonal_y_cache(monkeypatch):
     RU._OSM_CACHE.clear()
     monkeypatch.setattr(RU, "_OSM_ULTIMA_PETICION", 0.0)
+    monkeypatch.setattr(RU, "_OSM_BACKOFF_HASTA", 0.0)
     llamadas = []
 
     class Respuesta:
