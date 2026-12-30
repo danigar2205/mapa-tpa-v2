@@ -162,6 +162,11 @@ def test_completa_distancia_de_transbordo_sin_enviar_origen_usuario(monkeypatch)
     assert resultado["duracion_estimada_min"] >= 23
     assert resultado["transbordos_peatonales_osm"] == 1
     assert "OpenStreetMap" in resultado["nota"]
+    assert resultado["atribucion_peatonal"].startswith(
+        "© OpenStreetMap contributors")
+    assert resultado["atribucion_peatonal_url"] == (
+        "https://www.openstreetmap.org/copyright")
+    assert "No se pudo consultar la red peatonal" not in resultado["nota"]
 
 
 
