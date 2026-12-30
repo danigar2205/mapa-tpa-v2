@@ -41,6 +41,7 @@ _OSM_LOCK = threading.Lock()
 _OSM_ULTIMA_PETICION = 0.0
 _OSM_CACHE = {}
 _OSM_CACHE_TTL = 24 * 60 * 60
+_OSM_BACKOFF_HASTA = 0.0
 
 
 def _distancia_m(lat1, lon1, lat2, lon2):
@@ -336,7 +337,7 @@ def _consultar_pares_peatonales(pares):
     el límite de FOSSGIS (1 petición/s). Si falla, devuelve {} y el
     planificador conserva el cálculo estimado en línea recta.
     """
-    global _OSM_ULTIMA_PETICION
+    global _OSM_ULTIMA_PETICION, _OSM_BACKOFF_HASTA
     if not pares:
         return {}
     resultado = {}
@@ -350,6 +351,8 @@ def _consultar_pares_peatonales(pares):
                 continue
         unicos.setdefault(clave, par)
     if not unicos:
+        return resultado
+    if time.monotonic() < _OSM_BACKOFF_HASTA:
         return resultado
 
     claves = list(unicos)
@@ -381,7 +384,9 @@ def _consultar_pares_peatonales(pares):
             respuesta.raise_for_status()
             datos = respuesta.json()
         if datos.get("code") != "Ok":
+            _OSM_BACKOFF_HASTA = time.monotonic() + 30.0
             return resultado
+        _OSM_BACKOFF_HASTA = 0.0
         distancias = datos.get("distances") or []
         duraciones = datos.get("durations") or []
         for i, clave in enumerate(claves):
@@ -403,6 +408,8 @@ def _consultar_pares_peatonales(pares):
             for clave in list(_OSM_CACHE)[:1024]:
                 _OSM_CACHE.pop(clave, None)
     except (requests.RequestException, ValueError, TypeError):
+        # Si la fuente falla, no volver a consultarla en cada búsqueda.
+        _OSM_BACKOFF_HASTA = time.monotonic() + 30.0
         return resultado
     return resultado
 
@@ -458,6 +465,10 @@ def _completar_transbordos_peatonales(rutas):
             ruta["atribucion_peatonal"] = (
                 "© OpenStreetMap contributors; motor de rutas FOSSGIS "
                 "(routing.openstreetmap.de).")
+            ruta["atribucion_peatonal_url"] = (
+                "https://www.openstreetmap.org/copyright")
+            ruta["corregir_mapa_url"] = (
+                "https://www.openstreetmap.org/fixthemap")
             ruta["nota"] += (
                 " Los transbordos a pie se calculan sobre la red "
                 "peatonal de OpenStreetMap; el acceso inicial y final "
@@ -467,6 +478,10 @@ def _completar_transbordos_peatonales(rutas):
             ruta["nota"] += (
                 " No se pudo consultar la red peatonal; los "
                 "transbordos se muestran como estimaciones en línea recta.")
+        if completados and completados < len(transferencias):
+            ruta["nota"] += (
+                " Algún transbordo no obtuvo recorrido peatonal y "
+                "permanece estimado en línea recta.")
     return rutas
 
 
