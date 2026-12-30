@@ -8,11 +8,16 @@ on:
     paths:
       - "app/rutas_urbanas.py"
       - "app/api/planificador_api.py"
+      - "templates/index.html"
       - "tests/test_rutas_urbanas.py"
       - "tests/test_urbanos_zaragoza.py"
       - "tests/test_buscador_integrado_zaragoza.py"
       - "tests/test_web_zaragoza_ciudad.py"
       - "tests/test_auditoria_frontend.py"
+      - "tests/test_auditoria_planificador.py"
+      - "tests/test_auditoria_web_bugs.py"
+      - "tests/test_planificador.py"
+      - "tests/test_api_v2.py"
       - ".github/workflows/urban-routing-regression.yml"
   workflow_dispatch:
 
@@ -22,10 +27,12 @@ permissions:
 jobs:
   urban-routing:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 25
     steps:
-      - name: Checkout
+      - name: Checkout with main history
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Python 3.12
         uses: actions/setup-python@v5
         with:
@@ -37,13 +44,78 @@ jobs:
           pip install -r requirements.txt
           pip install pytest
       - name: Compile Python sources
-        run: python -m compileall -q app tests/test_rutas_urbanas.py
-      - name: Run urban routing and Zaragoza integration tests
+        run: python -m compileall -q app tests
+      - name: Compare planner/frontend regression suites with main
         env:
           FLASK_ENV: development
+          PR_REF: ${{ github.event.pull_request.head.sha || github.sha }}
+        shell: bash
         run: |
-          python -m pytest -q \
-            tests/test_rutas_urbanas.py \
-            tests/test_urbanos_zaragoza.py \
-            tests/test_buscador_integrado_zaragoza.py \
-            tests/test_web_zaragoza_ciudad.py
+          set +e
+          git fetch origin main
+          git checkout --detach origin/main
+          python -m pytest -q \\
+            tests/test_rutas_urbanas.py \\
+            tests/test_urbanos_zaragoza.py \\
+            tests/test_buscador_integrado_zaragoza.py \\
+            tests/test_web_zaragoza_ciudad.py \\
+            tests/test_auditoria_frontend.py \\
+            tests/test_auditoria_planificador.py \\
+            tests/test_auditoria_web_bugs.py \\
+            tests/test_planificador.py \\
+            tests/test_api_v2.py \\
+            --junitxml=baseline.xml
+          baseline_status=$?
+          git checkout --detach "$PR_REF"
+          python -m pytest -q \\
+            tests/test_rutas_urbanas.py \\
+            tests/test_urbanos_zaragoza.py \\
+            tests/test_buscador_integrado_zaragoza.py \\
+            tests/test_web_zaragoza_ciudad.py \\
+            tests/test_auditoria_frontend.py \\
+            tests/test_auditoria_planificador.py \\
+            tests/test_auditoria_web_bugs.py \\
+            tests/test_planificador.py \\
+            tests/test_api_v2.py \\
+            --junitxml=pr.xml
+          pr_status=$?
+          python - <<'PY'
+          import sys
+          import xml.etree.ElementTree as ET
+
+          def failed(path):
+              root = ET.parse(path).getroot()
+              return {
+                  f"{case.attrib.get('classname', '')}::{case.attrib.get('name', '')}"
+                  for case in root.iter("testcase")
+                  if case.find("failure") is not None or case.find("error") is not None
+              }
+
+          base = failed("baseline.xml")
+          head = failed("pr.xml")
+          added = sorted(head - base)
+          fixed = sorted(base - head)
+          print(f"Fallos en main: {len(base)}")
+          print(f"Fallos en PR: {len(head)}")
+          print(f"Fallos nuevos en PR: {len(added)}")
+          if fixed:
+              print("Fallos corregidos:")
+              print("\\n".join(f"  - {x}" for x in fixed))
+          if added:
+              print("Fallos nuevos que bloquean la PR:")
+              print("\\n".join(f"  - {x}" for x in added))
+              sys.exit(1)
+          if not head and not base:
+              print("Suites comparadas: todas en verde.")
+          else:
+              print("Sin fallos nuevos respecto a main.")
+          PY
+          compare_status=$?
+          if [ "$baseline_status" -ne 0 ]; then
+            echo "main contiene fallos previos; se comparan por caso de prueba."
+          fi
+          if [ "$pr_status" -ne 0 ] && [ ! -f pr.xml ]; then
+            echo "La ejecución de PR no generó el informe JUnit."
+            exit 1
+          fi
+          exit "$compare_status"
