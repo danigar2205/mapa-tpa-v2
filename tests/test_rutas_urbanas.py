@@ -1,6 +1,7 @@
 """Regresiones del planificador urbano de Zaragoza."""
 import app.rutas_urbanas as RU
 from app.rutas_urbanas import rutas_urbanas
+from app.api import planificador_api as PLAN
 
 ORIGEN = (41.6445, -0.8985)  # junto a Antonio Leyva
 SANTA_ISABEL = (41.6640, -0.8320)
@@ -22,6 +23,8 @@ def test_santa_isabel_con_transbordo_pasos_claros(monkeypatch):
         assert tramo["paradas"] >= 1
     assert "Santa Isabel" in primera["bajada"]["nombre"]
     assert primera["duracion_estimada_min"] > 0
+    assert primera["transbordos_peatonales_osm"] == 0
+    assert "estimaciones en línea recta" in primera["nota"]
 
 
 def test_directo_sin_transbordo():
@@ -154,3 +157,32 @@ def test_completa_distancia_de_transbordo_sin_enviar_origen_usuario(monkeypatch)
     assert resultado["duracion_estimada_min"] >= 23
     assert resultado["transbordos_peatonales_osm"] == 1
     assert "OpenStreetMap" in resultado["nota"]
+
+
+
+def test_linea_comun_no_basta_para_declarar_bus_directo():
+    origen = [{
+        "modo": "urbano", "lineas": ["32"], "distancia_m": 100,
+        "id": "tuzsa-1", "nombre": "Parada origen",
+    }]
+    destino = [{
+        "modo": "urbano", "lineas": ["32"], "distancia_m": 100,
+        "id": "tuzsa-3", "nombre": "Parada destino",
+    }]
+    # La continuidad se decide en el grafo por patrón y sentido, no
+    # por encontrar el mismo número de línea en dos paradas cercanas.
+    assert PLAN._rutas_directas(origen, destino, es_hoy=False) == []
+
+
+def test_limite_de_una_peticion_por_segundo_no_bloquea_la_busqueda(monkeypatch):
+    RU._OSM_CACHE.clear()
+    monkeypatch.setattr(RU, "_OSM_ULTIMA_PETICION", RU.time.monotonic())
+    monkeypatch.setattr(
+        RU.requests, "get",
+        lambda *a, **k: (_ for _ in ()).throw(
+            AssertionError("No debe consultar FOSSGIS antes de 1 segundo")))
+    par = (
+        {"lat": 41.6000, "lon": -0.9000},
+        {"lat": 41.6010, "lon": -0.9000},
+    )
+    assert RU._consultar_pares_peatonales([par]) == {}
