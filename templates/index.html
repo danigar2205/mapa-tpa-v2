@@ -10404,8 +10404,8 @@
       html += '<h4 class="ruta-grupo-titulo">Bus urbano y tranvía</h4>';
     // Rutas directas de tranvía y rutas completas de bus urbano
     // calculadas por patrón y sentido. Las rutas de bus incluyen
-    // cada subida, bajada y transbordo explícito.
-    // inventada: solo la espera real de la parada de subida.
+    // cada subida, bajada y transbordo explícito; no se inventa la
+    // duración en el vehículo.
     rutasUrbanas.slice(0, 3).forEach(function (ruta) {
       var tramos = ruta.tramos || [];
       if (!tramos.length) return;
