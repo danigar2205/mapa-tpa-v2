@@ -335,6 +335,23 @@ def create_app():
     # no solo cuando alguien abre En vivo (2026-12-20).
     if os.environ.get("ARAMOBI_SIN_HILO_PASOS", "") != "1":
         arrancar_registro_pasos()
+        # Precalentar indices del planificador (nodos, viajes de
+        # hoy/manana, vigencia): en frio la primera busqueda
+        # pagaba segundos de construccion y en Render gratuito
+        # cortaba por timeout en el movil (2026-12-30).
+        def _precalentar_planificador():
+            try:
+                from datetime import date as _date, timedelta as _td
+                from .dominio import planificador as _plan
+                _plan.obtener_nodos()
+                _plan.obtener_viajes(_date.today())
+                _plan.obtener_viajes(_date.today() + _td(days=1))
+                _plan._rango_vigencia()
+            except Exception:
+                pass
+        import threading as _threading
+        _threading.Thread(target=_precalentar_planificador,
+                          daemon=True).start()
 
     # Shell pre-renderizada y pre-comprimida por vista: renderizar
     # la plantilla de ~360 KB y comprimirla en cada visita era el

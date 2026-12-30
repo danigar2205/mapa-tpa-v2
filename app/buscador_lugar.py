@@ -994,7 +994,7 @@ def _candidatos_tranvia(lat, lon, radio_m):
 # ------------------------------------------------------------------
 # Cerca de un punto: mezcla de fuentes ordenada por distancia.
 # ------------------------------------------------------------------
-def candidatos_todos_modos(lat, lon, radio_m=1500):
+def candidatos_todos_modos(lat, lon, radio_m=1500, presupuesto_s=7):
     """Accesos de todos los modos cerca de un punto, para alternativas.
 
     Paralelo y con presupuesto corto; minutos urbanos solo en los
@@ -1023,7 +1023,7 @@ def candidatos_todos_modos(lat, lon, radio_m=1500):
     futuros = [(nombres, ejecutor.submit(ejecutar, funcion))
                for _clave, nombres, funcion in fuentes]
     ejecutor.shutdown(wait=False)
-    limite = _monotonico() + 7
+    limite = _monotonico() + max(0.5, presupuesto_s * 0.65)
     for nombres, futuro in futuros:
         try:
             candidatos.extend(futuro.result(
@@ -1050,7 +1050,7 @@ def candidatos_todos_modos(lat, lon, radio_m=1500):
         futuros = {ejecutor.submit(urbanos.payload_tiempos, p["id"]): p
                    for p in postes}
         ejecutor.shutdown(wait=False)
-        limite = _monotonico() + 3
+        limite = _monotonico() + max(0.3, presupuesto_s * 0.35)
         for futuro, poste in futuros.items():
             try:
                 payload = futuro.result(

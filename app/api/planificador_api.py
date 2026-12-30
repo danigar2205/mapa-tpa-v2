@@ -32,6 +32,7 @@ from .v2 import _error
 bp_planificador = Blueprint("api_v2_rutas", __name__, url_prefix="/api/v2")
 
 _CACHE_PLAN = {}
+_CACHE_ACCESOS = {}
 _BLOQUEO_CACHE_PLAN = threading.Lock()
 
 
@@ -58,7 +59,7 @@ def _estimaciones_rt_si_hoy(fecha, opciones):
     if not concesiones:
         return None
     retrasos = {}
-    limite = time.monotonic() + 1.5
+    limite = time.monotonic() + 1.0
     for codigo in concesiones:
         restante = limite - time.monotonic()
         if restante <= 0.05:
@@ -232,7 +233,7 @@ def _completar_minutos_subida(rutas, es_hoy):
     futuros = {ejecutor.submit(urbanos.payload_tiempos, poste): poste
                for poste in postes}
     ejecutor.shutdown(wait=False)
-    limite = time.monotonic() + 3.5
+    limite = time.monotonic() + 1.0
     tiempos_por_poste = {}
     for futuro, poste in futuros.items():
         try:
@@ -421,20 +422,42 @@ def _alternativas_viaje(resultado, fecha, ahora):
     except Exception:
         app_flask = None
     def accesos(lat, lon):
+        # Cache por zona (~100 m) y franja de 5 min: repetir
+        # busqueda desde el mismo sitio no repite fuentes
+        # externas lentas del Ayuntamiento.
+        clave = (round(lat, 3), round(lon, 3),
+                 int(time.time() // 300))
+        with _BLOQUEO_CACHE_PLAN:
+            entrada = _CACHE_ACCESOS.get(clave)
+            if entrada:
+                return copy.deepcopy(entrada)
         if app_flask is None:
-            return buscador_lugar.candidatos_todos_modos(lat, lon, 1500)
-        with app_flask.app_context():
-            return buscador_lugar.candidatos_todos_modos(lat, lon, 1500)
+            resultado_acc = buscador_lugar.candidatos_todos_modos(
+                lat, lon, 1500, presupuesto_s=3.2)
+        else:
+            with app_flask.app_context():
+                resultado_acc = buscador_lugar.candidatos_todos_modos(
+                    lat, lon, 1500, presupuesto_s=3.2)
+        with _BLOQUEO_CACHE_PLAN:
+            if len(_CACHE_ACCESOS) >= 256:
+                _CACHE_ACCESOS.clear()
+            _CACHE_ACCESOS[clave] = copy.deepcopy(resultado_acc)
+        return resultado_acc
     ejecutor = ThreadPoolExecutor(max_workers=2)
     futuro_o = ejecutor.submit(accesos, lat_o, lon_o)
     futuro_d = ejecutor.submit(accesos, lat_d, lon_d)
     ejecutor.shutdown(wait=False)
+    # Deadline global para ambos extremos: antes eran 9+9 s en
+    # serie tras el RAPTOR y la app cortaba a los 12 s.
+    limite_alt = time.monotonic() + 3.6
     try:
-        accesos_o, sin_o = futuro_o.result(timeout=9)
+        accesos_o, sin_o = futuro_o.result(
+            timeout=max(0.0, limite_alt - time.monotonic()))
     except Exception:
         accesos_o, sin_o = [], ["tpa", "tren", "urbano", "tranvia", "bizi"]
     try:
-        accesos_d, sin_d = futuro_d.result(timeout=9)
+        accesos_d, sin_d = futuro_d.result(
+            timeout=max(0.0, limite_alt - time.monotonic()))
     except Exception:
         accesos_d, sin_d = [], ["tpa", "tren", "urbano", "tranvia", "bizi"]
     es_hoy = fecha == ahora.date()
@@ -576,9 +599,16 @@ def planificar_ruta():
     # «desde ahora» de hoy se renueva cada minuto; fechas futuras
     # se guardan 10 min. Los datos no cambian entre despliegues.
     clave_cache = None
+    def _redondear(punto):
+        copia = dict(punto)
+        for campo in ("lat", "lon"):
+            if isinstance(copia.get(campo), (int, float)):
+                copia[campo] = round(float(copia[campo]), 3)
+        return copia
     try:
         clave_cache = json.dumps(
-            [origen, destino, fecha.isoformat(), hora, criterios],
+            [_redondear(origen), _redondear(destino),
+             fecha.isoformat(), hora, criterios],
             sort_keys=True, ensure_ascii=False)
     except (TypeError, ValueError):
         clave_cache = None
@@ -592,6 +622,27 @@ def planificar_ruta():
             _CACHE_PLAN.pop(clave_cache, None)
     if criterios is not None and not isinstance(criterios, dict):
         return _error("criterios no válidos", 400)
+    futuro_alt = None
+    try:
+        _coords = all(isinstance(p.get(c), (int, float))
+                      for p in (origen, destino)
+                      for c in ("lat", "lon"))
+    except Exception:
+        _coords = False
+    if _coords:
+        # Alternativas (fuentes externas) en paralelo con el
+        # dominio: en serie sumaban hasta 4,5 s tras el RAPTOR.
+        from concurrent.futures import ThreadPoolExecutor
+        from flask import current_app
+        _app = current_app._get_current_object()
+        def _alt_paralelo():
+            with _app.app_context():
+                return _alternativas_viaje(
+                    {"origen": origen, "destino": destino},
+                    fecha, ahora)
+        _ej_alt = ThreadPoolExecutor(max_workers=1)
+        futuro_alt = _ej_alt.submit(_alt_paralelo)
+        _ej_alt.shutdown(wait=False)
     try:
         resultado = planificador.planificar(
             origen, destino, fecha, hora, criterios,
@@ -608,14 +659,28 @@ def planificar_ruta():
             _CACHE_PLAN[clave_cache] = (
                 time.monotonic(), ttl, copy.deepcopy(resultado))
     return _responder_planificacion(
-        resultado, fecha, hora, todo_el_dia, ahora)
+        resultado, fecha, hora, todo_el_dia, ahora,
+        futuro_alt=futuro_alt)
 
 
-def _responder_planificacion(resultado, fecha, hora, todo_el_dia, ahora):
+def _responder_planificacion(resultado, fecha, hora, todo_el_dia, ahora,
+                             futuro_alt=None):
     # Tiempo real (solo hoy): se re-evalua la conexion con la hora
     # ajustada; si un transbordo se pierde, se busca la siguiente opcion.
-    estimaciones = _estimaciones_rt_si_hoy(fecha, resultado["opciones"]) or {}
-    renfe_rt = _tiempo_real_renfe_si_hoy(fecha, resultado)
+    from concurrent.futures import ThreadPoolExecutor
+    _ej = ThreadPoolExecutor(max_workers=2)
+    _f_est = _ej.submit(_estimaciones_rt_si_hoy, fecha,
+                        resultado["opciones"])
+    _f_renfe = _ej.submit(_tiempo_real_renfe_si_hoy, fecha, resultado)
+    _ej.shutdown(wait=False)
+    try:
+        estimaciones = _f_est.result(timeout=1.2) or {}
+    except Exception:
+        estimaciones = {}
+    try:
+        renfe_rt = _f_renfe.result(timeout=1.2)
+    except Exception:
+        renfe_rt = None
     if renfe_rt is not None:
         for trip_id, retraso in (renfe_rt.get("retrasos") or {}).items():
             estimaciones[(cercanias.CONCESION, str(trip_id))] = retraso
@@ -729,7 +794,11 @@ def _responder_planificacion(resultado, fecha, hora, todo_el_dia, ahora):
             instante_salida.date().isoformat()
             if instante_salida else fecha.isoformat())
     try:
-        alternativas = _alternativas_viaje(resultado, fecha, ahora)
+        if futuro_alt is not None:
+            alternativas = futuro_alt.result(
+                timeout=4.0 if not resultado.get("opciones") else 1.5)
+        else:
+            alternativas = _alternativas_viaje(resultado, fecha, ahora)
     except Exception:
         alternativas = None
     if alternativas:

@@ -81,6 +81,7 @@ dataset; solo es ``True`` cuando el tiempo real desplaza la hora).
 from __future__ import annotations
 
 import copy
+import bisect
 import heapq
 import json
 import math
@@ -564,7 +565,7 @@ def _es_enlace_intermodal(nodo_a, nodo_b):
 
 
 def _vecinos_a_pie(nodo, nodos, rejilla, radio_m, clave_nodo=None,
-                   cacheable=False):
+                   cacheable=False, geo_extras=()):
     """Nodos a pie: [(clave, distancia_m, duracion_s, enlace_interno)].
 
     Genericos: nodos distintos a <= radio_m en linea recta a
@@ -580,13 +581,28 @@ def _vecinos_a_pie(nodo, nodos, rejilla, radio_m, clave_nodo=None,
     # Los vecinos entre nodos base no cambian: en un dia completo se
     # pedian decenas de miles de veces para el mismo nodo y radio.
     clave_cache = None
-    if cacheable and clave_nodo and not clave_nodo.startswith("geo:"):
+    es_geo = bool(clave_nodo and clave_nodo.startswith("geo:"))
+    if cacheable and clave_nodo and not es_geo:
         clave_cache = (clave_nodo, int(radio_m or 0))
         if clave_cache in _VECINOS_A_PIE_CACHE:
-            return _VECINOS_A_PIE_CACHE[clave_cache]
+            vecinos = list(_VECINOS_A_PIE_CACHE[clave_cache])
+            # El punto geo (origen/destino por coordenadas) no va
+            # en la cache base: se anade al vuelo, son 1-2 nodos.
+            # Sin esto, cacheable se apagaba con cualquier geo y
+            # cada Dijkstra recalculaba decenas de miles de
+            # vecinos (Mi ubicacion -> Calatayud: 47 s en vivo).
+            for clave_g, otro in geo_extras:
+                if otro.get("lat") is None or otro.get("lon") is None:
+                    continue
+                dist = _distancia_m(lat, lon, otro["lat"], otro["lon"])
+                if dist <= RADIO_ACCESO_GEO_M:
+                    dist_m = round(dist)
+                    vecinos.append((clave_g, dist_m,
+                                    int(dist_m / VELOCIDAD_A_PIE_M_S),
+                                    False))
+            return vecinos
     # Celdas a revisar: 0.005 grados ~ 500 m; el radio maximo es 800 m.
     # Se revisa al menos el entorno del enlace interno (116 m).
-    es_geo = bool(clave_nodo and clave_nodo.startswith("geo:"))
     radio_busqueda = max(int(radio_m or 0), 200,
                          RADIO_ACCESO_GEO_M if es_geo else 0)
     dlat = radio_busqueda / 111000.0
@@ -595,6 +611,12 @@ def _vecinos_a_pie(nodo, nodos, rejilla, radio_m, clave_nodo=None,
     lat0, lat1 = int((lat - dlat) // 0.005), int((lat + dlat) // 0.005)
     lon0, lon1 = int((lon - dlon) // 0.005), int((lon + dlon) // 0.005)
     vecinos = []
+    nodo_enlace = (
+        (nodo.get("modo") == "autobus"
+         and nodo.get("name") == NOMBRE_INTERMODAL_BUS)
+        or (nodo.get("modo") == "tren"
+            and str(nodo.get("renfe_id") or "")
+            == ESTACION_DELICIAS_TREN))
     for cx in range(lat0, lat1 + 1):
         for cy in range(lon0, lon1 + 1):
             for clave in rejilla.get((cx, cy), []):
@@ -603,7 +625,7 @@ def _vecinos_a_pie(nodo, nodos, rejilla, radio_m, clave_nodo=None,
                     continue
                 if otro.get("lat") is None or otro.get("lon") is None:
                     continue
-                if _es_enlace_intermodal(nodo, otro):
+                if nodo_enlace and _es_enlace_intermodal(nodo, otro):
                     vecinos.append((clave,
                                     ENLACE_INTERMODAL_DISTANCIA_M,
                                     ENLACE_INTERMODAL_DURACION_S, True))
@@ -620,7 +642,8 @@ def _vecinos_a_pie(nodo, nodos, rejilla, radio_m, clave_nodo=None,
     if clave_cache is not None:
         if len(_VECINOS_A_PIE_CACHE) >= 20000:
             _VECINOS_A_PIE_CACHE.clear()
-        _VECINOS_A_PIE_CACHE[clave_cache] = vecinos
+        _VECINOS_A_PIE_CACHE[clave_cache] = [
+            v for v in vecinos if not v[0].startswith("geo:")]
     return vecinos
 
 
@@ -754,7 +777,10 @@ def _construir_viajes(fecha):
                               id_a_nodo)
     for salidas in salidas_por_nodo.values():
         salidas.sort(key=lambda item: item[2])
-    return {"viajes": viajes, "salidas_por_nodo": salidas_por_nodo}
+    return {"viajes": viajes, "salidas_por_nodo": salidas_por_nodo,
+            "deps_por_nodo": {
+                clave: [item[2] for item in salidas]
+                for clave, salidas in salidas_por_nodo.items()}}
 
 
 def _agregar_viajes_cercanias(viajes, salidas_por_nodo, fecha,
@@ -990,7 +1016,7 @@ def _viajes_prometedores(destino_clave, destino_nodo, fecha,
         for vecino, *_resto in _vecinos_a_pie(
                 nodo_destino, nodos, rejilla, radio_a_pie_m,
                 clave_nodo=destino_clave,
-                cacheable=not destino_clave.startswith("geo:")):
+                cacheable=True):
             alcanzables.add(vecino)
     # S_0 = destino y sus vecinos a pie; S_{i+1} = S_i mas las paradas
     # de los viajes que sirven S_i (y sus vecinos). Tras m+1 rondas,
@@ -1015,7 +1041,9 @@ def _viajes_prometedores(destino_clave, destino_nodo, fecha,
             for vecino, *_resto in _vecinos_a_pie(
                     nodo, nodos, rejilla, radio_a_pie_m,
                     clave_nodo=clave_nodo,
-                    cacheable=not destino_clave.startswith("geo:")):
+                    cacheable=True,
+                    geo_extras=((destino_clave, destino_nodo),)
+                    if destino_clave.startswith("geo:") else ()):
                 ampliados.add(vecino)
         if ampliados == alcanzables:
             break
@@ -1051,7 +1079,7 @@ def _primeras_salidas(origen_clave, origen_nodo, fecha, salida_min_s,
         nivel1 = _vecinos_a_pie(
             origen_nodo, nodos, rejilla, radio_a_pie_m,
             clave_nodo=origen_clave,
-            cacheable=not origen_clave.startswith("geo:"))
+            cacheable=True)
         for vecino, _dist, duracion_s, _enlace in nivel1:
             nodos_abordaje[vecino] = duracion_s
         for vecino, *_resto in nivel1:
@@ -1061,7 +1089,7 @@ def _primeras_salidas(origen_clave, origen_nodo, fecha, salida_min_s,
             for vecino2, *_resto2 in _vecinos_a_pie(
                     nodo_v, nodos, rejilla, radio_a_pie_m,
                     clave_nodo=vecino,
-                    cacheable=not origen_clave.startswith("geo:")):
+                    cacheable=True):
                 if vecino2 not in nodos_abordaje:
                     otro = nodos.get(vecino2)
                     if otro is None or otro.get("lat") is None:
@@ -1715,6 +1743,7 @@ def _dijkstra(origen_clave, origen_nodo, destino_clave, destino_nodo,
     indice_viajes = obtener_viajes(fecha)
     viajes = indice_viajes["viajes"]
     salidas_por_nodo = indice_viajes["salidas_por_nodo"]
+    deps_por_nodo = indice_viajes.get("deps_por_nodo") or {}
     # Rejilla cacheada; los nodos virtuales geo se anaden en copia.
     rejilla = _obtener_rejilla(nodos)
     hay_geo = (origen_clave.startswith("geo:")
@@ -1758,7 +1787,9 @@ def _dijkstra(origen_clave, origen_nodo, destino_clave, destino_nodo,
         # A pie hasta nodos cercanos (incluye el destino).
         for vecino, dist, duracion_s, enlace in _vecinos_a_pie(
                 nodo, nodos, rejilla, radio_a_pie_m,
-                clave_nodo=clave, cacheable=not hay_geo):
+                clave_nodo=clave, cacheable=True,
+                geo_extras=((destino_clave, destino_nodo),)
+                if destino_clave.startswith("geo:") else ()):
             if vecino == origen_clave:
                 continue
             t2 = llegada + duracion_s
@@ -1775,7 +1806,16 @@ def _dijkstra(origen_clave, origen_nodo, destino_clave, destino_nodo,
                 heapq.heappush(heap, ((t2, n_buses, a_pie + dist),
                                        vecino, n_buses))
         # Subir a un viaje que pare aqui (max. transbordos).
-        for trip_id, idx, dep_s in salidas_por_nodo.get(clave, []):
+        # Salidas ordenadas por hora: bisect hasta la llegada, no
+        # barrer todo el dia en cada etiqueta (Zaragoza: cientos).
+        _salidas = salidas_por_nodo.get(clave, [])
+        _deps = deps_por_nodo.get(clave)
+        _desde = (bisect.bisect_left(_deps, llegada)
+                  if _deps is not None else 0)
+        for trip_id, idx, dep_s in _salidas[_desde:]:
+            if (primer_boarding is not None and n_buses == 0
+                    and (trip_id, idx) != primer_boarding):
+                continue
             viaje_candidato = viajes[trip_id]
             # Enlace minimo honesto (ademas del paseo): subir a un
             # tren tras otro vehiculo, 5 min; de tren a autobus,
@@ -2456,6 +2496,24 @@ def planificar(origen, destino, fecha, hora=None, criterios=None,
             raise EntradaNoValida("hora no válida (HH:MM).")
         hora_texto = hora
     limite_opciones = MAX_OPCIONES_DIA if todo_el_dia else MAX_OPCIONES
+    if max_transbordos == 3:
+        # Enumerar con 3 transbordos desde un punto geo multiplica
+        # candidatos (310 desde Zaragoza) y en Render cortaba por
+        # timeout. Con <=2 casi siempre hay opciones de todo el
+        # dia; el 3er transbordo solo se busca si con 2 no hay
+        # opciones o no cubren la tarde.
+        resultado_2 = planificar(
+            origen, destino, fecha, hora,
+            {**criterios, "max_transbordos": 2},
+            estimaciones_rt=estimaciones_rt,
+            todo_el_dia=todo_el_dia)
+        opciones_2 = resultado_2.get("opciones") or []
+        ultima_salida = max(
+            (op.get("salida") or "" for op in opciones_2),
+            default="")
+        if opciones_2 and (not todo_el_dia
+                           or ultima_salida >= "16:00"):
+            return resultado_2
 
     origen_clave, origen_nodo = resolver_punto(origen, radio_a_pie_m)
     destino_clave, destino_nodo = resolver_punto(destino, radio_a_pie_m)
@@ -2560,7 +2618,7 @@ def planificar(origen, destino, fecha, hora=None, criterios=None,
         radio_a_pie_m, permitir_autobus=permitir_autobus)
     opciones = []
     vistos = set()
-    max_candidatos = 200 if todo_el_dia else 100
+    max_candidatos = 400 if todo_el_dia else 100
     lista_candidatos = candidatos[:max_candidatos]
     for i, (_dep, trip_id, idx, _nodo) in enumerate(lista_candidatos):
         fronteras = _buscar_una_opcion(
