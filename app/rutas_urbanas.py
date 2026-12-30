@@ -36,7 +36,7 @@ _CERCANOS = None
 # aplica globalmente al proceso (Render usa un worker) y se cachean
 # pares de paradas públicas. No se envían al servicio coordenadas del
 # origen/destino del usuario.
-_OSM_URL = "https://routing.openstreetmap.de/routed-foot/table/v1/driving/"
+_OSM_URL = "https://routing.openstreetmap.de/routed-foot/table/v1/foot/"
 _OSM_USER_AGENT = "araMobi-planificador/0.86 (https://mapa-tpa-v2.onrender.com)"
 _OSM_LOCK = threading.Lock()
 _OSM_ULTIMA_PETICION = 0.0
