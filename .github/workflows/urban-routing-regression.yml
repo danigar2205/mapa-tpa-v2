@@ -37,4 +37,4 @@ jobs:
       - name: Run urban routing regressions
         env:
           FLASK_ENV: development
-        run: python -m pytest -q tests/test_rutas_urbanas.py
+        run: python -m pytest -q tests/test_rutas_urbanas.py tests/test_planificador.py tests/test_auditoria_planificador.py
