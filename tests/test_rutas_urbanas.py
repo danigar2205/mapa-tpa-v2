@@ -271,8 +271,8 @@ def test_router_externo_usa_perfil_peatonal(monkeypatch):
         def json(self):
             return {
                 "code": "Ok",
-                "distances": [[None, 210.0], [None, None]],
-                "durations": [[None, 180.0], [None, None]],
+                "distances": [[210.0]],
+                "durations": [[180.0]],
             }
 
     def get(url, **kwargs):
