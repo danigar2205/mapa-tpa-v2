@@ -2620,6 +2620,38 @@ def planificar(origen, destino, fecha, hora=None, criterios=None,
     vistos = set()
     max_candidatos = 400 if todo_el_dia else 100
     lista_candidatos = candidatos[:max_candidatos]
+    if todo_el_dia and len(lista_candidatos) > 120:
+        # Desde un punto geo en Zaragoza hay 300+ primeras
+        # subidas prometedoras y enumerarlas todas en Render
+        # cortaba por timeout. Directos: todos. Con transbordo:
+        # la primera de cada linea/parada/hora (las demas de esa
+        # hora llegan dominadas casi siempre y el filtrado las
+        # quitaba); asi quedan salidas de todo el dia.
+        _nodos = dict(obtener_nodos()["nodos"])
+        if destino_clave.startswith("geo:"):
+            _nodos[destino_clave] = destino_nodo
+        _rejilla = _obtener_rejilla(_nodos)
+        _destino_set = {destino_clave} | {
+            v for v, *_r in _vecinos_a_pie(
+                destino_nodo, _nodos, _rejilla, radio_a_pie_m,
+                clave_nodo=destino_clave, cacheable=True)}
+        _viajes = indice_viajes["viajes"]
+        _vistos_grupo = set()
+        _podados = []
+        for _dep, _tid, _idx, _nodo in lista_candidatos:
+            _viaje = _viajes.get(_tid) or {}
+            _directo = any(
+                parada["nodo"] in _destino_set
+                for parada in _viaje.get("paradas", [])[_idx + 1:])
+            if not _directo:
+                _grupo = (_viaje.get("short_name")
+                          or _viaje.get("route_id"),
+                          _nodo, _dep // 3600)
+                if _grupo in _vistos_grupo:
+                    continue
+                _vistos_grupo.add(_grupo)
+            _podados.append((_dep, _tid, _idx, _nodo))
+        lista_candidatos = _podados
     for i, (_dep, trip_id, idx, _nodo) in enumerate(lista_candidatos):
         fronteras = _buscar_una_opcion(
             origen_clave, origen_nodo, destino_clave, destino_nodo, fecha,

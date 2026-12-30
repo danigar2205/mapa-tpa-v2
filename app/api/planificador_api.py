@@ -33,6 +33,7 @@ bp_planificador = Blueprint("api_v2_rutas", __name__, url_prefix="/api/v2")
 
 _CACHE_PLAN = {}
 _CACHE_ACCESOS = {}
+_CACHE_RESPUESTA = {}
 _BLOQUEO_CACHE_PLAN = threading.Lock()
 
 
@@ -608,12 +609,22 @@ def planificar_ruta():
     try:
         clave_cache = json.dumps(
             [_redondear(origen), _redondear(destino),
-             fecha.isoformat(), hora, criterios],
+             fecha.isoformat(),
+             (hora[:3] + str(int(hora[3:5]) // 5 * 5).zfill(2)
+              if todo_el_dia and hora else hora),
+             criterios],
             sort_keys=True, ensure_ascii=False)
     except (TypeError, ValueError):
         clave_cache = None
     if clave_cache:
         with _BLOQUEO_CACHE_PLAN:
+            respuesta_cache = _CACHE_RESPUESTA.get(clave_cache)
+            if respuesta_cache and \
+                    time.monotonic() - respuesta_cache[0] < 300:
+                respuesta = jsonify(
+                    copy.deepcopy(respuesta_cache[1]))
+                respuesta.headers["Cache-Control"] = "no-store"
+                return respuesta
             entrada = _CACHE_PLAN.get(clave_cache)
             if entrada and time.monotonic() - entrada[0] < entrada[1]:
                 resultado = copy.deepcopy(entrada[2])
@@ -660,11 +671,12 @@ def planificar_ruta():
                 time.monotonic(), ttl, copy.deepcopy(resultado))
     return _responder_planificacion(
         resultado, fecha, hora, todo_el_dia, ahora,
-        futuro_alt=futuro_alt)
+        futuro_alt=futuro_alt,
+        clave_cache=clave_cache)
 
 
 def _responder_planificacion(resultado, fecha, hora, todo_el_dia, ahora,
-                             futuro_alt=None):
+                             futuro_alt=None, clave_cache=None):
     # Tiempo real (solo hoy): se re-evalua la conexion con la hora
     # ajustada; si un transbordo se pierde, se busca la siguiente opcion.
     from concurrent.futures import ThreadPoolExecutor
@@ -824,6 +836,12 @@ def _responder_planificacion(resultado, fecha, hora, todo_el_dia, ahora,
     resultado = {**resultado, "avisos_desvios": [
         a for a in desvios_oficiales.avisos_desvios()
         if not a["lineas"] or lineas_usadas.intersection(a["lineas"])]}
+    if clave_cache:
+        with _BLOQUEO_CACHE_PLAN:
+            if len(_CACHE_RESPUESTA) >= 128:
+                _CACHE_RESPUESTA.clear()
+            _CACHE_RESPUESTA[clave_cache] = (
+                time.monotonic(), copy.deepcopy(resultado))
     respuesta = jsonify(resultado)
     respuesta.headers["Cache-Control"] = "no-store"
     return respuesta
