@@ -391,7 +391,7 @@ def _tiempos_pasobus(numero):
                 time.sleep(0.6)
     if html is None:
         raise ultimo_error
-    destinos = {}
+    por_destino = {}
     for fila in re.findall(r"<tr[^>]*>(.*?)</tr>", html,
                            re.S | re.I):
         celdas = [re.sub(r"<[^>]+>", "", c).strip()
@@ -403,14 +403,21 @@ def _tiempos_pasobus(numero):
         if linea not in LINEAS_VALIDAS:
             continue
         minutos = 0 if "parada" in tiempo.lower() else _minutos(tiempo)
-        clave = (linea, destino)
-        if clave not in destinos:
-            destinos[clave] = {"linea": linea, "destino": destino,
-                               "primero": minutos, "segundo": None}
-        elif destinos[clave]["segundo"] is None:
-            destinos[clave]["segundo"] = minutos
+        por_destino.setdefault((linea, destino), []).append(minutos)
+    destinos = []
+    for (linea, destino), tiempos in por_destino.items():
+        # La fuente puede traer «sin estimación» antes de un
+        # minuto real o filas desordenadas: el primero enseñado
+        # es siempre el menor minuto que consta, nunca un hueco
+        # con el siguiente escondido debajo (33 en poste 3036).
+        reales = sorted({t for t in tiempos if t is not None})
+        destinos.append({
+            "linea": linea, "destino": destino,
+            "primero": reales[0] if reales else None,
+            "minutos": reales[0] if reales else None,
+            "segundo": reales[1] if len(reales) > 1 else None})
     if destinos:
-        return list(destinos.values())
+        return destinos
     # Sin filas: solo es «sin estimación» si la página lo dice.
     # Una página vacía/de error sin esa frase es «sin dato», no
     # la afirmación de que no viene ningún autobús.
@@ -456,6 +463,27 @@ def nombre_de_poste(numero):
     datos = PARADAS.get(_texto(numero))
     return datos[0] if datos else ""
 
+def _orden_catalogo(linea):
+    orden = {c: i for i, (c, _d, _g) in enumerate(LINEAS_PUBLICAS)}
+    return orden.get(linea, 999)
+
+
+def _lineas_catalogo_municipal(numero):
+    """Líneas del catálogo municipal para un poste, cargándolo
+    si hace falta (caché 6 h). En 46 postes el catálogo añade
+    líneas que el patrón principal GTFS no trae; sin esto la
+    primera ficha tras un reinicio podía ocultarlas."""
+    try:
+        postes = _cacheado("postes", 6 * 3600, _cargar_postes)
+    except Exception:
+        return []
+    for poste in postes:
+        if _texto(poste.get("numero")) == _texto(numero):
+            return [l for l in poste.get("lineas") or []
+                    if l in LINEAS_VALIDAS]
+    return []
+
+
 def payload_tiempos(poste_id):
     """Cuánto falta en un poste, rápido o «sin dato».
 
@@ -473,17 +501,60 @@ def payload_tiempos(poste_id):
         # tuzsa-719 y tuzsa-1071): intentarlo como respaldo solo
         # añadía ~1,3 s de espera a cada fallo antes de decir
         # «sin dato». Si el Ayuntamiento lo arregla, se repone.
-        destinos = _tiempos_pasobus(numero)
+        # Catálogo municipal en paralelo: completa las líneas
+        # de variantes que el patrón principal no incluye sin
+        # sumar su descarga a la de los minutos.
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(max_workers=2) as ex:
+            f_tiempos = ex.submit(_tiempos_pasobus, numero)
+            f_catalogo = ex.submit(_lineas_catalogo_municipal,
+                                   numero)
+            destinos = f_tiempos.result()
+            del_catalogo = f_catalogo.result()
         lineas = lineas_de_poste(numero)
+        for linea in del_catalogo:
+            if linea not in lineas:
+                lineas.append(linea)
         for destino in destinos:
             if destino.get("linea") not in lineas:
                 lineas.append(destino["linea"])
+        lineas = sorted(lineas, key=_orden_catalogo)
+        # Normalizar y ordenar en servidor: primero real siempre
+        # visible (también como «minutos»), sin estimación al
+        # final y desempate por orden de catálogo, no alfabético.
+        normalizados = []
+        for destino in destinos:
+            primero = destino.get("primero")
+            if primero is None:
+                primero = destino.get("segundo")
+                segundo = None
+            else:
+                segundo = destino.get("segundo")
+            normalizados.append({
+                **destino, "primero": primero,
+                "minutos": primero, "segundo": segundo})
+        # Toda línea que para aparece también en la lista: si la
+        # fuente no da estimación (p. ej. N3 de día en 3036) va
+        # al final como sin estimación, para que el recuento de
+        # la cabecera cuadre con las filas enseñadas.
+        con_destino = {d.get("linea") for d in normalizados}
+        for linea in lineas:
+            if linea not in con_destino:
+                normalizados.append({
+                    "linea": linea, "destino": "",
+                    "primero": None, "minutos": None,
+                    "segundo": None, "sin_estimacion": True})
+        destinos = sorted(normalizados, key=lambda d: (
+            d.get("primero") is None,
+            d.get("primero") if d.get("primero") is not None else 9999,
+            _orden_catalogo(d.get("linea"))))
         return {"disponible": True, "poste": poste_id,
                 "numero": numero,
                 "nombre": nombre_de_poste(numero),
                 "lineas": lineas,
                 "destinos": destinos,
-                "sin_estimacion": not destinos,
+                "sin_estimacion": not any(
+                    d.get("primero") is not None for d in destinos),
                 "hora_dato": _ahora().strftime("%H:%M"),
                 "atribucion": ATRIBUCION}
     try:

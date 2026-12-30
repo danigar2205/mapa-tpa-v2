@@ -1703,7 +1703,7 @@
     .zgz-poste-directo i { display:inline-block; width:9px; height:9px; border-radius:50%; background:#15803d; margin-right:7px; box-shadow:0 0 0 5px rgba(21,128,61,.14); }
     .zgz-poste-resumen h3 { margin:12px 0 3px; font-size:22px; letter-spacing:-.02em; }
     .zgz-poste-lineas { display:flex; flex-wrap:wrap; gap:8px; margin-top:14px; }
-    .zgz-poste-linea { border:0; border-radius:17px; min-width:58px; min-height:42px; padding:9px 13px; color:#fff; background:linear-gradient(145deg,#33373b,#1463a5); font:inherit; font-size:15px; font-weight:900; cursor:pointer; box-shadow:0 7px 16px rgba(20,99,165,.24); }
+    .zgz-poste-linea { border:0; border-radius:17px; flex:0 0 64px; width:64px; min-width:64px; min-height:42px; padding:9px 13px; color:#fff; background:linear-gradient(145deg,#33373b,#1463a5); font:inherit; font-size:15px; font-weight:900; cursor:pointer; box-shadow:0 7px 16px rgba(20,99,165,.24); }
     .zgz-poste-lista { background:var(--superficie,#fff); border:1px solid var(--borde); border-radius:28px; padding:6px 16px; box-shadow:0 18px 42px rgba(34,38,41,.11); margin-top:12px; }
     .zgz-poste-fila { display:flex; align-items:center; gap:14px; width:100%; min-height:88px; padding:13px 2px; border:0; border-bottom:1px solid var(--borde); background:transparent; color:inherit; font:inherit; text-align:left; cursor:pointer; box-sizing:border-box; }
     .zgz-poste-fila:last-child { border-bottom:0; }
@@ -1711,10 +1711,10 @@
     .zgz-poste-centro { flex:1; min-width:0; }
     .zgz-poste-destino { display:block; font-size:18px; font-weight:850; line-height:1.2; overflow-wrap:anywhere; }
     .zgz-poste-siguiente { display:block; color:var(--texto-sec); font-size:13.5px; margin-top:4px; line-height:1.35; }
-    .zgz-poste-tiempo { flex:0 0 auto; text-align:right; color:#a30d26; font-weight:900; }
+    .zgz-poste-tiempo { flex:0 0 96px; width:96px; text-align:right; color:#a30d26; font-weight:900; }
     .zgz-poste-tiempo .num { font-size:34px; line-height:1; letter-spacing:-.04em; }
     .zgz-poste-tiempo .min { font-size:15px; }
-    .zgz-poste-ahora { display:inline-block; min-width:72px; padding:8px 12px; border-radius:18px; color:#fff; background:linear-gradient(145deg,#e01a3c,#8f0b21); font-size:15px; text-align:center; box-shadow:0 8px 18px rgba(200,16,46,.28); }
+    .zgz-poste-ahora { display:inline-block; box-sizing:border-box; width:88px; min-width:88px; padding:8px 12px; border-radius:18px; color:#fff; background:linear-gradient(145deg,#e01a3c,#8f0b21); font-size:15px; text-align:center; box-shadow:0 8px 18px rgba(200,16,46,.28); }
     .zgz-poste-enparada { display:block; margin-top:4px; font-size:12.5px; }
     .zgz-poste-chevron { color:var(--texto-sec); font-size:24px; font-weight:800; }
     .zgz-bizi-titulo { margin:18px 0 6px; font-size:20px; }
@@ -8500,10 +8500,12 @@
     ]).then(function (respuestas) {
       var d = respuestas[0], catalogo = respuestas[1];
       if (token !== zgzToken) return;
+      var ordenCatalogo = ["21","22","23","25","28","29","30","31","32","33","34","35","36","38","39","40","41","42","43","44","50","51","52","53","54","55","56","57","58","59","60","C1","C4","Ci1","Ci2","Ci3","Ci4","N1","N2","N3","N4","N5","N6","N7"];
+      function posCatalogo(l) { var i = ordenCatalogo.indexOf(String(l)); return i < 0 ? 999 : i; }
       var destinos = (d.destinos || []).slice().sort(function (a, b) {
         var pa = a.primero == null ? 9999 : Number(a.primero);
         var pb = b.primero == null ? 9999 : Number(b.primero);
-        return pa - pb || String(a.linea).localeCompare(String(b.linea));
+        return pa - pb || posCatalogo(a.linea) - posCatalogo(b.linea);
       });
       var lineas = (d.lineas || []).slice();
       destinos.forEach(function (t) {
@@ -8515,6 +8517,14 @@
           (p.lineas || []).forEach(function (l) {
             if (lineas.indexOf(String(l)) < 0) lineas.push(String(l));
           });
+        }
+      });
+      lineas.sort(function (a, b) { return posCatalogo(a) - posCatalogo(b); });
+      /* Toda línea que para sale en la lista: sin estimación al
+         final (N3 de día), para que el recuento cuadre. */
+      lineas.forEach(function (l) {
+        if (!destinos.some(function (t) { return String(t.linea) === String(l); })) {
+          destinos.push({linea: l, destino: "", primero: null, segundo: null, sin_estimacion: true});
         }
       });
       var html = '<button class="btn" type="button" data-zgz-volver>← Paradas de la línea ' + esc(linea) + '</button>' +
@@ -8539,7 +8549,8 @@
         html += '<div class="zgz-poste-lista">' + destinos.map(function (t) {
           var primero = t.primero == null ? null : Number(t.primero);
           var segundo = t.segundo == null ? null : Number(t.segundo);
-          var siguiente = segundo == null ? "Toca para ver el recorrido" :
+          var siguiente = primero == null ? "Sin estimación ahora · toca para ver el recorrido" :
+            segundo == null ? "Toca para ver el recorrido" :
             segundo === 0 ? "Siguiente: también en parada" :
             segundo === 1 ? "Siguiente: en 1 minuto" :
             "Siguiente: en " + segundo + " minutos";
@@ -8549,7 +8560,7 @@
           return '<button class="zgz-poste-fila" type="button" data-zgz-linea-poste="' + esc(t.linea) +
             '" aria-label="Línea ' + esc(t.linea) + ' hacia ' + esc(t.destino) + '. Ver recorrido">' +
             '<span class="zgz-poste-badge">' + esc(t.linea) + '</span>' +
-            '<span class="zgz-poste-centro"><span class="zgz-poste-destino">' + esc(t.destino) +
+            '<span class="zgz-poste-centro"><span class="zgz-poste-destino">' + esc(t.destino || (String(t.linea).charAt(0) === "N" ? "Línea nocturna" : "Sin estimación ahora")) +
             '</span><span class="zgz-poste-siguiente">' + esc(siguiente) + '</span></span>' +
             '<span class="zgz-poste-tiempo">' + tiempo + '</span>' +
             '<span class="zgz-poste-chevron" aria-hidden="true">›</span></button>';

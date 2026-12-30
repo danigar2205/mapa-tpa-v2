@@ -13,6 +13,7 @@ def test_qr_poster_873_resuelve_tiempos_de_su_parada(monkeypatch):
             "linea": "43", "destino": "Actur-Rey Fernando",
             "primero": 7, "segundo": 19,
         }] if numero == "873" else [])
+    monkeypatch.setattr(urbanos, "_lineas_catalogo_municipal", lambda numero: [])
     urbanos._cache.clear()
 
     payload = urbanos.payload_tiempos("tuzsa-873")

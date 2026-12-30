@@ -23,6 +23,7 @@ def test_tiempos_fallo_honesto(monkeypatch):
     monkeypatch.setattr(
         u, "_tiempos_pasobus",
         lambda *a, **k: (_ for _ in ()).throw(RuntimeError()))
+    monkeypatch.setattr(u, "_lineas_catalogo_municipal", lambda numero: [])
     u._cache.clear()
     r = u.payload_tiempos("tuzsa-688")
     assert r["disponible"] is False and "Sin dato ahora" in r["mensaje"]

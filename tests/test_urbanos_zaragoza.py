@@ -43,7 +43,7 @@ def test_tiempos_pasobus_parsea_y_filtra(monkeypatch):
     monkeypatch.setattr(u.requests, "get", lambda *a, **k: R())
     d = u._tiempos_pasobus("14")
     assert d == [{"linea": "53", "destino": "Miralbueno",
-                  "primero": 4, "segundo": 12}]
+                  "primero": 4, "minutos": 4, "segundo": 12}]
 
 
 def test_tranvia_tiempos_destinos():
@@ -170,11 +170,16 @@ def test_poste_186_todas_las_lineas_no_solo_la_de_entrada(monkeypatch):
         {"linea": "52", "destino": "PUERTA DEL CARMEN",
          "primero": 7, "segundo": 18},
     ])
+    monkeypatch.setattr(u, "_lineas_catalogo_municipal",
+                        lambda numero: [])
     u._cache.clear()
     d = u.payload_tiempos("tuzsa-186")
     assert d["nombre"] == "Av. De Navarra N.º 71"
     assert d["lineas"] == ["36", "42", "51", "52"]
-    assert [x["segundo"] for x in d["destinos"]] == [0, 12, 3, 18]
+    # Ordenados por llegada: 36/42/51 en parada (catálogo) y 52.
+    assert [x["linea"] for x in d["destinos"]] == ["36", "42", "51", "52"]
+    assert [x["segundo"] for x in d["destinos"]] == [0, 3, 12, 18]
+    assert all(x["minutos"] == x["primero"] for x in d["destinos"])
 
 
 def test_poste_multilinea_union_orden_y_catalogo_municipal():
@@ -189,3 +194,63 @@ def test_poste_multilinea_union_orden_y_catalogo_municipal():
             "21", "23", "31", "32", "33", "34", "51", "52"]
     finally:
         u._cache.clear()
+
+
+def test_poste_3036_33_ahora_y_n3_sin_estimacion(monkeypatch):
+    # Capturas Daniel 2026-12-30 17:28: cabecera 6 líneas, la 33
+    # sin tiempo visible y N3 ausente de la lista.
+    monkeypatch.setattr(u, "_tiempos_pasobus", lambda numero: [
+        {"linea": "51", "destino": "ESTACION DELICIAS",
+         "primero": 7, "segundo": 18},
+        {"linea": "33", "destino": "DELICIAS",
+         "primero": 0, "segundo": 4},
+        {"linea": "52", "destino": "MIRALBUENO",
+         "primero": 2, "segundo": 10},
+        {"linea": "32", "destino": "BOMBARDA",
+         "primero": 3, "segundo": 11},
+        {"linea": "21", "destino": "MIRALBUENO",
+         "primero": 7, "segundo": 11},
+    ])
+    monkeypatch.setattr(u, "_lineas_catalogo_municipal",
+                        lambda numero: ["21", "32", "33", "51", "52", "N3"])
+    u._cache.clear()
+    d = u.payload_tiempos("tuzsa-3036")
+    assert d["lineas"] == ["21", "32", "33", "51", "52", "N3"]
+    assert [x["linea"] for x in d["destinos"]] == [
+        "33", "52", "32", "21", "51", "N3"]
+    assert d["destinos"][0]["primero"] == 0
+    assert d["destinos"][0]["minutos"] == 0
+    assert d["destinos"][-1]["sin_estimacion"] is True
+    assert d["destinos"][-1]["primero"] is None
+
+
+def test_pasobus_promueve_minuto_real_y_ordena(monkeypatch):
+    html = """<table>
+    <tr><td>33</td><td>DELICIAS</td><td>Sin estimación</td></tr>
+    <tr><td>33</td><td>DELICIAS</td><td>12 min</td></tr>
+    <tr><td>33</td><td>DELICIAS</td><td>4 min</td></tr>
+    </table>"""
+    class R:
+        text = html
+        def raise_for_status(self): pass
+    monkeypatch.setattr(u.requests, "get", lambda *a, **k: R())
+    assert u._tiempos_pasobus("3036") == [{
+        "linea": "33", "destino": "DELICIAS",
+        "primero": 4, "minutos": 4, "segundo": 12}]
+
+
+def test_ficha_poste_chapas_y_ahora_ancho_fijo():
+    # Capturas 3036: margen() imponía MATCH_PARENT a la segunda
+    # chapa (32/N3 estiradas, 33/51 fuera) y AHORA se colapsaba.
+    from pathlib import Path
+    raiz = Path(__file__).resolve().parents[2]
+    main = (raiz / "aramobi/app/src/main/java/es/aramobi/app" /
+            "MainActivity.kt").read_text(encoding="utf-8")
+    web = (raiz / "mapa-tpa-v2/templates/index.html").read_text(
+        encoding="utf-8")
+    assert "dp(64), dp(42)" in main
+    assert "chapa.margen" not in main
+    assert "dp(96)" in main and "dp(88), dp(40)" in main
+    assert "lineasConfirmadas" in main
+    assert "flex:0 0 64px" in web
+    assert "flex:0 0 96px" in web
