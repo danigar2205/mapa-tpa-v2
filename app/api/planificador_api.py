@@ -22,6 +22,7 @@ from flask import Blueprint, jsonify, request
 from .. import cercanias as cercanias
 from .. import config as config
 from .. import desvios_oficiales
+from .. import rutas_urbanas as rutas_urbanas_mod
 from .. import state as state
 from ..data import datasets as datasets
 from ..dominio import horarios as horarios
@@ -222,7 +223,11 @@ def _completar_minutos_subida(rutas, es_hoy):
         if ruta.get("modo") != "urbano":
             continue
         for extremo in ("subida", "bajada"):
-            poste = str((ruta.get(extremo) or {}).get("id") or "")
+            if extremo == "bajada" and ruta.get("tramos"):
+                poste = str((ruta["tramos"][0].get("bajada") or {})
+                            .get("id") or "")
+            else:
+                poste = str((ruta.get(extremo) or {}).get("id") or "")
             if poste.startswith(("tuzsa-", "rural-")) and \
                     poste not in postes:
                 postes.append(poste)
@@ -246,7 +251,13 @@ def _completar_minutos_subida(rutas, es_hoy):
             tiempos_por_poste[poste] = payload.get("destinos") or []
 
     def entradas(ruta, extremo):
-        poste = str((ruta.get(extremo) or {}).get("id") or "")
+        # En rutas con transbordo el sentido se comprueba en la
+        # bajada del primer tramo, no en el destino final.
+        if extremo == "bajada" and ruta.get("tramos"):
+            poste = str((ruta["tramos"][0].get("bajada") or {})
+                        .get("id") or "")
+        else:
+            poste = str((ruta.get(extremo) or {}).get("id") or "")
         return [d for d in tiempos_por_poste.get(poste, [])
                 if str(d.get("linea") or "") == ruta["linea"]]
 
@@ -486,10 +497,30 @@ def _alternativas_viaje(resultado, fecha, ahora):
     es_trayecto_urbano_zgz = bool(
         _en_zaragoza(lat_o, lon_o) and _en_zaragoza(lat_d, lon_d))
     rutas_directas = _rutas_directas(accesos_o, accesos_d, es_hoy)
+    # Rutas urbanas completas con transbordo sobre el orden
+    # oficial por sentido: sin esto, un trayecto sin línea
+    # común (p. ej. a Santa Isabel) solo enseñaba «Sube en…».
+    rutas_urbanas = []
+    if es_trayecto_urbano_zgz:
+        try:
+            rutas_urbanas = rutas_urbanas_mod.rutas_urbanas(
+                lat_o, lon_o, lat_d, lon_d,
+                es_noche=bool(es_hoy and ahora.hour < 6))
+            rutas_urbanas = _completar_minutos_subida(
+                rutas_urbanas, es_hoy)
+        except Exception:
+            rutas_urbanas = []
+        directas_urbanas = {r["linea"] for r in rutas_urbanas
+                            if not r.get("transbordos")}
+        rutas_directas = [
+            r for r in rutas_directas
+            if r.get("modo") != "urbano"
+            or r.get("linea") not in directas_urbanas]
     alternativas = {
         "es_hoy": es_hoy,
         "es_trayecto_urbano_zgz": es_trayecto_urbano_zgz,
         "rutas_directas": rutas_directas,
+        "rutas_urbanas": rutas_urbanas,
         "distancia_directa_m": round(distancia),
         "accesos": {"origen": accesos_o, "destino": accesos_d},
         "fuentes_sin_dato": list(dict.fromkeys(sin_o + sin_d)),
@@ -534,6 +565,7 @@ def _alternativas_viaje(resultado, fecha, ahora):
         alternativas["urbano_tranvia"] = {
             "origen": urbano_o, "destino": urbano_d,
             "rutas_directas": rutas_directas,
+            "rutas_urbanas": rutas_urbanas,
             "nota": ("Paradas cercanas a cada extremo con sus "
                      "líneas" + (" y minutos reales de ahora."
                                   if es_hoy else ".")),
@@ -827,9 +859,11 @@ def _responder_planificacion(resultado, fecha, hora, todo_el_dia, ahora,
             if tramo.get("linea"):
                 lineas_usadas.add(str(tramo["linea"]))
     alt = resultado.get("alternativas") or {}
-    for ruta in alt.get("rutas_directas") or []:
-        if ruta.get("linea"):
-            lineas_usadas.add(str(ruta["linea"]))
+    for ruta in (alt.get("rutas_directas") or []) + \
+            (alt.get("rutas_urbanas") or []):
+        for linea in ruta.get("lineas") or [ruta.get("linea")]:
+            if linea:
+                lineas_usadas.add(str(linea))
     if alt.get("es_trayecto_urbano_zgz"):
         lineas_usadas.update({"21", "22", "28", "29", "30", "32",
                               "35", "38", "39", "40"})

@@ -8439,8 +8439,9 @@
           if (sentido.destino) {
             html += '<h3 class="zgz-bizi-titulo">Hacia ' +
               esc(sentido.destino) + '</h3><p class="nota">' +
-              paradas.length + ' paradas en este sentido, en ' +
-              'orden de recorrido.</p>';
+              (sentido.origen ? 'Desde ' + esc(sentido.origen) +
+                ' · ' : '') + paradas.length +
+              ' paradas en este sentido, en orden de recorrido.</p>';
           }
           html += paradas.map(function (p) {
             /* con_tiempos falso: el Ayuntamiento no da minutos en
@@ -8464,7 +8465,7 @@
         });
       });
       zona.insertAdjacentHTML("afterbegin", '<button class="btn" type="button" data-zgz-volver>← Líneas urbanas</button>' +
-        '<p class="nota" style="margin-top:8px"><b>Línea ' + esc(d.linea) + '</b> · ' + esc(d.destino || "") + '</p>');
+        '<p class="nota" style="margin-top:8px"><b>Línea ' + esc(d.linea) + '</b> · ' + esc(d.cabecera || d.destino || "") + '</p>');
       zona.querySelector("[data-zgz-volver]").addEventListener("click", function () { pintarZaragozaWeb("urbanos"); });
     }).catch(function () {
       zgzError(zona, token, function () { zgzLineaUrbana(zona, linea); });
@@ -10391,6 +10392,49 @@
     // inventada: solo la espera real de la parada de subida.
     var rutasDirectas = alt.rutas_directas ||
       (alt.urbano_tranvia && alt.urbano_tranvia.rutas_directas) || [];
+    // Rutas urbanas completas con transbordo: pasos claros
+    // camina/sube/baja (Daniel, Santa Isabel: solo salía
+    // «Sube en…» sin ruta).
+    var rutasUrbanas = alt.rutas_urbanas ||
+      (alt.urbano_tranvia && alt.urbano_tranvia.rutas_urbanas) || [];
+    rutasUrbanas.slice(0, 3).forEach(function (ruta) {
+      var tramos = ruta.tramos || [];
+      if (!tramos.length) return;
+      var lineas = tramos.map(function (t) { return t.linea; });
+      var timeline = '<div class="ruta-timeline">';
+      tramos.forEach(function (tramo, j) {
+        vistos["urbano|" + (tramo.subida.nombre || "").toLowerCase()] = true;
+        vistos["urbano|" + (tramo.bajada.nombre || "").toLowerCase()] = true;
+        timeline += pasoTimelineHTML("a_pie",
+          (j === 0 ? "Camina hasta " : "Transbordo en ") +
+            (tramo.subida.nombre || ""), "",
+          distanciaAltTexto(tramo.caminar_antes_m), false);
+        timeline += pasoTimelineHTML("urbano",
+          "Sube a la línea " + tramo.linea + " hacia " +
+            (tramo.destino || "") + " en " +
+            (tramo.subida.nombre || ""),
+          j === 0 ? (ruta.detalle || "") : "",
+          j === 0 && ruta.minutos != null
+            ? "en " + ruta.minutos + " min" : "", true);
+        timeline += pasoTimelineHTML("urbano",
+          "Baja en " + (tramo.bajada.nombre || ""), "",
+          tramo.paradas + (tramo.paradas === 1
+            ? " parada" : " paradas"), true);
+      });
+      timeline += pasoTimelineHTML("a_pie",
+        "Camina hasta tu destino", "",
+        distanciaAltTexto(ruta.caminar_destino_m), false);
+      timeline += '</div>' +
+        (ruta.nota ? '<p class="nota">' + esc(ruta.nota) + '</p>' : "");
+      html += tarjeta("urbano",
+        "Línea " + lineas.join(" → ") +
+          (ruta.transbordos === 1 ? " · 1 transbordo"
+            : ruta.transbordos > 1
+              ? " · " + ruta.transbordos + " transbordos" : ""),
+        ruta.duracion_estimada_min != null
+          ? "~" + ruta.duracion_estimada_min + " min est." : "",
+        timeline);
+    });
     rutasDirectas.slice(0, 3).forEach(function (ruta) {
       if (!ruta || !ruta.subida || !ruta.bajada) return;
       vistos[(ruta.subida.modo || "") + "|" +
@@ -10440,7 +10484,7 @@
     }
     // Sin ruta directa, las paradas urbano/tranvía cercanas de
     // cada extremo; con ruta directa serían el mismo muro.
-    if (alt.urbano_tranvia && !rutasDirectas.length && alt.es_trayecto_urbano_zgz)
+    if (alt.urbano_tranvia && !rutasDirectas.length && !rutasUrbanas.length && alt.es_trayecto_urbano_zgz)
       html += tarjeta("urbano", "Bus urbano y tranvía", "",
         pasos(alt.urbano_tranvia.origen, 2, "Sube en ") +
         pasos(alt.urbano_tranvia.destino, 2, "Baja en "));
@@ -10470,7 +10514,12 @@
     if (!zona) return;
     zona.classList.toggle("resultados-obsoletos", !!estado.planObsoleto);
     if (!opciones || !opciones.length) {
-      zona.innerHTML = (estado.planObsoleto
+      var altSinOpciones = estado.planMeta &&
+        estado.planMeta.alternativas;
+      var hayRutaUrbana = !!(altSinOpciones &&
+        ((altSinOpciones.rutas_urbanas || []).length ||
+         (altSinOpciones.rutas_directas || []).length));
+      zona.innerHTML = (hayRutaUrbana ? "" : (estado.planObsoleto
           ? '<p class="aviso-obsoletos">Resultados de la búsqueda anterior: pulsa buscar para actualizarlos.</p>' : "") +
         '<div class="vacio"><svg class="ico-svg" aria-hidden="true"><use href="#i-route"/></svg>' +
         '<p><strong>' + esc(textoConFechas((motivo && motivo.motivo) || "No hay ruta para ese trayecto.")) + '</strong></p>' +
@@ -10479,7 +10528,7 @@
           ? '<p><button class="btn primario" type="button" data-saltar-fecha="' +
             esc(fechaSugeridaPlan(motivo)) + '">Ver rutas del ' +
             esc(fechaLarga(fechaSugeridaPlan(motivo))) + '</button></p>' : "") +
-        '</div>' + alternativasPlanHTML() +
+        '</div>') + alternativasPlanHTML() +
         (estado.planForm && estado.planForm.origen && estado.planForm.destino
           ? htmlCompartirTrayecto("aviso-enlace-resultados") : "") +
         alertasRenfeHTML(estado.planMeta || {}) +

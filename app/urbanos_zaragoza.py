@@ -329,8 +329,16 @@ def payload_linea(linea_id):
             "paradas": paradas})
     paradas = [parada for sentido in sentidos
                for parada in sentido["paradas"]]
+    # Cabecera desde los sentidos reales (Daniel, 21: el
+    # destino de catálogo «Barrio Jesús – Oliver Miralbueno»
+    # no casaba con los sentidos enseñados y confundía).
+    destinos = []
+    for sentido in sentidos:
+        if sentido["destino"] not in destinos:
+            destinos.append(sentido["destino"])
+    cabecera = " ↔ ".join(destinos)
     return {"disponible": True, "linea": linea_id,
-            "destino": DESTINO_LINEA.get(linea_id, ""),
+            "destino": cabecera, "cabecera": cabecera,
             "sentidos": sentidos, "paradas": paradas,
             "atribucion": ATRIBUCION_ORDEN,
             "nota": "Paradas en orden de recorrido. Si hay "
