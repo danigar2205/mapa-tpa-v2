@@ -10386,6 +10386,8 @@
           '</strong>' : "") + '</header>' + pasosHtml + '</article>';
     }
     var html = "";
+    if (rutasDirectas.length || rutasUrbanas.length)
+      html += '<h4 class="ruta-grupo-titulo">Bus urbano y tranvía</h4>';
     // Rutas directas urbano/tranvía (línea común a 800 m o menos
     // de cada extremo) en timeline: camina, sube con sus minutos
     // reales, baja y camina. Sin duración en el vehículo
