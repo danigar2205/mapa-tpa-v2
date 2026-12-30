@@ -387,7 +387,7 @@ def _consultar_pares_peatonales(pares):
                 headers={"User-Agent": _OSM_USER_AGENT})
             respuesta.raise_for_status()
             datos = respuesta.json()
-        if datos.get("code") != "Ok":
+        if not isinstance(datos, dict) or datos.get("code") != "Ok":
             _OSM_BACKOFF_HASTA = time.monotonic() + 30.0
             return resultado
         _OSM_BACKOFF_HASTA = 0.0
@@ -411,8 +411,9 @@ def _consultar_pares_peatonales(pares):
             # La caché es volátil; eliminar las entradas más antiguas.
             for clave in list(_OSM_CACHE)[:1024]:
                 _OSM_CACHE.pop(clave, None)
-    except (requests.RequestException, ValueError, TypeError):
-        # Si la fuente falla, no volver a consultarla en cada búsqueda.
+    except Exception:
+        # El proveedor externo nunca debe impedir mostrar una ruta
+        # urbana válida calculada por el grafo local.
         _OSM_BACKOFF_HASTA = time.monotonic() + 30.0
         return resultado
     return resultado
