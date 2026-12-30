@@ -4,8 +4,9 @@ Daniel: a Santa Isabel solo salía «Sube en…» sin ruta, porque
 ninguna línea común une origen y destino y hacía falta
 transbordo. Grafo sobre el orden oficial por sentido
 (urbanos_orden, GTFS Avanza del NAP): aristas entre paradas
-consecutivas de cada patrón y transbordo a pie entre postes
-cercanos (≤250 m, en línea recta, rotulado estimado).
+consecutivas de cada patrón y candidatos a transbordo entre
+postes cercanos (≤250 m en línea recta). La distancia del
+transbordo se corrige con la red peatonal OSM si está disponible.
 Dijkstra por parada y patrón de servicio: no mezcla sentidos ni
 variantes como si fueran un mismo autobús. Los transbordos a pie
 entre postes se contrastan con la red peatonal de OpenStreetMap
