@@ -10389,13 +10389,10 @@
         (duracion ? '<strong class="ruta-duracion">' + esc(duracion) +
           '</strong>' : "") + '</header>' + pasosHtml + '</article>';
     }
-    var html = "";
-    if (rutasDirectas.length || rutasUrbanas.length)
-      html += '<h4 class="ruta-grupo-titulo">Bus urbano y tranvía</h4>';
-    // Rutas directas de tranvía y rutas completas de bus urbano
-    // calculadas por patrón y sentido. Las rutas de bus incluyen
-    // cada subida, bajada y transbordo explícito.
-    // inventada: solo la espera real de la parada de subida.
+    // Primero se normalizan las dos listas; después se consultan.
+    // Declararlas debajo del primer uso provocaba un TypeError por
+    // la zona temporal muerta de let/const si se migraban, y un
+    // ReferenceError al evaluar antes de inicializarlas.
     var rutasDirectas = alt.rutas_directas ||
       (alt.urbano_tranvia && alt.urbano_tranvia.rutas_directas) || [];
     // Rutas urbanas completas con transbordo: pasos claros
@@ -10403,6 +10400,13 @@
     // «Sube en…» sin ruta).
     var rutasUrbanas = alt.rutas_urbanas ||
       (alt.urbano_tranvia && alt.urbano_tranvia.rutas_urbanas) || [];
+    var html = "";
+    if (rutasDirectas.length || rutasUrbanas.length)
+      html += '<h4 class="ruta-grupo-titulo">Bus urbano y tranvía</h4>';
+    // Rutas directas de tranvía y rutas completas de bus urbano
+    // calculadas por patrón y sentido. Las rutas de bus incluyen
+    // cada subida, bajada y transbordo explícito.
+    // inventada: solo la espera real de la parada de subida.
     rutasUrbanas.slice(0, 3).forEach(function (ruta) {
       var tramos = ruta.tramos || [];
       if (!tramos.length) return;
