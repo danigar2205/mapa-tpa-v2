@@ -304,13 +304,13 @@ def _completar_minutos_subida(rutas, es_hoy):
 
 
 def _rutas_directas(accesos_o, accesos_d, es_hoy):
-    """Rutas directas urbano/tranvía por línea común a ≤800 m.
+    """Rutas directas de tranvía por paradas cercanas a ≤800 m.
 
-    Cruce honesto: una línea que pasa por una parada cercana al
-    origen y por otra cercana al destino. No se inventa el
-    recorrido ni la duración en el vehículo; los minutos son
-    los reales de la parada de subida cuando constan hoy, y se
-    avisa de comprobar el sentido en el poste.
+    Las rutas de autobús urbano se generan exclusivamente desde
+    el grafo direccional de patrones GTFS en rutas_urbanas; compartir
+    el identificador de línea entre dos postes no basta para
+    declarar una conexión. Para el tranvía, los minutos reales de
+    subida solo se muestran cuando los publica la fuente municipal.
     """
     def cercanos(lista):
         # El autobús urbano se resuelve en el grafo direccional
