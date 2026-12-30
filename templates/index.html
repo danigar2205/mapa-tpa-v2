@@ -8597,16 +8597,19 @@
         html += '<div class="zgz-poste-lista">' + destinos.map(function (t) {
           var primero = t.primero == null ? null : Number(t.primero);
           var segundo = t.segundo == null ? null : Number(t.segundo);
-          var siguiente = primero == null ? "Sin estimación ahora · toca para ver el recorrido" :
-            segundo == null ? "Toca para ver el recorrido" :
+          var siguiente = primero == null ? "Sin estimación ahora · toca para ver tiempos por parada" :
+            segundo == null ? "Toca para ver el horario por parada" :
             segundo === 0 ? "Siguiente: también en parada" :
             segundo === 1 ? "Siguiente: en 1 minuto" :
             "Siguiente: en " + segundo + " minutos";
           var tiempo = primero == null ? '<span>Sin<br>estimación</span>' :
             primero === 0 ? '<span class="zgz-poste-ahora">AHORA</span><span class="zgz-poste-enparada">en parada</span>' :
             '<span class="num">' + esc(primero) + '</span><span class="min"> min</span>';
-          return '<button class="zgz-poste-fila" type="button" data-zgz-linea-poste="' + esc(t.linea) +
-            '" aria-label="Línea ' + esc(t.linea) + ' hacia ' + esc(t.destino) + '. Ver recorrido">' +
+          return '<button class="zgz-poste-fila" type="button" data-zgz-expedicion="' + esc(t.linea) +
+            '" data-zgz-destino-exp="' + esc(t.destino || "") +
+            '" data-zgz-primero-exp="' + (primero == null ? "" : esc(primero)) +
+            '" data-zgz-segundo-exp="' + (segundo == null ? "" : esc(segundo)) +
+            '" aria-label="Línea ' + esc(t.linea) + ' hacia ' + esc(t.destino) + '. Ver horario por parada">' +
             '<span class="zgz-poste-badge" style="' + estiloLineaUrbana(t.linea) + '">' + esc(t.linea) + '</span>' +
             '<span class="zgz-poste-centro"><span class="zgz-poste-destino">' + esc(t.destino || (String(t.linea).charAt(0) === "N" ? "Línea nocturna" : "Sin estimación ahora")) +
             '</span><span class="zgz-poste-siguiente">' + esc(siguiente) + '</span></span>' +
@@ -8622,6 +8625,19 @@
           zgzLineaUrbana(zona, b.getAttribute("data-zgz-linea-poste"));
         });
       });
+      zona.querySelectorAll("[data-zgz-expedicion]").forEach(function (b) {
+        b.addEventListener("click", function () {
+          var primero = b.getAttribute("data-zgz-primero-exp");
+          var segundo = b.getAttribute("data-zgz-segundo-exp");
+          zgzExpedicionUrbana(zona,
+            b.getAttribute("data-zgz-expedicion"),
+            b.getAttribute("data-zgz-destino-exp"),
+            String(d.numero || poste).replace("tuzsa-", ""),
+            d.nombre || nombre,
+            primero === "" ? null : Number(primero),
+            segundo === "" ? null : Number(segundo));
+        });
+      });
       zgzConectarActualizar(zona,
         "/api/v2/urbanos/poste/" + poste + "/tiempos",
         function () { zgzTiemposPoste(zona, linea, poste, nombre); });
@@ -8632,6 +8648,83 @@
     });
   }
 
+
+  function zgzExpedicionUrbana(zona, linea, destino, poste, nombre, primero, segundo) {
+    var token = ++zgzToken;
+    function cargar(minutos, etiqueta) {
+      zona.innerHTML = htmlCargando("Calculando horas por parada…");
+      var ruta = "/api/v2/urbanos/expedicion?linea=" +
+        encodeURIComponent(linea) + "&destino=" +
+        encodeURIComponent(destino || "") + "&poste=" +
+        encodeURIComponent(poste) +
+        (minutos == null ? "" : "&minutos=" + encodeURIComponent(minutos));
+      delete zgzCache[ruta];
+      zgzFetch(ruta).then(function (d) {
+        if (token !== zgzToken) return;
+        if (!d.disponible) return zgzError(zona, token, function () {
+          cargar(minutos, etiqueta);
+        }, d.mensaje);
+        var html = '<button class="btn" type="button" data-zgz-volver>← Próximos autobuses</button>' +
+          '<section class="zgz-poste-resumen"><div class="zgz-poste-directo"><i></i>EXPEDICIÓN</div>' +
+          '<h3>' + chapaLineaUrbanaHTML(linea) + ' Hacia ' + esc(d.destino) + '</h3>' +
+          '<p class="nota">' + (minutos == null ?
+            'Sin minutos en directo en ' + esc(nombre) :
+            minutos === 0 ? 'Ahora en ' + esc(nombre) :
+            'En ' + esc(minutos) + ' minutos en ' + esc(nombre)) +
+          '. Toca una parada para ver sus próximos autobuses.</p></section>';
+        html += '<div style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0">';
+        if (primero != null) html += '<button class="btn" type="button" data-exp="primero">Primero · ' + esc(primero) + ' min</button>';
+        if (segundo != null) html += '<button class="btn" type="button" data-exp="segundo">Siguiente · ' + esc(segundo) + ' min</button>';
+        html += '<button class="btn" type="button" data-exp="recorrido">Recorrido</button></div>';
+        html += '<h3 class="zgz-bizi-titulo">' +
+          (d.con_horas_estimadas ? 'Hora estimada en cada parada' :
+           'Tiempo desde la salida') + '</h3><p class="nota">' +
+          esc(d.nota || '') + '</p><div class="zgz-poste-lista">';
+        html += (d.paradas || []).map(function (parada) {
+          var hora = parada.hora_estimada ||
+            ('+' + parada.minutos_desde_salida + ' min');
+          var detalle = parada.es_poste_tocado ?
+            'Tu parada · poste ' + parada.numero :
+            parada.ya_pasada_estimada ?
+            'Ya pasada, estimada · poste ' + parada.numero :
+            'Poste ' + parada.numero;
+          return '<button class="zgz-poste-fila" type="button" ' +
+            'data-zgz-parada-exp="' + esc(parada.id) + '" ' +
+            'data-zgz-nombre-exp="' + esc(parada.nombre) + '">' +
+            '<span class="zgz-poste-badge" style="' +
+            estiloLineaUrbana(linea) + '">' + esc(linea) + '</span>' +
+            '<span class="zgz-poste-centro"><span class="zgz-poste-destino">' +
+            esc(parada.nombre) + '</span><span class="zgz-poste-siguiente">' +
+            esc(detalle) + '</span></span><span class="zgz-poste-tiempo">' +
+            '<span class="num" style="font-size:1.25rem">' + esc(hora) +
+            '</span></span><span class="zgz-poste-chevron">›</span></button>';
+        }).join("") + '</div><p class="nota">' +
+          esc(d.atribucion || '') + '</p>';
+        zona.innerHTML = html;
+        zona.querySelector("[data-zgz-volver]").addEventListener("click", function () {
+          zgzTiemposPoste(zona, linea, "tuzsa-" + poste, nombre);
+        });
+        zona.querySelectorAll("[data-exp]").forEach(function (b) {
+          b.addEventListener("click", function () {
+            var cual = b.getAttribute("data-exp");
+            if (cual === "primero") cargar(primero, cual);
+            else if (cual === "segundo") cargar(segundo, cual);
+            else zgzLineaUrbana(zona, linea);
+          });
+        });
+        zona.querySelectorAll("[data-zgz-parada-exp]").forEach(function (b) {
+          b.addEventListener("click", function () {
+            zgzTiemposPoste(zona, linea,
+              b.getAttribute("data-zgz-parada-exp"),
+              b.getAttribute("data-zgz-nombre-exp"));
+          });
+        });
+      }).catch(function () {
+        zgzError(zona, token, function () { cargar(minutos, etiqueta); });
+      });
+    }
+    cargar(primero, "primero");
+  }
   function zgzParadaTranvia(zona, nombre) {
     /* Selector de parada como en araMobi: tocar una parada abre su
        ficha con los dos sentidos y minutos reales; sin inventar

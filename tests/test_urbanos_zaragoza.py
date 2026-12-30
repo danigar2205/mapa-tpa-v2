@@ -276,3 +276,34 @@ def test_colores_oficiales_y_c1_c4_cortas_no_circulares():
     assert [lineas[c]["grupo"] for c in ("Ci1", "Ci2", "Ci3", "Ci4")] == ["Circulares"] * 4
     assert u.payload_linea("C1")["grupo"] == "Cortas"
     assert u.payload_linea("C4")["color"] == "#8B4896"
+
+
+def test_expedicion_urbana_hora_estimada_por_parada():
+    d = u.payload_expedicion_urbana("33", "Delicias", "3036", "0")
+    assert d["disponible"] is True
+    assert d["destino"] == "Delicias"
+    assert len(d["paradas"]) == 26
+    tocada = [p for p in d["paradas"] if p["es_poste_tocado"]]
+    assert len(tocada) == 1 and tocada[0]["numero"] == "3036"
+    assert tocada[0]["hora_estimada"] == d["hora_dato"]
+    assert all(p["hora_estimada"] for p in d["paradas"])
+    assert "No es el horario oficial vigente" in d["nota"]
+
+
+def test_expedicion_urbana_sin_minutos_no_inventa_hora():
+    d = u.payload_expedicion_urbana("51", "Estacion Delicias", "3036", "")
+    assert d["disponible"] is True
+    assert d["con_horas_estimadas"] is False
+    assert all(p["hora_estimada"] is None for p in d["paradas"])
+    assert d["paradas"][-1]["minutos_desde_salida"] > 0
+
+
+def test_expedicion_urbana_todas_las_lineas_tienen_patron():
+    from app.urbanos_orden import ORDEN
+    from app.urbanos_horarios import DESPLAZAMIENTOS
+    assert set(DESPLAZAMIENTOS) == set(ORDEN)
+    for linea, sentidos in ORDEN.items():
+        assert len(DESPLAZAMIENTOS[linea]) == len(sentidos)
+        for sentido, desplazamientos in zip(sentidos, DESPLAZAMIENTOS[linea]):
+            assert len(desplazamientos) == len(sentido["postes"])
+            assert desplazamientos == sorted(desplazamientos)

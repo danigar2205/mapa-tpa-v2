@@ -17,7 +17,7 @@ import re
 import threading
 import time
 import unicodedata
-from datetime import datetime
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import requests
@@ -597,6 +597,98 @@ def payload_tiempos(poste_id):
                 "destinos": [], "atribucion": ATRIBUCION,
                 "mensaje": "Sin dato ahora: el Ayuntamiento no "
                            "da tiempos para este poste."}
+
+
+def _normalizar_destino(texto):
+    texto = unicodedata.normalize("NFKD", _texto(texto).lower())
+    texto = "".join(c for c in texto if not unicodedata.combining(c))
+    return re.sub(r"[^a-z0-9]+", " ", texto).strip()
+
+
+def payload_expedicion_urbana(linea_id, destino, poste, minutos):
+    """Hora estimada por parada de una expedición urbana.
+
+    Daniel, 2026-12-30: al tocar una expedición quiere el horario
+    en cada parada. El GTFS público de Avanza (NAP) trae
+    stop_times, pero su calendario de autobús terminó el
+    2026-10-05: usarlo como horario oficial de hoy sería falso.
+    Se usa solo su patrón de duración entre paradas, anclado a
+    los minutos en directo del Ayuntamiento en el poste tocado.
+    Sin minutos en directo no se inventa una hora de reloj: se
+    devuelve el patrón relativo desde la salida.
+    """
+    from .urbanos_orden import ORDEN, PARADAS
+    from .urbanos_horarios import DESPLAZAMIENTOS
+    linea_id = _texto(linea_id)
+    poste = _texto(poste).removeprefix("tuzsa-")
+    if linea_id not in ORDEN:
+        return {"disponible": False, "mensaje": "Línea no válida."}
+    candidatos = []
+    destino_norm = _normalizar_destino(destino)
+    for indice, sentido in enumerate(ORDEN[linea_id]):
+        if poste and poste not in sentido["postes"]:
+            continue
+        puntos = 0
+        destino_sentido = _normalizar_destino(sentido["destino"])
+        if destino_norm and destino_norm == destino_sentido:
+            puntos += 100
+        elif destino_norm and (destino_norm in destino_sentido or
+                               destino_sentido in destino_norm):
+            puntos += 60
+        elif destino_norm:
+            comunes = set(destino_norm.split()) & set(destino_sentido.split())
+            puntos += 10 * len(comunes)
+        candidatos.append((puntos, len(sentido["postes"]), indice, sentido))
+    if not candidatos:
+        return {"disponible": False,
+                "mensaje": "Esa línea no pasa por ese poste."}
+    _puntos, _n, indice, sentido = max(candidatos)
+    desplazamientos = DESPLAZAMIENTOS[linea_id][indice]
+    indice_poste = sentido["postes"].index(poste) if poste else 0
+    try:
+        minutos = int(minutos) if minutos not in (None, "") else None
+    except (TypeError, ValueError):
+        minutos = None
+    if minutos is not None and not 0 <= minutos <= 240:
+        minutos = None
+    ahora = _ahora()
+    ancla = (ahora + timedelta(minutes=minutos)
+             if minutos is not None else None)
+    paradas = []
+    for i, numero in enumerate(sentido["postes"]):
+        nombre, lat, lon = PARADAS[numero]
+        relativo = desplazamientos[i] - desplazamientos[indice_poste]
+        hora = (ancla + timedelta(seconds=relativo)
+                if ancla is not None else None)
+        paradas.append({
+            "id": f"tuzsa-{numero}", "numero": numero,
+            "nombre": nombre, "lat": lat, "lon": lon,
+            "desplazamiento_segundos": desplazamientos[i],
+            "minutos_desde_salida": round(desplazamientos[i] / 60),
+            "hora_estimada": hora.strftime("%H:%M") if hora else None,
+            "es_poste_tocado": i == indice_poste,
+            "ya_pasada_estimada": bool(hora and hora < ahora and i < indice_poste),
+        })
+    return {
+        "disponible": True, "linea": linea_id,
+        "color": color_linea_urbana(linea_id),
+        "destino": sentido["destino"],
+        "origen": paradas[0]["nombre"],
+        "poste_tocado": poste, "minutos_en_directo": minutos,
+        "hora_dato": ahora.strftime("%H:%M"),
+        "con_horas_estimadas": ancla is not None,
+        "paradas": paradas,
+        "nota": ("Horas estimadas por parada: minutos en directo "
+                 "del Ayuntamiento en tu parada más tiempos de "
+                 "recorrido del GTFS de Avanza (NAP). No es el "
+                 "horario oficial vigente; puede variar con el "
+                 "tráfico." if ancla is not None else
+                 "Sin minutos en directo no se inventa una hora: "
+                 "se enseña el tiempo de recorrido desde la "
+                 "salida según el GTFS de Avanza (NAP)."),
+        "atribucion": ATRIBUCION_ORDEN,
+    }
+
 
 
 # ---------- Tranvía L1 (Ayuntamiento) ----------

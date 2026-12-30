@@ -2681,6 +2681,18 @@ def get_urbanos_linea(linea_id):
         lambda: urbanos.payload_linea(linea_id))
 
 
+@bp.route("/urbanos/expedicion", methods=["GET"])
+def get_urbanos_expedicion():
+    """Hora estimada por parada, anclada a minutos en directo."""
+    respuesta = jsonify(urbanos.payload_expedicion_urbana(
+        request.args.get("linea", ""),
+        request.args.get("destino", ""),
+        request.args.get("poste", ""),
+        request.args.get("minutos", "")))
+    respuesta.headers["Cache-Control"] = "no-store"
+    return respuesta
+
+
 @bp.route("/urbanos/poste/<poste_id>/tiempos", methods=["GET"])
 def get_urbanos_tiempos(poste_id):
     return _servir_urbanos(
