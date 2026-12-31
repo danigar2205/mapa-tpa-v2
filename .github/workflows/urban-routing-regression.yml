@@ -48,7 +48,7 @@ jobs:
           PR_REF: ${{ github.event.pull_request.head.sha || github.sha }}
         shell: bash
         run: |
-          set -u
+          set -euo pipefail
 
           TESTS=(
             tests/test_rutas_urbanas.py
@@ -81,8 +81,10 @@ jobs:
           set +e
           python -m pytest -q "${TESTS[@]}" --junitxml=baseline.xml
           baseline_status=$?
+          set -e
 
           git checkout --detach "$PR_REF"
+          set +e
           python -m pytest -q "${TESTS[@]}" --junitxml=pr.xml
           pr_status=$?
           set -e
