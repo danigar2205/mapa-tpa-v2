@@ -3,25 +3,14 @@ name: Urban planner regression tests
 on:
   push:
     branches:
+      - main
       - fix/planificador-urbano-peatonal
   pull_request:
     paths:
-      - "app/rutas_urbanas.py"
-      - "app/api/planificador_api.py"
-      - "templates/index.html"
-      - "tests/test_rutas_urbanas.py"
-      - "tests/test_urbanos_zaragoza.py"
-      - "tests/test_buscador_integrado_zaragoza.py"
-      - "tests/test_buscador.py"
-      - "tests/test_buscador_lugar.py"
-      - "tests/test_urbanos_bizi.py"
-      - "tests/test_recorrido_orden.py"
-      - "tests/test_web_zaragoza_ciudad.py"
-      - "tests/test_auditoria_frontend.py"
-      - "tests/test_auditoria_planificador.py"
-      - "tests/test_auditoria_web_bugs.py"
-      - "tests/test_planificador.py"
-      - "tests/test_api_v2.py"
+      - "app/**"
+      - "templates/**"
+      - "tests/**"
+      - "requirements.txt"
       - ".github/workflows/urban-routing-regression.yml"
   workflow_dispatch:
 
@@ -31,104 +20,166 @@ permissions:
 jobs:
   urban-routing:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     steps:
       - name: Checkout with main history
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
+
       - name: Python 3.12
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
           cache: pip
+
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
           pip install pytest
+
       - name: Compile Python sources
         run: python -m compileall -q app tests
+
       - name: Compare planner/frontend regression suites with main
         env:
           FLASK_ENV: development
           PR_REF: ${{ github.event.pull_request.head.sha || github.sha }}
         shell: bash
         run: |
+          set -u
+
+          TESTS=(
+            tests/test_rutas_urbanas.py
+            tests/test_urbanos_zaragoza.py
+            tests/test_buscador_integrado_zaragoza.py
+            tests/test_buscador.py
+            tests/test_buscador_lugar.py
+            tests/test_urbanos_bizi.py
+            tests/test_recorrido_orden.py
+            tests/test_web_zaragoza_ciudad.py
+            tests/test_auditoria_frontend.py
+            tests/test_auditoria_planificador.py
+            tests/test_auditoria_web_bugs.py
+            tests/test_planificador.py
+            tests/test_api_v2.py
+          )
+
+          echo "Suites que se van a comparar:"
+          printf '  - %s\n' "${TESTS[@]}"
+
           git fetch origin main
           git checkout --detach origin/main
-          if python -m pytest -q \
-            tests/test_rutas_urbanas.py \
-            tests/test_urbanos_zaragoza.py \
-            tests/test_buscador_integrado_zaragoza.py \
-            tests/test_buscador.py \
-            tests/test_buscador_lugar.py \
-            tests/test_urbanos_bizi.py \
-            tests/test_recorrido_orden.py \
-            tests/test_web_zaragoza_ciudad.py \
-            tests/test_auditoria_frontend.py \
-            tests/test_auditoria_planificador.py \
-            tests/test_auditoria_web_bugs.py \
-            tests/test_planificador.py \
-            tests/test_api_v2.py \
-            --junitxml=baseline.xml; then
-            baseline_status=0
-          else
-            baseline_status=$?
-          fi
+
+          set +e
+          python -m pytest -q "${TESTS[@]}" --junitxml=baseline.xml
+          baseline_status=$?
+
           git checkout --detach "$PR_REF"
-          if python -m pytest -q \
-            tests/test_rutas_urbanas.py \
-            tests/test_urbanos_zaragoza.py \
-            tests/test_buscador_integrado_zaragoza.py \
-            tests/test_buscador.py \
-            tests/test_buscador_lugar.py \
-            tests/test_urbanos_bizi.py \
-            tests/test_recorrido_orden.py \
-            tests/test_web_zaragoza_ciudad.py \
-            tests/test_auditoria_frontend.py \
-            tests/test_auditoria_planificador.py \
-            tests/test_auditoria_web_bugs.py \
-            tests/test_planificador.py \
-            tests/test_api_v2.py \
-            --junitxml=pr.xml; then
-            pr_status=0
-          else
-            pr_status=$?
-          fi
-          python - <<'PY'
+          python -m pytest -q "${TESTS[@]}" --junitxml=pr.xml
+          pr_status=$?
+          set -e
+
+          BASELINE_STATUS="$baseline_status" PR_STATUS="$pr_status" python - <<'PY'
+          import os
           import sys
           import xml.etree.ElementTree as ET
 
           def results(path):
               root = ET.parse(path).getroot()
               cases = list(root.iter("testcase"))
-              failed = {
-                  f"{case.attrib.get('classname', '')}::{case.attrib.get('name', '')}"
-                  for case in cases
-                  if case.find("failure") is not None or case.find("error") is not None
-              }
-              return failed, len(cases)
+              if not cases:
+                  raise RuntimeError(f"{path}: pytest no registró ningún test.")
 
-          base, base_count = results("baseline.xml")
-          head, head_count = results("pr.xml")
-          if not base_count or not head_count:
-              print("No se pudo completar una de las suites: falta cobertura de tests.")
+              collected = set()
+              failed = set()
+              for case in cases:
+                  nodeid = (
+                      f"{case.attrib.get('classname', '')}::"
+                      f"{case.attrib.get('name', '')}"
+                  )
+                  if nodeid in collected:
+                      raise RuntimeError(
+                          f"{path}: identificador de test duplicado: {nodeid}"
+                      )
+                  collected.add(nodeid)
+                  if case.find("failure") is not None or case.find("error") is not None:
+                      failed.add(nodeid)
+
+              # Pytest también puede registrar errores de colección en
+              # los atributos de <testsuite>, sin un testcase normal.
+              suite_errors = sum(
+                  int(suite.attrib.get("errors", "0"))
+                  for suite in root.iter("testsuite")
+              )
+              suite_failures = sum(
+                  int(suite.attrib.get("failures", "0"))
+                  for suite in root.iter("testsuite")
+              )
+              return collected, failed, suite_errors, suite_failures
+
+          try:
+              base_ids, base_failed, base_errors, base_failures = results("baseline.xml")
+              pr_ids, pr_failed, pr_errors, pr_failures = results("pr.xml")
+          except Exception as exc:
+              print(f"ERROR: no se pudo validar la cobertura JUnit: {exc}")
               sys.exit(1)
-          added = sorted(head - base)
-          fixed = sorted(base - head)
-          print(f"Tests comparados: main={base_count}, PR={head_count}")
-          print(f"Fallos en main: {len(base)}; fallos en PR: {len(head)}")
-          print(f"Fallos nuevos en PR: {len(added)}")
-          if fixed:
-              print("Fallos corregidos:")
-              print("\n".join(f"  - {x}" for x in fixed))
-          if added:
-              print("Fallos nuevos que bloquean la PR:")
-              print("\n".join(f"  - {x}" for x in added))
+
+          baseline_status = int(os.environ["BASELINE_STATUS"])
+          pr_status = int(os.environ["PR_STATUS"])
+
+          print(f"Tests recopilados: main={len(base_ids)}, PR={len(pr_ids)}")
+          print(
+              f"Fallos registrados: main={len(base_failed)}, PR={len(pr_failed)}"
+          )
+          print(
+              f"Errores de suite/colección: main={base_errors}, PR={pr_errors}"
+          )
+
+          # Los nuevos tests son válidos, pero no se permite que
+          # desaparezcan tests que sí estaban presentes en main.
+          missing = sorted(base_ids - pr_ids)
+          added_tests = sorted(pr_ids - base_ids)
+          if missing:
+              print("ERROR: tests que estaban en main y han desaparecido en la PR:")
+              print("\n".join(f"  - {item}" for item in missing))
+          if added_tests:
+              print(f"Tests nuevos añadidos por la PR: {len(added_tests)}")
+
+          # Un fallo heredado puede seguir existiendo sin bloquear la
+          # comparación. Cualquier nuevo fallo en la PR sí la bloquea.
+          new_failures = sorted(pr_failed - base_failed)
+          fixed_failures = sorted(base_failed - pr_failed)
+          print(f"Fallos nuevos en la PR: {len(new_failures)}")
+          if fixed_failures:
+              print("Fallos corregidos respecto a main:")
+              print("\n".join(f"  - {item}" for item in fixed_failures))
+          if new_failures:
+              print("ERROR: fallos nuevos que bloquean la PR:")
+              print("\n".join(f"  - {item}" for item in new_failures))
+
+          # Los códigos 2-5 de pytest indican error de uso, interrupción,
+          # error interno o ausencia de tests: no son deuda heredada.
+          for label, status in (
+              ("main", baseline_status),
+              ("PR", pr_status),
+          ):
+              if status not in (0, 1):
+                  print(f"ERROR: pytest terminó con código {status} en {label}.")
+                  sys.exit(1)
+
+          # Código 1 solo se acepta si JUnit contiene fallos/errores
+          # registrados. Así no se ignoran fallos de colección o invocación.
+          if baseline_status == 1 and not (base_failed or base_errors or base_failures):
+              print("ERROR: pytest falló en main sin registrar la causa en JUnit.")
               sys.exit(1)
-          print("Sin fallos nuevos respecto a main.")
+          if pr_status == 1 and not (pr_failed or pr_errors or pr_failures):
+              print("ERROR: pytest falló en la PR sin registrar la causa en JUnit.")
+              sys.exit(1)
+
+          if missing or new_failures or pr_errors > base_errors:
+              sys.exit(1)
+
+          print("Comparación correcta: sin tests desaparecidos ni fallos nuevos.")
           PY
-          compare_status=$?
-          echo "Estado pytest main=$baseline_status PR=$pr_status"
-          exit "$compare_status"
