@@ -305,6 +305,41 @@ def create_app():
     for _codigo_error in (404, 405, 500):
         app.register_error_handler(_codigo_error, _error_api)
 
+    # Presupuesto de hilos pesados: planificador/cerca-de/avisos/
+    # asistente no pueden ocupar todos los hilos y dejar sin
+    # respuesta buscador, raíz y registro (2026-12-31: «nuez»
+    # sin salir porque producción no contestaba ni a la raíz).
+    # Máximo 4 pesados a la vez; el resto espera 2 s y si no,
+    # 503 claro para que la app reintente.
+    import threading as _th_pesados
+    _semaforo_pesados = _th_pesados.BoundedSemaphore(4)
+    _RUTAS_PESADAS = ("/api/v2/rutas/planificar",
+                      "/api/v2/cerca-de", "/api/v2/avisos",
+                      "/api/v2/asistente", "/api/v2/vehiculos")
+
+    @app.before_request
+    def _limitar_pesados():
+        if request.path not in _RUTAS_PESADAS:
+            return None
+        if not _semaforo_pesados.acquire(timeout=2.0):
+            respuesta = jsonify({
+                "error": "El servidor está ocupado un momento; "
+                         "inténtalo otra vez.",
+                "codigo": "OCUPADO", "parcial": True})
+            respuesta.status_code = 503
+            respuesta.headers["Cache-Control"] = "no-store"
+            return respuesta
+        request.environ["aramobi_pesado"] = True
+        return None
+
+    @app.teardown_request
+    def _liberar_pesados(exc=None):
+        if request.environ.pop("aramobi_pesado", None):
+            try:
+                _semaforo_pesados.release()
+            except ValueError:
+                pass
+
     @app.before_request
     def _mantenimiento_web():
         # Si Daniel cierra la web, se sirve la página de

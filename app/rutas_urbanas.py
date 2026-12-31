@@ -160,7 +160,12 @@ def _extremos(lat, lon):
     return lejanos, {poste: d for d, poste in lejanos}
 
 
-def _buscar(lat_o, lon_o, lat_d, lon_d, es_noche, vetadas):
+class _PlazoGrafoAgotado(Exception):
+    pass
+
+
+def _buscar(lat_o, lon_o, lat_d, lon_d, es_noche, vetadas,
+            plazo=None):
     aristas, cercanos = _grafo()
     inicios, _ = _extremos(lat_o, lon_o)
     _, fines = _extremos(lat_d, lon_d)
@@ -182,7 +187,16 @@ def _buscar(lat_o, lon_o, lat_d, lon_d, es_noche, vetadas):
             heapq.heappush(cola, (coste, next(secuencia), estado))
 
     meta = None
+    extracciones = 0
     while cola:
+        # Plazo cooperativo: el timeout del ThreadPoolExecutor no
+        # mata el hilo; sin esto un cálculo abandonado seguía
+        # quemando la CPU gratuita y encolaba todo el servidor
+        # (2026-12-31, buscador «nuez» sin respuesta).
+        extracciones += 1
+        if plazo is not None and extracciones % 256 == 0 \
+                and time.monotonic() > plazo:
+            raise _PlazoGrafoAgotado()
         coste, _, estado = heapq.heappop(cola)
         if coste > mejor.get(estado, 1e18):
             continue
@@ -509,14 +523,25 @@ def _completar_transbordos_peatonales(rutas):
 
 
 def rutas_urbanas(lat_o, lon_o, lat_d, lon_d, es_noche=False,
-                  maximo=3, nombre_origen="", nombre_destino=""):
-    """Hasta `maximo` rutas distintas por primera línea."""
+                  maximo=3, nombre_origen="", nombre_destino="",
+                  presupuesto_s=3.5):
+    """Hasta `maximo` rutas distintas por primera línea.
+
+    Presupuesto cooperativo total: agotado, se devuelve lo ya
+    encontrado (o se propaga si no hay ninguna, para que quien
+    llama rotule «sin dato» y no cachee un vacío falso)."""
+    plazo = time.monotonic() + presupuesto_s
     lat_o, lon_o = _ajustar_punto_barrio(nombre_origen, lat_o, lon_o)
     lat_d, lon_d = _ajustar_punto_barrio(nombre_destino, lat_d, lon_d)
     rutas, vetadas = [], set()
     for _ in range(maximo):
-        resultado = _buscar(lat_o, lon_o, lat_d, lon_d,
-                            es_noche, vetadas)
+        try:
+            resultado = _buscar(lat_o, lon_o, lat_d, lon_d,
+                                es_noche, vetadas, plazo=plazo)
+        except _PlazoGrafoAgotado:
+            if rutas:
+                break
+            raise TimeoutError("grafo urbano sin tiempo")
         if resultado is None:
             break
         ruta = _a_ruta(resultado)

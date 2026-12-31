@@ -325,3 +325,11 @@ def test_router_externo_usa_perfil_peatonal(monkeypatch):
     assert llamadas
     assert "/routed-foot/table/v1/driving/" in llamadas[0][0]
     assert len(resultado) == 1
+
+
+def test_grafo_plazo_cooperativo_no_quema_cpu():
+    import pytest
+    from app import rutas_urbanas as ru
+    with pytest.raises(TimeoutError):
+        ru.rutas_urbanas(41.6488, -0.8891, 41.70, -0.80,
+                         presupuesto_s=0.0)

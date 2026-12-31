@@ -42,6 +42,8 @@ import requests
 from . import cercanias as cercanias
 from . import urbanos_zaragoza as urbanos
 
+from pathlib import Path as _Path
+
 NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
 USER_AGENT = ("araMobi/1.0 (Mapa TPA, proyecto independiente; "
               "https://mapa-tpa-v2.onrender.com)")
@@ -464,6 +466,61 @@ def _lugares_conocidos(texto, punto=None):
         salida.append(lugar)
     return salida
 
+_LOCALIDADES_PROPIAS = None
+
+
+def _localidades_propias():
+    """Pueblos con parada, del índice guardado: buscar «nuez»
+    no debe depender de la cola de Nominatim ni de que el
+    servidor esté caliente (2026-12-31)."""
+    global _LOCALIDADES_PROPIAS
+    if _LOCALIDADES_PROPIAS is not None:
+        return _LOCALIDADES_PROPIAS
+    salida = {}
+    try:
+        paradas = __import__("json").loads((
+            _Path(__file__).resolve().parent.parent
+            / "data" / "indice_cercania.json"
+        ).read_text(encoding="utf-8"))["paradas"]
+        for parada in paradas:
+            loc = str(parada.get("localidad") or "").strip()
+            if not loc or loc in salida:
+                continue
+            try:
+                lat, lon = float(parada["lat"]), float(parada["lon"])
+            except (KeyError, TypeError, ValueError):
+                continue
+            salida[loc] = (lat, lon, str(parada.get("name") or ""))
+    except Exception:
+        salida = {}
+    _LOCALIDADES_PROPIAS = salida
+    return salida
+
+
+def _pueblos_propios(texto, punto=None):
+    palabras = [w for w in re.split(r"[^a-z0-9]+",
+                _sin_tildes(texto)) if w]
+    if not palabras:
+        return []
+    salida = []
+    for loc, (lat, lon, parada) in _localidades_propias().items():
+        loc_norm = _sin_tildes(loc)
+        tokens_loc = [w for w in re.split(r"[^a-z0-9]+", loc_norm) if w]
+        if not all(any(t.startswith(w) for t in tokens_loc)
+                   for w in palabras):
+            continue
+        lugar = {"nombre": loc,
+                 "detalle": "Pueblo · " + parada if parada else "Pueblo",
+                 "lat": lat, "lon": lon, "tipo": "village",
+                 "clase": "place", "id": None, "tipo_es": "pueblo"}
+        if punto is not None:
+            lugar["distancia_m"] = int(round(
+                _distancia_m(punto[0], punto[1], lat, lon)))
+        salida.append(lugar)
+    salida.sort(key=lambda l: (len(l["nombre"]), l["nombre"]))
+    return salida[:6]
+
+
 def geocodificar(direccion):
     """Dirección o lugar con nombre -> {nombre, detalle, lat, lon}.
 
@@ -571,6 +628,11 @@ def sugerir_lugares(q, lat=None, lon=None):
     conocidos = _lugares_conocidos(texto, punto)
     if conocidos:
         return {"lugares": conocidos, "atribuciones": [ATRIBUCION_OSM]}
+    # Pueblos propios solo de respaldo: como atajo tapaban
+    # barrios (Santa Isabel) y sitios (hospital) que Nominatim
+    # resuelve mejor; si Nominatim está ocupado/caído o no
+    # devuelve nada, «nuez» sale de nuestros datos.
+    pueblos = _pueblos_propios(texto, punto)
     capital_consulta, sin_capital = _capital_en_consulta(texto)
     consultas = []
     if capital_consulta and punto is None and \
@@ -604,9 +666,12 @@ def sugerir_lugares(q, lat=None, lon=None):
                     timeout_http=TIMEOUT_NOMINATIM_SUGERENCIAS,
                     espera_cola=ESPERA_COLA_SUGERENCIAS))
             except ErrorBuscador:
-                if not datos:
+                if not datos and not pueblos:
                     raise
     except _ColaNominatimOcupada:
+        if pueblos:
+            return {"lugares": pueblos,
+                    "atribuciones": [ATRIBUCION_OSM]}
         # Parcial vacío y rápido: la app reintenta con el texto
         # ya completo en vez de esperar en la cola serie.
         return {"lugares": [], "parcial": True,

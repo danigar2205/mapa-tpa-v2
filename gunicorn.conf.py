@@ -12,12 +12,12 @@ Gunicorn lee ``gunicorn.conf.py`` del directorio de trabajo sin que
 haya que tocar el comando de Render; los argumentos de la línea de
 comandos (``--timeout 60``) siguen mandando sobre este fichero.
 Mismos valores que declara render.yaml: 1 worker (las cachés y el
-registro viven en el proceso) y 8 hilos, porque casi todo el tiempo
+registro viven en el proceso) y 16 hilos, porque casi todo el tiempo
 de petición es espera de red, no CPU.
 """
 
 workers = 1
-threads = 8
+threads = 16
 worker_class = "gthread"
 timeout = 60
 keepalive = 5

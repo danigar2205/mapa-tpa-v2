@@ -567,3 +567,13 @@ def test_cerca_de_cache_por_zona_no_repite_fuentes(monkeypatch):
     assert len(llamadas) == 1
     assert uno["resultados"] == dos["resultados"]
     assert dos["lugar"]["lat"] == LAT + 0.00001
+
+
+def test_pueblo_propio_sin_nominatim(monkeypatch):
+    # «nuez» debe salir de nuestros datos aunque Nominatim
+    # esté ocupado (2026-12-31).
+    def explotar(*a, **k):
+        raise b._ColaNominatimOcupada()
+    monkeypatch.setattr(b, "_nominatim", explotar)
+    lugares = b.sugerir_lugares("nuez")["lugares"]
+    assert lugares[0]["nombre"] == "Nuez de Ebro"
