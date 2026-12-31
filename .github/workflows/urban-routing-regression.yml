@@ -70,7 +70,13 @@ jobs:
           printf '  - %s\n' "${TESTS[@]}"
 
           git fetch origin main
-          git checkout --detach origin/main
+          if [[ "$GITHUB_REF" == "refs/heads/main" && "$GITHUB_EVENT_NAME" != "pull_request" ]]; then
+            BASE_REF="${GITHUB_SHA}^"
+          else
+            BASE_REF="origin/main"
+          fi
+          echo "Comparando base=$BASE_REF con head=$PR_REF"
+          git checkout --detach "$BASE_REF"
 
           set +e
           python -m pytest -q "${TESTS[@]}" --junitxml=baseline.xml
