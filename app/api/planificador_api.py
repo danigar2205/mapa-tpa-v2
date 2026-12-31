@@ -521,13 +521,17 @@ def _alternativas_viaje(resultado, fecha, ahora):
     # oficial por sentido: sin esto, un trayecto sin línea
     # común (p. ej. a Santa Isabel) solo enseñaba «Sube en…».
     rutas_urbanas = []
+    rutas_urbanas_sin_dato = False
     if es_trayecto_urbano_zgz:
         try:
             rutas_urbanas = futuro_rutas.result(timeout=4.0)
             rutas_urbanas = _completar_minutos_subida(
                 rutas_urbanas, es_hoy)
         except Exception:
+            # Timeout del grafo: no es «sin rutas». Se rotula y la
+            # respuesta no se cachea (antes el vacío quedaba 5 min).
             rutas_urbanas = []
+            rutas_urbanas_sin_dato = True
         directas_urbanas = {r["linea"] for r in rutas_urbanas
                             if not r.get("transbordos")}
         rutas_directas = [
@@ -541,7 +545,8 @@ def _alternativas_viaje(resultado, fecha, ahora):
         "rutas_urbanas": rutas_urbanas,
         "distancia_directa_m": round(distancia),
         "accesos": {"origen": accesos_o, "destino": accesos_d},
-        "fuentes_sin_dato": list(dict.fromkeys(sin_o + sin_d)),
+        "fuentes_sin_dato": list(dict.fromkeys(sin_o + sin_d + (["rutas_urbanas"] if rutas_urbanas_sin_dato else []))),
+        "rutas_urbanas_sin_dato": rutas_urbanas_sin_dato,
         "nota": ("Accesos a pie y duración del autobús urbano "
                  "estimados; las rutas de autobús siguen los patrones "
                  "direccionales del grafo. El tranvía se muestra solo "
@@ -893,7 +898,7 @@ def _responder_planificacion(resultado, fecha, hora, todo_el_dia, ahora,
     # No guardar una respuesta parcial sin alternativas: el futuro
     # puede haber agotado su plazo, y cachearla dejaría oculta la ruta
     # urbana completa durante 5 minutos aunque el servidor ya responda.
-    if clave_cache and alternativas_completadas:
+    if clave_cache and alternativas_completadas and not (alternativas or {}).get("rutas_urbanas_sin_dato"):
         with _BLOQUEO_CACHE_PLAN:
             if len(_CACHE_RESPUESTA) >= 128:
                 _CACHE_RESPUESTA.clear()

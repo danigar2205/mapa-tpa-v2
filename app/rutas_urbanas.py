@@ -67,9 +67,16 @@ def _grafo():
             postes = patron["postes"]
             for i in range(len(postes) - 1):
                 if postes[i] in PARADAS and postes[i + 1] in PARADAS:
+                    # Coste precalculado: en producción (CPU gratuita)
+                    # recalcular haversine en cada expansión del
+                    # Dijkstra hacía agotar el plazo del grafo.
+                    coste = 0.5 + _distancia_m(
+                        PARADAS[postes[i]][1], PARADAS[postes[i]][2],
+                        PARADAS[postes[i + 1]][1],
+                        PARADAS[postes[i + 1]][2]) / 280.0
                     aristas.setdefault(postes[i], []).append(
                         (postes[i + 1], linea, patron["destino"],
-                         patron_id))
+                         patron_id, coste))
     # Transbordo a pie entre postes cercanos: rejilla ~300 m
     # para no comparar los 934 postes entre sí en cada arranque.
     celdas = {}
@@ -197,14 +204,11 @@ def _buscar(lat_o, lon_o, lat_d, lon_d, es_noche, vetadas):
                 previo[nuevo] = (estado, ("bajar", poste))
                 heapq.heappush(cola, (coste, next(secuencia), nuevo))
 
-            for siguiente, linea_sig, destino, patron_sig in aristas.get(poste, []):
+            for siguiente, linea_sig, destino, patron_sig, tramo in aristas.get(poste, []):
                 if patron_sig != patron_activo:
                     continue
                 if not es_noche and linea_sig.startswith("N"):
                     continue
-                tramo = 0.5 + _distancia_m(
-                    PARADAS[poste][1], PARADAS[poste][2],
-                    PARADAS[siguiente][1], PARADAS[siguiente][2]) / 280.0
                 nuevo = (siguiente, patron_activo, ultima_linea, False)
                 coste_nuevo = coste + tramo
                 if coste_nuevo < mejor.get(nuevo, 1e18):
@@ -228,16 +232,13 @@ def _buscar(lat_o, lon_o, lat_d, lon_d, es_noche, vetadas):
 
         # Desde el estado a pie se puede abordar cualquier línea, pero
         # nunca una variante distinta de la última línea usada.
-        for siguiente, linea_sig, destino, patron_sig in aristas.get(poste, []):
+        for siguiente, linea_sig, destino, patron_sig, tramo in aristas.get(poste, []):
             if not es_noche and linea_sig.startswith("N"):
                 continue
             if ultima_linea is None and linea_sig in vetadas:
                 continue
             if ultima_linea is not None and linea_sig == ultima_linea:
                 continue
-            tramo = 0.5 + _distancia_m(
-                PARADAS[poste][1], PARADAS[poste][2],
-                PARADAS[siguiente][1], PARADAS[siguiente][2]) / 280.0
             penaliza = 6.0 if ultima_linea is not None else 0.0
             nuevo = (siguiente, patron_sig, linea_sig, False)
             coste_nuevo = coste + tramo + penaliza

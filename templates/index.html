@@ -10673,7 +10673,16 @@
         "Camina hasta tu destino", "",
         distanciaAltTexto(ruta.caminar_destino_m), false);
       timeline += '</div>' +
-        (ruta.nota ? '<p class="nota">' + esc(ruta.nota) + '</p>' : "");
+        (ruta.nota ? '<p class="nota">' + esc(ruta.nota) + '</p>' : "") +
+        (ruta.atribucion_peatonal
+          ? '<p class="nota"><a href="' +
+            esc(ruta.atribucion_peatonal_url || "#") +
+            '" target="_blank" rel="noopener noreferrer">' +
+            esc(ruta.atribucion_peatonal) + '</a>' + ' · Motor de rutas peatonales FOSSGIS · © OpenStreetMap contributors' +
+            (ruta.corregir_mapa_url
+              ? ' · <a href="' + esc(ruta.corregir_mapa_url) +
+                '" target="_blank" rel="noopener noreferrer">Corregir el mapa</a>'
+              : "") + '</p>' : "");
       html += tarjeta("urbano",
         "Hacia " + ((tramos[tramos.length - 1] || {}).destino || "tu destino") +
           (ruta.transbordos === 1 ? " · 1 transbordo"
@@ -10736,7 +10745,9 @@
     // cada extremo; con ruta directa serían el mismo muro.
     if (!rutasDirectas.length && !rutasUrbanas.length && alt.es_trayecto_urbano_zgz)
       html += tarjeta("urbano", "Sin ruta urbana hasta ese punto", "",
-        '<p class="nota">No he encontrado un recorrido de bus urbano o tranvía hasta el punto elegido. Prueba con una calle, una plaza o una parada cercana al destino.</p>');
+        '<p class="nota">' + (alt.rutas_urbanas_sin_dato
+          ? "No he podido calcular la ruta urbana ahora mismo; inténtalo otra vez en unos segundos."
+          : "No he encontrado un recorrido de bus urbano o tranvía hasta el punto elegido. Prueba con una calle, una plaza o una parada cercana al destino.") + '</p>');
     // Trayecto dentro de Zaragoza sin opciones interurbanas/de
     // tren: se oculta lo interurbano (paradas TPA cercanas),
     // que no sirve para moverse por la ciudad.

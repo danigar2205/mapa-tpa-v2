@@ -189,7 +189,7 @@ class PlanificadorGeoTodosMediosTests(unittest.TestCase):
     def test_alternativas_urbanas_se_declaran_antes_de_usarse(self):
         inicio = HTML.index("function alternativasPlanHTML")
         uso = HTML.index(
-            "if (rutasDirectas.length || rutasUrbanas.length)", inicio)
+            "if (!rutasDirectas.length && !rutasUrbanas.length", inicio)
         directa = HTML.index("var rutasDirectas =", inicio)
         urbanas = HTML.index("var rutasUrbanas =", inicio)
         self.assertLess(directa, uso)
