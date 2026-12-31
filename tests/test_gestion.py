@@ -75,3 +75,33 @@ def test_sin_ajustes_de_compartir_posicion():
         {"compartir_activo": True, "viajero_intervalo_s": 10})
     assert "compartir_activo" not in limpios
     assert "viajero_intervalo_s" not in limpios
+
+
+def test_aviso_cerrable_autoexpira_y_no_es_permanente():
+    import time as _time
+    c = _cliente()
+    c.post("/gestion-prueba-test/guardar",
+           json={"aviso": "🎆 ¡Feliz Año Nuevo!", "aviso_segundos": 20})
+    publico = c.get("/api/v2/gestion/estado").get_json()
+    assert publico["aviso"] == "🎆 ¡Feliz Año Nuevo!"
+    assert publico["aviso_id"]
+    assert 0 < publico["aviso_segundos_restantes"] <= 20
+    # La web lo pinta cerrable (✕) y con autoexpiración.
+    web = c.get("/").data.decode("utf-8", "ignore")
+    assert "banda-aviso-gestion" in web
+    assert "Cerrar aviso" in web and "setTimeout" in web
+    # Mismo texto otra vez = notificación nueva, id distinto.
+    id1 = publico["aviso_id"]
+    c.post("/gestion-prueba-test/guardar",
+           json={"aviso": "🎆 ¡Feliz Año Nuevo!", "aviso_segundos": 20})
+    publico2 = c.get("/api/v2/gestion/estado").get_json()
+    assert publico2["aviso_id"] and publico2["aviso_id"] != id1
+    # Caducado: ya no se sirve, aunque nadie lo quitara a mano.
+    estado = gestion.leer_estado()
+    estado["aviso_hasta"] = _time.time() - 1
+    gestion._cache = (_time.time(), estado)
+    caducado = c.get("/api/v2/gestion/estado").get_json()
+    assert caducado["aviso"] == ""
+    assert caducado["aviso_segundos_restantes"] == 0
+    assert b"banda-aviso-gestion" not in c.get("/").data
+    c.post("/gestion-prueba-test/guardar", json={"aviso": ""})

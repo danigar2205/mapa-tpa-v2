@@ -17,6 +17,7 @@ import logging
 import os
 import threading
 import time
+import uuid
 from collections import deque
 from datetime import datetime
 
@@ -48,6 +49,10 @@ _DEFECTO = {
     "mensaje": "Cerrado temporalmente por tareas de mantenimiento.",
     "vuelta": "",
     "aviso": "",
+    # Banda remota efímera (2026-12-31): cada aviso lleva id propio
+    # y caducidad; sale, se puede cerrar y se va solo. Nunca permanente.
+    "aviso_id": "",
+    "aviso_hasta": None,
     "ajustes": dict(_AJUSTES_DEFECTO),
     "actualizado": None,
 }
@@ -97,6 +102,12 @@ def _limpiar(datos):
         estado["mensaje"] = str(datos.get("mensaje") or _DEFECTO["mensaje"])[:300]
         estado["vuelta"] = str(datos.get("vuelta") or "")[:80]
         estado["aviso"] = str(datos.get("aviso") or "")[:300]
+        estado["aviso_id"] = str(datos.get("aviso_id") or "")[:64]
+        try:
+            hasta = float(datos.get("aviso_hasta"))
+            estado["aviso_hasta"] = hasta if hasta > 0 else None
+        except (TypeError, ValueError):
+            estado["aviso_hasta"] = None
         estado["ajustes"] = _limpiar_ajustes(datos.get("ajustes"))
         estado["actualizado"] = datos.get("actualizado")
     return estado
@@ -165,6 +176,29 @@ def _refrescar_estado():
             _refrescando_estado = False
 
 
+AVISO_SEGUNDOS_DEFECTO = 60
+AVISO_SEGUNDOS_MAX = 24 * 3600
+
+
+def aviso_vigente(estado=None):
+    """(texto, id, segundos_restantes) del aviso si aún no caducó.
+
+    Sin caducidad guardada (aviso anterior a este cambio) se le da
+    el plazo por defecto para que tampoco se quede permanente; la
+    app además lo cierra por id y no lo resucita al sondear."""
+    e = estado if estado is not None else leer_estado()
+    texto = str(e.get("aviso") or "").strip()
+    if not texto:
+        return "", "", 0
+    hasta = e.get("aviso_hasta")
+    if hasta:
+        restantes = int(hasta - time.time())
+        if restantes <= 0:
+            return "", "", 0
+        return texto, str(e.get("aviso_id") or ""), restantes
+    return texto, str(e.get("aviso_id") or ""), AVISO_SEGUNDOS_DEFECTO
+
+
 def guardar_estado(cambios):
     """Aplica cambios, persiste en Redis y respaldo, devuelve estado."""
     global _cache
@@ -173,6 +207,21 @@ def guardar_estado(cambios):
                   "mensaje", "vuelta", "aviso"):
         if clave in cambios:
             estado[clave] = cambios[clave]
+    if "aviso" in cambios:
+        # Cada aviso guardado es una notificación nueva: id nuevo
+        # (aunque el texto se repita) y caducidad obligatoria.
+        if str(cambios.get("aviso") or "").strip():
+            try:
+                segundos = int(cambios.get(
+                    "aviso_segundos", AVISO_SEGUNDOS_DEFECTO))
+            except (TypeError, ValueError):
+                segundos = AVISO_SEGUNDOS_DEFECTO
+            segundos = max(5, min(AVISO_SEGUNDOS_MAX, segundos))
+            estado["aviso_id"] = uuid.uuid4().hex
+            estado["aviso_hasta"] = time.time() + segundos
+        else:
+            estado["aviso_id"] = ""
+            estado["aviso_hasta"] = None
     if isinstance(cambios.get("ajustes"), dict):
         fusion = dict(estado.get("ajustes") or {})
         fusion.update(cambios["ajustes"])
@@ -199,12 +248,16 @@ def guardar_estado(cambios):
 def estado_publico():
     """Lo que la app y la web pueden saber sin la ruta secreta."""
     e = leer_estado()
+    texto, aviso_id, restantes = aviso_vigente(e)
     return {
         "mantenimiento_web": e["mantenimiento_web"],
         "mantenimiento_app": e["mantenimiento_app"],
         "mensaje": e["mensaje"],
         "vuelta": e["vuelta"],
-        "aviso": e["aviso"],
+        "aviso": texto,
+        "aviso_id": aviso_id,
+        "aviso_hasta": e.get("aviso_hasta") if texto else None,
+        "aviso_segundos_restantes": restantes,
         "ajustes": e["ajustes"],
     }
 
@@ -301,7 +354,15 @@ label{display:block;margin-top:10px;color:#ccc}
 <h2>Aviso sin cerrar</h2>
 <label>Texto del aviso (vacío = sin aviso)
 <input id="aviso" placeholder="Ej.: Hoy los tiempos en vivo pueden fallar"></label>
-<button class="gris" id="guardar-aviso">Guardar aviso</button>
+<label>Cuánto se queda (sale, se puede cerrar con ✕ y se va solo)
+<select id="aviso-segundos" style="font-size:18px;padding:12px;margin:6px 0;width:100%;box-sizing:border-box;border-radius:10px;border:1px solid #555;background:#1c1c1c;color:#fff">
+<option value="20">20 segundos</option>
+<option value="60" selected>1 minuto</option>
+<option value="300">5 minutos</option>
+<option value="3600">1 hora</option>
+<option value="86400">24 horas</option>
+</select></label>
+<button class="gris" id="guardar-aviso">Enviar aviso</button>
 <button class="gris" id="quitar-aviso">Quitar aviso</button>
 <h2>Ajustes de la aplicación (sin actualizar APK)</h2>
 <div class="estado">
@@ -378,7 +439,7 @@ $('cerrar-app').onclick=()=>guardar({mantenimiento_app:true,
   mensaje:$('mensaje').value,vuelta:$('vuelta').value},'Aplicación cerrada por mantenimiento.');
 $('abrir-todo').onclick=()=>guardar({mantenimiento_web:false,mantenimiento_app:false},'Todo abierto otra vez.');
 $('guardar-mensaje').onclick=()=>guardar({mensaje:$('mensaje').value,vuelta:$('vuelta').value},'Mensaje guardado.');
-$('guardar-aviso').onclick=()=>guardar({aviso:$('aviso').value},'Aviso guardado.');
+$('guardar-aviso').onclick=()=>guardar({aviso:$('aviso').value,aviso_segundos:Number($('aviso-segundos').value)},'Aviso enviado: sale, se puede cerrar y se va solo.');
 $('quitar-aviso').onclick=()=>guardar({aviso:''},'Aviso quitado.');
 $('guardar-ajustes').onclick=()=>guardar({ajustes:{
   tema_navidad:$('aj-tema-navidad').checked,

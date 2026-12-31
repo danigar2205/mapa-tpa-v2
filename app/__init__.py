@@ -421,21 +421,38 @@ def create_app():
         # web. Con aviso se sirve sin ETag ni gzip cacheado.
         try:
             from . import gestion as _gestion_aviso
-            aviso = _gestion_aviso.leer_estado()["aviso"].strip()
+            aviso, aviso_id, aviso_restantes = \
+                _gestion_aviso.aviso_vigente()
         except Exception:
-            aviso = ""
+            aviso, aviso_id, aviso_restantes = "", "", 0
         if aviso:
             import html as _html
             # En flujo como primer hijo del body: la banda reserva
-            # su sitio y no tapa la cabecera (antes era fija y en
-            # móvil cubría el título y los botones de arriba).
+            # su sitio y no tapa la cabecera. Cerrable con ✕ y
+            # autoexpira: sale y se va, no se queda permanente.
+            clave = _html.escape(aviso_id or aviso, quote=True)
             banda = (
                 '<div id="banda-aviso-gestion" role="status" '
                 'style="flex:0 0 auto;position:relative;z-index:99999;'
                 'background:#f6b500;color:#222629;'
                 'font-family:sans-serif;font-size:16px;font-weight:600;'
-                'text-align:center;padding:10px 14px">'
-                + _html.escape(aviso) + "</div>").encode("utf-8")
+                'text-align:center;padding:10px 52px 10px 14px">'
+                + _html.escape(aviso)
+                + '<button type="button" aria-label="Cerrar aviso" '
+                'style="position:absolute;right:6px;top:50%;'
+                'transform:translateY(-50%);width:44px;height:44px;'
+                'border:0;background:transparent;font-size:20px;'
+                'color:#222629;cursor:pointer" '
+                'onclick="try{sessionStorage.setItem('
+                "'aviso-cerrado','" + clave + "')}catch(e){};"
+                'this.parentNode.remove()">✕</button></div>'
+                '<script>(function(){var b=document.getElementById('
+                '"banda-aviso-gestion");if(!b)return;try{if('
+                'sessionStorage.getItem("aviso-cerrado")==="'
+                + clave + '"){b.remove();return;}}catch(e){}'
+                'setTimeout(function(){b.remove();},'
+                + str(max(1, aviso_restantes) * 1000)
+                + ');})();</script>').encode("utf-8")
             inicio_body = html.find(b"<body")
             fin_body = html.find(b">", inicio_body) if inicio_body >= 0 else -1
             if fin_body >= 0:
