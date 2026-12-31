@@ -22,6 +22,7 @@ from app.gtfsrt import avisos as avisos_mod
 from app.gtfsrt import cliente as cliente_mod
 from app.api import v2 as api_v2_mod
 from app.gtfsrt import identidad as identidad_mod
+from app import desvios_oficiales
 
 AHORA = int(time.time())
 # T05-01 Fraga-Zaragoza y su parada de Fraga (datasets reales).
@@ -275,6 +276,16 @@ class AvisosRenfeOtroNucleoTests(unittest.TestCase):
                          inicio=AHORA - 3600)
         alerta.informed_entity.add().stop_id = "10200"
         self.assertEqual(self._ids(feed), [])
+
+
+class AvisosDesviosOficialesTests(unittest.TestCase):
+    def test_navidad_urbano_incluye_buho_nochevieja(self):
+        avisos = desvios_oficiales.avisos_desvios()
+        navidad = next(a for a in avisos
+                       if a["id"] == "desvio-navidad-urbano")
+        self.assertIn("búho (N1–N7) con el doble de autobuses",
+                      navidad["texto"])
+        self.assertIn("PMRS hasta las 21:45", navidad["texto"])
 
 
 class AvisosEndpointTests(unittest.TestCase):

@@ -48,7 +48,7 @@ _DESVIOS = [
   ["34","41","42","54","Ci4","N2"], "2026-12-03", None,
   "https://zaragoza.avanzagrupo.com/paradas-suprimidas-por-obras-en-las-mismas-3/"),
  ("navidad-urbano", "Avanza Zaragoza", "urbano", "Horarios especiales de Navidad en bus urbano",
-  "24 y 31 de diciembre: los autobuses que lleguen a terminal desde las 21:00 finalizan servicio. 25 de diciembre y 1 de enero: inicio general a las 07:30. Consulta tu línea en el aviso oficial.",
+  "24 y 31 de diciembre: los autobuses que lleguen a terminal desde las 21:00 finalizan servicio. Esta noche hay búho (N1–N7) con el doble de autobuses. PMRS hasta las 21:45. 25 de diciembre y 1 de enero: inicio general a las 07:30. Consulta tu línea en el aviso oficial.",
   [], "2026-12-24", "2027-01-01",
   "https://zaragoza.avanzagrupo.com/category/alteraciones-del-servicio/"),
  ("eventos-diciembre", "Avanza Zaragoza", "urbano", "Manifestaciones y eventos de diciembre",
