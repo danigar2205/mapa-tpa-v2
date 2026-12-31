@@ -287,6 +287,17 @@ class AvisosDesviosOficialesTests(unittest.TestCase):
                       navidad["texto"])
         self.assertIn("PMRS hasta las 21:45", navidad["texto"])
 
+    def test_navidad_ctaz_incluye_buhos_nochevieja(self):
+        avisos = desvios_oficiales.avisos_desvios()
+        navidad = next(a for a in avisos
+                       if a["id"] == "desvio-ctaz-navidad")
+        self.assertIn(
+            "búhos CTAZ (N11, N12, N21, N22, N31, N41, N61, N63 y N64)",
+            navidad["texto"])
+        self.assertEqual(
+            navidad["lineas"],
+            ["N11", "N12", "N21", "N22", "N31", "N41", "N61", "N63", "N64"])
+
 
 class AvisosEndpointTests(unittest.TestCase):
     def setUp(self):

@@ -1,4 +1,4 @@
-"""Desvíos oficiales vigentes revisados el 2026-12-30.
+"""Desvíos oficiales vigentes revisados el 2026-12-31.
 
 Fuentes: Avanza Zaragoza, Ayuntamiento de Zaragoza, Tranvías de
 Zaragoza, CTAZ y Gobierno de Aragón. Catálogo curado con enlace
@@ -10,7 +10,7 @@ from datetime import datetime, time
 
 from . import config
 
-REVISADO = "2026-12-30"
+REVISADO = "2026-12-31"
 
 # id, fuente, modo, titulo, texto, lineas, inicio, fin, url
 _DESVIOS = [
@@ -75,8 +75,9 @@ _DESVIOS = [
   "2027-01-05", "2027-01-05",
   "https://www.ctaz.es/afecciones-al-recorrido-el-5-de-enero-por-cabalgata-de-reyes-en-zaragoza-3/"),
  ("ctaz-navidad", "CTAZ", "metropolitano", "CTAZ: horarios de Navidad",
-  "Final anticipado del servicio diurno el 24 y 31 de diciembre e inicio posterior el 25 de diciembre y 1 de enero en barrios rurales y área de Zaragoza.",
-  [], "2026-12-24", "2027-01-01",
+  "Final anticipado del servicio diurno el 24 y 31 de diciembre e inicio posterior el 25 de diciembre y 1 de enero en barrios rurales y área de Zaragoza. Esta noche hay búhos CTAZ (N11, N12, N21, N22, N31, N41, N61, N63 y N64) con horario habitual de víspera de festivo. Consulta tu línea en el aviso oficial.",
+  ["N11","N12","N21","N22","N31","N41","N61","N63","N64"],
+  "2026-12-24", "2027-01-01",
   "https://www.ctaz.es/horarios-navidad-2026/"),
  ("ctaz-terminales", "CTAZ", "metropolitano", "CTAZ: terminales trasladadas por obras del Portillo",
   "L619/L620 terminal en avenida Madrid 33 frente a la Aljafería y L110/L111 terminal en calle Diputados por las obras del Portillo. En Utebo, parada de plaza Joaquín Costa suprimida para L612/L700, nueva en Calvo Sotelo 21.",
