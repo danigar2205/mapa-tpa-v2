@@ -10633,10 +10633,11 @@
           '</strong>' : "") + '</header>' + pasosHtml + '</article>';
     }
     var html = "";
-    // Rutas directas urbano/tranvía (línea común a 800 m o menos
-    // de cada extremo) en timeline: camina, sube con sus minutos
-    // reales, baja y camina. Sin duración en el vehículo
-    // inventada: solo la espera real de la parada de subida.
+    // Rutas directas del grafo urbano y tranvía directo en timeline:
+    // camina, sube, baja y llega al destino. Los autobuses urbanos
+    // proceden del grafo direccional por patrón/sentido; no se deducen
+    // por compartir un número de línea entre dos paradas cercanas.
+    // Los minutos de subida solo se muestran cuando son datos reales.
     var rutasDirectas = alt.rutas_directas ||
       (alt.urbano_tranvia && alt.urbano_tranvia.rutas_directas) || [];
     // Rutas urbanas completas con transbordo: pasos claros
