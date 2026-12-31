@@ -410,11 +410,11 @@ def _rutas_directas(accesos_o, accesos_d, es_hoy):
 def _alternativas_viaje(resultado, fecha, ahora):
     """Alternativas honestas además de TPA/tren.
 
-    A pie, Bizi con estaciones reales, rutas directas
-    urbano/tranvía por línea común a ≤800 m de cada extremo
-    (hasta 3 paradas de subida, minutos reales completados en
-    paralelo) y accesos cercanos. No se inventa un recorrido
-    urbano completo ni la duración en el vehículo.
+    Incluye trayectos a pie, Bizi con estaciones reales, tranvía
+    directo cuando hay paradas compatibles y rutas completas de
+    autobús urbano obtenidas del grafo direccional por patrón y
+    sentido. Los minutos se completan desde la fuente municipal
+    cuando están disponibles; no se inventan recorridos ni tiempos.
     """
     origen = resultado.get("origen") or {}
     destino = resultado.get("destino") or {}
