@@ -1,4 +1,4 @@
-"""Desvíos oficiales vigentes revisados el 2026-12-31.
+"""Desvíos oficiales vigentes revisados el 2027-01-01.
 
 Fuentes: Avanza Zaragoza, Ayuntamiento de Zaragoza, Tranvías de
 Zaragoza, CTAZ y Gobierno de Aragón. Catálogo curado con enlace
@@ -10,7 +10,7 @@ from datetime import datetime, time
 
 from . import config
 
-REVISADO = "2026-12-31"
+REVISADO = "2027-01-01"
 
 # id, fuente, modo, titulo, texto, lineas, inicio, fin, url
 _DESVIOS = [
@@ -48,8 +48,8 @@ _DESVIOS = [
   ["34","41","42","54","Ci4","N2"], "2026-12-03", None,
   "https://zaragoza.avanzagrupo.com/paradas-suprimidas-por-obras-en-las-mismas-3/"),
  ("navidad-urbano", "Avanza Zaragoza", "urbano", "Horarios especiales de Navidad en bus urbano",
-  "24 y 31 de diciembre: los autobuses que lleguen a terminal desde las 21:00 finalizan servicio. Esta noche hay búho (N1–N7) con el doble de autobuses. PMRS hasta las 21:45. 25 de diciembre y 1 de enero: inicio general a las 07:30. Consulta tu línea en el aviso oficial.",
-  [], "2026-12-24", "2027-01-01",
+  "Hoy 1 de enero: inicio general a las 07:30. Consulta tu línea en el aviso oficial.",
+  [], "2027-01-01", "2027-01-01",
   "https://zaragoza.avanzagrupo.com/category/alteraciones-del-servicio/"),
  ("eventos-diciembre", "Avanza Zaragoza", "urbano", "Manifestaciones y eventos de diciembre",
   "Posibles desvíos y retrasos por manifestaciones y eventos durante diciembre en líneas del centro. Consulta el aviso oficial antes de viajar.",
@@ -57,12 +57,12 @@ _DESVIOS = [
   "2026-12-01", "2026-12-31",
   "https://zaragoza.avanzagrupo.com/category/alteraciones-del-servicio/"),
  ("tranvia-paros", "Tranvías de Zaragoza", "tranvia", "Paros parciales del tranvía con servicios mínimos",
-  "Próximos paros: 31 dic 12:00–14:20 (60 %), 2 ene 18:00–20:20 (50 %) y 5 ene 20:00–22:20 (50 %). El tranvía circula con servicio reducido en esas franjas.",
+  "Próximos paros: 2 ene 18:00–20:20 (50 %) y 5 ene 20:00–22:20 (50 %). El tranvía circula con servicio reducido en esas franjas.",
   ["L1"], "2026-12-04", "2027-01-05",
   "https://www.tranviasdezaragoza.es/informacion-de-servicio-paros-parciales-y-servicios-minimos-del-4-de-diciembre-al-5-de-enero/"),
- ("tranvia-navidad", "Tranvías de Zaragoza", "tranvia", "Tranvía en Nochevieja y Cabalgata",
-  "31 dic: últimas salidas a las 21:00 desde ambas terminales; servicio reanudado a las 00:07 con cuatro tranvías dobles cada 22,5 min durante toda la madrugada, enlazando con Año Nuevo. 5 ene, Cabalgata: interrupciones 17:00–18:00 plaza de España–Romareda, 18:00–19:15 plaza del Pilar-Murallas–Romareda y 19:15–21:00 plaza del Pilar-Murallas–plaza de España.",
-  ["L1"], "2026-12-31", "2027-01-05",
+ ("tranvia-navidad", "Tranvías de Zaragoza", "tranvia", "Tranvía en Cabalgata",
+  "5 ene, Cabalgata: interrupciones 17:00–18:00 plaza de España–Romareda, 18:00–19:15 plaza del Pilar-Murallas–Romareda y 19:15–21:00 plaza del Pilar-Murallas–plaza de España.",
+  ["L1"], "2027-01-05", "2027-01-05",
   "https://www.tranviasdezaragoza.es/disfruta-de-la-navidad-en-tranvia-2/"),
  ("ctaz-31", "CTAZ", "metropolitano", "CTAZ: afecciones el 31 de diciembre por evento deportivo",
   "Líneas L101/L102/L103, L201/L212, L210 y L211/L213/L214 afectadas durante el evento deportivo en el centro de Zaragoza. Consulta desvíos y últimas salidas en el aviso oficial.",
@@ -75,9 +75,9 @@ _DESVIOS = [
   "2027-01-05", "2027-01-05",
   "https://www.ctaz.es/afecciones-al-recorrido-el-5-de-enero-por-cabalgata-de-reyes-en-zaragoza-3/"),
  ("ctaz-navidad", "CTAZ", "metropolitano", "CTAZ: horarios de Navidad",
-  "Final anticipado del servicio diurno el 24 y 31 de diciembre e inicio posterior el 25 de diciembre y 1 de enero en barrios rurales y área de Zaragoza. Esta noche hay búhos CTAZ (N11, N12, N21, N22, N31, N41, N61, N63 y N64) con horario habitual de víspera de festivo. Consulta tu línea en el aviso oficial.",
-  ["N11","N12","N21","N22","N31","N41","N61","N63","N64"],
-  "2026-12-24", "2027-01-01",
+  "Hoy 1 de enero: inicio posterior del servicio en barrios rurales y área de Zaragoza. Consulta tu línea en el aviso oficial.",
+  [],
+  "2027-01-01", "2027-01-01",
   "https://www.ctaz.es/horarios-navidad-2026/"),
  ("ctaz-terminales", "CTAZ", "metropolitano", "CTAZ: terminales trasladadas por obras del Portillo",
   "L619/L620 terminal en avenida Madrid 33 frente a la Aljafería y L110/L111 terminal en calle Diputados por las obras del Portillo. En Utebo, parada de plaza Joaquín Costa suprimida para L612/L700, nueva en Calvo Sotelo 21.",

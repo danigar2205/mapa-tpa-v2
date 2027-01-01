@@ -279,24 +279,44 @@ class AvisosRenfeOtroNucleoTests(unittest.TestCase):
 
 
 class AvisosDesviosOficialesTests(unittest.TestCase):
-    def test_navidad_urbano_incluye_buho_nochevieja(self):
+    def test_ano_nuevo_urbano_sin_buho_de_anoche(self):
         avisos = desvios_oficiales.avisos_desvios()
         navidad = next(a for a in avisos
                        if a["id"] == "desvio-navidad-urbano")
-        self.assertIn("búho (N1–N7) con el doble de autobuses",
-                      navidad["texto"])
-        self.assertIn("PMRS hasta las 21:45", navidad["texto"])
+        self.assertEqual(
+            navidad["texto"],
+            "Hoy 1 de enero: inicio general a las 07:30. "
+            "Consulta tu línea en el aviso oficial.")
+        self.assertNotIn("Esta noche", navidad["texto"])
 
-    def test_navidad_ctaz_incluye_buhos_nochevieja(self):
+    def test_ano_nuevo_ctaz_sin_buhos_de_anoche(self):
         avisos = desvios_oficiales.avisos_desvios()
         navidad = next(a for a in avisos
                        if a["id"] == "desvio-ctaz-navidad")
-        self.assertIn(
-            "búhos CTAZ (N11, N12, N21, N22, N31, N41, N61, N63 y N64)",
-            navidad["texto"])
         self.assertEqual(
-            navidad["lineas"],
-            ["N11", "N12", "N21", "N22", "N31", "N41", "N61", "N63", "N64"])
+            navidad["texto"],
+            "Hoy 1 de enero: inicio posterior del servicio en "
+            "barrios rurales y área de Zaragoza. Consulta tu línea "
+            "en el aviso oficial.")
+        self.assertEqual(navidad["lineas"], [])
+
+    def test_paros_tranvia_sin_31_dic(self):
+        avisos = desvios_oficiales.avisos_desvios()
+        paros = next(a for a in avisos
+                     if a["id"] == "desvio-tranvia-paros")
+        self.assertNotIn("31 dic", paros["texto"])
+        self.assertIn("2 ene 18:00–20:20 (50 %)", paros["texto"])
+        self.assertIn("5 ene 20:00–22:20 (50 %)", paros["texto"])
+
+    def test_tranvia_solo_cabalgata_5_ene(self):
+        avisos = desvios_oficiales.avisos_desvios()
+        tranvia = next(a for a in avisos
+                       if a["id"] == "desvio-tranvia-navidad")
+        self.assertEqual(tranvia["titulo"], "Tranvía en Cabalgata")
+        self.assertNotIn("31 dic", tranvia["texto"])
+        self.assertIn("17:00–18:00", tranvia["texto"])
+        self.assertIn("18:00–19:15", tranvia["texto"])
+        self.assertIn("19:15–21:00", tranvia["texto"])
 
 
 class AvisosEndpointTests(unittest.TestCase):
