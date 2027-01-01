@@ -308,6 +308,16 @@ class AvisosDesviosOficialesTests(unittest.TestCase):
         self.assertIn("2 ene 18:00–20:20 (50 %)", paros["texto"])
         self.assertIn("5 ene 20:00–22:20 (50 %)", paros["texto"])
 
+    def test_tranvia_nocturno_y_refuerzo_domingo(self):
+        avisos = desvios_oficiales.avisos_desvios()
+        nocturno = next(a for a in avisos
+                        if a["id"] == "desvio-tranvia-nocturno")
+        self.assertEqual(nocturno["lineas"], ["L1"])
+        self.assertIn("01:30 las noches del 1, 2 y 5 de enero",
+                      nocturno["texto"])
+        self.assertIn("Domingo 3 de enero", nocturno["texto"])
+        self.assertIn("cada 8,5 min 17:00–21:00", nocturno["texto"])
+
     def test_tranvia_solo_cabalgata_5_ene(self):
         avisos = desvios_oficiales.avisos_desvios()
         tranvia = next(a for a in avisos
