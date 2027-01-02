@@ -504,7 +504,7 @@ def create_app():
     # estilo OSM estándar de siempre con rótulos locales en
     # español («Zaragoza»), con User-Agent identificado y
     # Referer, como exige su política de uso, caché en servidor
-    # y de 7 días en el navegador, y un reintento si tarda.
+    # y de 7 días en el navegador.
     # OpenStreetMap France se retiró el mismo día: rotula en
     # francés («Saragosse») y al hacer zoom se quedaba en gris
     # (Daniel, 16:46). CARTO también fuera: sin clave devuelve
@@ -515,50 +515,15 @@ def create_app():
     # el navegador. La ruta v4 salta las blancas ya cacheadas
     # en los móviles; v3 y la sin versión siguen vivas para
     # clientes antiguos.
-    _cache_teselas = {}
-    _orden_teselas = []
-    # Sesión compartida con pool: antes cada tesela sin caché abría
-    # conexión+TLS nuevos contra OSM (requests.get suelto), y un
-    # mapa pide 9-16 teselas de golpe sobre 4 hilos de gunicorn.
-    _sesion_teselas = requests.Session()
-    try:
-        from requests.adapters import HTTPAdapter as _HTTPAdapter
-        _sesion_teselas.mount(
-            "https://",
-            _HTTPAdapter(pool_connections=2, pool_maxsize=8,
-                         max_retries=0))
-    except Exception:
-        pass
-    import threading as _threading
-    _bloqueo_teselas = _threading.Lock()
-    _candados_teselas = {}
-
-    def _tesela_en_blanco(datos):
-        """PNG con la paleta toda blanca (o casi): tesela vacía.
-
-        Las teselas OSM son PNG con paleta (color type 3): si
-        todos los colores de la paleta son blancos, la imagen
-        es un rectángulo blanco aunque sea un PNG válido.
-        """
-        try:
-            i = 8
-            while i + 8 <= len(datos):
-                longitud = int.from_bytes(datos[i:i + 4], "big")
-                tipo = datos[i + 4:i + 8]
-                if tipo == b"PLTE":
-                    paleta = datos[i + 8:i + 8 + longitud]
-                    if not paleta:
-                        return True
-                    return all(
-                        paleta[j] >= 248 and paleta[j + 1] >= 248
-                        and paleta[j + 2] >= 248
-                        for j in range(0, len(paleta) - 2, 3))
-                if tipo in (b"IDAT", b"IEND"):
-                    return False
-                i += 12 + longitud
-        except Exception:
-            return False
-        return False
+    # Rendimiento (2027-01-02, Galaxy M12 con manchas grises):
+    # la caché/descarga vive en app/teselas.py con LRU por bytes,
+    # single-flight con espera máxima, seis descargas simultáneas
+    # como mucho y caché negativa breve. Antes una tesela lenta
+    # podía encolar hilos sin límite en el pool de requests y las
+    # teselas visibles nuevas esperaban detrás de las caducadas.
+    from .teselas import CacheTeselas, TeselaNoDisponible
+    from .teselas import tesela_en_blanco as _tesela_en_blanco
+    _cache_teselas = CacheTeselas()
 
     @app.route("/teselas/v4/<int:z>/<int:x>/<int:y>.png")
     @app.route("/teselas/v3/<int:z>/<int:x>/<int:y>.png")
@@ -571,51 +536,25 @@ def create_app():
         if x < 0 or y < 0 or x >= limite or y >= limite:
             return jsonify({"error": "No encontrado",
                             "codigo": "NO_ENCONTRADO"}), 404
-        clave = (z, x, y)
-        datos = _cache_teselas.get(clave)
-        if datos is None:
-            # Single-flight por tesela: la misma tesela pedida por
-            # varios mapas a la vez se descarga una sola vez.
-            with _bloqueo_teselas:
-                candado = _candados_teselas.setdefault(
-                    clave, _threading.Lock())
-            with candado:
-                datos = _cache_teselas.get(clave)
-                if datos is None:
-                    url = ("https://tile.openstreetmap.org/"
-                           "%d/%d/%d.png" % clave)
-                    for _intento in range(2):
-                        try:
-                            r = _sesion_teselas.get(
-                                url, timeout=(2, 4),
-                                headers={
-                                    "User-Agent": "MapaTPA/2.0 "
-                                    "(+https://mapa-tpa-v2.onrender.com)",
-                                    "Referer":
-                                        "https://mapa-tpa-v2.onrender.com/",
-                                })
-                            if (r.status_code == 200 and r.content
-                                    and r.content[:8]
-                                    == b"\x89PNG\r\n\x1a\n"
-                                    and not _tesela_en_blanco(
-                                        r.content)):
-                                datos = r.content
-                                break
-                        except Exception:
-                            continue
-                    if datos is not None:
-                        with _bloqueo_teselas:
-                            _cache_teselas[clave] = datos
-                            _orden_teselas.append(clave)
-                            while len(_orden_teselas) > 1500:
-                                _cache_teselas.pop(
-                                    _orden_teselas.pop(0), None)
-                            _candados_teselas.pop(clave, None)
-            if datos is None:
-                return jsonify({"error": "Tesela no disponible",
-                                "codigo": "TESELA_NO_DISPONIBLE"}), 502
-        respuesta = Response(datos, mimetype="image/png")
-        respuesta.headers["Cache-Control"] = "public, max-age=604800"
+        try:
+            datos = _cache_teselas.obtener(z, x, y)
+        except TeselaNoDisponible as e:
+            respuesta = jsonify({
+                "error": "Tesela no disponible",
+                "codigo": "TESELA_NO_DISPONIBLE"})
+            respuesta.status_code = 503 if e.ocupado else 502
+            respuesta.headers["Cache-Control"] = "no-store"
+            respuesta.headers["Retry-After"] = str(e.reintentar_en)
+            return respuesta
+        import hashlib as _hashlib
+        etag = '"%s"' % _hashlib.sha256(datos).hexdigest()[:20]
+        if request.headers.get("If-None-Match") == etag:
+            respuesta = Response(status=304)
+        else:
+            respuesta = Response(datos, mimetype="image/png")
+        respuesta.headers["ETag"] = etag
+        respuesta.headers["Cache-Control"] = (
+            "public, max-age=604800, stale-while-revalidate=86400")
         return respuesta
 
     @app.route("/")

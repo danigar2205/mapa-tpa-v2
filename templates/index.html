@@ -2848,9 +2848,14 @@
     // sin clave) y OpenStreetMap France también (rótulos en
     // francés y grises al hacer zoom). La v4 en
     // la ruta salta las teselas blancas guardadas en caché.
-    // keepBuffer alto para que al hacer zoom no salgan grises.
+    // keepBuffer 1 (antes 4): con 4, Leaflet pedía de golpe más
+    // de cien teselas alrededor de la vista y saturaba el proxy
+    // propio; las visibles esperaban detrás de las de fuera y
+    // salían manchas grises. updateWhenIdle evita encolar las
+    // teselas de cada posición intermedia al arrastrar.
     capaTeselas = L.tileLayer("/teselas/v4/{z}/{x}/{y}.png", {
-      maxZoom: 19, keepBuffer: 4, updateWhenIdle: false,
+      maxZoom: 19, keepBuffer: 1, updateWhenIdle: true,
+      updateWhenZooming: false,
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
     }).addTo(mapa);
     // Tesela fallida o en blanco (servidor frío: el servidor ya
@@ -8283,7 +8288,8 @@
           [centro.lat, centro.lng], st.loc || st.centro ? st.zoom : 13);
         zona._biziMapa = mapa;
         var capaBizi = L.tileLayer('/teselas/v4/{z}/{x}/{y}.png',
-          { maxZoom: 19,
+          { maxZoom: 19, keepBuffer: 1, updateWhenIdle: true,
+          updateWhenZooming: false,
           attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
         }).addTo(mapa);
         capaBizi.on('tileerror', function (e) {
