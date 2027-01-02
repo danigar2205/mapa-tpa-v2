@@ -645,6 +645,10 @@ def _descargar_feed_con_lock(nombre):
         entrada = _CACHE_RT.get(nombre)
         if entrada and time.monotonic() - entrada[0] < _TTL_RT_SEGUNDOS:
             return entrada[1], dict(entrada[2])
+        if entrada and entrada[1] is not None \
+                and entrada[2].get("origen") == "empuje" \
+                and time.monotonic() - entrada[0] < 180:
+            return entrada[1], dict(entrada[2])
         feed = None
         estado = {"disponible": False, "actualizado": None,
                   "timestamp": None, "entidades": 0, "error": None}
@@ -701,6 +705,13 @@ def _descargar_feed_con_lock(nombre):
         except Exception as exc:  # red, TLS, parseo: se declara
             estado["error"] = type(exc).__name__
         _ULTIMO_INTENTO_RT[nombre] = time.monotonic()
+        actual = _CACHE_RT.get(nombre)
+        if feed is None and actual and actual[1] is not None \
+                and actual[2].get("origen") == "empuje" \
+                and time.monotonic() - actual[0] < 180:
+            # Un empuje llegó mientras esta descarga colgada
+            # esperaba: no pisar la copia buena con el error.
+            return actual[1], dict(actual[2])
         if feed is None and entrada and entrada[1] is not None \
                 and time.monotonic() - entrada[0] \
                 < _MAX_COPIA_RT_SEGUNDOS:
