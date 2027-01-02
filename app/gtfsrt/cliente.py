@@ -127,7 +127,7 @@ def _es_html(contenido):
     return inicio.startswith((b"<!doctype", b"<html"))
 
 
-def _guardar_foto(clave, contenido):
+def _guardar_foto(clave, contenido, origen="descarga"):
     """Deja la última foto buena del feed y despierta a quien espera
     en frío su primera descarga."""
     with state.FOTO_GTFSRT_COND:
@@ -135,8 +135,47 @@ def _guardar_foto(clave, contenido):
             "timestamp": time.monotonic(),
             "epoch": time.time(),
             "content": contenido,
+            "origen": origen,
         }
         state.FOTO_GTFSRT_COND.notify_all()
+
+
+def guardar_feed_empujado(clave_feed, contenido):
+    """Foto GTFS-RT empujada desde fuera (hook de Muse).
+
+    La salida de red de este servicio en Render se cuelga contra
+    GMV/Renfe y hasta contra el proxy v1 (2027-01-02), mientras
+    fuera el feed responde en <1 s. El hook descarga el feed
+    oficial y lo empuja aquí autenticado; se valida parseando y
+    se guarda como foto/caché del feed directo. Devuelve True si
+    era un feed válido de una clave conocida.
+    """
+    destino = {
+        "gmv-vehiclepositions": (
+            "vehiclepositions", config.VEHICLES_ENDPOINTS[0]),
+        "gmv-tripupdates": (
+            "tripupdates", config.TRIPUPDATES_ENDPOINTS[0]),
+        "gmv-servicealerts": (
+            "servicealerts", config.SERVICEALERTS_ENDPOINTS[0]),
+    }.get(str(clave_feed or "").lower())
+    if destino is None or not contenido or _es_html(contenido):
+        return False
+    try:
+        parsear_feed(contenido)
+    except Exception:
+        return False
+    familia, url = destino
+    clave = (familia, url)
+    with state.CACHE_GTFSRT_LOCK:
+        state.CACHE_RESPUESTAS_GTFSRT[clave] = {
+            "timestamp": time.monotonic(),
+            "ttl": 90,
+            "status_code": 200,
+            "content": contenido,
+        }
+        state.ULTIMO_ERROR_GTFSRT.pop(clave, None)
+    _guardar_foto(clave, contenido, origen="empuje")
+    return True
 
 
 def _registrar_error_feed(clave, tipo, mensaje, status_code, duracion):
@@ -751,6 +790,17 @@ def obtener_respuesta_cacheada(url, familia, ttl_segundos, headers,
     if permitir_obsoleta:
         return _obtener_foto_feed(clave, url, familia, ttl_segundos,
                                   headers, timeout, espera_frio)
+    # Foto empujada reciente: no descargar directo (se cuelga
+    # desde Render) mientras el empuje externo siga llegando.
+    with state.FOTO_GTFSRT_COND:
+        foto = state.FOTO_GTFSRT.get(clave)
+        if foto and foto.get("origen") == "empuje" \
+                and foto.get("content") \
+                and time.monotonic() - foto["timestamp"] < 90:
+            return SimpleNamespace(
+                status_code=200, content=foto["content"],
+                antiguedad_segundos=time.monotonic()
+                - foto["timestamp"])
 
     # En backoff no se descarga: se devuelve el error cacheado (o
     # error vacío) hasta que toque reintentar.

@@ -418,6 +418,40 @@ class FotoFeedTests(unittest.TestCase):
             self.assertIn("proxy-rt", llamadas[0])
 
 
+    def test_feed_empujado_se_sirve_sin_descargar_directo(self):
+        # Empuje externo autenticado: la foto queda y el registro
+        # la usa sin intentar la directa que se cuelga en Render.
+        import os as _os
+        from unittest import mock as _mock
+        from google.transit import gtfs_realtime_pb2
+        _feed = gtfs_realtime_pb2.FeedMessage()
+        _feed.header.gtfs_realtime_version = "2.0"
+        contenido = _feed.SerializeToString()
+        with _mock.patch.dict(_os.environ,
+                              {"CENTRO_GESTION_RUTA": "secreto-test"}):
+            cliente_http = app.test_client()
+            r = cliente_http.post(
+                "/api/v2/feed-rt/ingesta/gmv-vehiclepositions",
+                data=contenido,
+                headers={"X-MapaTPA-Ingesta": "secreto-test"})
+            self.assertEqual(r.status_code, 200)
+            r_mal = cliente_http.post(
+                "/api/v2/feed-rt/ingesta/gmv-vehiclepositions",
+                data=contenido,
+                headers={"X-MapaTPA-Ingesta": "malo"})
+            self.assertEqual(r_mal.status_code, 401)
+
+        def no_descargar(*args, **kwargs):
+            raise AssertionError("no debe descargar directo")
+
+        with mock.patch.object(state.session, "get",
+                               side_effect=no_descargar):
+            r2 = cliente.obtener_respuesta_cacheada(
+                URL_VP, "vehiclepositions", 5, {}, 8)
+        self.assertEqual(r2.status_code, 200)
+        self.assertEqual(r2.content, contenido)
+
+
 
 if __name__ == "__main__":
     unittest.main()

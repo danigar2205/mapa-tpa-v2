@@ -716,6 +716,48 @@ def _descargar_varios(nombres):
         return {n: f.result() for n, f in futuros.items()}
 
 
+def guardar_feed_empujado(nombre, contenido):
+    """Feed Renfe empujado desde fuera (hook), validado y cacheado.
+
+    Misma raíz que GMV: la salida de este servicio se cuelga
+    contra Renfe. Solo nombres fijos; nunca se inventan trenes.
+    """
+    if nombre not in _FEEDS_RT or not contenido:
+        return False
+    try:
+        os.environ.setdefault(
+            "PROTOCOL_BUFFERS_PYTHON_IMPLEMENTATION", "python")
+        from google.transit import gtfs_realtime_pb2
+        feed = gtfs_realtime_pb2.FeedMessage()
+        if _FEEDS_RT[nombre].endswith(".json"):
+            from google.protobuf import json_format
+            json_format.ParseDict(
+                json.loads(contenido.decode("utf-8")), feed,
+                ignore_unknown_fields=True)
+        else:
+            feed.ParseFromString(contenido)
+    except Exception:
+        return False
+    cabecera_ts = int(feed.header.timestamp) \
+        if feed.header.HasField("timestamp") else None
+    estado = {
+        "disponible": True,
+        "actualizado": (
+            datetime.fromtimestamp(
+                cabecera_ts, config.ZONA_HORARIA).strftime("%H:%M:%S")
+            if cabecera_ts else None),
+        "timestamp": cabecera_ts,
+        "entidades": len(feed.entity),
+        "error": None,
+        "obsoleto": bool(
+            cabecera_ts and time.time() - cabecera_ts
+            > _MAX_ANTIGUEDAD_FEED_SEGUNDOS),
+    }
+    _CACHE_RT[nombre] = (time.monotonic(), feed, estado)
+    _ULTIMO_INTENTO_RT[nombre] = time.monotonic()
+    return True
+
+
 def _es_viaje_aragon(trip_id, route_id, indice):
     """True si la entidad RT es de un tren/estación de Aragón."""
     if trip_id and trip_id in indice["alias"]:
