@@ -1,4 +1,4 @@
-"""Desvíos oficiales vigentes revisados el 2027-01-01.
+"""Desvíos oficiales vigentes revisados el 2027-01-02.
 
 Fuentes: Avanza Zaragoza, Ayuntamiento de Zaragoza, Tranvías de
 Zaragoza, CTAZ y Gobierno de Aragón. Catálogo curado con enlace
@@ -10,7 +10,7 @@ from datetime import datetime, time
 
 from . import config
 
-REVISADO = "2027-01-01"
+REVISADO = "2027-01-02"
 
 # id, fuente, modo, titulo, texto, lineas, inicio, fin, url
 _DESVIOS = [
@@ -50,6 +50,11 @@ _DESVIOS = [
  ("navidad-urbano", "Avanza Zaragoza", "urbano", "Horarios especiales de Navidad en bus urbano",
   "Hoy 1 de enero: inicio general a las 07:30. Consulta tu línea en el aviso oficial.",
   [], "2027-01-01", "2027-01-01",
+  "https://zaragoza.avanzagrupo.com/category/alteraciones-del-servicio/"),
+ ("urbano-cabalgata", "Avanza Zaragoza", "urbano", "Cabalgata de Reyes: desvíos en bus urbano",
+  "5 ene, aprox. 17:30–20:30: desvíos en 21 líneas por Tenor Fleta, Goya, Cortes de Aragón, Hernán Cortés, Puerta del Carmen, César Augusto y Coso. Hacia las 19:00, segunda fase por el corte de Echegaray y Caballero. Consulta tu línea y sentido en el aviso oficial.",
+  ["21","22","23","25","28","29","31","32","33","34","35","36","38","39","41","51","52","Ci1","Ci2","Ci3","Ci4"],
+  "2027-01-05", "2027-01-05",
   "https://zaragoza.avanzagrupo.com/category/alteraciones-del-servicio/"),
  ("eventos-diciembre", "Avanza Zaragoza", "urbano", "Manifestaciones y eventos de diciembre",
   "Posibles desvíos y retrasos por manifestaciones y eventos durante diciembre en líneas del centro. Consulta el aviso oficial antes de viajar.",

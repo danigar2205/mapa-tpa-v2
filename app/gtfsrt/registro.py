@@ -140,6 +140,13 @@ _sucio = False
 # operación con Redis fue bien.
 _cliente_redis_cache = None
 _redis_ok = False
+_redis_ultimo_error = None
+_redis_comprobado_epoch = None
+# Cortacircuitos: tras un fallo de Redis no se reintenta en cada
+# guardado (cada intento costaba timeouts en serie dentro del
+# tick); el fichero local sigue guardando y a los 60 s se prueba
+# otra vez. Sin esto, Redis caído ralentizaba el registrador.
+_redis_no_reintentar_hasta = 0.0
 
 # Hilo registrador (idempotente; ver iniciar_registrador).
 _bloqueo_hilo = threading.Lock()
@@ -628,9 +635,35 @@ def _obtener_cliente_redis():
 
 def _reiniciar_cliente_redis() -> None:
     """Olvida el cliente Redis cacheado (para tests)."""
-    global _cliente_redis_cache, _redis_ok
+    global _cliente_redis_cache, _redis_ok, _redis_ultimo_error
+    global _redis_comprobado_epoch, _redis_no_reintentar_hasta
     _cliente_redis_cache = None
     _redis_ok = False
+    _redis_ultimo_error = None
+    _redis_comprobado_epoch = None
+    _redis_no_reintentar_hasta = 0.0
+
+
+def _redis_fallo(exc) -> None:
+    global _redis_ok, _redis_ultimo_error, _redis_comprobado_epoch
+    global _redis_no_reintentar_hasta
+    _redis_ok = False
+    _redis_ultimo_error = f"{type(exc).__name__}: {exc}"[:200]
+    _redis_comprobado_epoch = int(time.time())
+    _redis_no_reintentar_hasta = time.monotonic() + 60
+
+
+def _redis_bien() -> None:
+    global _redis_ok, _redis_ultimo_error, _redis_comprobado_epoch
+    global _redis_no_reintentar_hasta
+    _redis_ok = True
+    _redis_ultimo_error = None
+    _redis_comprobado_epoch = int(time.time())
+    _redis_no_reintentar_hasta = 0.0
+
+
+def _redis_en_pausa() -> bool:
+    return time.monotonic() < _redis_no_reintentar_hasta
 
 
 def _segundos_hasta_fin_dia() -> int:
@@ -650,35 +683,35 @@ def _leer_redis():
     """(pasos, ocupaciones) de hoy en Redis, o None si no hay nada
     válido (sin Redis, clave ausente, fecha de otro día o error).
     Nunca lanza."""
-    global _redis_ok
     cliente = _obtener_cliente_redis()
-    if cliente is None:
+    if cliente is None or _redis_en_pausa():
         return None
     try:
         crudo = cliente.get(config.REGISTRO_VIVO_REDIS_KEY)
     except Exception as exc:
-        _redis_ok = False
+        _redis_fallo(exc)
         print(f"[REGISTRO VIVO ERROR] no se pudo leer Redis: {exc}")
         return None
+    # GET correcto aunque la clave no exista (día nuevo, TTL
+    # caducado): Redis responde. Antes redis_ok quedaba False
+    # todo el día si aún no había pasos que guardar y el estado
+    # decía «Redis caído» con Redis sano (2027-01-01).
+    _redis_bien()
     if crudo is None:
         return None
     try:
         datos = json.loads(crudo)
     except (ValueError, TypeError, UnicodeError):
         return None
-    limpios = _validar_store(datos)
-    if limpios is not None:
-        _redis_ok = True
-    return limpios
+    return _validar_store(datos)
 
 
 def _escribir_redis(datos) -> bool:
     """Escribe todo el store en Redis (clave única, TTL hasta fin de
     día). Devuelve True si se escribió, False si no hay Redis o
     falló (sin lanzar)."""
-    global _redis_ok
     cliente = _obtener_cliente_redis()
-    if cliente is None:
+    if cliente is None or _redis_en_pausa():
         return False
     try:
         cliente.set(
@@ -687,10 +720,10 @@ def _escribir_redis(datos) -> bool:
             ex=_segundos_hasta_fin_dia(),
         )
     except Exception as exc:
-        _redis_ok = False
+        _redis_fallo(exc)
         print(f"[REGISTRO VIVO ERROR] no se pudo guardar en Redis: {exc}")
         return False
-    _redis_ok = True
+    _redis_bien()
     return True
 
 
@@ -2156,6 +2189,8 @@ def estado_registrador() -> dict:
         # bien. Sin Redis el registro vive solo en el fichero local.
         "redis_configurado": _obtener_cliente_redis() is not None,
         "redis_ok": _redis_ok,
+        "redis_ultimo_error": _redis_ultimo_error,
+        "redis_comprobado_epoch": _redis_comprobado_epoch,
     }
 
 

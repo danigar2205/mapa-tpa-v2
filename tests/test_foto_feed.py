@@ -215,6 +215,7 @@ class FotoFeedTests(unittest.TestCase):
             liberar.wait(timeout=30)
             return SimpleNamespace(status_code=200, content=b"\n\x00feed")
 
+        sesion_vieja = state.session
         try:
             with mock.patch.object(state.session, "get",
                                    side_effect=colgada):
@@ -235,6 +236,10 @@ class FotoFeedTests(unittest.TestCase):
             # Ya no figura como descarga en curso.
             self.assertNotIn(("vehiclepositions", URL_VP),
                              state.DESCARGA_GTFSRT_EN_CURSO)
+            # La sesión se rota: el pool viejo (pool_maxsize=2)
+            # quedaba ocupado por descargas abandonadas y las
+            # siguientes esperaban en su cola (2027-01-02).
+            self.assertIsNot(state.session, sesion_vieja)
         finally:
             liberar.set()
 

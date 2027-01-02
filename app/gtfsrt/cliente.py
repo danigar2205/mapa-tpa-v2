@@ -207,6 +207,31 @@ def _descargar_con_limite_total(url, cabeceras, timeout):
     hilo.start()
     hilo.join(timeout=limite_total)
     if hilo.is_alive():
+        # Rotar la sesión compartida (2027-01-02): su pool tiene
+        # pool_maxsize=2 y cada descarga abandonada por timeout
+        # duro (DNS/TLS colgados) dejaba una conexión ocupada;
+        # con dos, todas las descargas siguientes esperaban en la
+        # cola del pool hasta agotar el timeout duro aunque GMV
+        # respondiera en <1 s. Sesión nueva = pool nuevo; la
+        # vieja se cierra y su hilo abandonado muere con ella.
+        # Las descargas van serializadas por el lock global, así
+        # que nadie más está usando la sesión en este momento.
+        try:
+            vieja = state.session
+            nueva = requests.Session()
+            try:
+                from requests.adapters import HTTPAdapter
+                adaptador = HTTPAdapter(pool_connections=1,
+                                        pool_maxsize=2,
+                                        max_retries=0)
+                nueva.mount("https://", adaptador)
+                nueva.mount("http://", adaptador)
+            except Exception:
+                pass
+            state.session = nueva
+            vieja.close()
+        except Exception:
+            pass
         raise _TimeoutTotalFeed(
             f"descarga sin terminar en {limite_total:.0f} s "
             "(DNS/conexión/TLS/lectura colgados)")

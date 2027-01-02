@@ -104,20 +104,28 @@ def _cacheado(clave, ttl, construir, max_respaldo=None, esperar=True):
             return entrada[1]
         candado_clave = _candados_clave.setdefault(
             clave, threading.Lock())
-    if not esperar and not candado_clave.acquire(blocking=False):
-        # Cerca-de en frío: otro hilo ya descarga; no encolar
-        # peticiones de gunicorn tras el single-flight. Se sirve
-        # respaldo dentro de su tope o sin dato inmediato.
+    if not esperar:
+        # Cerca-de en frío: nunca construir en el hilo de la
+        # petición. Si nadie descarga, se lanza en segundo plano
+        # y se sirve respaldo/catálogo guardado al momento.
+        if candado_clave.acquire(blocking=False):
+            def _fondo():
+                try:
+                    _cacheado_con_candado(
+                        clave, ttl, construir, max_respaldo,
+                        candado_clave, False)
+                except Exception:
+                    pass
+                finally:
+                    candado_clave.release()
+            threading.Thread(target=_fondo, daemon=True,
+                             name="municipal-" + clave).start()
         with _candado:
             entrada = _cache.get(clave)
         if entrada and (max_respaldo is None or time.time() - entrada[0] < max_respaldo):
             return entrada[1]
         raise RuntimeError('fuente municipal cargando')
-    try:
-        return _cacheado_con_candado(clave, ttl, construir, max_respaldo, candado_clave, esperar)
-    finally:
-        if not esperar:
-            candado_clave.release()
+    return _cacheado_con_candado(clave, ttl, construir, max_respaldo, candado_clave, esperar)
 
 
 def _cacheado_con_candado(clave, ttl, construir, max_respaldo, candado_clave, esperar):
@@ -988,15 +996,25 @@ def _cargar_bizi():
     return estaciones
 
 
+_CLIENTE_REDIS = None
+
+
 def _redis():
+    # Cliente único cacheado: crear uno por llamada abría
+    # conexiones nuevas sin cerrar contra el Redis gratuito.
+    global _CLIENTE_REDIS
+    if _CLIENTE_REDIS is not None:
+        return _CLIENTE_REDIS
     try:
         import redis as redis_lib
         from . import config as _config
         url = _config.REGISTRO_VIVO_REDIS_URL
         if not url:
             return None
-        return redis_lib.from_url(url, socket_timeout=3,
-                                  decode_responses=True)
+        _CLIENTE_REDIS = redis_lib.from_url(
+            url, socket_connect_timeout=2, socket_timeout=3,
+            decode_responses=True)
+        return _CLIENTE_REDIS
     except Exception:
         return None
 

@@ -928,6 +928,16 @@ class RegistroVivoRedisTests(unittest.TestCase):
             estado = registro_mod.estado_registrador()
         self.assertFalse(estado["redis_configurado"])
 
+    def test_redis_sano_sin_clave_no_sale_caido(self):
+        # Regresión 2027-01-01: día nuevo sin clave en Redis y sin
+        # pasos aún que guardar; el estado decía redis_ok False
+        # todo el día («Redis caído») con Redis respondiendo.
+        registro_mod.cargar_registro()
+        estado = registro_mod.estado_registrador()
+        self.assertTrue(estado["redis_configurado"])
+        self.assertTrue(estado["redis_ok"])
+        self.assertIsNone(estado["redis_ultimo_error"])
+
     def test_estado_muestra_redis_tras_guardar(self):
         registro_mod.registrar_paso(TRIP_T0501, STOP_FRAGA, 1000)
         registro_mod.guardar_registro()

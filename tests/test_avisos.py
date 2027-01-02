@@ -8,6 +8,7 @@ combina ambas fuentes con vigentes primero.
 """
 import os
 import time
+from datetime import datetime
 import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -25,6 +26,7 @@ from app.gtfsrt import identidad as identidad_mod
 from app import desvios_oficiales
 
 AHORA = int(time.time())
+ANO_NUEVO = datetime(2027, 1, 1, 12, tzinfo=config_mod.ZONA_HORARIA).timestamp()
 # T05-01 Fraga-Zaragoza y su parada de Fraga (datasets reales).
 ROUTE_T0501 = "d3efc296-1916-41c3-90c2-166ff0e8e4fb"
 STOP_FRAGA = "51d66e5a-5e4f-45e5-96b2-da375c2ff9ee"
@@ -280,7 +282,7 @@ class AvisosRenfeOtroNucleoTests(unittest.TestCase):
 
 class AvisosDesviosOficialesTests(unittest.TestCase):
     def test_ano_nuevo_urbano_sin_buho_de_anoche(self):
-        avisos = desvios_oficiales.avisos_desvios()
+        avisos = desvios_oficiales.avisos_desvios(ahora=ANO_NUEVO)
         navidad = next(a for a in avisos
                        if a["id"] == "desvio-navidad-urbano")
         self.assertEqual(
@@ -290,7 +292,7 @@ class AvisosDesviosOficialesTests(unittest.TestCase):
         self.assertNotIn("Esta noche", navidad["texto"])
 
     def test_ano_nuevo_ctaz_sin_buhos_de_anoche(self):
-        avisos = desvios_oficiales.avisos_desvios()
+        avisos = desvios_oficiales.avisos_desvios(ahora=ANO_NUEVO)
         navidad = next(a for a in avisos
                        if a["id"] == "desvio-ctaz-navidad")
         self.assertEqual(
@@ -317,6 +319,16 @@ class AvisosDesviosOficialesTests(unittest.TestCase):
                       nocturno["texto"])
         self.assertIn("Domingo 3 de enero", nocturno["texto"])
         self.assertIn("cada 8,5 min 17:00–21:00", nocturno["texto"])
+
+    def test_urbano_cabalgata_5_ene(self):
+        avisos = desvios_oficiales.avisos_desvios()
+        urbano = next(a for a in avisos
+                      if a["id"] == "desvio-urbano-cabalgata")
+        self.assertEqual(urbano["modo"], "urbano")
+        self.assertEqual(len(urbano["lineas"]), 21)
+        self.assertIn("Ci4", urbano["lineas"])
+        self.assertIn("17:30–20:30", urbano["texto"])
+        self.assertIn("Echegaray y Caballero", urbano["texto"])
 
     def test_tranvia_solo_cabalgata_5_ene(self):
         avisos = desvios_oficiales.avisos_desvios()
