@@ -609,6 +609,12 @@ def _descargar_feed(nombre):
     if entrada and ahora_mono - entrada[0] < _TTL_RT_SEGUNDOS:
         return entrada[1], dict(entrada[2])
     if entrada and entrada[1] is not None \
+            and entrada[2].get("origen") == "empuje" \
+            and ahora_mono - entrada[0] < 180:
+        # Empuje externo activo: no intentar la directa que se
+        # cuelga desde Render ni acumular hilos de refresco.
+        return entrada[1], dict(entrada[2])
+    if entrada and entrada[1] is not None \
             and ahora_mono - entrada[0] < _MAX_COPIA_RT_SEGUNDOS:
         if ahora_mono - _ULTIMO_INTENTO_RT.get(nombre, 0) \
                 >= _TTL_RT_SEGUNDOS \
@@ -752,6 +758,7 @@ def guardar_feed_empujado(nombre, contenido):
         "obsoleto": bool(
             cabecera_ts and time.time() - cabecera_ts
             > _MAX_ANTIGUEDAD_FEED_SEGUNDOS),
+        "origen": "empuje",
     }
     _CACHE_RT[nombre] = (time.monotonic(), feed, estado)
     _ULTIMO_INTENTO_RT[nombre] = time.monotonic()

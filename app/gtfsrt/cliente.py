@@ -736,7 +736,9 @@ def _obtener_foto_feed(clave, url, familia, ttl_segundos, headers,
             else:
                 contenido = None
         if contenido is not None:
-            if antiguedad > ttl_segundos:
+            if antiguedad > ttl_segundos and not (
+                    foto.get("origen") == "empuje"
+                    and antiguedad < 180):
                 _lanzar_refresco(clave, url, familia, ttl_segundos,
                                  headers, timeout, origen_usuario=True)
             return SimpleNamespace(
@@ -796,7 +798,7 @@ def obtener_respuesta_cacheada(url, familia, ttl_segundos, headers,
         foto = state.FOTO_GTFSRT.get(clave)
         if foto and foto.get("origen") == "empuje" \
                 and foto.get("content") \
-                and time.monotonic() - foto["timestamp"] < 90:
+                and time.monotonic() - foto["timestamp"] < 180:
             return SimpleNamespace(
                 status_code=200, content=foto["content"],
                 antiguedad_segundos=time.monotonic()
