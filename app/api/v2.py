@@ -2826,6 +2826,34 @@ def get_cerca_de():
         return _error(e.mensaje, e.codigo_http)
 
 
+# Diagnóstico temporal de salida (2027-01-02): GMV, Renfe y el
+# proxy v1 se cuelgan desde este servicio y fuera responden.
+# Claves fijas y resultado cacheado 120 s; retirar al cerrar.
+_DIAG_SALIDA_URLS = {
+    "gmv": "https://tpaits.gmv.com/gtfsrtapi/api/vehiclepositions",
+    "renfe": "https://gtfsrt.renfe.com/vehicle_positions.pb",
+    "proxy-v1": "https://mapa-tpa.onrender.com/api/proxy-rt/gmv-vehiclepositions",
+    "ayuntamiento": "https://www.zaragoza.es/sede/servicio/urbanismo-infraestructuras/transporte-urbano/tranvia.json",
+    "github": "https://raw.githubusercontent.com/danigar2205/mapa-tpa-v2/main/README.md",
+    "cloudflare": "https://www.cloudflare.com/cdn-cgi/trace",
+}
+_DIAG_SALIDA_CACHE = {}
+
+
+@bp.route("/diag-salida/<clave>", methods=["GET"])
+def get_diag_salida(clave):
+    url = _DIAG_SALIDA_URLS.get(str(clave or "").lower())
+    if not url:
+        return _error("Clave desconocida", 404)
+    ahora = time.time()
+    entrada = _DIAG_SALIDA_CACHE.get(clave)
+    if entrada and ahora - entrada[0] < 120:
+        return jsonify(entrada[1])
+    resultado = cliente.diagnostico_red_gmv(url, timeout=3.0)
+    _DIAG_SALIDA_CACHE[clave] = (ahora, resultado)
+    return jsonify(resultado)
+
+
 # /diag-red se retiró el 2026-12-29: era un diagnóstico temporal
 # (2026-12-13) y quedó como ruta pública sin autenticación que
 # lanzaba sondas DNS/TCP/TLS y tres descargas contra GMV en cada
