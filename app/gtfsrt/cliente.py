@@ -660,6 +660,11 @@ def _lanzar_refresco(clave, url, familia, ttl_segundos, headers, timeout,
     instante: no martillearla mientras una petición espera en frío)
     o si el feed está en backoff tras un fallo/cuelgue.
     """
+    with state.FOTO_GTFSRT_COND:
+        foto = state.FOTO_GTFSRT.get(clave)
+        if foto and foto.get("origen") == "empuje" \
+                and time.monotonic() - foto["timestamp"] < 180:
+            return False
     if backoff_restante_segundos(clave) > 0:
         respaldo = url_proxy_respaldo(url)
         if not respaldo or backoff_restante_segundos(
@@ -725,6 +730,11 @@ def _obtener_foto_feed(clave, url, familia, ttl_segundos, headers,
                         "epoch": time.time() - max(
                             0.0, time.monotonic() - cacheada["timestamp"]),
                         "content": cacheada["content"],
+                        # No perder el origen: si la caché vino de
+                        # un empuje, adoptar sin origen relanzaba
+                        # la descarga directa que se cuelga.
+                        "origen": (foto or {}).get("origen")
+                        or cacheada.get("origen") or "descarga",
                     }
         with state.FOTO_GTFSRT_COND:
             foto = state.FOTO_GTFSRT.get(clave)
