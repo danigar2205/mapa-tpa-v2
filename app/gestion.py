@@ -33,16 +33,41 @@ _FICHERO_RESPALDO = "/tmp/mapa-tpa-gestion.json"
 _AJUSTES_DEFECTO = {
     "tema_navidad": True,
     "saludo_navidad": "Feliz Navidad",
+    # Pequeños cambios sin APK (2027-01-02): textos y piezas de
+    # Inicio, copos independientes del saludo y ritmo visual.
+    "saludo_inicio": "",
+    "subtitulo_inicio": "Todo el transporte de Aragón",
+    "texto_buscador_inicio": "Busca dirección, lugar o parada",
+    "mostrar_avisos_inicio": True,
+    "mostrar_modos_inicio": True,
+    "copos_activos": True,
+    "copos_cantidad": 42,
+    "copos_velocidad_pct": 100,
+    "animaciones_activas": True,
+    "refresco_pantallas_s": 30,
     "calendario_activo": True,
     "cache_vehiculos_s": 15,
     "cache_salidas_s": 45,
     "gestion_intervalo_s": 30,
 }
 _AJUSTES_RANGOS = {
+    "copos_cantidad": (0, 100),
+    "copos_velocidad_pct": (10, 200),
+    "refresco_pantallas_s": (15, 300),
     "cache_vehiculos_s": (5, 120),
     "cache_salidas_s": (10, 600),
     "gestion_intervalo_s": (15, 300),
 }
+_AJUSTES_TEXTO = {
+    "saludo_navidad": 60,
+    "saludo_inicio": 60,
+    "subtitulo_inicio": 90,
+    "texto_buscador_inicio": 70,
+}
+_AJUSTES_BOOLEANOS = (
+    "tema_navidad", "calendario_activo", "mostrar_avisos_inicio",
+    "mostrar_modos_inicio", "copos_activos", "animaciones_activas",
+)
 _DEFECTO = {
     "mantenimiento_web": False,
     "mantenimiento_app": False,
@@ -61,12 +86,12 @@ _DEFECTO = {
 def _limpiar_ajustes(datos):
     ajustes = dict(_AJUSTES_DEFECTO)
     if isinstance(datos, dict):
-        for clave in ("tema_navidad", "calendario_activo"):
+        for clave in _AJUSTES_BOOLEANOS:
             if clave in datos:
                 ajustes[clave] = bool(datos[clave])
-        if "saludo_navidad" in datos:
-            ajustes["saludo_navidad"] = str(
-                datos["saludo_navidad"] or "")[:60]
+        for clave, maximo in _AJUSTES_TEXTO.items():
+            if clave in datos:
+                ajustes[clave] = str(datos[clave] or "")[:maximo]
         for clave, (minimo, maximo) in _AJUSTES_RANGOS.items():
             if clave in datos:
                 try:
@@ -366,8 +391,18 @@ label{display:block;margin-top:10px;color:#ccc}
 <button class="gris" id="quitar-aviso">Quitar aviso</button>
 <h2>Ajustes de la aplicación (sin actualizar APK)</h2>
 <div class="estado">
-<label><input type="checkbox" id="aj-tema-navidad" style="width:auto"> Tema navideño (nieve en Inicio)</label>
-<label>Saludo navideño<input id="aj-saludo-navidad"></label>
+<label><input type="checkbox" id="aj-tema-navidad" style="width:auto"> Tema navideño (saludo extra en Inicio)</label>
+<label>Saludo extra / navideño<input id="aj-saludo-navidad"></label>
+<label>Saludo principal de Inicio (vacío = Buenos días/tardes/noches)<input id="aj-saludo-inicio"></label>
+<label>Subtítulo de Inicio<input id="aj-subtitulo-inicio"></label>
+<label>Texto del buscador de Inicio<input id="aj-texto-buscador-inicio"></label>
+<label><input type="checkbox" id="aj-mostrar-avisos-inicio" style="width:auto"> Mostrar avisos en Inicio</label>
+<label><input type="checkbox" id="aj-mostrar-modos-inicio" style="width:auto"> Mostrar banda de modos en Inicio</label>
+<label><input type="checkbox" id="aj-copos-activos" style="width:auto"> Copos de nieve en Inicio</label>
+<label>Cantidad de copos (0-100)<input id="aj-copos-cantidad" type="number" min="0" max="100"></label>
+<label>Velocidad de copos % (10-200)<input id="aj-copos-velocidad" type="number" min="10" max="200"></label>
+<label><input type="checkbox" id="aj-animaciones" style="width:auto"> Animaciones de la aplicación</label>
+<label>Refrescar pantallas en vivo cada (segundos, 15-300)<input id="aj-refresco-pantallas" type="number" min="15" max="300"></label>
 <label><input type="checkbox" id="aj-calendario" style="width:auto"> Calendario de festivos</label>
 <label>Caché vehículos en vivo (segundos, 5-120)<input id="aj-cache-vehiculos" type="number" min="5" max="120"></label>
 <label>Caché salidas de parada (segundos, 10-600)<input id="aj-cache-salidas" type="number" min="10" max="600"></label>
@@ -394,6 +429,16 @@ function pintar(){
   const marcar=(id,v)=>{const el=$(id);if(el)el.checked=!!v;};
   marcar('aj-tema-navidad',aj.tema_navidad);
   poner('aj-saludo-navidad',aj.saludo_navidad);
+  poner('aj-saludo-inicio',aj.saludo_inicio);
+  poner('aj-subtitulo-inicio',aj.subtitulo_inicio);
+  poner('aj-texto-buscador-inicio',aj.texto_buscador_inicio);
+  marcar('aj-mostrar-avisos-inicio',aj.mostrar_avisos_inicio);
+  marcar('aj-mostrar-modos-inicio',aj.mostrar_modos_inicio);
+  marcar('aj-copos-activos',aj.copos_activos);
+  poner('aj-copos-cantidad',aj.copos_cantidad);
+  poner('aj-copos-velocidad',aj.copos_velocidad_pct);
+  marcar('aj-animaciones',aj.animaciones_activas);
+  poner('aj-refresco-pantallas',aj.refresco_pantallas_s);
   marcar('aj-calendario',aj.calendario_activo);
   poner('aj-cache-vehiculos',aj.cache_vehiculos_s);
   poner('aj-cache-salidas',aj.cache_salidas_s);
@@ -444,6 +489,16 @@ $('quitar-aviso').onclick=()=>guardar({aviso:''},'Aviso quitado.');
 $('guardar-ajustes').onclick=()=>guardar({ajustes:{
   tema_navidad:$('aj-tema-navidad').checked,
   saludo_navidad:$('aj-saludo-navidad').value,
+  saludo_inicio:$('aj-saludo-inicio').value,
+  subtitulo_inicio:$('aj-subtitulo-inicio').value,
+  texto_buscador_inicio:$('aj-texto-buscador-inicio').value,
+  mostrar_avisos_inicio:$('aj-mostrar-avisos-inicio').checked,
+  mostrar_modos_inicio:$('aj-mostrar-modos-inicio').checked,
+  copos_activos:$('aj-copos-activos').checked,
+  copos_cantidad:Number($('aj-copos-cantidad').value),
+  copos_velocidad_pct:Number($('aj-copos-velocidad').value),
+  animaciones_activas:$('aj-animaciones').checked,
+  refresco_pantallas_s:Number($('aj-refresco-pantallas').value),
   calendario_activo:$('aj-calendario').checked,
   cache_vehiculos_s:Number($('aj-cache-vehiculos').value),
   cache_salidas_s:Number($('aj-cache-salidas').value),

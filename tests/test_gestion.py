@@ -105,3 +105,24 @@ def test_aviso_cerrable_autoexpira_y_no_es_permanente():
     assert caducado["aviso_segundos_restantes"] == 0
     assert b"banda-aviso-gestion" not in c.get("/").data
     c.post("/gestion-prueba-test/guardar", json={"aviso": ""})
+
+
+def test_ajustes_remotos_pequenos_sin_apk():
+    c = _cliente()
+    c.post("/gestion-prueba-test/guardar", json={"ajustes": {
+        "saludo_inicio": "Hola", "copos_activos": False,
+        "copos_cantidad": 500, "copos_velocidad_pct": 1,
+        "mostrar_avisos_inicio": False, "animaciones_activas": False,
+        "refresco_pantallas_s": 45, "texto_buscador_inicio": "Busca"}})
+    aj = c.get("/api/v2/configuracion").get_json()["ajustes"]
+    assert aj["saludo_inicio"] == "Hola"
+    assert aj["copos_activos"] is False
+    assert aj["copos_cantidad"] == 100
+    assert aj["copos_velocidad_pct"] == 10
+    assert aj["mostrar_avisos_inicio"] is False
+    assert aj["animaciones_activas"] is False
+    assert aj["refresco_pantallas_s"] == 45
+    pagina = c.get("/gestion-prueba-test/").data
+    for marca in (b"aj-copos-activos", b"aj-saludo-inicio",
+                  b"aj-animaciones", b"aj-refresco-pantallas"):
+        assert marca in pagina
