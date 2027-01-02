@@ -87,6 +87,33 @@ def urls_sin_duplicadas(urls):
     return resultado
 
 
+# Respaldo propio por la v1 (2027-01-02): la salida de red del
+# servicio v2 en Render se cuelga contra GMV aunque fuera responde
+# en <1 s y la v1 (misma región, otro servicio) descarga el mismo
+# feed y ve el autobús. Solo se usa si la descarga directa falla
+# o está en backoff; la foto/caché se guardan bajo la clave del
+# feed directo, así registro, vehículos y llegadas no cambian.
+_PROXY_RT_CLAVES = {
+    "https://tpaits.gmv.com/gtfsrtapi/api/vehiclepositions":
+        "gmv-vehiclepositions",
+    "https://tpaits.gmv.com/gtfsrtapi/api/tripupdates":
+        "gmv-tripupdates",
+    "https://tpaits.gmv.com/gtfsrtapi/api/servicealerts":
+        "gmv-servicealerts",
+}
+
+
+def url_proxy_respaldo(url):
+    """URL del proxy restringido de la v1 para este feed, o None."""
+    clave = _PROXY_RT_CLAVES.get(str(url or "").rstrip("/"))
+    if not clave:
+        return None
+    base = os.environ.get(
+        "MAPA_TPA_PROXY_RT_BASE",
+        "https://mapa-tpa.onrender.com/api/proxy-rt").rstrip("/")
+    return base + "/" + clave if base else None
+
+
 def _es_html(contenido):
     """True si el cuerpo es una página HTML, no un feed protobuf.
 
@@ -400,7 +427,8 @@ def diagnostico_red_gmv(url=None, timeout=5.0):
 
 
 def _descargar_y_cachear(clave, url, familia, ttl_segundos, headers,
-                         timeout, origen_usuario=False):
+                         timeout, origen_usuario=False,
+                         es_respaldo=False):
     """Una sola descarga del feed a la vez en todo el proceso.
 
     Registrador, refrescos en segundo plano y peticiones de usuario
@@ -410,12 +438,13 @@ def _descargar_y_cachear(clave, url, familia, ttl_segundos, headers,
     with state.DESCARGA_GTFSRT_GLOBAL_LOCK:
         return _descargar_y_cachear_serial(
             clave, url, familia, ttl_segundos, headers, timeout,
-            origen_usuario=origen_usuario)
+            origen_usuario=origen_usuario, es_respaldo=es_respaldo)
 
 
 def _descargar_y_cachear_serial(clave, url, familia, ttl_segundos,
                                 headers, timeout,
-                                origen_usuario=False):
+                                origen_usuario=False,
+                                es_respaldo=False):
     """Descarga un feed y lo deja en caché. Llamar con el lock del
     feed tomado (o desde el hilo de refresco, que lo toma).
 
@@ -434,6 +463,13 @@ def _descargar_y_cachear_serial(clave, url, familia, ttl_segundos,
     WRONG_VERSION_NUMBER.) El último error queda observable en
     /api/v2/estado por si en Render persiste otra causa.
     """
+    respaldo = None if es_respaldo else url_proxy_respaldo(url)
+    if respaldo and backoff_restante_segundos(clave) > 0:
+        # Directa en backoff tras colgarse: no volver a colgar el
+        # tick; se va al proxy propio de la v1.
+        return _descargar_y_cachear_serial(
+            clave, respaldo, familia, ttl_segundos, headers,
+            timeout, origen_usuario=origen_usuario, es_respaldo=True)
     cabeceras = dict(headers or {})
     cabeceras["Connection"] = "close"
     inicio = time.monotonic()
@@ -492,6 +528,18 @@ def _descargar_y_cachear_serial(clave, url, familia, ttl_segundos,
         # acumularlos cada tick si la fuente sigue colgada.
         ttl_cache = 45 if timeout_total else min(
             max(int(ttl_segundos), 1), 3)
+    if respaldo and not (resultado.status_code == 200
+                         and resultado.content
+                         and not _es_html(resultado.content)):
+        # Directa fallida/colgada: respaldo por la v1 antes de
+        # dar el feed por caído. Su resultado (bueno o malo) es
+        # el que se cachea bajo la clave directa. La directa
+        # queda en backoff para que el siguiente tick vaya al
+        # proxy sin volver a colgarse 12 s.
+        _registrar_fallo_backoff(clave)
+        return _descargar_y_cachear_serial(
+            clave, respaldo, familia, ttl_segundos, headers,
+            timeout, origen_usuario=origen_usuario, es_respaldo=True)
     with state.CACHE_GTFSRT_LOCK:
         state.CACHE_RESPUESTAS_GTFSRT[clave] = {
             "timestamp": time.monotonic(),
@@ -501,7 +549,10 @@ def _descargar_y_cachear_serial(clave, url, familia, ttl_segundos,
         }
     if resultado.status_code == 200 and resultado.content:
         # Éxito: fuera backoff, el feed responde con normalidad.
-        _limpiar_backoff(clave)
+        # Solo se limpia el backoff de la URL que respondió: si
+        # fue el proxy, la directa sigue en backoff hasta que
+        # toque reintentarla.
+        _limpiar_backoff((familia, url))
         # Foto buena compartida: la sirven las rutas de usuario. Un
         # error posterior no la borra (solo se sustituye por otra
         # foto buena), así un fallo transitorio no deja la v2 sin
@@ -521,7 +572,7 @@ def _descargar_y_cachear_serial(clave, url, familia, ttl_segundos,
         # Fallo o cuelgue: backoff creciente (1, 2, 5, 10 min)
         # antes del siguiente intento contra esta fuente, venga
         # del registrador o de una petición de usuario.
-        _registrar_fallo_backoff(clave)
+        _registrar_fallo_backoff((familia, url))
         # Despierta a quien espera en frío para que decida si
         # reintenta dentro de su espera o devuelve error.
         with state.FOTO_GTFSRT_COND:
@@ -571,7 +622,10 @@ def _lanzar_refresco(clave, url, familia, ttl_segundos, headers, timeout,
     o si el feed está en backoff tras un fallo/cuelgue.
     """
     if backoff_restante_segundos(clave) > 0:
-        return False
+        respaldo = url_proxy_respaldo(url)
+        if not respaldo or backoff_restante_segundos(
+                (familia, respaldo)) > 0:
+            return False
     ahora = time.monotonic()
     with state.CACHE_GTFSRT_LOCK:
         if (clave in state.CACHE_GTFSRT_REFRESCANDO
@@ -660,6 +714,10 @@ def _obtener_foto_feed(clave, url, familia, ttl_segundos, headers,
         # más que el propio backoff; error ya y que el frontend
         # reintente cuando toque, sin martillear la fuente.
         en_backoff = backoff_restante_segundos(clave)
+        respaldo = url_proxy_respaldo(url)
+        if respaldo and backoff_restante_segundos(
+                (familia, respaldo)) <= 0:
+            en_backoff = 0
         if en_backoff > restante:
             return SimpleNamespace(
                 status_code=0, content=b"",
@@ -701,10 +759,18 @@ def obtener_respuesta_cacheada(url, familia, ttl_segundos, headers,
         with state.CACHE_GTFSRT_LOCK:
             cacheada = state.CACHE_RESPUESTAS_GTFSRT.get(clave)
         if cacheada and cacheada.get("status_code") == 200 \
-                and cacheada.get("content"):
+                and cacheada.get("content") \
+                and time.monotonic() - cacheada["timestamp"] \
+                < cacheada.get("ttl", ttl_segundos):
             return SimpleNamespace(
                 status_code=200, content=cacheada["content"],
                 backoff_segundos=en_backoff)
+        respaldo = url_proxy_respaldo(url)
+        if respaldo and backoff_restante_segundos(
+                (familia, respaldo)) <= 0:
+            return _descargar_y_cachear(
+                clave, respaldo, familia, ttl_segundos, headers,
+                timeout, es_respaldo=True)
         return SimpleNamespace(
             status_code=0, content=b"", backoff_segundos=en_backoff)
 

@@ -970,6 +970,33 @@ class TestDuplicadosYNumeroLD(unittest.TestCase):
             str(casado["numero_tren"]).lstrip("0"),
             str(viaje["numero_tren"]).lstrip("0"))
 
+class RespaldoProxyRenfeTests(unittest.TestCase):
+    def test_directa_caida_usa_proxy_v1(self):
+        # 2027-01-02: Renfe también se cuelga desde el servicio
+        # v2; respaldo por el proxy restringido de la v1.
+        from types import SimpleNamespace
+        import requests as _requests
+        cercanias_mod._CACHE_RT.pop("vehiculos", None)
+        llamadas = []
+
+        def descargar(url, **kwargs):
+            llamadas.append(url)
+            if "proxy-rt" in url:
+                return SimpleNamespace(
+                    status_code=200,
+                    content=_feed_vacio().SerializeToString())
+            raise _requests.Timeout("directa colgada")
+
+        with patch.object(cercanias_mod.requests, "get",
+                          side_effect=descargar):
+            feed, estado = cercanias_mod._descargar_feed("vehiculos")
+        self.assertIsNotNone(feed)
+        self.assertTrue(estado["disponible"])
+        self.assertEqual(len(llamadas), 2)
+        self.assertIn("proxy-rt/renfe-vehiculos", llamadas[1])
+        cercanias_mod._CACHE_RT.pop("vehiculos", None)
+
+
 
 if __name__ == "__main__":
     unittest.main()

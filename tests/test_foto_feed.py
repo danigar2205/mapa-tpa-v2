@@ -218,7 +218,9 @@ class FotoFeedTests(unittest.TestCase):
         sesion_vieja = state.session
         try:
             with mock.patch.object(state.session, "get",
-                                   side_effect=colgada):
+                                   side_effect=colgada), \
+                    mock.patch.object(cliente, "url_proxy_respaldo",
+                                      return_value=None):
                 t0 = time.time()
                 r = cliente.obtener_respuesta_cacheada(
                     URL_VP, "vehiclepositions", 5, {}, 1)
@@ -375,6 +377,46 @@ class FotoFeedTests(unittest.TestCase):
             while get.call_count < 2 and time.time() < limite:
                 time.sleep(0.05)
             self.assertEqual(get.call_count, 2)
+
+    def test_directa_caida_usa_proxy_v1_y_luego_no_la_reintenta(self):
+        # 2027-01-02 en vivo: GMV se cuelga desde el servicio v2
+        # en Render (12 s por feed, En vivo 503) mientras la v1
+        # descarga el mismo feed. Respaldo por el proxy propio
+        # de la v1; la directa queda en backoff y el siguiente
+        # tick va al proxy sin volver a colgarse.
+        llamadas = []
+
+        def descargar(url, **kwargs):
+            llamadas.append(url)
+            if "proxy-rt" in url:
+                return SimpleNamespace(status_code=200,
+                                       content=b"\n\x00feed")
+            raise requests.Timeout("directa colgada")
+
+        with mock.patch.object(state.session, "get",
+                               side_effect=descargar):
+            r = cliente.obtener_respuesta_cacheada(
+                URL_VP, "vehiclepositions", 5, {}, 8)
+            self.assertEqual(r.status_code, 200)
+            self.assertEqual(r.content, b"\n\x00feed")
+            self.assertEqual(len(llamadas), 2)
+            self.assertIn("proxy-rt/gmv-vehiclepositions",
+                          llamadas[1])
+            # Foto servible a usuarios y directa en backoff.
+            r2 = cliente.obtener_respuesta_cacheada(
+                URL_VP, "vehiclepositions", 5, {}, 8,
+                permitir_obsoleta=True, espera_frio=0)
+            self.assertEqual(r2.status_code, 200)
+            # Caducada la caché, el tick va solo al proxy.
+            clave = ("vehiclepositions", URL_VP)
+            state.CACHE_RESPUESTAS_GTFSRT[clave]["timestamp"] -= 30
+            llamadas.clear()
+            r3 = cliente.obtener_respuesta_cacheada(
+                URL_VP, "vehiclepositions", 5, {}, 8)
+            self.assertEqual(r3.status_code, 200)
+            self.assertEqual(len(llamadas), 1)
+            self.assertIn("proxy-rt", llamadas[0])
+
 
 
 if __name__ == "__main__":

@@ -122,6 +122,18 @@ _MAX_ANTIGUEDAD_FEED_SEGUNDOS = 15 * 60
 _TTL_RT_SEGUNDOS = 30
 _TIMEOUT_RT = (2, 3)
 _USER_AGENT = "MapaTPA/2.0 (+https://mapa-tpa-v2.onrender.com)"
+# Respaldo propio por la v1 (2027-01-02), igual que GMV: la salida
+# de red de este servicio en Render también se cuelga contra Renfe
+# («No se pudo consultar el tiempo real de Renfe» en En vivo)
+# mientras la v1 descarga feeds de la misma región. Solo si la
+# descarga directa falla; nunca se inventan trenes.
+_FEEDS_RT_RESPALDO = {
+    "alertas": "https://mapa-tpa.onrender.com/api/proxy-rt/renfe-alertas",
+    "trip_updates": "https://mapa-tpa.onrender.com/api/proxy-rt/renfe-trip-updates",
+    "vehiculos": "https://mapa-tpa.onrender.com/api/proxy-rt/renfe-vehiculos",
+    "trip_updates_ld": "https://mapa-tpa.onrender.com/api/proxy-rt/renfe-trip-updates-ld",
+    "vehiculos_ld": "https://mapa-tpa.onrender.com/api/proxy-rt/renfe-vehiculos-ld",
+}
 
 # ---------------------------------------------------------------- datos
 _DATOS = None
@@ -634,10 +646,23 @@ def _descargar_feed_con_lock(nombre):
             os.environ.setdefault(
                 "PROTOCOL_BUFFERS_PYTHON_IMPLEMENTATION", "python")
             from google.transit import gtfs_realtime_pb2
-            respuesta = requests.get(
-                _FEEDS_RT[nombre], timeout=_TIMEOUT_RT,
-                headers={"User-Agent": _USER_AGENT,
-                         "Accept": "application/octet-stream"})
+            try:
+                respuesta = requests.get(
+                    _FEEDS_RT[nombre], timeout=_TIMEOUT_RT,
+                    headers={"User-Agent": _USER_AGENT,
+                             "Accept": "application/octet-stream"})
+                if respuesta.status_code != 200 \
+                        or not respuesta.content:
+                    raise requests.RequestException(
+                        "HTTP %s" % respuesta.status_code)
+            except Exception:
+                respaldo = _FEEDS_RT_RESPALDO.get(nombre)
+                if not respaldo:
+                    raise
+                respuesta = requests.get(
+                    respaldo, timeout=(2, 4),
+                    headers={"User-Agent": _USER_AGENT,
+                             "Accept": "application/octet-stream"})
             if respuesta.status_code != 200 or not respuesta.content:
                 estado["error"] = "HTTP %s" % respuesta.status_code
             else:
