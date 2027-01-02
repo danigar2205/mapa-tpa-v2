@@ -2380,7 +2380,14 @@ def vehiculos(forzar=False):
             # al refrescar; aquí solo se evita la cola.
             return (json.loads(json.dumps(copia[1])),
                     json.loads(json.dumps(copia[2])), copia[3])
-        _LOCK_VEHICULOS.acquire()
+        if not _LOCK_VEHICULOS.acquire(timeout=2):
+            # Sin copia y con un cálculo colgado en descargas que
+            # no responden: no encolar otro cálculo idéntico tras
+            # él (cada petición abandonada dejaba uno en cola y
+            # En vivo no salía nunca del 503, 2027-01-02).
+            return [], {"disponible": False}, (
+                "No se pudo consultar el tiempo real de Renfe; "
+                "no se muestran posiciones inventadas.")
     try:
         resultado = _vehiculos_calcular()
         _CACHE_VEHICULOS = (time.monotonic(),) + resultado \
