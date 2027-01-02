@@ -21,6 +21,12 @@ Aquí el trabajo está acotado de verdad:
 * Un solo reintento, y solo ante error de conexión rápido. Un timeout
   de lectura no se repite: duplicarlo era lo que convertía 6 s de
   espera en 12 s o más.
+* Límite duro total por descarga en hilo aparte: el timeout de
+  requests no acota un cuelgue en DNS (visto en producción el
+  2027-01-02, una tesela retenía su candado más de cinco minutos y
+  todas las demás recibían 503). Al vencer, se abandona el hilo, se
+  rota la sesión para no envenenar el pool y la tesela entra en
+  caché negativa breve para reintentar después.
 """
 
 from __future__ import annotations
@@ -86,7 +92,8 @@ class CacheTeselas:
     def __init__(self, descargar=None, max_teselas=1800,
                  max_bytes=32 * 1024 * 1024, ttl_fallo=25.0,
                  max_simultaneas=6, espera_candado=5.0,
-                 espera_descarga=2.0, reloj=time.monotonic):
+                 espera_descarga=2.0, limite_descarga=8.0,
+                 max_abandonadas=12, reloj=time.monotonic):
         self._descargar = descargar or self._descargar_osm
         self._sesion = None if descargar is not None else _sesion_osm()
         self.max_teselas = max_teselas
@@ -94,6 +101,9 @@ class CacheTeselas:
         self.ttl_fallo = ttl_fallo
         self.espera_candado = espera_candado
         self.espera_descarga = espera_descarga
+        self.limite_descarga = limite_descarga
+        self.max_abandonadas = max_abandonadas
+        self._abandonadas = 0
         self._reloj = reloj
         self._cache = OrderedDict()
         self._bytes = 0
@@ -111,9 +121,10 @@ class CacheTeselas:
             "Referer": "https://mapa-tpa-v2.onrender.com/",
         }
         inicio = self._reloj()
+        sesion = self._sesion
         for intento in range(2):
             try:
-                respuesta = self._sesion.get(
+                respuesta = sesion.get(
                     url, timeout=(2, 5), headers=cabeceras)
             except requests.ConnectionError:
                 # Reintento solo si conectar falló enseguida; si ya
@@ -132,6 +143,40 @@ class CacheTeselas:
                 return None
             return datos
         return None
+
+    def _descargar_con_limite(self, z, x, y):
+        with self._bloqueo:
+            if self._abandonadas >= self.max_abandonadas:
+                raise TeselaNoDisponible(5, ocupado=True)
+        caja = {}
+
+        def _trabajo():
+            try:
+                caja["datos"] = self._descargar(z, x, y)
+            except Exception:
+                caja["datos"] = None
+            finally:
+                with self._bloqueo:
+                    caja["terminada"] = True
+                    if caja.get("contada"):
+                        self._abandonadas -= 1
+
+        hilo = threading.Thread(target=_trabajo, daemon=True,
+                                name="tesela-descarga")
+        hilo.start()
+        hilo.join(timeout=self.limite_descarga)
+        if hilo.is_alive():
+            with self._bloqueo:
+                if not caja.get("terminada"):
+                    caja["contada"] = True
+                    self._abandonadas += 1
+                if self._sesion is not None:
+                    # La sesión abandonada puede tener el pool
+                    # ocupado por el cuelgue DNS: las siguientes
+                    # descargas usan una sesión nueva.
+                    self._sesion = _sesion_osm()
+            return None
+        return caja.get("datos")
 
     # -- caché ------------------------------------------------------
     def _leer_cache(self, clave):
@@ -204,7 +249,9 @@ class CacheTeselas:
             if not self._semaforo.acquire(timeout=self.espera_descarga):
                 raise TeselaNoDisponible(3, ocupado=True)
             try:
-                datos = self._descargar(z, x, y)
+                datos = self._descargar_con_limite(z, x, y)
+            except TeselaNoDisponible:
+                raise
             except Exception:
                 datos = None
             finally:

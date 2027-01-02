@@ -140,3 +140,26 @@ def test_app_usa_v4_y_cola_con_prioridad():
     assert 'File(context.cacheDir, "teselas-v4")' in MAPA_KT
     assert "PriorityBlockingQueue" in MAPA_KT
     assert "RGB_565" in MAPA_KT
+
+
+def test_descarga_colgada_en_dns_no_retiene_el_candado():
+    # Producción 2027-01-02: el timeout de requests no acota DNS y
+    # una tesela retenía su candado más de cinco minutos; el resto
+    # recibía 503. Con límite duro, falla en el plazo y la siguiente
+    # tesela puede descargar.
+    soltar = threading.Event()
+
+    def descargar(z, x, y):
+        if x == 1:
+            soltar.wait(10)
+            return PNG
+        return PNG
+
+    cache = CacheTeselas(descargar=descargar, limite_descarga=0.3,
+                         ttl_fallo=0.1)
+    inicio = time.monotonic()
+    with pytest.raises(TeselaNoDisponible):
+        cache.obtener(13, 1, 1)
+    assert time.monotonic() - inicio < 2
+    assert cache.obtener(13, 2, 2) == PNG
+    soltar.set()
