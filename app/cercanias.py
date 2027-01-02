@@ -584,6 +584,7 @@ def buscar_estaciones(tokens, localidad=None, punto=None, radio_m=None):
 
 # ------------------------------------------------------------ tiempo real
 _CACHE_RT = {}
+_ULTIMO_EMPUJE_RT = 0.0
 _LOCKS_RT = {nombre: threading.Lock() for nombre in _FEEDS_RT}
 # Copia buena reciente que se sirve mientras se refresca en segundo
 # plano: descargar+parsear los feeds (protobuf en Python puro) puede
@@ -606,6 +607,14 @@ def _descargar_feed(nombre):
     """
     ahora_mono = time.monotonic()
     entrada = _CACHE_RT.get(nombre)
+    if ahora_mono - _ULTIMO_EMPUJE_RT < 600:
+        # Modo empuje: la directa se cuelga en DNS/conexión desde
+        # Render y su timeout no la acota; no lanzarla nunca.
+        if entrada and entrada[1] is not None:
+            return entrada[1], dict(entrada[2])
+        return None, {"disponible": False, "actualizado": None,
+                      "timestamp": None, "entidades": 0,
+                      "error": "esperando empuje"}
     if entrada and ahora_mono - entrada[0] < _TTL_RT_SEGUNDOS:
         return entrada[1], dict(entrada[2])
     if entrada and entrada[1] is not None \
@@ -739,8 +748,10 @@ def guardar_feed_empujado(nombre, contenido):
     Misma raíz que GMV: la salida de este servicio se cuelga
     contra Renfe. Solo nombres fijos; nunca se inventan trenes.
     """
+    global _ULTIMO_EMPUJE_RT
     if nombre not in _FEEDS_RT or not contenido:
         return False
+    _ULTIMO_EMPUJE_RT = time.monotonic()
     try:
         os.environ.setdefault(
             "PROTOCOL_BUFFERS_PYTHON_IMPLEMENTATION", "python")

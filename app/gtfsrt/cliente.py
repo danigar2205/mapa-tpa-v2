@@ -140,6 +140,9 @@ def _guardar_foto(clave, contenido, origen="descarga"):
         state.FOTO_GTFSRT_COND.notify_all()
 
 
+_ULTIMO_EMPUJE_GMV = 0.0
+
+
 def guardar_feed_empujado(clave_feed, contenido):
     """Foto GTFS-RT empujada desde fuera (hook de Muse).
 
@@ -150,6 +153,8 @@ def guardar_feed_empujado(clave_feed, contenido):
     se guarda como foto/caché del feed directo. Devuelve True si
     era un feed válido de una clave conocida.
     """
+    global _ULTIMO_EMPUJE_GMV
+    _ULTIMO_EMPUJE_GMV = time.monotonic()
     destino = {
         "gmv-vehiclepositions": (
             "vehiclepositions", config.VEHICLES_ENDPOINTS[0]),
@@ -660,11 +665,8 @@ def _lanzar_refresco(clave, url, familia, ttl_segundos, headers, timeout,
     instante: no martillearla mientras una petición espera en frío)
     o si el feed está en backoff tras un fallo/cuelgue.
     """
-    with state.FOTO_GTFSRT_COND:
-        foto = state.FOTO_GTFSRT.get(clave)
-        if foto and foto.get("origen") == "empuje" \
-                and time.monotonic() - foto["timestamp"] < 180:
-            return False
+    if time.monotonic() - _ULTIMO_EMPUJE_GMV < 600:
+        return False
     if backoff_restante_segundos(clave) > 0:
         respaldo = url_proxy_respaldo(url)
         if not respaldo or backoff_restante_segundos(
